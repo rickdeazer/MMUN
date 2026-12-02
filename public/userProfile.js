@@ -261,7 +261,7 @@ function timeAgo(date) {
 
 async function renderPosts() {
   try {
-    const res = await fetch("/posts/data/false");
+    const res = await fetch("/posts/data/vidualPosts");
     if (!res.ok) throw new Error(`HTTP error! status: ${res.status}`);
 
     const posts = await res.json();

@@ -91,11 +91,19 @@ const userSchema = new mongoose.Schema(
     favoriteBookPublic: { type: Boolean, default: false },
     favoriteMusicPublic: { type: Boolean, default: false },
     updatesIndexes: {type: [String], default: ['0','0','0','0']},
+    lastMarketingPushAt: { type: Date, default: null },
   },
   { strict: true, strictQuery: true, timestamps: true },
 );
 userSchema.index({ Role: 1, feedScore: -1, _id: -1 }, { name: "feed_role_score_id" });
 userSchema.index({ updatedAt: 1 },{ name: "feed_updatedAt"     });
+userSchema.index(
+  { fcmToken: 1, lastMarketingPushAt: 1, lastSeen: 1 },
+  {
+    name: "fcm_marketing_eligible",
+    partialFilterExpression: { fcmToken: { $type: "string" } },
+  }
+);
 const applicationSchema = new mongoose.Schema(
   {
     username: { type: String, required: true },
@@ -204,8 +212,10 @@ const arenaSchema = new mongoose.Schema({
   hostPic: { type: String, default: "" },
   attendees: [{ type: String }],
   inspiredBy: [{ type: String }],
-  views: { type: Number, default: 0 }
+  views: { type: Number, default: 0 },
+  marketingNotifiedAt: { type: Date, default: null },
 }, { timestamps: true });
+arenaSchema.index({ marketingNotifiedAt: 1, date: 1, createdAt: -1 }, { name: "arena_marketing_idx" });
 
 const timetableSchema = new mongoose.Schema({
   title: { type: String, required: true },
@@ -270,7 +280,9 @@ let PostsL = new mongoose.Schema({
   likes: { type: Number, default: 0 },
   comments: { type: Array, default: [] },
   likedBy: { type: [String], default: [] },
+  marketingNotifiedAt: { type: Date, default: null },
 });
+PostsL.index({ marketingNotifiedAt: 1, date: -1 }, { name: "post_marketing_idx" });
 
 const postCommentsL = new mongoose.Schema({
   postId: { type: String, required: true },

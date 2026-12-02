@@ -1,5 +1,6 @@
 import admin from 'firebase-admin';
-// import serviceAccount from '../config/firebase-auth.json' with { type: 'json' };
+import { userModel } from '../models/models.js';
+
 let firebaseReady = false;
 try {
     if (process.env.FIREBASE_SERVICE_ACCOUNT) {
@@ -15,6 +16,67 @@ try {
     }
 } catch (err) {
     console.warn("Invalid FIREBASE_SERVICE_ACCOUNT — push notifications disabled:", err.message);
+}
+
+const FCM_MULTICAST_LIMIT = 500;
+const STALE_TOKEN_CODES = new Set([
+    "messaging/registration-token-not-registered",
+    "messaging/invalid-registration-token",
+]);
+
+function normalizeImages(images, appUrl = process.env.PRODUCTION_URL) {
+    const rawList = Array.isArray(images)
+        ? images
+        : (typeof images === 'string' ? [images] : []);
+
+    const seen = new Set();
+    const result = [];
+    const base = appUrl ? `https://${String(appUrl).replace(/^https?:\/\//, "").replace(/\/$/, "")}` : "";
+
+    for (const item of rawList) {
+        if (typeof item !== 'string') continue;
+        let trimmed = item.trim();
+        if (!trimmed) continue;
+        if (trimmed.startsWith("/") && base) {
+            trimmed = `${base}${trimmed}`;
+        }
+        if (!/^https?:\/\//i.test(trimmed)) continue;
+        if (!seen.has(trimmed)) {
+            seen.add(trimmed);
+            result.push(trimmed);
+        }
+    }
+    return result;
+}
+
+function buildNotificationMessage(type, title, message, redirectUrl = "", isHeadsUp = false, images = []) {
+    const imageList = normalizeImages(images);
+    return {
+        data: {
+            type: String(type),
+            title: String(title),
+            message: String(message),
+            targetUrl: String(redirectUrl || ""),
+            priority: String(Boolean(isHeadsUp)),
+            imageUrl: imageList.length > 0 ? imageList[0] : "",
+            images: JSON.stringify(imageList)
+        },
+        android: {
+            priority: isHeadsUp ? "high" : "normal"
+        }
+    };
+}
+
+async function pruneStaleTokens(staleTokens) {
+    if (!staleTokens || !staleTokens.length) return;
+    try {
+        await userModel.updateMany(
+            { fcmToken: { $in: staleTokens } },
+            { $set: { fcmToken: null } }
+        );
+    } catch (err) {
+        console.warn("FCM stale token cleanup error:", err.message);
+    }
 }
 
 /**
@@ -33,45 +95,102 @@ async function sendPushNotification(type, deviceToken, title, message, redirectU
     if (!firebaseReady) {
         return false;
     }
-    if (!deviceToken || !title || !message) {
-        console.error("sendPushNotification: Missing required parameters.");
+    const token = typeof deviceToken === 'string' ? deviceToken.trim() : "";
+    if (!token || !title || !message) {
         return false;
     }
 
-    // Normalize images input (handles single string URL, array of URLs, or empty)
-    const imageList = Array.isArray(images)
-        ? images.filter(url => typeof url === 'string' && url.trim().length > 0)
-        : (typeof images === 'string' && images.trim().length > 0 ? [images.trim()] : []);
-
-    const payload = {
-        token: deviceToken,
-        // 🚨 IMPORTANT: 'data' only! No 'notification' key here.
-        // This ensures the app handles the display logic, not the OS.
-        data: {
-            type: String(type),
-            title: String(title),
-            message: String(message),
-            targetUrl: String(redirectUrl),
-            priority: String(isHeadsUp),
-            imageUrl: imageList.length > 0 ? imageList[0] : "", // Primary image fallback
-            images: JSON.stringify(imageList)                    // JSON array of image URLs
-        },
-        android: {
-            priority: isHeadsUp ? "high" : "normal" // ⚡ Necessary to wake the device from Doze mode
-        }
-    };
+    const basePayload = buildNotificationMessage(type, title, message, redirectUrl, isHeadsUp, images);
+    const payload = { token, ...basePayload };
 
     try {
         const response = await admin.messaging().send(payload);
-        console.log(`✅ [${type.toUpperCase()}] Data-Notification Sent! ID:`, response);
+        console.log(`✅ [${String(type).toUpperCase()}] Data-Notification Sent! ID:`, response);
         return true;
     } catch (error) {
+        if (STALE_TOKEN_CODES.has(error?.code)) {
+            pruneStaleTokens([token]);
+        }
         console.error("FCM error: ❌ Failed to send:", error.message);
         return false;
     }
 }
 
-export { sendPushNotification };
+/**
+ * Sends one notification payload to up to N device tokens in 500-token multicast batches.
+ * Automatically deduplicates tokens and prunes unregistered/invalid FCM tokens in bulk.
+ */
+async function sendBatchPushNotification({
+    type = "msg",
+    tokens = [],
+    title,
+    message,
+    redirectUrl = "",
+    isHeadsUp = false,
+    images = [],
+}) {
+    if (!firebaseReady || !title || !message) {
+        return { sentCount: 0, failureCount: 0, totalTokens: 0, staleCount: 0, deliveredTokens: [] };
+    }
+
+    const uniqueTokens = [];
+    const seen = new Set();
+    for (const raw of tokens) {
+        if (typeof raw !== 'string') continue;
+        const t = raw.trim();
+        if (t && !seen.has(t)) {
+            seen.add(t);
+            uniqueTokens.push(t);
+        }
+    }
+
+    if (!uniqueTokens.length) {
+        return { sentCount: 0, failureCount: 0, totalTokens: 0, staleCount: 0, deliveredTokens: [] };
+    }
+
+    const basePayload = buildNotificationMessage(type, title, message, redirectUrl, isHeadsUp, images);
+    const staleTokens = [];
+    const deliveredTokens = [];
+    let sentCount = 0;
+    let failureCount = 0;
+
+    for (let i = 0; i < uniqueTokens.length; i += FCM_MULTICAST_LIMIT) {
+        const chunk = uniqueTokens.slice(i, i + FCM_MULTICAST_LIMIT);
+        try {
+            const batchRes = await admin.messaging().sendEachForMulticast({
+                tokens: chunk,
+                ...basePayload,
+            });
+            sentCount += batchRes.successCount;
+            failureCount += batchRes.failureCount;
+
+            batchRes.responses.forEach((resp, idx) => {
+                if (resp.success) {
+                    deliveredTokens.push(chunk[idx]);
+                } else if (STALE_TOKEN_CODES.has(resp.error?.code)) {
+                    staleTokens.push(chunk[idx]);
+                }
+            });
+        } catch (err) {
+            failureCount += chunk.length;
+            console.error("FCM multicast batch error:", err.message);
+        }
+    }
+
+    if (staleTokens.length) {
+        await pruneStaleTokens(staleTokens);
+    }
+
+    return {
+        sentCount,
+        failureCount,
+        totalTokens: uniqueTokens.length,
+        staleCount: staleTokens.length,
+        deliveredTokens,
+    };
+}
+
+export { sendPushNotification, sendBatchPushNotification, normalizeImages };
 /*
 STRUCTURE:
 

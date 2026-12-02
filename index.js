@@ -144,15 +144,33 @@ io.on("connection", async (socket) => {
 
       // Send notification to receiver
       try {
-        const receiver = await userModel.findOne({ username: to });
+        const cleanFrom = normalizeUsername(from);
+        const cleanTo = normalizeUsername(to);
+        const participants = await userModel
+          .find(
+            { username: { $in: [cleanTo, cleanFrom] } },
+            { username: 1, fcmToken: 1, profileLink: 1 },
+          )
+          .lean();
+        const receiver = participants.find((u) => u.username === cleanTo);
+        const sender = participants.find((u) => u.username === cleanFrom);
         if (receiver?.fcmToken) {
+          const msgImages =
+            msgType === "image" && text
+              ? [text]
+              : sender?.profileLink
+                ? [sender.profileLink]
+                : [];
+          const msgBody =
+            msgType === "image" ? `${from} sent you a photo` : `${from}: ${text}`;
           await sendPushNotification(
             "msg",
             receiver.fcmToken,
             "New Message",
-            `${from}: ${text}`,
+            msgBody,
             `https://${APP_URL}/chats?user=${from}`,
             true,
+            msgImages,
           );
         }
       } catch (notifErr) {
@@ -313,18 +331,26 @@ socket.on("video-offer", async ({ room, offer, to, from, mediaType }) => {
 
   // Send push notification
   try {
-    const receiver = await userModel.findOne({
-      username: normalizeUsername(to)
-    });
+    const callerName = normalizeUsername(from);
+    const calleeName = normalizeUsername(to);
+    const participants = await userModel
+      .find(
+        { username: { $in: [calleeName, callerName] } },
+        { username: 1, fcmToken: 1, profileLink: 1 },
+      )
+      .lean();
+    const receiver = participants.find((u) => u.username === calleeName);
+    const caller = participants.find((u) => u.username === callerName);
 
     if (receiver?.fcmToken) {
       await sendPushNotification(
         "call",
         receiver.fcmToken,
         `Incoming ${mediaType === "video" ? "Video" : "Voice"} Call`,
-        `${normalizeUsername(from)} is calling...`,
-        callUrl,           // ← This is now correct
-        true
+        `${callerName} is calling...`,
+        callUrl,
+        true,
+        caller?.profileLink ? [caller.profileLink] : [],
       );
     }
   } catch (notifErr) {
@@ -663,14 +689,16 @@ app.post("/interests/accept", authenticate, async (req, res) => {
         { to, from, status: "pending" },
         { $set: { status: "interested" } },
       );
-      const token = await userModel.findOne({username: from});
+      const token = await userModel.findOne({ username: from }, { fcmToken: 1 }).lean();
       if(doc && token?.fcmToken){ 
         sendPushNotification(
         "msg",
         token.fcmToken, 
         `Hey ${from}.`, 
         `${to} is also interested in you`, 
-        `https://${APP_URL}/interests`
+        `https://${APP_URL}/interests`,
+        false,
+        req.user.profileLink ? [req.user.profileLink] : []
     );
       
     }
@@ -689,14 +717,16 @@ app.post("/interests/decline", authenticate, async (req, res) => {
       { to, from, status: "pending" },
       { $set: { status: "declined" } },
     );
-    const token = await userModel.findOne({username: from});
+    const token = await userModel.findOne({ username: from }, { fcmToken: 1 }).lean();
     if(declineDoc && token?.fcmToken){ 
         sendPushNotification(
         "msg",
         token.fcmToken,
         "MMUN", 
         `${to} declined your interest.`, 
-        `https://${APP_URL}/interests`
+        `https://${APP_URL}/interests`,
+        false,
+        req.user.profileLink ? [req.user.profileLink] : []
     );
       }
     res.json({ status: true });
@@ -713,7 +743,7 @@ app.post("/post/comments", authenticate, async (req, res) => {
   }
   to = to.trim();
   const time = `${new Date().getHours()}:${new Date().getMinutes()}`;
-  const userprofileFCM = await userModel.findOne({username: to });
+  const userprofileFCM = await userModel.findOne({ username: to }, { fcmToken: 1 }).lean();
   const token1 = userprofileFCM?.fcmToken;
   if (token1){
     sendPushNotification(
@@ -721,7 +751,9 @@ app.post("/post/comments", authenticate, async (req, res) => {
           token1, 
           `${from}, Commented on your profile`, 
           `${comment}`, 
-          `https://${APP_URL}/modern/${from}`
+          `https://${APP_URL}/modern/${from}`,
+          false,
+          req.user.profileLink ? [req.user.profileLink] : []
       );
   }
   const newComment = await comments.create({
@@ -782,18 +814,19 @@ app.post("/toggleLike", authenticate, async (req, res) => {
 
   await comment.save();
   if(validateToSend){
-    const profileLiker = await userModel.findOne({username: from });
-  const token4 = profileLiker?.fcmToken;
-  if (token4){
-    sendPushNotification(
-          "msg",
-          token4, 
-          `${username} ${additionalMsg}liked your comment on ${to}'s profile` , 
-          `${message}`, 
-          `https://${APP_URL}/modern/${username}`,
-          true
-      );
-  }
+    const profileLiker = await userModel.findOne({ username: from }, { fcmToken: 1 }).lean();
+    const token4 = profileLiker?.fcmToken;
+    if (token4){
+      sendPushNotification(
+            "msg",
+            token4, 
+            `${username} ${additionalMsg}liked your comment on ${to}'s profile` , 
+            `${message}`, 
+            `https://${APP_URL}/modern/${username}`,
+            true,
+            req.user.profileLink ? [req.user.profileLink] : []
+        );
+    }
   }
   res.json({
     likes: comment.likes,
@@ -849,28 +882,38 @@ app.post("/toggleFollow", async (req, res) => {
     ]);
     const targetUserToken =
       existing && existing.length > 0 ? existing[0].fcmToken[0] : null;
+    const fromUser = await userModel.findOne({ username: from }, { profileLink: 1 }).lean();
+    const fromImages = fromUser?.profileLink ? [fromUser.profileLink] : [];
     if (existing && existing.length > 0) {
       await followers.deleteOne({ from, to });
-      sendPushNotification(
-        "msg",
-        targetUserToken,
-        `MMUN`,
-        `${from} is no longer your disciple`,
-        `https://${APP_URL}/modern/${from}`,
-      );
+      if (targetUserToken) {
+        sendPushNotification(
+          "msg",
+          targetUserToken,
+          `MMUN`,
+          `${from} is no longer your disciple`,
+          `https://${APP_URL}/modern/${from}`,
+          false,
+          fromImages,
+        );
+      }
     } else {
       await followers.create({ from, to });
       const userToken = await userModel.findOne(
         { username: to },
         { fcmToken: 1 },
-      );
-      sendPushNotification(
-        "msg",
-        userToken.fcmToken,
-        `MMUN `,
-        `${from} has started following you.`,
-        `https://${APP_URL}/modern/${from}`,
-      );
+      ).lean();
+      if (userToken?.fcmToken) {
+        sendPushNotification(
+          "msg",
+          userToken.fcmToken,
+          `MMUN `,
+          `${from} has started following you.`,
+          `https://${APP_URL}/modern/${from}`,
+          false,
+          fromImages,
+        );
+      }
     }
 
     const followersCount = await followers.countDocuments({ to });
@@ -1048,15 +1091,28 @@ app.post("/post/commentsP",authenticate, async (req, res) => {
   });
 
   const savedComment = await newComment.save();
-  const userpostFCM = await userModel.findOne({username: to });
+  const [userpostFCM, commentedPost] = await Promise.all([
+    userModel.findOne({ username: to }, { fcmToken: 1 }).lean(),
+    mongoose.isValidObjectId(postId)
+      ? Posts.findById(postId, { mediaLinks: 1, mediaTypes: 1 }).lean()
+      : null,
+  ]);
   const token1 = userpostFCM?.fcmToken;
   if (token1){
+    const postMedia = Array.isArray(commentedPost?.mediaLinks)
+      ? commentedPost.mediaLinks.filter((u, i) => u && commentedPost.mediaTypes?.[i] !== "video")
+      : [];
+    const notifImages = postMedia.length
+      ? postMedia
+      : (req.user.profileLink ? [req.user.profileLink] : []);
     sendPushNotification(
           "msg",
           token1, 
           `New insight on your post from ${from}`, 
           `${comment}`, 
-          `https://${APP_URL}/modern/${from}`
+          `https://${APP_URL}/modern/${from}`,
+          false,
+          notifImages
       );
   }
   res.status(201).json(savedComment);
@@ -1189,19 +1245,31 @@ app.post("/comments/:commentId/like",authenticate, async (req, res) => {
 
     await comment.save();
     if(!alreadyLiked){
-          
-  const savecommentuser = await userModel.findOne({username: from });
-  const token3 = savecommentuser?.fcmToken;
-  const message = comment.comment;
-  if (token3){
-    sendPushNotification(
-          "msg",
-          token3, 
-          `${username} ${additionalMsg}liked your comment on ${to}'s post` , 
-          `${message}`, 
-          `https://${APP_URL}/modern/${username}`
-      );
-  }
+      const [savecommentuser, parentPost] = await Promise.all([
+        userModel.findOne({ username: from }, { fcmToken: 1 }).lean(),
+        comment.postId
+          ? Posts.findById(comment.postId, { mediaLinks: 1, mediaTypes: 1 }).lean()
+          : null,
+      ]);
+      const token3 = savecommentuser?.fcmToken;
+      const message = comment.comment;
+      if (token3){
+        const postMedia = Array.isArray(parentPost?.mediaLinks)
+          ? parentPost.mediaLinks.filter((u, i) => u && parentPost.mediaTypes?.[i] !== "video")
+          : [];
+        const notifImages = postMedia.length
+          ? postMedia
+          : (req.user.profileLink ? [req.user.profileLink] : []);
+        sendPushNotification(
+              "msg",
+              token3, 
+              `${username} ${additionalMsg}liked your comment on ${to}'s post` , 
+              `${message}`, 
+              `https://${APP_URL}/modern/${username}`,
+              false,
+              notifImages
+          );
+      }
     }
 
     res.json({

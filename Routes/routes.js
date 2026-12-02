@@ -29,6 +29,7 @@ import { sendPushNotification } from "../Controllers/pushNotificationService.js"
 import {AuthWalk} from "../Controllers/AuthWalkThrough.js";
 import { getHomeFeed } from "../Controllers/feedController.js";
 import { createPostHandler } from "../Controllers/postingController.js";
+import distributeAnnouncementToAll from "../Controllers/notifications_pushers/notificationsDistributor.js";
 const Router = express.Router();
 let errors = [];
 const APP_URL = process.env.PRODUCTION_URL;
@@ -134,7 +135,9 @@ Router.post("/sendInterest", authenticate, async (req, res) => {
               targetUserToken.fcmToken, 
               "MMUN, new interest", 
               `${req.user.username} is interested in you!`, 
-              `https://${APP_URL}/interests`
+              `https://${APP_URL}/interests`,
+              false,
+              req.user.profileLink ? [req.user.profileLink] : []
           );
       };
           
@@ -188,13 +191,17 @@ Router.post("/likeUserProfile", authenticate, async (req, res) => {
         },
         { new: true },
       );
-      sendPushNotification(
-        "msg",
-        record?.fcmToken,
-        `MMUN `,
-        `${mainUser} liked your profile.`,
-        `https://${APP_URL}/modern/${mainUser}`,
-      );
+      if (record?.fcmToken) {
+        sendPushNotification(
+          "msg",
+          record.fcmToken,
+          `MMUN `,
+          `${mainUser} liked your profile.`,
+          `https://${APP_URL}/modern/${mainUser}`,
+          false,
+          req.user.profileLink ? [req.user.profileLink] : []
+        );
+      }
       res.json({
         status: "success"
       });
@@ -462,6 +469,9 @@ Router.post(
         attendees: [],
         inspiredBy: [],
       };
+    },
+    afterCreate: (createdArena) => {
+      distributeAnnouncementToAll(createdArena, { kind: "arena" });
     },
     formatResponse: (doc, req) => formatArenaDoc(doc, req.user.username.trim()),
   }),

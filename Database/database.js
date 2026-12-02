@@ -1,5 +1,6 @@
 import mongoose from "mongoose"
 import { startFeedScoreCron } from "../cron/feedScoreJob.js";
+import { startMarketingNotificationsCron } from "../cron/marketingNotificationsJob.js";
 import dotenv from "dotenv"
 dotenv.config()
 
@@ -15,6 +16,7 @@ const connectionDb = async ()=>{
         await mongoose.connect(process.env.DATABASE_URL);
         console.log("Database connected");
         startFeedScoreCron(); 
+        startMarketingNotificationsCron();
     } catch (error) {
         console.warn("MongoDB not connected — some features may not work:", error.message);
     }
