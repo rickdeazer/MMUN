@@ -30,6 +30,16 @@ import {AuthWalk} from "../Controllers/AuthWalkThrough.js";
 import { getHomeFeed } from "../Controllers/feedController.js";
 import { createPostHandler } from "../Controllers/postingController.js";
 import distributeAnnouncementToAll from "../Controllers/notifications_pushers/notificationsDistributor.js";
+import {
+  sendVerificationCodeHandler,
+  verifyCodeHandler,
+} from "../Controllers/emails/emailVerificationController.js";
+import {
+  suggestUsernamesForReset,
+  checkUsernameForReset,
+  verifyPhoneForReset,
+  resetPasswordHandler,
+} from "../Controllers/auth/passwordResetController.js";
 const Router = express.Router();
 let errors = [];
 const APP_URL = process.env.PRODUCTION_URL;
@@ -114,6 +124,13 @@ Router.post("/login", async (req, res) => {
     res.render("login", { errors });
   }
 });
+
+Router.post("/api/send-verification-code", sendVerificationCodeHandler);
+Router.post("/api/verify-code", verifyCodeHandler);
+Router.get("/auth/forgot-password/suggest-usernames", suggestUsernamesForReset);
+Router.post("/auth/forgot-password/check-username", checkUsernameForReset);
+Router.post("/auth/forgot-password/verify-phone", verifyPhoneForReset);
+Router.post("/auth/forgot-password/reset", resetPasswordHandler);
 Router.post("/sendInterest", authenticate, async (req, res) => { 
   const isExisting = await interests.findOne({
     from: req.user.username,
@@ -471,7 +488,11 @@ Router.post(
       };
     },
     afterCreate: (createdArena) => {
-      distributeAnnouncementToAll(createdArena, { kind: "arena" });
+      distributeAnnouncementToAll(createdArena, {
+        kind: "arena",
+        includeCreator: true,
+        cooldownMs: 0,
+      });
     },
     formatResponse: (doc, req) => formatArenaDoc(doc, req.user.username.trim()),
   }),

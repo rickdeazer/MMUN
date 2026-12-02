@@ -59,6 +59,144 @@
   0%{}
   100%{background-position: 500% 1000%;}
 }
+.forgot-wrap {
+  width: 100%;
+  display: flex;
+  justify-content: center;
+  margin: 8px 0 12px;
+}
+.forgot-link-btn {
+  background: transparent;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  color: cyan;
+  font-size: 12.5px;
+  font-style: italic;
+  padding: 5px 14px;
+  border-radius: 15px;
+  cursor: pointer;
+}
+#resetPasswordModal {
+  display: none;
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.88);
+  z-index: 2000;
+  align-items: center;
+  justify-content: center;
+  padding: 12px;
+  box-sizing: border-box;
+}
+#resetPasswordModal.open {
+  display: flex;
+}
+.reset-shell {
+  width: 100%;
+  display: flex;
+  justify-content: center;
+}
+#resetCardWrapper {
+  padding: 0 0 14px;
+  width: 90%;
+  max-width: 420px;
+  border-radius: 25px;
+  box-shadow: inset 0 0 20px gray;
+  display: flex;
+  background: radial-gradient(circle at top center, rgba(11, 59, 0, 0.477), rgba(55, 47, 118, 0.322), black);
+  flex-direction: column;
+  animation: signupshadow 20s ease infinite;
+  border: solid 1px rgba(245, 245, 245, 0.671);
+  box-sizing: border-box;
+}
+#resetModalTitle {
+  margin-top: 12px;
+  width: 100%;
+  text-align: center;
+  user-select: none;
+  letter-spacing: 2px;
+  margin-bottom: 0;
+  font-size: 28px;
+  color: white;
+}
+#resetStatusMsg {
+  color: rgb(208, 28, 28);
+  font-family: "Trebuchet MS", sans-serif;
+  font-weight: normal;
+  text-align: center;
+  margin: 12px 14px 4px;
+  font-size: 13px;
+  min-height: 16px;
+}
+#resetStatusMsg.success {
+  color: rgb(0, 255, 47);
+}
+.reset-inputs-box {
+  background: rgba(0, 0, 0, 0.05);
+  display: flex;
+  flex-direction: column;
+  padding: 14px 10px 14px 15px;
+  border: 1px solid rgb(216, 211, 211);
+  align-items: center;
+  gap: 15px;
+  justify-content: center;
+  align-self: center;
+  border-radius: 25px;
+  width: 85%;
+  margin: 10px auto;
+  box-sizing: border-box;
+}
+.login-submit-clone {
+  align-self: center;
+  width: 55%;
+  font-size: 15px;
+  font-weight: bold;
+  color: white;
+  letter-spacing: 2px;
+  text-shadow: 0 0 8px black;
+  font-family: Arial, Helvetica, sans-serif;
+  background: radial-gradient(ellipse at bottom center, transparent, rgb(44, 43, 43), black);
+  height: 40px;
+  margin-top: 4px;
+  border-bottom-left-radius: 20px;
+  border-bottom-right-radius: 20px;
+  text-align: center;
+  background-color: rgba(255, 0, 0, 0.256);
+  border-top-left-radius: 50%;
+  border-top-right-radius: 50%;
+  background-blend-mode: darken;
+  padding: 0;
+  animation: submitbg 10s ease infinite alternate;
+  border: solid 2px rgb(176, 172, 172);
+  cursor: pointer;
+}
+.login-submit-clone:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.reset-actions-row {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 4px;
+}
+.reset-suggestions-wrap {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+}
+.reset-suggestion-btn {
+  background: transparent;
+  border: 1px solid rgba(255, 255, 255, 0.45);
+  color: cyan;
+  font-size: 12px;
+  padding: 4px 10px;
+  border-radius: 12px;
+  cursor: pointer;
+}
+.reset-hidden {
+  display: none !important;
+}
 
     </style>
   </head>
@@ -155,6 +293,11 @@
 
               <button id="SUBMIT-BTN" type="button">Submit</button>
             </div>
+            <div class="forgot-wrap">
+              <button type="button" id="forgotPasswordTrigger" class="forgot-link-btn">
+                Forgot password? Reset it
+              </button>
+            </div>
             <span class="createText"
               >If you don't have a MMUN account,<br><br> <a href="/signup">click me to create one first</a></span
             ><div id="FLOGO"></div>
@@ -178,6 +321,68 @@
     <div class="floating-container" id="blocked">
       <div class="floating-text">
         This site was blocked by cloud-based Terminal
+      </div>
+    </div>
+    <div id="resetPasswordModal" role="dialog" aria-modal="true" aria-labelledby="resetModalTitle">
+      <div class="reset-shell">
+        <div id="resetCardWrapper">
+          <div class="loads">
+            <h2 id="resetModalTitle">Reset Password</h2>
+          </div>
+          <h4 id="resetStatusMsg"></h4>
+
+          <div id="resetStep1" class="reset-inputs-box">
+            <div class="SIGNUP-INPUTS-DIVS">
+              <label for="resetUsername" class="SIGNUP-INPUTS-LABELS">Username</label>
+              <input type="text" id="resetUsername" class="SIGNUP-INPUTS" placeholder="Enter username..." autocomplete="username" />
+            </div>
+            <div id="resetUserSuggestions" class="reset-suggestions-wrap reset-hidden"></div>
+            <button type="button" id="checkResetUserBtn" class="login-submit-clone">Next</button>
+          </div>
+
+          <div id="resetStep2" class="reset-inputs-box reset-hidden">
+            <div class="SIGNUP-INPUTS-DIVS">
+              <label for="resetPhone" class="SIGNUP-INPUTS-LABELS">Phone</label>
+              <input type="tel" id="resetPhone" class="SIGNUP-INPUTS" placeholder="Enter phone..." autocomplete="tel" />
+            </div>
+            <button type="button" id="verifyResetPhoneBtn" class="login-submit-clone">Verify</button>
+          </div>
+
+          <div id="resetStepEmail" class="reset-inputs-box reset-hidden">
+            <div class="SIGNUP-INPUTS-DIVS">
+              <label for="resetEmail" class="SIGNUP-INPUTS-LABELS">Email</label>
+              <input type="email" id="resetEmail" class="SIGNUP-INPUTS" placeholder="Enter email..." autocomplete="email" />
+            </div>
+            <button type="button" id="sendResetCodeBtn" class="login-submit-clone">Send Code</button>
+          </div>
+
+          <div id="resetStepCode" class="reset-inputs-box reset-hidden">
+            <div class="SIGNUP-INPUTS-DIVS">
+              <label for="resetCodeInput" class="SIGNUP-INPUTS-LABELS">Code</label>
+              <input type="text" id="resetCodeInput" class="SIGNUP-INPUTS" maxlength="6" inputmode="numeric" placeholder="6-digit code" autocomplete="one-time-code" />
+            </div>
+            <button type="button" id="verifyResetCodeBtn" class="login-submit-clone">Confirm</button>
+            <button type="button" id="resendResetCodeBtn" class="forgot-link-btn">Resend code</button>
+          </div>
+
+          <div id="resetStepPassword" class="reset-inputs-box reset-hidden">
+            <div class="SIGNUP-INPUTS-DIVS">
+              <label for="resetNewPassword" class="SIGNUP-INPUTS-LABELS">Password</label>
+              <input type="password" id="resetNewPassword" class="SIGNUP-INPUTS" placeholder="New password..." autocomplete="new-password" />
+              <button type="button" class="viewPasswordBtn" id="toggleResetNewPw">👁️</button>
+            </div>
+            <div class="SIGNUP-INPUTS-DIVS">
+              <label for="resetConfirmPassword" class="SIGNUP-INPUTS-LABELS">Confirm</label>
+              <input type="password" id="resetConfirmPassword" class="SIGNUP-INPUTS" placeholder="Confirm password..." autocomplete="new-password" />
+              <button type="button" class="viewPasswordBtn" id="toggleResetConfirmPw">👁️</button>
+            </div>
+            <button type="button" id="confirmResetBtn" class="login-submit-clone">Save</button>
+          </div>
+
+          <div class="reset-actions-row">
+            <button type="button" id="closeResetModalBtn" class="forgot-link-btn">Back to Login</button>
+          </div>
+        </div>
       </div>
     </div>
     <footer id="incompatibleText">

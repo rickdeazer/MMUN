@@ -656,9 +656,8 @@ app.post("/profile/update/text", authenticate, async (req, res) => {
   }
 });
 app.get("/checkUsername", async (req, res) => {
-  console.log("hello")
   try {
-    const { username } = req.query;
+    const username = typeof req.query.username === "string" ? req.query.username.trim() : "";
 
     if (
       !username ||
@@ -678,6 +677,22 @@ app.get("/checkUsername", async (req, res) => {
   } catch (error) {
     console.error("Username check error:", error);
     res.status(500).json({ available: false });
+  }
+});
+
+app.get("/checkEmail", async (req, res) => {
+  try {
+    const email = typeof req.query.email === "string" ? req.query.email.trim().toLowerCase() : "";
+
+    if (!email || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      return res.json({ available: false, valid: false });
+    }
+
+    const existing = await userModel.findOne({ email }, { _id: 1 }).lean();
+    res.json({ available: !existing, valid: true });
+  } catch (error) {
+    console.error("Email check error:", error);
+    res.status(500).json({ available: false, valid: false });
   }
 });
 app.post("/interests/accept", authenticate, async (req, res) => {

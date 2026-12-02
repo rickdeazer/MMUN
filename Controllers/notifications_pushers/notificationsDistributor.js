@@ -131,7 +131,7 @@ export async function streamMarketingNotification({
 
   for await (const doc of cursor) {
     const token = typeof doc.fcmToken === "string" ? doc.fcmToken.trim() : "";
-    if (!token) continue;
+    if (!token || token === "null" || token === "undefined") continue;
     batch.push(token);
     if (batch.length >= 500) {
       await flushBatch(batch);
@@ -179,7 +179,7 @@ function buildCampaignFromContent(block, explicitKind) {
       redirectUrl: baseUrl ? `${baseUrl}/notics` : "/notics",
       isHeadsUp: true,
       images: extractArenaImages(block),
-      cooldownMs: 30 * 60 * 1000, // max 1 immediate arena push per 30 mins per user
+      cooldownMs: 0, // immediate broadcast reaches all users regardless of prior post cooldown
     };
   }
 
@@ -229,15 +229,31 @@ const distributeAnnouncementToAll = (block, options = {}) => {
         recentAuthorBroadcast.set(campaign.creator, Date.now());
       }
 
+      const shouldIncludeCreator =
+        typeof options.includeCreator === "boolean"
+          ? options.includeCreator
+          : campaign.kind === "arena";
+      const excludeUsernames = shouldIncludeCreator
+        ? []
+        : campaign.creator
+          ? [campaign.creator]
+          : [];
+      const cooldownMs =
+        typeof options.cooldownMs === "number" ? options.cooldownMs : campaign.cooldownMs;
+
       const stats = await streamMarketingNotification({
         title: campaign.title,
         message: campaign.message,
         redirectUrl: campaign.redirectUrl,
         isHeadsUp: campaign.isHeadsUp,
         images: campaign.images,
-        excludeUsernames: campaign.creator ? [campaign.creator] : [],
-        cooldownMs: campaign.cooldownMs,
+        excludeUsernames,
+        cooldownMs,
       });
+
+      console.log(
+        `[MarketingPush] ${campaign.kind} broadcast: ${stats.totalSent}/${stats.totalEligible} sent (failed: ${stats.totalFailed}, stale: ${stats.totalStale})`
+      );
 
       if (stats.totalSent > 0 && campaign.docId) {
         const TargetModel = campaign.kind === "arena" ? Arena : Posts;

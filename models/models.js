@@ -24,6 +24,23 @@ const userSchema = new mongoose.Schema(
       required: true,
       trim: true,
     },
+    email: {
+      type: String,
+      trim: true,
+      lowercase: true,
+    },
+    emailVerified: {
+      type: Boolean,
+      default: false,
+    },
+    resetTokenHash: {
+      type: String,
+      default: null,
+    },
+    resetTokenExpiresAt: {
+      type: Date,
+      default: null,
+    },
     gallaryLinks: {
       type: String,
     },
@@ -97,6 +114,14 @@ const userSchema = new mongoose.Schema(
 );
 userSchema.index({ Role: 1, feedScore: -1, _id: -1 }, { name: "feed_role_score_id" });
 userSchema.index({ updatedAt: 1 },{ name: "feed_updatedAt"     });
+userSchema.index(
+  { email: 1 },
+  {
+    unique: true,
+    partialFilterExpression: { email: { $type: "string" } },
+    name: "user_email_unique",
+  }
+);
 userSchema.index(
   { fcmToken: 1, lastMarketingPushAt: 1, lastSeen: 1 },
   {

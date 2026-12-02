@@ -1784,7 +1784,7 @@ if (!submitPost) {
 } else {
   // Function to attach the click handler (we'll reuse this)
   const attachUploadHandler = () => {
-    submitPost.onclick = function () {
+    submitPost.onclick = async function () {
       if (!postText?.value?.trim() && (!selectedFiles || selectedFiles.length === 0)) {
         alert("Add text or media first!");
         return;
@@ -1792,99 +1792,41 @@ if (!submitPost) {
 
       // IMPORTANT: Remove the event listener immediately to prevent double-click
       submitPost.onclick = null;  // ← blocks any further clicks
-
-      // Show overlay
-      const overlay = document.getElementById("uploadProgressOverlay");
-      const progressBar = document.getElementById("uploadProgressBar");
-      const percentText = document.getElementById("uploadPercent");
-      const progressText = document.getElementById("progress-text");
-
-      if (overlay) {
-        overlay.style.display = "flex";
-        if (progressBar) progressBar.style.width = "0%";
-        if (percentText) percentText.textContent = "0%";
-      }
-
       submitPost.disabled = true;
       submitPost.textContent = "Uploading....";
 
       const formData = new FormData();
       formData.append("description", postText.value.trim());
-
       selectedFiles.forEach(file => formData.append("media[]", file));
 
-      const xhr = new XMLHttpRequest();
-      xhr.open("POST", "/posts", true);
+      let succeeded = false;
+      try {
+        await window.uploadWithProgress({
+          url: "/posts",
+          method: "POST",
+          body: formData,
+          label: "Uploading to MMUN...",
+          liveNoticeType: "post",
+        });
+        succeeded = true;
 
-      xhr.upload.onprogress = event => {
-        if (event.lengthComputable && progressBar && percentText) {
-          let percent = Math.round((event.loaded / event.total) * 100);
-          if (percent > 95) percent = 95;
-          progressBar.style.width = percent + "%";
-          percentText.textContent = percent + "%";
-        }
-      };
+        renderPosts();
+        postText.value = "";
+        selectedFiles = [];
+        mediaWrapper.innerHTML = "";
+        mediaPreview.classList.add("hidden");
+        document.getElementById("mediaBtn")?.classList.remove("active");
 
-      xhr.upload.onload = () => {
-        if (progressBar && percentText) {
-          let current = 95;
-          const interval = setInterval(() => {
-            current += 1.2 + Math.random() * 2.5;
-            if (current >= 100) {
-              current = 100;
-              clearInterval(interval);
-              progressText.textContent = "Processing...";
-            }
-            progressBar.style.width = current + "%";
-            percentText.textContent = Math.floor(current) + "%";
-          }, 450);
-        }
-      };
-
-      xhr.onload = function () {
-        if (overlay) overlay.style.display = "none";
-        submitPost.disabled = false;
+        createPostSection.style.display = "none";
+        postsSection.style.display = "flex";
+        mainSection.style.display = "none";
+      } catch (err) {
+        alert(err.status ? `Post failed - Server status: ${err.status}` : (err.message || "Network error."));
+      } finally {
         submitPost.textContent = "Post";
-
-        // Re-attach the handler ONLY after upload is fully done
+        submitPost.disabled = succeeded;
         attachUploadHandler();
-
-        if (xhr.status >= 200 && xhr.status < 300) {
-          renderPosts();
-          sendAndroidNotification("Upload Complete!", "Your new post is now live.");
-          postText.value = "";
-          selectedFiles = [];
-          mediaWrapper.innerHTML = "";
-          mediaPreview.classList.add("hidden");
-          document.getElementById("mediaBtn")?.classList.remove("active");
-          submitPost.disabled = true; // your original disable-on-success
-
-          createPostSection.style.display = "none";
-          postsSection.style.display = "flex";
-          mainSection.style.display = "none";
-        } else {
-          alert(`Post failed - Server status: ${xhr.status}`);
-        }
-      };
-
-      xhr.onerror = () => {
-        if (overlay) overlay.style.display = "none";
-        submitPost.disabled = false;
-        submitPost.textContent = "Post";
-        attachUploadHandler(); // re-attach on error
-        alert("Network error.");
-      };
-
-      xhr.ontimeout = () => {
-        if (overlay) overlay.style.display = "none";
-        submitPost.disabled = false;
-        submitPost.textContent = "Post";
-        attachUploadHandler(); // re-attach on timeout
-        alert("Upload timed out.");
-      };
-
-      xhr.timeout = 120000;
-      xhr.send(formData);
+      }
     };
   };
 

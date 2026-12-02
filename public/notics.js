@@ -598,19 +598,17 @@ const Arenas = (() => {
         fd.append("images", file);
       });
 
-      const res = await fetch("/arenas", { method: "POST", body: fd });
-      const contentType = res.headers.get("content-type") || "";
-      if (!contentType.includes("application/json")) {
-        throw new Error(
-          res.status === 413
-            ? "Images are too large to upload together. Try fewer or smaller images."
-            : "Unexpected server response while posting arena. Please try again."
-        );
-      }
+      const result = await window.uploadWithProgress({
+        url: "/arenas",
+        method: "POST",
+        body: fd,
+        label: "Uploading Arena to MMUN...",
+        liveNoticeType: "arena",
+      });
 
-      const payload = await res.json();
-      if (!res.ok || payload?.success === false) {
-        throw new Error(payload?.error || "Could not post arena.");
+      const payload = result.data;
+      if (!payload || typeof payload !== "object") {
+        throw new Error("Unexpected server response while posting arena. Please try again.");
       }
 
       const createdArena = payload.data || payload;
@@ -635,7 +633,11 @@ const Arenas = (() => {
       _toast("Arena posted successfully!", "success");
     } catch (err) {
       console.error("Post Arena Error:", err);
-      _toast(err.message || "Could not post arena.", "error");
+      const errMsg =
+        err.status === 413
+          ? "Images are too large to upload together. Try fewer or smaller images."
+          : err.message || "Could not post arena.";
+      _toast(errMsg, "error");
     } finally {
       isSubmitting = false;
       if (postBtn) {

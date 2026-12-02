@@ -52,15 +52,19 @@
       .blink-caret::after { content: '|'; margin-left: 2px; animation: blink 1s infinite; color: rgb(2,91,11); font-weight: 300; }
       .field-error { color: #e53935; font-size: 12px; margin-top: 4px; display: none; }
       .hidden { display: none !important; }
-      #usernameStatus { font-size: 12px; margin-top: 5px; min-height: 16px; display: flex; align-items: center; gap: 6px; }
-      #usernameStatus .status-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
-      #usernameStatus.checking { color: #555; font-weight: 500; }
-      #usernameStatus.checking .status-dot { background: #888; animation: statusPulse 0.8s ease infinite alternate; }
-      #usernameStatus.available { color: greenyellow; font-weight: 600; }
-      #usernameStatus.available .status-dot { background: greenyellow; }
-      #usernameStatus.taken { color: rgb(250, 77, 77); font-weight: 600; }
-      #usernameStatus.taken .status-dot { background: red; }
+      #usernameStatus, #emailStatus { font-size: 12px; margin-top: 5px; min-height: 16px; display: flex; align-items: center; gap: 6px; }
+      #usernameStatus .status-dot, #emailStatus .status-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+      #usernameStatus.checking, #emailStatus.checking { color: #555; font-weight: 500; }
+      #usernameStatus.checking .status-dot, #emailStatus.checking .status-dot { background: #888; animation: statusPulse 0.8s ease infinite alternate; }
+      #usernameStatus.available, #emailStatus.available { color: greenyellow; font-weight: 600; }
+      #usernameStatus.available .status-dot, #emailStatus.available .status-dot { background: greenyellow; }
+      #usernameStatus.taken, #emailStatus.taken { color: rgb(250, 77, 77); font-weight: 600; }
+      #usernameStatus.taken .status-dot, #emailStatus.taken .status-dot { background: red; }
       @keyframes statusPulse { from{opacity:0.3} to{opacity:1} }
+      .otp-action-btn { margin-top: 10px; padding: 10px 18px; border-radius: 10px; border: 1px solid rgba(0,212,255,0.6); background: linear-gradient(90deg, #065f46, #0284c7); color: #fff; font-size: 13px; font-weight: 600; cursor: pointer; transition: opacity 0.2s, transform 0.2s; }
+      .otp-action-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+      #emailOtpSection { width: 100%; display: flex; flex-direction: column; align-items: center; margin-top: 10px; }
+      #emailOtpStatus { font-size: 12px; margin-top: 6px; min-height: 16px; text-align: center; }
       .searchable-select-wrap { position: relative; }
       .searchable-select-display { width: 100%; padding: 0 40px 0 14px; border: 1.5px solid #bdbdbd; border-radius: 8px; font-size: 15px; font-weight: 600; color: #1a1a1a; background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='%23333' d='M6 8L1 3h10z'/%3E%3C/svg%3E") no-repeat right 14px center; cursor: pointer; user-select: none; height: 48px; line-height: 48px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; box-sizing: border-box; transition: border-color 0.2s; }
       .searchable-select-display:hover { border-color: rgb(2,91,11); }
@@ -171,8 +175,24 @@
                 <small id="phoneError" class="field-error"></small>
               </div>
 
-              <!-- STEP 3: Password + Confirm -->
+              <!-- STEP 3: Email -->
               <div class="SIGNUP-INPUTS-DIVS step-3 hidden">
+                <label class="SIGNUP-INPUTS-LABELS blink-caret" for="emailS">Enter your email address</label>
+                <small>We will send a 6-digit verification code (valid for 10 minutes) to secure your account and password recovery</small>
+                <input class="SIGNUP-INPUTS" type="email" id="emailS" name="emailS" placeholder="e.g. name@example.com" autocomplete="email" />
+                <div id="emailStatus"></div>
+                <small id="emailError" class="field-error"></small>
+                <button type="button" id="sendEmailCodeBtn" class="otp-action-btn" disabled>Send 6-Digit Verification Code</button>
+                <div id="emailOtpSection" class="hidden">
+                  <input class="SIGNUP-INPUTS" type="text" id="emailOtpInput" maxlength="6" inputmode="numeric" placeholder="Enter 6-digit code" autocomplete="one-time-code" style="text-align:center; letter-spacing:4px; margin-top:6px;" />
+                  <button type="button" id="verifyEmailCodeBtn" class="otp-action-btn">Verify Code</button>
+                  <small id="emailOtpStatus"></small>
+                </div>
+                <input type="hidden" id="emailVerificationToken" name="emailVerificationToken" />
+              </div>
+
+              <!-- STEP 4: Password + Confirm -->
+              <div class="SIGNUP-INPUTS-DIVS step-4 hidden">
                 <label class="SIGNUP-INPUTS-LABELS blink-caret" for="passwordS">Create a password</label>
                 <small>Between 6 and 12 characters. Make it strong!</small>
                 <div class="flexEyeandInput">
@@ -194,8 +214,8 @@
                 <small id="confirmError" class="field-error"></small>
               </div>
 
-              <!-- STEP 4: Role -->
-              <div class="SIGNUP-INPUTS-DIVS step-4 hidden">
+              <!-- STEP 5: Role -->
+              <div class="SIGNUP-INPUTS-DIVS step-5 hidden">
                 <label class="SIGNUP-INPUTS-LABELS" for="Role">What is your role on campus?</label>
                 <small>This helps us personalise your experience on MMUN</small>
                 <div class="searchable-select-wrap">
@@ -215,8 +235,8 @@
                 <small id="roleError" class="field-error"></small>
               </div>
 
-              <!-- STEP 5: Course / Dept / Lecturer -->
-              <div class="SIGNUP-INPUTS-DIVS step-5 hidden">
+              <!-- STEP 6: Course / Dept / Lecturer -->
+              <div class="SIGNUP-INPUTS-DIVS step-6 hidden">
                 <div id="student-course-wrap">
                   <label class="SIGNUP-INPUTS-LABELS">Select your course of study</label>
                   <small>Choose the course you are currently enrolled in</small>
@@ -271,8 +291,8 @@
                 </div>
               </div>
 
-              <!-- STEP 6: Year / Experience -->
-              <div class="SIGNUP-INPUTS-DIVS step-6 hidden">
+              <!-- STEP 7: Year / Experience -->
+              <div class="SIGNUP-INPUTS-DIVS step-7 hidden">
                 <div id="student-year-wrap">
                   <label class="SIGNUP-INPUTS-LABELS">What year of study are you in?</label>
                   <small>Select your current academic year</small>
@@ -310,8 +330,8 @@
                 </div>
               </div>
 
-              <!-- STEP 7: Institution -->
-              <div class="SIGNUP-INPUTS-DIVS step-7 hidden">
+              <!-- STEP 8: Institution -->
+              <div class="SIGNUP-INPUTS-DIVS step-8 hidden">
                 <label class="SIGNUP-INPUTS-LABELS">Which institution are you at?</label>
                 <small>Select your university or college from the list below</small>
                 <div class="searchable-select-wrap">
@@ -325,8 +345,8 @@
                 <small id="campusError" class="field-error"></small>
               </div>
 
-              <!-- STEP 8: Date of Birth (typed day + dropdown month + typed year) -->
-              <div class="SIGNUP-INPUTS-DIVS step-8 hidden">
+              <!-- STEP 9: Date of Birth (typed day + dropdown month + typed year) -->
+              <div class="SIGNUP-INPUTS-DIVS step-9 hidden">
                 <label class="SIGNUP-INPUTS-LABELS">When were you born?</label>
                 <small>You must be at least 16 years old to join MMUN</small>
                 <div class="dob-row">
@@ -367,8 +387,8 @@
                 <small id="dobError" class="field-error"></small>
               </div>
 
-              <!-- STEP 9: Gender (now separate) -->
-              <div class="SIGNUP-INPUTS-DIVS step-9 hidden">
+              <!-- STEP 10: Gender (now separate) -->
+              <div class="SIGNUP-INPUTS-DIVS step-10 hidden">
                 <label class="SIGNUP-INPUTS-LABELS">Select your gender</label>
                 <small>This helps us personalise your MMUN experience. Default is Female.</small>
                 <input type="hidden" name="gender" id="genderValue" value="Female" />
@@ -380,8 +400,8 @@
                 <small id="genderError" class="field-error"></small>
               </div>
 
-              <!-- STEP 10: Profile Picture (now separate) -->
-              <div class="SIGNUP-INPUTS-DIVS profile-section step-10 hidden">
+              <!-- STEP 11: Profile Picture (now separate) -->
+              <div class="SIGNUP-INPUTS-DIVS profile-section step-11 hidden">
                 <label class="SIGNUP-INPUTS-LABELS profile-label">Upload your profile picture <span style="color:#f44336; font-size:0.9em;">(required)</span></label>
                 <p style="font-size:13px; color:#666; margin:4px 0 12px 0; line-height:1.5;">A clear, profile photo is what others will see in their feed. Make sure your face is visible and well-lit!</p>
                 <div class="neon-divider"></div>
@@ -568,6 +588,7 @@
           step: currentStep,
           username: document.getElementById('usernameS').value,
           phone: document.getElementById('phoneS').value,
+          email: document.getElementById('emailS').value,
           // passwords intentionally excluded
           role: document.getElementById('Role').value,
           course: document.getElementById('CourseS').value,
@@ -610,8 +631,17 @@
         document.getElementById('resume-banner').classList.remove('show');
 
         // Restore text fields
-        if (d.username) document.getElementById('usernameS').value = d.username;
+        if (d.username) {
+          const uEl = document.getElementById('usernameS');
+          uEl.value = d.username;
+          uEl.dispatchEvent(new Event('input'));
+        }
         if (d.phone) document.getElementById('phoneS').value = d.phone;
+        if (d.email) {
+          const eEl = document.getElementById('emailS');
+          eEl.value = d.email;
+          eEl.dispatchEvent(new Event('input'));
+        }
 
         // Restore role
         if (d.role) {
@@ -882,14 +912,14 @@
       }, 600);
 
       // ════════════════════════════════════════
-      // STEP MANAGEMENT — 10 steps
-      // 1=username 2=phone 3=pw+confirm 4=role
-      // 5=course/dept/lect 6=year/exp 7=campus
-      // 8=DOB 9=gender 10=profilepic
+      // STEP MANAGEMENT — 11 steps
+      // 1=username 2=phone 3=email 4=pw+confirm 5=role
+      // 6=course/dept/lect 7=year/exp 8=campus
+      // 9=DOB 10=gender 11=profilepic
       // ════════════════════════════════════════
       let currentStep = 1;
       let currentRole = 'Student';
-      const TOTAL_STEPS = 10;
+      const TOTAL_STEPS = 11;
 
       const nextBtn = document.getElementById("SUBMIT-BTN");
       const backBtn = document.getElementById("BACK-BTN");
@@ -902,12 +932,12 @@
         for (let i = 1; i <= TOTAL_STEPS; i++) { const el = getStepEl(i); if (el) el.classList.add('hidden'); }
         const el = getStepEl(step); if (el) el.classList.remove('hidden');
 
-        if (step === 5) {
+        if (step === 6) {
           document.getElementById('student-course-wrap').classList.toggle('hidden', currentRole !== 'Student');
           document.getElementById('deptworker-wrap').classList.toggle('hidden', currentRole !== 'Department Worker');
           document.getElementById('lecturer-wrap').classList.toggle('hidden', currentRole !== 'Lecturer');
         }
-        if (step === 6) {
+        if (step === 7) {
           document.getElementById('student-year-wrap').classList.toggle('hidden', currentRole !== 'Student');
           document.getElementById('experience-wrap').classList.toggle('hidden', currentRole === 'Student');
         }
@@ -1019,22 +1049,185 @@
       });
 
       // ════════════════════════════════════════
+      // EMAIL AVAILABILITY & 6-DIGIT OTP CHECK
+      // ════════════════════════════════════════
+      let emailCheckTimer = null;
+      let emailAvailable  = false;
+      let emailChecking   = false;
+      let emailVerified   = false;
+      let emailCooldownTimer = null;
+      let emailCooldownLeft = 0;
+
+      const sendEmailCodeBtn = document.getElementById("sendEmailCodeBtn");
+      const emailOtpSection = document.getElementById("emailOtpSection");
+      const emailOtpInput = document.getElementById("emailOtpInput");
+      const verifyEmailCodeBtn = document.getElementById("verifyEmailCodeBtn");
+      const emailOtpStatus = document.getElementById("emailOtpStatus");
+      const emailVerificationTokenInput = document.getElementById("emailVerificationToken");
+
+      function setEmailStatus(state, msg) {
+        const el = document.getElementById('emailStatus');
+        el.className = state;
+        el.textContent = '';
+        if (state) {
+          const dot = document.createElement('span');
+          dot.className = 'status-dot';
+          el.appendChild(dot);
+          el.appendChild(document.createTextNode(msg));
+        }
+      }
+
+      function setOtpStatus(msg, isOk) {
+        emailOtpStatus.textContent = msg || "";
+        emailOtpStatus.style.color = isOk ? "greenyellow" : "#ff6b6b";
+      }
+
+      function updateSendCodeBtnState() {
+        if (emailCooldownLeft > 0) {
+          sendEmailCodeBtn.disabled = true;
+          sendEmailCodeBtn.textContent = `Resend code in ${emailCooldownLeft}s`;
+          return;
+        }
+        sendEmailCodeBtn.textContent = emailOtpSection.classList.contains("hidden")
+          ? "Send 6-Digit Verification Code"
+          : "Resend Verification Code";
+        sendEmailCodeBtn.disabled = !(emailAvailable && !emailChecking && !emailVerified);
+      }
+
+      function startEmailCooldown(seconds = 60) {
+        clearInterval(emailCooldownTimer);
+        emailCooldownLeft = seconds;
+        updateSendCodeBtnState();
+        emailCooldownTimer = setInterval(() => {
+          emailCooldownLeft -= 1;
+          if (emailCooldownLeft <= 0) {
+            clearInterval(emailCooldownTimer);
+            emailCooldownLeft = 0;
+          }
+          updateSendCodeBtnState();
+        }, 1000);
+      }
+
+      document.getElementById("emailS").addEventListener("input", function () {
+        const v = this.value.trim().toLowerCase();
+        emailAvailable = false;
+        emailChecking = false;
+        emailVerified = false;
+        emailVerificationTokenInput.value = "";
+        emailOtpInput.value = "";
+        emailOtpSection.classList.add("hidden");
+        setOtpStatus("", true);
+        clearInterval(emailCooldownTimer);
+        emailCooldownLeft = 0;
+        updateSendCodeBtnState();
+        checkIfStepIsValid();
+
+        let msg = "";
+        if (!v) msg = "Email address is required";
+        else if (v.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)) msg = "Please enter a valid email address";
+        showError("emailError", msg); setEmailStatus('', '');
+        clearTimeout(emailCheckTimer);
+        if (msg) return;
+        emailChecking = true; setEmailStatus('checking', 'Checking email…'); updateSendCodeBtnState(); checkIfStepIsValid();
+        emailCheckTimer = setTimeout(() => {
+          fetch(`/checkEmail?email=${encodeURIComponent(v)}`)
+            .then(r => r.json())
+            .then(data => {
+              emailChecking = false; emailAvailable = !!(data.valid && data.available);
+              if (emailAvailable) { setEmailStatus('available', 'Email is available ✓ — verify it below'); showError('emailError', ''); }
+              else if (!data.valid) { setEmailStatus('taken', 'Invalid email format'); showError('emailError', 'Please enter a valid email address'); }
+              else { setEmailStatus('taken', 'This email is already registered'); showError('emailError', 'An account with this email already exists'); }
+              updateSendCodeBtnState();
+              checkIfStepIsValid();
+            })
+            .catch(() => { emailChecking = false; emailAvailable = false; setEmailStatus('taken', 'Could not verify email — please try again'); updateSendCodeBtnState(); checkIfStepIsValid(); });
+        }, 500);
+      });
+
+      sendEmailCodeBtn.addEventListener("click", async () => {
+        const email = document.getElementById("emailS").value.trim().toLowerCase();
+        if (!emailAvailable) return;
+        sendEmailCodeBtn.disabled = true;
+        sendEmailCodeBtn.textContent = "Sending code…";
+        setOtpStatus("", true);
+
+        try {
+          const res = await fetch("/api/send-verification-code", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ email, purpose: "signup" }),
+          });
+          const data = await res.json();
+          if (!res.ok || !data.ok) {
+            if (data.retryAfterSeconds) startEmailCooldown(data.retryAfterSeconds);
+            setOtpStatus(data.message || "Could not send code.", false);
+            updateSendCodeBtnState();
+            return;
+          }
+          emailOtpSection.classList.remove("hidden");
+          setOtpStatus(data.message || "Code sent! Check your inbox.", true);
+          startEmailCooldown(60);
+        } catch (err) {
+          setOtpStatus("Network error while sending code.", false);
+          updateSendCodeBtnState();
+        }
+      });
+
+      verifyEmailCodeBtn.addEventListener("click", async () => {
+        const email = document.getElementById("emailS").value.trim().toLowerCase();
+        const code = emailOtpInput.value.trim();
+        if (!/^\d{6}$/.test(code)) {
+          setOtpStatus("Please enter the 6-digit code from your email.", false);
+          return;
+        }
+        verifyEmailCodeBtn.disabled = true;
+        verifyEmailCodeBtn.textContent = "Verifying…";
+
+        try {
+          const res = await fetch("/api/verify-code", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ email, code, purpose: "signup" }),
+          });
+          const data = await res.json();
+          if (!res.ok || !data.ok || !data.verificationToken) {
+            setOtpStatus(data.message || "Invalid verification code.", false);
+            return;
+          }
+          emailVerified = true;
+          emailVerificationTokenInput.value = data.verificationToken;
+          clearInterval(emailCooldownTimer);
+          emailCooldownLeft = 0;
+          setEmailStatus("available", "Email verified ✓");
+          setOtpStatus("Code verified! You can continue.", true);
+          updateSendCodeBtnState();
+          checkIfStepIsValid();
+        } catch (err) {
+          setOtpStatus("Network error while verifying code.", false);
+        } finally {
+          verifyEmailCodeBtn.disabled = false;
+          verifyEmailCodeBtn.textContent = "Verify Code";
+        }
+      });
+
+      // ════════════════════════════════════════
       // VALIDATION
       // ════════════════════════════════════════
       function isCurrentStepValid() {
         const s = currentStep;
         if (s === 1) { const v = document.getElementById("usernameS").value.trim(); return v.length >= 4 && v.length <= 12 && /^[a-zA-Z0-9_-]+$/.test(v) && !usernameChecking && usernameAvailable; }
         if (s === 2) { return /^0(7|1)\d{8}$/.test(document.getElementById("phoneS").value.trim()); }
-        if (s === 3) { const pw = document.getElementById("passwordS").value; const cf = document.getElementById("passwordCS").value; return pw.length >= 6 && pw.length <= 12 && cf.length > 0 && pw === cf; }
-        if (s === 4) return !!document.getElementById("Role").value;
-        if (s === 5) {
+        if (s === 3) { const e = document.getElementById("emailS").value.trim().toLowerCase(); return e.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e) && !emailChecking && emailAvailable && emailVerified && !!emailVerificationTokenInput.value; }
+        if (s === 4) { const pw = document.getElementById("passwordS").value; const cf = document.getElementById("passwordCS").value; return pw.length >= 6 && pw.length <= 12 && cf.length > 0 && pw === cf; }
+        if (s === 5) return !!document.getElementById("Role").value;
+        if (s === 6) {
           if (currentRole === 'Student') { const v = document.getElementById('CourseS').value; if (v === 'Other') return document.getElementById('courseOtherInput').value.trim().length > 0; return !!v; }
           if (currentRole === 'Department Worker') return document.getElementById('deptworkerValue').value.trim().length > 0;
           if (currentRole === 'Lecturer') return document.getElementById('lecturerValue').value.trim().length > 0;
         }
-        if (s === 6) { if (currentRole === 'Student') return !!document.getElementById('Year').value; return document.getElementById('expHiddenValue').value.trim().length > 0; }
-        if (s === 7) return !!document.getElementById("Campus").value;
-        if (s === 8) {
+        if (s === 7) { if (currentRole === 'Student') return !!document.getElementById('Year').value; return document.getElementById('expHiddenValue').value.trim().length > 0; }
+        if (s === 8) return !!document.getElementById("Campus").value;
+        if (s === 9) {
           const day = parseInt(document.getElementById('dobDayInput').value);
           const month = document.getElementById('birthMonth').value;
           const year = parseInt(document.getElementById('dobYearInput').value);
@@ -1042,8 +1235,8 @@
           if (!day || day < 1 || day > 31 || !month || !year || yearStr.length < 4) return false;
           return validateDOB();
         }
-        if (s === 9) return !!document.getElementById("genderValue").value;
-        if (s === 10) return profilePicChosen;
+        if (s === 10) return !!document.getElementById("genderValue").value;
+        if (s === 11) return profilePicChosen;
         return false;
       }
 
@@ -1086,7 +1279,7 @@
         const pct = Math.round((step / TOTAL_STEPS) * 100);
         document.getElementById("progressPercent").textContent = pct + "%";
         document.getElementById("progressFill").style.width = pct + "%";
-        const labels = { 1:"User info",2:"Contact",3:"Account security",4:"Your role",5:"About you",6:"Experience",7:"Institution",8:"Date of birth",9:"Gender",10:"Almost done" };
+        const labels = { 1:"User info",2:"Phone",3:"Email",4:"Account security",5:"Your role",6:"About you",7:"Experience",8:"Institution",9:"Date of birth",10:"Gender",11:"Almost done" };
         document.getElementById("progressLabel").textContent = labels[step] || "Setting up";
       }
 
