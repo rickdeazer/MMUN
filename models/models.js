@@ -113,6 +113,10 @@ const userSchema = new mongoose.Schema(
   { strict: true, strictQuery: true, timestamps: true },
 );
 userSchema.index({ Role: 1, feedScore: -1, _id: -1 }, { name: "feed_role_score_id" });
+userSchema.index(
+  { Role: 1, Institution: 1, feedScore: -1, _id: -1 },
+  { name: "feed_role_inst_score_id" }
+);
 userSchema.index({ updatedAt: 1 },{ name: "feed_updatedAt"     });
 userSchema.index(
   { email: 1 },

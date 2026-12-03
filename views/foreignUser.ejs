@@ -598,12 +598,17 @@ function updateInterest(value = 'Interest', color = '', background = '', enBoole
 function exit(){
   let editBeacon = localStorage.getItem('editAuthBeacon') || null;
   if(editBeacon){
-    window.location.href = "/home";
     localStorage.removeItem("editAuthBeacon");
+    if (window.parent && window.parent !== window && typeof window.parent.closeForeignUserOverlay === "function") {
+      window.parent.closeForeignUserOverlay();
+    } else {
+      window.location.href = "/home";
+    }
+  } else if (window.parent && window.parent !== window && typeof window.parent.closeForeignUserOverlay === "function") {
+    window.parent.closeForeignUserOverlay();
   } else {
-    window.history.back()
+    window.history.back();
   }
-  
 }
 async function getFollowStatus() {
   const res = await fetch("/getFollowStatus", {

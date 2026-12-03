@@ -121,146 +121,92 @@ if (localStorage.getItem("backStyle")) {
 }
 let backStyle = Number(localStorage.getItem("backStyle"));
 
-const HOME_CACHE_KEY = "mmun_home_feed_cache_v1";
-const HOME_RESTORE_FLAG = "mmun_home_restore_pending";
-const HOME_CACHE_TTL_MS = 30 * 60 * 1000;
-let loadedUsers = [];
+let foreignOverlayEl = null;
+let foreignOverlayOpen = false;
 
-function saveHomepageCache() {
-  try {
-    if (!loadedUsers.length) return;
-    const activeTab =
-      typeof postsSection !== "undefined" && postsSection?.style?.display === "flex"
-        ? "posts"
-        : "people";
-    const payload = {
-      user: mainUser,
-      savedAt: Date.now(),
-      items: loadedUsers.slice(0, 300),
-      fetched: fetched.slice(0, 300),
-      cursor: feedState.cursor,
-      hasMore: feedState.hasMore,
-      basket: { ...basket },
-      scrollTop: mainSection ? mainSection.scrollTop : 0,
-      postsScrollTop:
-        typeof postsSection !== "undefined" && postsSection ? postsSection.scrollTop : 0,
-      activeTab,
-    };
-    sessionStorage.setItem(HOME_CACHE_KEY, JSON.stringify(payload));
-  } catch (_) {}
+function ensureForeignOverlay() {
+  if (foreignOverlayEl) return foreignOverlayEl;
+  foreignOverlayEl = document.createElement("div");
+  foreignOverlayEl.id = "mmunForeignOverlay";
+  foreignOverlayEl.style.cssText =
+    "display:none;position:fixed;inset:0;width:100%;height:100dvh;z-index:2147483000;background:#0a141d;";
+  document.body.appendChild(foreignOverlayEl);
+  return foreignOverlayEl;
 }
 
-function markHomepageForBackRestore() {
-  saveHomepageCache();
-  try {
-    sessionStorage.setItem(HOME_RESTORE_FLAG, "1");
-  } catch (_) {}
-}
-
-function isBackToHomepageNavigation() {
-  try {
-    if (/\/(login|signup)(?:[?#]|$)/i.test(document.referrer || "")) {
-      return false;
+function hideForeignUserOverlay() {
+  if (!foreignOverlayEl) return;
+  foreignOverlayEl.style.display = "none";
+  foreignOverlayEl.innerHTML = "";
+  foreignOverlayOpen = false;
+  if (typeof setAndroidHeaderColor === "function") {
+    if (mainSection && mainSection.scrollTop >= 100) {
+      setAndroidHeaderColor("#1B5A7B");
+    } else {
+      setAndroidHeaderColor("#276f35", 0);
     }
-    const navEntry = performance.getEntriesByType?.("navigation")?.[0];
-    if (navEntry) {
-      if (navEntry.type === "reload") return false;
-      if (navEntry.type === "back_forward") return true;
-    } else if (performance.navigation) {
-      if (performance.navigation.type === 1) return false;
-      if (performance.navigation.type === 2) return true;
-    }
-  } catch (_) {}
-  try {
-    return sessionStorage.getItem(HOME_RESTORE_FLAG) === "1";
-  } catch (_) {
-    return false;
   }
 }
 
-function restoreHomepageFromCache() {
-  try {
-    const raw = sessionStorage.getItem(HOME_CACHE_KEY);
-    sessionStorage.removeItem(HOME_RESTORE_FLAG);
-    if (!raw) return false;
-    const cached = JSON.parse(raw);
-    if (
-      !cached ||
-      cached.user !== mainUser ||
-      !Array.isArray(cached.items) ||
-      !cached.items.length ||
-      Date.now() - Number(cached.savedAt || 0) > HOME_CACHE_TTL_MS
-    ) {
-      return false;
-    }
-
-    if (cached.basket) {
-      basket.campus = cached.basket.campus || "All";
-      basket.course = cached.basket.course || "All";
-      basket.year = cached.basket.year || "All";
-      if (institutionSelect) {
-        institutionSelect.value = basket.campus;
-        checkerBg(institutionSelect);
-      }
-      if (courseSelect) {
-        courseSelect.value = basket.course;
-        checkerBg(courseSelect);
-      }
-      if (yearSelect) {
-        yearSelect.value = basket.year;
-        checkerBg(yearSelect);
-      }
-    }
-
-    fetched = Array.isArray(cached.fetched) ? cached.fetched.slice() : [];
-    feedState.cursor = cached.cursor ?? null;
-    feedState.hasMore = Boolean(cached.hasMore);
-    feedState.loading = false;
-
-    renderHomepage(cached.items);
-
-    const targetScroll = Number(cached.scrollTop || 0);
-    if (cached.activeTab === "posts" && typeof showPosts === "function") {
-      showPosts();
-      const pScroll = Number(cached.postsScrollTop || 0);
-      if (pScroll > 0 && postsSection) {
-        requestAnimationFrame(() => {
-          postsSection.scrollTop = pScroll;
-        });
-      }
-    } else if (targetScroll > 0 && mainSection) {
-      mainSection.scrollTop = targetScroll;
-      requestAnimationFrame(() => {
-        mainSection.scrollTop = targetScroll;
-        setTimeout(() => {
-          mainSection.scrollTop = targetScroll;
-        }, 60);
-      });
-    }
-    return true;
-  } catch (_) {
-    return false;
+window.closeForeignUserOverlay = function () {
+  if (!foreignOverlayOpen) return;
+  hideForeignUserOverlay();
+  if (history.state && history.state.mmunForeignOverlay) {
+    history.back();
   }
-}
+};
 
-window.addEventListener("pagehide", saveHomepageCache);
-
-window.addEventListener("pageshow", (event) => {
-  if (event.persisted) {
-    try {
-      sessionStorage.removeItem(HOME_RESTORE_FLAG);
-    } catch (_) {}
+window.addEventListener("popstate", () => {
+  if (foreignOverlayOpen && !(history.state && history.state.mmunForeignOverlay)) {
+    hideForeignUserOverlay();
   }
 });
 
+function openForeignUserOverlay(username) {
+  const overlay = ensureForeignOverlay();
+  overlay.innerHTML = `
+    <div id="mmunForeignLoader" style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#9fe8c0;font-family:Poppins,sans-serif;font-size:14px;">
+      Loading profile...
+    </div>
+    <iframe name="mmunForeignFrame" style="position:relative;z-index:1;width:100%;height:100%;border:none;display:block;background:transparent;"></iframe>
+  `;
+  const iframe = overlay.querySelector("iframe");
+  const loader = overlay.querySelector("#mmunForeignLoader");
+  iframe.addEventListener("load", () => {
+    if (loader) loader.style.display = "none";
+  });
+
+  overlay.style.display = "block";
+  foreignOverlayOpen = true;
+
+  const form = document.createElement("form");
+  form.method = "POST";
+  form.action = "/user";
+  form.target = "mmunForeignFrame";
+  form.style.display = "none";
+
+  const input = document.createElement("input");
+  input.type = "hidden";
+  input.name = "username";
+  input.value = username;
+  form.appendChild(input);
+
+  document.body.appendChild(form);
+  form.submit();
+  form.remove();
+
+  if (!(history.state && history.state.mmunForeignOverlay)) {
+    history.pushState({ mmunForeignOverlay: true, username }, "");
+  }
+}
+
 commentInput.hidden = true;
 function renderHomepage(arr) {
-  loadedUsers = Array.isArray(arr) ? arr.map((item) => ({ ...item })) : [];
   mainSection.innerHTML = ``;
   mainSection.appendChild(commentModal);
-  let isArray = loadedUsers?.[0]? true : false;
+  let isArray = arr?.[0]? true : false;
   if(isArray){
-    loadedUsers.forEach((u) => {
+    arr.forEach((u) => {
     let profileImg =
       u.profileLink && u.profileLink !== ""
         ? u.profileLink
@@ -366,9 +312,6 @@ function renderHomepage(arr) {
         callLike(true);
       }
       liked = liked == true? false: true;
-      u.liked = liked;
-      u.likesCount = currentLikes || 0;
-      saveHomepageCache();
     })
     if(u.viewsCount && typeof(u.viewsCount)=="number"){
     if (u.viewsCount < 2) {
@@ -454,9 +397,6 @@ function addHomepage(arr) {
     } else {
       fetched.push(u.username);
     }
-    const cachedCopy = { ...u };
-    loadedUsers.push(cachedCopy);
-    u = cachedCopy;
 
     let profileImg =
       u.profileLink && u.profileLink !== ""
@@ -560,9 +500,6 @@ function addHomepage(arr) {
         callLike(true);
       }
       liked = liked == true? false: true;
-      u.liked = liked;
-      u.likesCount = currentLikes || 0;
-      saveHomepageCache();
     })
     let vlabel = "";
     if (u.viewsCount < 2) {
@@ -660,7 +597,6 @@ function fetchHomepage(call = 'side') {
       feedState.loading = false;
 
       renderHomepage(data?.data);
-      saveHomepageCache();
 
       // your exact original updates/designer logic — untouched
       const updates = data?.updates?.updates;
@@ -723,7 +659,6 @@ function fetchOthers() {
       // ✅ update cursor immediately in .then, not in .finally
       feedState.cursor  = data.pagination.nextCursor;
       feedState.hasMore = data.pagination.hasNextPage;
-      saveHomepageCache();
 
       const updates = data?.updates?.updates;
       const Role    = data?.updates?.Role || "Student";
@@ -750,13 +685,9 @@ const searchUsers = () => {
     fetch(`/everyone/${filter}`)
       .then((res) => res.json())
       .then((data) => {
-        fetched = [];
-        feedState.cursor = null;
-        feedState.hasMore = false;
         renderHomepage(
           data.data.filter((u) => u.username.toLowerCase().includes(filter))
         );
-        saveHomepageCache();
       });
     searchInput.value = "";
   } else {
@@ -931,26 +862,9 @@ sendComment.addEventListener("click", (e) => {
       commentBody.scrollTop = commentBody.scrollHeight;
     });
 });
-if (!isBackToHomepageNavigation() || !restoreHomepageFromCache()) {
-  try {
-    sessionStorage.removeItem(HOME_RESTORE_FLAG);
-  } catch (_) {}
-  fetchHomepage('parent');
-}
+fetchHomepage('parent');
 const userOpener = (user) => { //also equals visitUser
-  markHomepageForBackRestore();
-  let form = document.createElement("form");
-  form.method = "POST";
-  form.action = "/user";
-
-  let input = document.createElement("input");
-  input.type = "hidden";
-  input.name = "username";
-  input.value = user;
-
-  form.appendChild(input);
-  document.body.appendChild(form);
-  form.submit();
+  openForeignUserOverlay(user);
 };
 let changeDisplay = (value, style) => {
   mainSection.style.opacity = 0.3;
@@ -1424,30 +1338,10 @@ function attachMoreMenuListeners(post) {
 }
 
 function openClickedUser(el, username) {
-  let form = el.querySelector("form");
-  if (!form) {
-    form = document.createElement("form");
-    form.method = "POST";
-    form.action = "/user";
-
-    const input = document.createElement("input");
-    input.type = "hidden";
-    input.name = "username";
-    input.value = username;
-
-    form.appendChild(input);
-    el.appendChild(form);
-  }
-
   // store data
   localStorage.setItem("forUsClicked", username);
   localStorage.setItem("pointerdown", username);
-
-  markHomepageForBackRestore();
-  // submit immediately (no extra click needed)
-  setTimeout(() => {
-    form.submit();
-  }, 200);
+  openForeignUserOverlay(username);
 }
 
 function showSaveToast() {
@@ -2140,18 +2034,7 @@ const endTime = lastDayOfMonth.getTime();
     });
   };
   function visitUser(data,Object){ //also equals openUser
-    markHomepageForBackRestore();
-    let form = document.createElement("form");
-    form.method = "POST";
-    form.action = "/user";
-
-    let input = document.createElement("input");
-    input.type = "hidden";
-    input.name = "username";
-    input.value = data;
-    form.appendChild(input);
-    Object.appendChild(form);
-    form.submit();
+    openForeignUserOverlay(data);
 };
 
 window.onFcmTokenReceived = async function(token) {
