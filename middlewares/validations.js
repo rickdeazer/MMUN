@@ -10,6 +10,8 @@ const authenticate = (req, res, next) => {
     errorParameters = {body: body };
   }
   if (!token) {
+    res.setHeader("X-MMUN-Auth", "unauthenticated");
+    res.setHeader("Cache-Control", "no-store");
     return res.render(page, errorParameters || { errors: ["Expired login token"] });
   }
   try {
@@ -18,17 +20,23 @@ const authenticate = (req, res, next) => {
     user.fcmToken = user.fcmToken || null;
     req.fcmToken = user.fcmToken && user.fcmToken.trim();
     req.user = user;
+    res.setHeader("X-MMUN-Auth", "authenticated");
     next();
   } catch (error) {
+    res.setHeader("X-MMUN-Auth", "unauthenticated");
+    res.setHeader("Cache-Control", "no-store");
     res.render(page, errorParameters || { errors: ["Expired login token"] });
   }
 };
 const sanity = (req, res, next) => {
   let body = req.user.username;
   const sanitized = sanitize(body);
-  sanitized
-    ? next()
-    : res.render("login", { errors: ["violations have been detected"] });
+  if (sanitized) {
+    return next();
+  }
+  res.setHeader("X-MMUN-Auth", "unauthenticated");
+  res.setHeader("Cache-Control", "no-store");
+  return res.render("login", { errors: ["violations have been detected"] });
 };
 
 const authenticateOptional = (req, res, next) => {
