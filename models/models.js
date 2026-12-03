@@ -108,6 +108,7 @@ const userSchema = new mongoose.Schema(
     favoriteBookPublic: { type: Boolean, default: false },
     favoriteMusicPublic: { type: Boolean, default: false },
     updatesIndexes: {type: [String], default: ['0','0','0','0']},
+    seenPostIds: { type: [String], default: [] },
     lastMarketingPushAt: { type: Date, default: null },
   },
   { strict: true, strictQuery: true, timestamps: true },
@@ -245,6 +246,7 @@ const arenaSchema = new mongoose.Schema({
   marketingNotifiedAt: { type: Date, default: null },
 }, { timestamps: true });
 arenaSchema.index({ marketingNotifiedAt: 1, date: 1, createdAt: -1 }, { name: "arena_marketing_idx" });
+arenaSchema.index({ createdAt: -1, _id: -1 }, { name: "arena_created_id" });
 
 const timetableSchema = new mongoose.Schema({
   title: { type: String, required: true },
@@ -290,6 +292,7 @@ const followersLbl = new mongoose.Schema({
   from: String,
   to: String,
 });
+followersLbl.index({ from: 1, to: 1 }, { name: "followers_from_to" });
 
 let followers = mongoose.model("Followers", followersLbl);
 
@@ -312,6 +315,11 @@ let PostsL = new mongoose.Schema({
   marketingNotifiedAt: { type: Date, default: null },
 });
 PostsL.index({ marketingNotifiedAt: 1, date: -1 }, { name: "post_marketing_idx" });
+PostsL.index({ date: -1, _id: -1 }, { name: "post_date_id" });
+PostsL.index({ createdAt: -1, _id: -1 }, { name: "post_created_id" });
+PostsL.index({ fromName: 1, date: -1 }, { name: "post_fromName_date" });
+PostsL.index({ likes: -1, date: -1 }, { name: "post_likes_date" });
+PostsL.index({ likedBy: 1, date: -1 }, { name: "post_likedBy_date" });
 
 const postCommentsL = new mongoose.Schema({
   postId: { type: String, required: true },
@@ -355,6 +363,9 @@ const postCommentSchema = new mongoose.Schema({
     default: Date.now,
   },
 });
+
+postCommentSchema.index({ postId: 1, time: 1 }, { name: "post_comments_postId_time" });
+postCommentSchema.index({ from: 1, time: -1 }, { name: "post_comments_from_time" });
 
 let postComments = mongoose.model("postComments", postCommentSchema);
 

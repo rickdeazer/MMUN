@@ -7,7 +7,7 @@ import {
   Arena, 
   Application,
   Announcement, 
-  Timetable 
+  Timetable,
 } from "../models/models.js";
 import { validateLogin, validateUser } from "../models/validation.js";
 import { authenticate, authenticateOptional, sanity } from "../middlewares/validations.js";
@@ -28,6 +28,11 @@ import fs from "fs";
 import { sendPushNotification } from "../Controllers/pushNotificationService.js";
 import {AuthWalk} from "../Controllers/AuthWalkThrough.js";
 import { getHomeFeed } from "../Controllers/feedController.js";
+import {
+  getPostsFeed,
+  markPostsSeen,
+} from "../Controllers/algorithms/posts/postsAlgorithm.js";
+import { getArenasFeed } from "../Controllers/algorithms/posts/arenasAlgorithm.js";
 import { createPostHandler } from "../Controllers/postingController.js";
 import distributeAnnouncementToAll from "../Controllers/notifications_pushers/notificationsDistributor.js";
 import {
@@ -419,40 +424,10 @@ function handleArenaImagesUpload(req, res, next) {
   });
 }
 
-Router.get("/arenas", authenticateArenaApi, async (req, res) => {
-  try {
-    const username = req.user.username.trim();
-    const { filter = "all", q = "" } = req.query;
-    const query = {};
+Router.post("/feed/posts", authenticateArenaApi, getPostsFeed);
+Router.post("/feed/posts/seen", authenticateArenaApi, markPostsSeen);
 
-    if (filter === "saved") {
-      query.inspiredBy = username;
-    } else if (filter === "attending") {
-      query.attendees = username;
-    }
-
-    const search = String(q || "").trim();
-    if (search) {
-      const rx = new RegExp(escapeRegex(search), "i");
-      query.$or = [
-        { title: rx },
-        { desc: rx },
-        { venue: rx },
-        { host: rx },
-        { targetAudience: rx },
-        { specialGuests: rx },
-      ];
-    }
-
-    const arenas = await Arena.find(query).sort({ createdAt: -1 }).limit(50).lean();
-    const hostPicMap = await buildHostPicMap(arenas);
-    const formatted = arenas.map((a) => formatArenaDoc(a, username, hostPicMap));
-    res.json({ success: true, arenas: formatted });
-  } catch (err) {
-    console.error("Get Arenas Error:", err);
-    res.status(500).json({ success: false, error: "Could not fetch arenas" });
-  }
-});
+Router.get("/arenas", authenticateArenaApi, getArenasFeed);
 
 Router.post(
   "/arenas",

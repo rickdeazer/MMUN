@@ -1302,3 +1302,37 @@
   transition: transform .3s ease;
 }
 #themeToggleBtn:hover { transform: scale(1.1) rotate(-12deg); }
+
+@keyframes load {
+  0% {}
+  65% {
+    transform: rotateZ(-1080deg) scale(1);
+    border-top-right-radius: 15px;
+    border-top-left-radius: 0px;
+    border-bottom-left-radius: 15px;
+    border-bottom-right-radius: 0px;
+  }
+  100% {}
+}
+
+.loads {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+
+.loadB {
+  width: 10px;
+  height: 20px;
+  background: none;
+  border-top-left-radius: 15px;
+  border-bottom-right-radius: 15px;
+  align-self: center;
+  border: none;
+  border-bottom: solid 2px rgb(17, 255, 0);
+  border-bottom-style: double;
+  border-top: solid 2px rgb(17, 255, 0);
+  border-top-style: double;
+  animation: load 1.5s ease infinite;
+  background: radial-gradient(#007bff, rgba(0, 0, 0, 0), rgba(0, 0, 0, 0));
+}

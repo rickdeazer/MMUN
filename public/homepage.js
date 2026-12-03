@@ -59,6 +59,64 @@ const tomorrowMidnight = new Date();
 tomorrowMidnight.setHours(24,0,0,0);
 let scrollValue = 1;
 const headerMenu = document.getElementById("HEADER-MENU-ICONS");
+const hiderBtn = document.getElementById("btnsHider");
+const menuItems = [
+  document.getElementById("addBtnCont"),
+  document.getElementById("champsBtnCont"),
+];
+menuItems.forEach((item) => {
+  if (!item) return;
+  item.style.display = "none";
+  item.classList.remove("show");
+});
+let menuOpen = false;
+if (hiderBtn) {
+  hiderBtn.addEventListener("click", () => {
+    openNav();
+  });
+}
+
+function closeHeaderMenu() {
+  openNav(false);
+}
+
+function openNav(forceOpen) {
+  menuOpen = typeof forceOpen === "boolean" ? forceOpen : !menuOpen;
+  const banner = document.getElementById("postsBanner");
+
+  if (menuOpen) {
+    if (banner) banner.style.display = "none";
+    headerMenu.style.width = "95%";
+    if (postsSection) postsSection.style.paddingTop = "141px";
+    filters.style.display = "none";
+    headerMenu.style.top = "100px";
+  } else {
+    headerMenu.style.width = "auto";
+    if (postsSection) postsSection.style.paddingTop = "89px";
+    if (banner) {
+      banner.style.display = "flex";
+      banner.style.opacity = 1;
+    }
+    if (mainSection.style.display === "grid") {
+      filters.style.display = "flex";
+      if (mainSection.scrollTop < 100) {
+        headerMenu.style.top = "180px";
+      }
+    }
+  }
+
+  menuItems.forEach((item) => {
+    if (!item) return;
+    if (menuOpen) {
+      item.style.display = "flex";
+      item.classList.add("show");
+    } else {
+      item.classList.remove("show");
+      item.style.display = "none";
+    }
+  });
+}
+
 let fetched = [];
 let exit = document.getElementById("exit");
 const audioClick = document.getElementById('click');
@@ -129,7 +187,7 @@ function ensureForeignOverlay() {
   foreignOverlayEl = document.createElement("div");
   foreignOverlayEl.id = "mmunForeignOverlay";
   foreignOverlayEl.style.cssText =
-    "display:none;position:fixed;inset:0;width:100%;height:100dvh;z-index:2147483000;background:#0a141d;";
+    "display:none;position:fixed;inset:0;width:100%;height:100dvh;z-index:2147483000;background:transparent;";
   document.body.appendChild(foreignOverlayEl);
   return foreignOverlayEl;
 }
@@ -164,17 +222,8 @@ window.addEventListener("popstate", () => {
 
 function openForeignUserOverlay(username) {
   const overlay = ensureForeignOverlay();
-  overlay.innerHTML = `
-    <div id="mmunForeignLoader" style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#9fe8c0;font-family:Poppins,sans-serif;font-size:14px;">
-      Loading profile...
-    </div>
-    <iframe name="mmunForeignFrame" style="position:relative;z-index:1;width:100%;height:100%;border:none;display:block;background:transparent;"></iframe>
-  `;
-  const iframe = overlay.querySelector("iframe");
-  const loader = overlay.querySelector("#mmunForeignLoader");
-  iframe.addEventListener("load", () => {
-    if (loader) loader.style.display = "none";
-  });
+  overlay.innerHTML =
+    '<iframe name="mmunForeignFrame" style="width:100%;height:100%;border:none;display:block;background:transparent;"></iframe>';
 
   overlay.style.display = "block";
   foreignOverlayOpen = true;
@@ -866,22 +915,27 @@ fetchHomepage('parent');
 const userOpener = (user) => { //also equals visitUser
   openForeignUserOverlay(user);
 };
+let alertHideTimeout = null;
 let changeDisplay = (value, style) => {
-  mainSection.style.opacity = 0.3;
   localStorage.setItem("backStyle", value);
   backStyle = value;
+
+  const useFixed = value === 0;
+  document.querySelectorAll(".MAIN-USERS-IMG").forEach((el) => {
+    el.classList.toggle("bg-fixed", useFixed);
+    el.classList.toggle("bg-local", !useFixed);
+    el.style.backgroundAttachment = useFixed ? "fixed" : "local";
+  });
+  if (body) {
+    body.style.backgroundAttachment = useFixed ? "fixed" : "local";
+  }
+
   alertDiv.style.display = "flex";
-  let x = 5;
-  let alertInterval = setInterval(() => {
-    x--;
-    alertDiv.innerHTML = `<span>Closing and Refreshing in: <span>${x}</span></span>Your Scroll Behaviour is now set to ${style}. Click on the logo again to toggle.`;
-  }, 1000);
-  setTimeout(() => {
-    mainSection.style.opacity = 1;
+  alertDiv.innerHTML = `<span>Scroll Behaviour: ${style}</span>Your Scroll Behaviour is now set to ${style}. Click on the logo again to toggle.`;
+  if (alertHideTimeout) clearTimeout(alertHideTimeout);
+  alertHideTimeout = setTimeout(() => {
     alertDiv.style.display = "none";
-    alertInterval = 0;
-    window.location.href = "/home";
-  }, 5000);
+  }, 2500);
 };
 logo.addEventListener("click", () => {
   if (backStyle) {
@@ -1049,47 +1103,88 @@ let addBtnCont = document.getElementById("addBtnCont");
 let selectedFiles = [];
 
 
+let savedPostsScrollY = 0;
+let savedPostsScrollTop = 0;
+let savedPeopleScrollTop = 0;
+
+function saveActiveTabScroll() {
+  if (mainSection && mainSection.style.display !== "none") {
+    savedPeopleScrollTop = mainSection.scrollTop || 0;
+  }
+  if (postsSection && postsSection.style.display !== "none") {
+    savedPostsScrollY = window.scrollY || document.documentElement.scrollTop || 0;
+    savedPostsScrollTop = postsSection.scrollTop || 0;
+  }
+}
+
 function showPosts (){
-   mainSection.style.display = "none";
+  saveActiveTabScroll();
+  closeHeaderMenu();
+  headerMenu.style.display = "flex";
+  mainSection.style.display = "none";
   postsSection.style.display = "flex";
   createPostSection.style.display = "none";
   championsSection.style.display = "none";
-  addBtnCont.style.display = "none";
   atTopsets();
   filters.style.display = 'none';
   headerMenu.style.top = "100px";
+
+  if (
+    !postsFeedState.loading &&
+    postsContainer.querySelectorAll(".POST-ITEM").length === 0
+  ) {
+    renderPosts();
+  } else {
+    const targetY = savedPostsScrollY;
+    const targetTop = savedPostsScrollTop;
+    window.scrollTo({ top: targetY, behavior: "instant" });
+    if (postsSection) postsSection.scrollTop = targetTop;
+    requestAnimationFrame(() => {
+      window.scrollTo({ top: targetY, behavior: "instant" });
+      if (postsSection) postsSection.scrollTop = targetTop;
+      observeVisiblePostsForHistory();
+      maybeFetchMorePosts();
+    });
+  }
 }
 
 function showChampions(){
-mainSection.style.display = "none";
+  saveActiveTabScroll();
+  closeHeaderMenu();
+  headerMenu.style.display = "none";
+  mainSection.style.display = "none";
   postsSection.style.display = "none";
   createPostSection.style.display = "none";
   championsSection.style.display = "block";
   filters.style.display = 'none';
-  headerMenu.style.top = "100px";
-  filters.style.display = 'none';
-  headerMenu.style.top = "100px";
 }
 function showCreatePosts(){
+  saveActiveTabScroll();
+  closeHeaderMenu();
+  headerMenu.style.display = "none";
   createPostSection.style.display = "block";
   mainSection.style.display = "none";
   postsSection.style.display = "none";
   championsSection.style.display = "none";
   filters.style.display = 'none';
-  headerMenu.style.top = "100px";
 }
 function showPeople (){
+  saveActiveTabScroll();
+  closeHeaderMenu();
+  headerMenu.style.display = "flex";
   mainSection.style.display = "grid";
   postsSection.style.display = "none";
   createPostSection.style.display = "none";
   championsSection.style.display = "none";
-  addBtnCont.style.display = "none";
   filters.style.display = 'flex';
-  headerMenu.style.top = "180px";
+  const prevBehavior = mainSection.style.scrollBehavior;
+  mainSection.style.scrollBehavior = "auto";
+  mainSection.scrollTop = savedPeopleScrollTop;
+  mainSection.style.scrollBehavior = prevBehavior;
+  headerMenu.style.top = savedPeopleScrollTop >= 100 ? "100px" : "180px";
 }
 
 champsBtn.addEventListener("click", () => {
-  openNav();
   showChampions();
 });
 
@@ -1370,232 +1465,460 @@ function showSaveToast() {
   }, 2500);
 }
 
+const POST_PAGE_SIZE = 8;
+const MAX_LOCAL_SEEN_HISTORY = 180;
+const SEEN_HISTORY_KEY = `mmun_seen_posts_${String(mainUser || "guest").trim()}`;
+let postsBannerInterval = null;
+let postsSeenFlushTimer = null;
+let pendingSeenToFlush = [];
+let postsViewObserver = null;
+const postsFeedState = {
+  seenIds: [],
+  seenSet: new Set(),
+  hasMore: true,
+  loading: false,
+};
+
+function getCrossSessionSeenIds() {
+  try {
+    const raw = localStorage.getItem(SEEN_HISTORY_KEY);
+    if (!raw) return [];
+    const arr = JSON.parse(raw);
+    return Array.isArray(arr) ? arr.slice(-MAX_LOCAL_SEEN_HISTORY) : [];
+  } catch {
+    return [];
+  }
+}
+
+function recordViewedPostIds(ids) {
+  if (!Array.isArray(ids) || !ids.length) return;
+  const existing = getCrossSessionSeenIds();
+  const merged = [...existing];
+  const set = new Set(existing);
+  let added = false;
+
+  for (const id of ids) {
+    const s = String(id || "").trim();
+    if (!s || set.has(s)) continue;
+    set.add(s);
+    merged.push(s);
+    pendingSeenToFlush.push(s);
+    added = true;
+  }
+
+  if (!added) return;
+  try {
+    localStorage.setItem(
+      SEEN_HISTORY_KEY,
+      JSON.stringify(merged.slice(-MAX_LOCAL_SEEN_HISTORY))
+    );
+  } catch {
+    // ignore storage quota issues
+  }
+
+  clearTimeout(postsSeenFlushTimer);
+  postsSeenFlushTimer = setTimeout(() => {
+    flushSeenPostsToServer(false);
+  }, 1500);
+}
+
+function flushSeenPostsToServer(useBeacon = false) {
+  if (!pendingSeenToFlush.length) return;
+  const batch = [...new Set(pendingSeenToFlush)].slice(0, 40);
+  pendingSeenToFlush = pendingSeenToFlush.slice(batch.length);
+
+  if (useBeacon && typeof navigator.sendBeacon === "function") {
+    try {
+      const blob = new Blob([JSON.stringify({ postIds: batch })], {
+        type: "application/json",
+      });
+      navigator.sendBeacon("/feed/posts/seen", blob);
+      return;
+    } catch {
+      // fallback to fetch below
+    }
+  }
+
+  fetch("/feed/posts/seen", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ postIds: batch }),
+    keepalive: useBeacon,
+  }).catch(() => {});
+}
+
+function observePostVisibility(postEl) {
+  if (!postEl || typeof IntersectionObserver === "undefined") return;
+  if (!postsViewObserver) {
+    postsViewObserver = new IntersectionObserver(
+      (entries) => {
+        if (!postsSection || getComputedStyle(postsSection).display === "none") {
+          return;
+        }
+        const newlyViewed = [];
+        for (const entry of entries) {
+          if (entry.isIntersecting && entry.target?.dataset?.postId) {
+            newlyViewed.push(entry.target.dataset.postId);
+            postsViewObserver.unobserve(entry.target);
+          }
+        }
+        if (newlyViewed.length) {
+          recordViewedPostIds(newlyViewed);
+        }
+      },
+      { root: null, threshold: 0.4 }
+    );
+  }
+  postsViewObserver.observe(postEl);
+}
+
+function observeVisiblePostsForHistory() {
+  if (!postsSection || getComputedStyle(postsSection).display === "none") return;
+  const cards = postsContainer.querySelectorAll(".POST-ITEM[data-post-id]");
+  const newlyViewed = [];
+  for (const card of cards) {
+    const rect = card.getBoundingClientRect();
+    if (rect.bottom > 0 && rect.top < window.innerHeight) {
+      newlyViewed.push(card.dataset.postId);
+    }
+  }
+  if (newlyViewed.length) recordViewedPostIds(newlyViewed);
+}
+
+window.addEventListener("pagehide", () => flushSeenPostsToServer(true));
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "hidden") {
+    flushSeenPostsToServer(true);
+  }
+});
+
+function createPostElement(postData, eagerImages = false) {
+  const post = document.createElement("div");
+  post.classList.add("POST-ITEM");
+  const postId = postData._id;
+  post.dataset.postId = postId;
+
+  const commentCount = Number(
+    postData.commentCount ??
+      (Array.isArray(postData.comments) ? postData.comments.length : 0)
+  );
+
+  let mediaArray = [];
+  if (Array.isArray(postData.mediaLinks))
+    mediaArray = postData.mediaLinks.filter(Boolean);
+  else if (
+    typeof postData.mediaLinks === "string" &&
+    postData.mediaLinks.trim()
+  )
+    mediaArray = [postData.mediaLinks.trim()];
+  else if (Array.isArray(postData.mediaLink))
+    mediaArray = postData.mediaLink.filter(Boolean);
+  else if (
+    typeof postData.mediaLink === "string" &&
+    postData.mediaLink.trim()
+  )
+    mediaArray = [postData.mediaLink.trim()];
+
+  let mediaHTML = "";
+  const mediaCount = mediaArray.length;
+  if (mediaCount > 0) {
+    const visibleMedia = mediaArray.slice(0, 4);
+    const extra = mediaCount - 4;
+    const isOneMedia = mediaArray.length === 1;
+
+    const bgStyle = mediaCount > 2
+      ? `style="background-image: url('${mediaArray[mediaArray.length - 1]}'); background-size: cover; background-position: center;"`
+      : "";
+
+    mediaHTML = `
+      <div ${bgStyle} class="fb-media media-${Math.min(mediaCount, 4)}">
+        ${visibleMedia
+          .map((src, index) => {
+            const isLast = index === 3 && extra > 0;
+            const isVideo = src.match(/\.(mp4|webm|ogg)$/i) ? "video-1" : "video-n";
+            return `
+              <div class="media-box ${isOneMedia ? `borderNone ${isVideo}` : ""} ${isLast ? "dark" : ""}">
+                ${
+                  src.match(/\.(mp4|webm|ogg)$/i)
+                    ? `<div id="loaderC" class="loads">
+                        <div class="loadB"></div>
+                      </div> <video class='${isOneMedia ? "oneMedia" : "notOneMedia"}' src="${src}" playsinline preload="metadata" loop data-index="${index}" onclick="${isOneMedia} ? pauserPlayer(this) : openMediaViewer(this,${isOneMedia})" style="width:100%; height:100%; object-fit:cover;"></video>`
+                    : `<img src="${src}" data-index="${index}" data-full="true" alt="Post media ${index + 1}" onclick="openMediaViewer(this)" loading="${eagerImages ? "eager" : "lazy"}"/>`
+                }
+                ${isLast ? `<div class="media-overlay">+${extra}</div>` : ""}
+              </div>
+            `;
+          })
+          .join("")}
+      </div>
+    `;
+  }
+
+  const likesCount = postData.likes ?? postData.likesCount ?? 0;
+  const likedByList = Array.isArray(postData.likedBy) ? postData.likedBy : [];
+  const isLiked = likedByList.includes(mainUser);
+  const hypeText = isLiked ? "LIKED" : "LIKE";
+  const safeAuthor = String(postData.fromName || "").replace(/'/g, "\\'");
+
+  post.innerHTML = `
+    <div class="POST-HEADER" onclick="visitUser('${safeAuthor}',this)"
+         style="display:flex;align-items:center;padding:10px 15px;">
+      <img class="profileImg" src="${postData.fromPic || "/default-avatar.png"}" alt="${postData.fromName || "User"}">
+      <div>
+        <strong>${postData.fromName || "Unknown"}</strong><br>
+        <small style="color:#aaa;">${postData.date || postData.createdAt ? timeAgo(postData.date || postData.createdAt) : "Just now"}</small>
+      </div>
+    </div>
+
+    <div class="POST-DESCRIPTION">
+      <p class="desc-text ${postData.description ? "" : "hidden"}">${postData.description || ""}</p>
+      <span class="see-more">See more</span>
+    </div>
+
+    <div class="POST-MEDIA">
+      ${mediaHTML}
+      <div class="media-viewer hidden">
+        <span class="nav left" onclick="navigateMedia(-1)">❮</span>
+        <img class="viewer-img" alt="Full screen media" />
+        <span class="nav right" onclick="navigateMedia(1)">❯</span>
+        <span class="close-viewer" onclick="closeMediaViewer()">✕</span>
+      </div>
+    </div>
+
+    <div class="POST-ACTIONS">
+      <button onClick="" class="like-btn ${isLiked ? "liked" : ""}"
+              data-post-id="${postId}"
+              data-liked="${isLiked}"
+              style="display:flex; align-items:center; gap:5px;">
+        <img class="truelikedImg ${isLiked ? "" : "hidden"}" src="/Assets/liked.png"/>
+        <img class="falselikedImg ${isLiked ? "hidden" : ""}" src="/Assets/unliked.png"/>
+        <span class="hypeText">${hypeText}</span><span class="pLikesCount" style="padding-right: 3px">${likesCount}</span>
+      </button>
+
+      <button class="comment-btn" style="display:flex;align-items:center;gap:5px;">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2z"></path>
+        </svg>
+        Insights <span class="comment-count">${commentCount}</span>
+      </button>
+
+      <button class="share-btn" data-post-id="${postId}" data-post-url="${window.location.origin}/post/${postId}" title="Share this post" style="display:flex;align-items:center;gap:5px;border:none;background:none;cursor:pointer;padding:5px;">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="18" cy="5" r="3"></circle>
+          <circle cx="6" cy="12" r="3"></circle>
+          <circle cx="18" cy="19" r="3"></circle>
+          <line x1="8.59" y1="13.51" x2="15.42" y2="17.49"></line>
+          <line x1="15.41" y1="6.51" x2="8.59" y2="10.49"></line>
+        </svg>
+        <span>Share</span>
+      </button>
+
+      <div class="more-wrapper" style="position: relative;">
+        <button class="more-btn" data-post-id="${postId}" style="font-size:18px;background:none;border:none;color:#aaa;cursor:pointer;padding:0 8px;">•••</button>
+        <div class="more-menu" data-post-id="${postId}">
+          <div class="more-menu-item save-post-btn">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
+              <path d="M17 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V7l-4-4zm-5 16c-1.66 0-3-1.34-3-3s1.34-3 3-3 3 1.34 3 3-1.34 3-3 3zm3-10H5V5h10v4z"/>
+            </svg>
+            Save post
+          </div>
+        </div>
+      </div>
+    </div>
+  `;
+  return post;
+}
+
+function appendPostsBatch(posts, eagerImages = false) {
+  const anchor =
+    document.getElementById("postsScrollSentinel") ||
+    document.getElementById("postsBottomLoader");
+  const frag = document.createDocumentFragment();
+  const createdEls = [];
+
+  for (const postData of posts) {
+    const idStr = String(postData._id || "");
+    if (!idStr || postsFeedState.seenSet.has(idStr)) continue;
+    postsFeedState.seenSet.add(idStr);
+    postsFeedState.seenIds.push(idStr);
+
+    const el = createPostElement(postData, eagerImages);
+    frag.appendChild(el);
+    createdEls.push(el);
+  }
+
+  if (anchor && anchor.parentNode === postsContainer) {
+    postsContainer.insertBefore(frag, anchor);
+  } else {
+    postsContainer.appendChild(frag);
+  }
+
+  for (const el of createdEls) {
+    observeThis(el);
+    observePostVisibility(el);
+    attachLikeListeners(el);
+    attachShareListeners(el);
+    attachMoreMenuListeners(el);
+  }
+}
+
+async function fetchMorePosts(isInitial = false) {
+  if (postsFeedState.loading || !postsFeedState.hasMore) return;
+  postsFeedState.loading = true;
+
+  const bottomLoader = document.getElementById("postsBottomLoader");
+  if (bottomLoader) bottomLoader.style.display = "flex";
+
+  try {
+    const res = await fetch("/feed/posts", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        seenIds: postsFeedState.seenIds,
+        seenHistory: getCrossSessionSeenIds(),
+        limit: POST_PAGE_SIZE,
+      }),
+    });
+    if (!res.ok) throw new Error(`HTTP error! status: ${res.status}`);
+
+    const data = await res.json();
+    const items = Array.isArray(data.items) ? data.items : [];
+    postsFeedState.hasMore = Boolean(data.hasMore);
+
+    if (items.length > 0) {
+      appendPostsBatch(items, isInitial);
+    } else if (isInitial) {
+      const emptyMsg = document.createElement("div");
+      emptyMsg.style.cssText = "color:#aaa;padding:24px;text-align:center;";
+      emptyMsg.textContent = "No posts yet. Be the first to share!";
+      if (bottomLoader && bottomLoader.parentNode === postsContainer) {
+        postsContainer.insertBefore(emptyMsg, bottomLoader);
+      } else {
+        postsContainer.appendChild(emptyMsg);
+      }
+    }
+  } catch (err) {
+    console.error("Failed to load posts:", err);
+    if (isInitial) {
+      const errMsg = document.createElement("div");
+      errMsg.className = "posts-load-error";
+      errMsg.style.cssText = "color:#ff4444;padding:20px;text-align:center;";
+      errMsg.textContent = "Failed to load posts. Please try again later.";
+      postsContainer.appendChild(errMsg);
+    }
+  } finally {
+    postsFeedState.loading = false;
+    if (bottomLoader) bottomLoader.style.display = "none";
+    requestAnimationFrame(() => maybeFetchMorePosts());
+  }
+}
+
+let postsSentinelObserver = null;
+
+function maybeFetchMorePosts() {
+  if (!postsSection || getComputedStyle(postsSection).display === "none") return;
+  if (postsFeedState.loading || !postsFeedState.hasMore) return;
+
+  const sentinel = document.getElementById("postsScrollSentinel");
+  if (sentinel) {
+    const rect = sentinel.getBoundingClientRect();
+    if (rect.top <= window.innerHeight + 1000) {
+      fetchMorePosts(false);
+      return;
+    }
+  }
+
+  if (
+    postsSection.scrollHeight > postsSection.clientHeight + 20 &&
+    postsSection.scrollTop + postsSection.clientHeight >=
+      postsSection.scrollHeight - 1000
+  ) {
+    fetchMorePosts(false);
+  }
+}
+
+function observePostsSentinel() {
+  const sentinel = document.getElementById("postsScrollSentinel");
+  if (!sentinel || typeof IntersectionObserver === "undefined") return;
+  if (postsSentinelObserver) postsSentinelObserver.disconnect();
+  postsSentinelObserver = new IntersectionObserver(
+    (entries) => {
+      if (entries.some((e) => e.isIntersecting)) {
+        maybeFetchMorePosts();
+      }
+    },
+    { root: null, rootMargin: "0px 0px 1000px 0px", threshold: 0 }
+  );
+  postsSentinelObserver.observe(sentinel);
+}
+
 async function renderPosts() {
+  savedPostsScrollY = 0;
+  savedPostsScrollTop = 0;
+  postsFeedState.seenIds = [];
+  postsFeedState.seenSet.clear();
+  postsFeedState.hasMore = true;
+  postsFeedState.loading = false;
+
+  if (postsBannerInterval) {
+    clearInterval(postsBannerInterval);
+    postsBannerInterval = null;
+  }
+
   postsContainer.innerHTML = `<div id="postsBanner" class="nothing">
           <div class="addItem" id="1"><a href="#">
             <img src="/uploads/gallery/users.png" alt=""></a>
           </div>
-
-
           <div class="addItem" id="2">
            <a href="#"><img src="/uploads/gallery/messages.png" alt=""></a>
           </div>
-
-
           <div class="addItem" id="3"><a href="#"><Img src="/uploads/gallery/interests.png"></Img></a>
-            
           </div>
-
           <div class="addItem" id="4">
            <a href="#"><img src="/uploads/gallery/notics.png" alt=""></a>
           </div>
-
           <div class="addItem" id="5">
            <a href="#"><img src="/uploads/gallery/jobs.png" alt=""></a>
           </div>
-
+        </div>
+        <div id="postsScrollSentinel" style="width:100%;height:1px;pointer-events:none;"></div>
+        <div id="postsBottomLoader" class="loads" style="display:flex;width:100%;height:56px;justify-content:center;align-items:center;margin:12px 0;">
+          <div class="loadB"></div>
         </div>`;
 
-  try {
-    const res = await fetch("/posts/data/false");
-    if (!res.ok) throw new Error(`HTTP error! status: ${res.status}`);
+  observePostsSentinel();
 
-    const posts = await res.json();
-
-    posts.sort((a, b) => {
-      const dateA = new Date(a.date || a.createdAt || 0);
-      const dateB = new Date(b.date || b.createdAt || 0);
-      return dateB - dateA;
-    });
-
-    for (const postData of posts) {
-      const post = document.createElement("div");
-      post.classList.add("POST-ITEM");
-      const postId = postData._id;
-      post.dataset.postId = postId;
-
-      let commentCount = 0;
-      try {
-        const commentsRes = await fetch("/obtain/commentsP", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ postId: postId }),
-        });
-
-        if (commentsRes.ok) {
-          const data = await commentsRes.json();
-          const commentsArray =
-            data.commentsData || data.comments || data.data || [];
-          commentCount = Array.isArray(commentsArray)
-            ? commentsArray.length
-            : 0;
+  const postsBanner = document.getElementById("postsBanner");
+  if (postsBanner) {
+    postsBanner.style.display = menuOpen ? "none" : "flex";
+    const items = postsBanner.children;
+    let itemScrollIndex = 0;
+    if (items.length > 0) {
+      postsBannerInterval = setInterval(() => {
+        if (
+          postsSection.style.display === "none" ||
+          postsBanner.style.display === "none"
+        ) {
+          return;
         }
-      } catch (err) {
-        console.warn(`Failed to load comments count for post ${postId}`, err);
-      }
-
-      let mediaArray = [];
-      if (Array.isArray(postData.mediaLinks))
-        mediaArray = postData.mediaLinks.filter(Boolean);
-      else if (
-        typeof postData.mediaLinks === "string" &&
-        postData.mediaLinks.trim()
-      )
-        mediaArray = [postData.mediaLinks.trim()];
-      else if (Array.isArray(postData.mediaLink))
-        mediaArray = postData.mediaLink.filter(Boolean);
-      else if (
-        typeof postData.mediaLink === "string" &&
-        postData.mediaLink.trim()
-      )
-        mediaArray = [postData.mediaLink.trim()];
-
-      let mediaHTML = "";
-      const mediaCount = mediaArray.length;
-      if (mediaCount > 0) {
-        const visibleMedia = mediaArray.slice(0, 4);
-        const extra = mediaCount - 4;
-        let isOneMedia= false;
-        if (mediaArray.length==1){
-          isOneMedia= true;
-        };
-
-        const bgStyle = mediaCount > 2
-          ? `style="background-image: url('${mediaArray[mediaArray.length - 1]}'); background-size: cover; background-position: center;"`
-          : "";
-
-      mediaHTML = `
-          <div ${bgStyle} class="fb-media media-${Math.min(mediaCount, 4)}">
-            ${visibleMedia  
-              .map((src, index) => {
-                const isLast = index === 3 && extra > 0;
-                const isVideo = src.match(/\.(mp4|webm|ogg)$/i)? 'video-1' : 'video-n';
-                return`
-                  <div class="media-box ${isOneMedia? `borderNone ${isVideo}`  :""} ${isLast ? "dark" : ""}">
-                    ${(src.match(/\.(mp4|webm|ogg)$/i))? `<div id="loaderC" class="loads">
-                <div class="loadB"></div>
-              </div> <video class='${isOneMedia? "oneMedia": "notOneMedia"}' src="${src}" playsinline preload="metadata" loop data-index="${index}" onclick="${isOneMedia}? pauserPlayer(this) : openMediaViewer(this,${isOneMedia})" style="width:100%; height:100%; object-fit:cover;"></video>`
-                        : `<img src="${src}" data-index="${index}" data-full="true" alt="Post media ${index + 1}" onclick="openMediaViewer(this)" loading="lazy"/>`
-                    }
-                    ${isLast ? `<div class="media-overlay">+${extra}</div>` : ""}
-                  </div>
-                `;
-              })
-              .join("")}
-          </div>
-        `;
-      };
-      const likesCount = postData.likes ?? postData.likesCount ?? 0;
-      let isLiked = false;
-      let hypeText =  "LIKE"
-      if(postData.likedBy.includes(mainUser)){
-        isLiked = true;
-        hypeText = "LIKED";
-      }
-
-      post.innerHTML = `
-        <div class="POST-HEADER" onclick="visitUser('${postData.fromName}',this)"
-             style="display:flex;align-items:center;padding:10px 15px;">
-          <img class="profileImg" src="${postData.fromPic || "/default-avatar.png"}" alt="${postData.fromName || "User"}">
-          <div>
-            <strong>${postData.fromName || "Unknown"}</strong><br>
-            <small style="color:#aaa;">${postData.date || postData.createdAt ? timeAgo(postData.date || postData.createdAt) : "Just now"}</small>
-          </div>
-        </div>
-    
-        <div class="POST-DESCRIPTION">
-          <p class="desc-text ${postData.description? "" : "hidden"}">${postData.description || ""}</p>
-          <span class="see-more">See more</span>
-        </div>
-    
-        <div class="POST-MEDIA">
-          ${mediaHTML}
-          <div class="media-viewer hidden">
-            <span class="nav left" onclick="navigateMedia(-1)">❮</span>
-            <img class="viewer-img" alt="Full screen media" />
-            <span class="nav right" onclick="navigateMedia(1)">❯</span>
-            <span class="close-viewer" onclick="closeMediaViewer()">✕</span>
-          </div>
-        </div>
-    
-        <div class="POST-ACTIONS";">
-                  <button onClick="" class="like-btn ${isLiked ? "liked" : ""}"
-                          data-post-id="${postId}"
-                          data-liked="${isLiked}"
-                          style="display:flex; align-items:center; gap:5px;">
-                          
-                          <img class="truelikedImg ${isLiked ? "" : "hidden"}" src="/Assets/liked.png"/>
-                          
-                          <img class="falselikedImg ${isLiked ? "hidden" : ""}" src="/Assets/unliked.png"/>
-                          </svg> 
-
-                      <span class="hypeText">${hypeText}</span><span class="pLikesCount" style="padding-right: 3px">${likesCount}</span>
-                  </button>
-    
-          <button class="comment-btn" style="display:flex;align-items:center;gap:5px;">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2z"></path>
-            </svg>
-            Insights <span class="comment-count">${commentCount}</span>
-          </button>
-
-          <button class="share-btn" data-post-id="${postId}" data-post-url="${window.location.origin}/post/${postId}" title="Share this post" style="display:flex;align-items:center;gap:5px;border:none;background:none;cursor:pointer;padding:5px;">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <circle cx="18" cy="5" r="3"></circle>
-              <circle cx="6" cy="12" r="3"></circle>
-              <circle cx="18" cy="19" r="3"></circle>
-              <line x1="8.59" y1="13.51" x2="15.42" y2="17.49"></line>
-              <line x1="15.41" y1="6.51" x2="8.59" y2="10.49"></line>
-            </svg>
-            <span>Share</span>
-          </button>
-    
-          <div class="more-wrapper" style="position: relative;">
-            <button class="more-btn" data-post-id="${postId}" style="font-size:18px;background:none;border:none;color:#aaa;cursor:pointer;padding:0 8px;">•••</button>
-            <div class="more-menu" data-post-id="${postId}">
-              <div class="more-menu-item save-post-btn">
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
-                  <path d="M17 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V7l-4-4zm-5 16c-1.66 0-3-1.34-3-3s1.34-3 3-3 3 1.34 3 3-1.34 3-3 3zm3-10H5V5h10v4z"/>
-                </svg>
-                Save post
-              </div>
-            </div>
-          </div>
-        </div>
-      `;
-      observeThis(post);
-      postsContainer.appendChild(post);
-      attachLikeListeners(post);
-      attachShareListeners(post);
-      attachMoreMenuListeners(post);
+        const scrollX = items[itemScrollIndex].offsetLeft;
+        postsBanner.scrollTo({ left: scrollX, behavior: "smooth" });
+        itemScrollIndex = (itemScrollIndex + 1) % items.length;
+      }, 3000);
     }
-
-        
-const postsBanner = document.getElementById("postsBanner");
-postsBanner.style.display = "flex"; /*important in hiding of the banner*/
-const items = postsBanner.children;
-let ItemScrollindex = 0;
-
-setInterval(() => {
-  const scrollX = items[ItemScrollindex].offsetLeft;
-
-  postsBanner.scrollTo({
-    left: scrollX,
-    behavior: "smooth"
-  });
-
-  ItemScrollindex = (ItemScrollindex + 1) % items.length;
-}, 3000);
-
-    postsSection.scrollTop = 0;
-  } catch (err) {
-    console.error("Failed to load posts:", err);
-    postsContainer.innerHTML = `<div style="color:#ff4444;padding:20px;text-align:center;">
-          Failed to load posts. Please try again later.
-      </div>`;
   }
+
+  postsSection.scrollTop = 0;
+  await fetchMorePosts(true);
 }
+
+// Preload initial posts batch in the background right when homepage opens
 renderPosts();
+
+if (postsSection) {
+  postsSection.addEventListener("scroll", maybeFetchMorePosts, { passive: true });
+}
+window.addEventListener("scroll", maybeFetchMorePosts, { passive: true });
 
 
 postsContainer.addEventListener("click", (e) => {
@@ -1739,13 +2062,11 @@ const addPostBtn = document.getElementById("addPostBtn");
 const cancelCreatePost = document.getElementById("cancelCreatePost");
 
 addPostBtn.addEventListener("click", () => {
-  openNav();
   showCreatePosts();
 });
 
 cancelCreatePost.addEventListener("click", () => {
-  createPostSection.style.display = "none";
-  mainSection.style.display = "grid";
+  showPeople();
 });
 
 function renderMediaPreview() {
@@ -1868,8 +2189,7 @@ if (!submitPost) {
         document.getElementById("mediaBtn")?.classList.remove("active");
 
         createPostSection.style.display = "none";
-        postsSection.style.display = "flex";
-        mainSection.style.display = "none";
+        showPosts();
       } catch (err) {
         alert(err.status ? `Post failed - Server status: ${err.status}` : (err.message || "Network error."));
       } finally {
@@ -1989,50 +2309,6 @@ lastDayOfMonth.setHours(23, 59, 59, 999);
 const endTime = lastDayOfMonth.getTime();
 
 
-  const hiderBtn = document.getElementById("btnsHider");
-
-  const menuItems = [
-    document.getElementById("addBtnCont"),
-    document.getElementById("champsBtnCont"),
-  ];
-
-  menuItems.forEach((item) => {
-    item.style.display = "none";
-    item.classList.remove("show");
-  });
-
-  let menuOpen = false;
-
-  hiderBtn.addEventListener("click", () => {
-  openNav();
-  });
-  function openNav (skip=false){
-      menuOpen = !menuOpen;
-      if (postsBanner.style.display === "flex") {
-          postsBanner.style.display = "none";
-          headerMenu.style.width = "95%";
-          postsSection.style.paddingTop = "141px";
-          filters.style.display = 'none';
-          headerMenu.style.top = "100px";
-          } else {
-          postsSection.style.paddingTop = "89px";
-          postsBanner.style.display = "flex";
-          postsBanner.style.opacity = 0;
-          headerMenu.style.width = "auto";
-          postsBanner.style.opacity = 1;
-          filters.style.display = 'flex';
-          headerMenu.style.top = "180px";
-          }
-    menuItems.forEach((item, index) => {
-      if (menuOpen) {
-        item.style.display = "flex";
-        item.classList.add("show");
-      } else {
-        item.classList.remove("show");
-        item.style.display = "none";
-      }
-    });
-  };
   function visitUser(data,Object){ //also equals openUser
     openForeignUserOverlay(data);
 };

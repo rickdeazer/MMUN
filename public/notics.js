@@ -84,11 +84,16 @@ const Notics = (() => {
 
 const Arenas = (() => {
   const MAX_IMAGES = 6;
+  const ARENA_PAGE_SIZE = 10;
 
   let activeFilter = "all"; // "all" | "saved" | "attending"
   let searchQuery = "";
   let searchTimer = null;
   let arenasList = [];
+  let seenArenaIds = [];
+  let seenArenaSet = new Set();
+  let arenasHasMore = false;
+  let isLoadingMoreArenas = false;
   let selectedFiles = []; // [{ file, objectUrl }]
   let hasSpecialGuests = false;
   let isSubmitting = false;
@@ -339,31 +344,126 @@ const Arenas = (() => {
     feed.appendChild(frag);
   }
 
+  function _syncArenaBottomLoader(feed, show) {
+    if (!feed) return;
+    let loader = document.getElementById("arenasBottomLoader");
+    if (show) {
+      if (!loader) {
+        loader = document.createElement("div");
+        loader.id = "arenasBottomLoader";
+        loader.className = "loads";
+        loader.style.cssText = "width:100%;height:56px;margin:12px 0;display:flex;justify-content:center;align-items:center;";
+        loader.innerHTML = `<div class="loadB"></div>`;
+      }
+      loader.style.display = "flex";
+      feed.appendChild(loader);
+    } else if (loader && loader.parentNode) {
+      loader.remove();
+    }
+  }
+
+  function _appendArenaCards(feed, items) {
+    const loader = document.getElementById("arenasBottomLoader");
+    const frag = document.createDocumentFragment();
+    items.forEach((arena) => {
+      frag.appendChild(_createArenaCard(arena));
+    });
+    if (loader && loader.parentNode === feed) {
+      feed.insertBefore(frag, loader);
+    } else {
+      feed.appendChild(frag);
+    }
+  }
+
   async function loadArenas() {
     const feed = document.getElementById("arenasFeed");
     if (!feed) return;
 
-    if (!feed.children.length) {
-      feed.innerHTML =
-        `<div style="padding:36px 16px;text-align:center;color:var(--text-accent);font-weight:600;width:100%;">` +
-        `Loading arenas…</div>`;
-    }
+    arenasList = [];
+    seenArenaIds = [];
+    seenArenaSet.clear();
+    arenasHasMore = false;
+    isLoadingMoreArenas = true;
+
+    feed.innerHTML =
+      `<div class="loads" style="width:100%;padding:36px 16px;display:flex;justify-content:center;align-items:center;">` +
+      `<div class="loadB"></div></div>`;
 
     try {
       const params = new URLSearchParams();
       params.set("filter", activeFilter);
+      params.set("limit", String(ARENA_PAGE_SIZE));
       if (searchQuery) params.set("q", searchQuery);
 
       const res = await fetch(`/arenas?${params.toString()}`);
       if (!res.ok) throw new Error("Failed to load arenas.");
       const payload = await res.json();
-      arenasList = Array.isArray(payload) ? payload : payload.arenas || [];
+      const items = Array.isArray(payload) ? payload : payload.arenas || [];
+      arenasHasMore = Boolean(payload?.hasMore);
+
+      for (const item of items) {
+        const idStr = String(item._id || "");
+        if (idStr && !seenArenaSet.has(idStr)) {
+          seenArenaSet.add(idStr);
+          seenArenaIds.push(idStr);
+          arenasList.push(item);
+        }
+      }
       _renderFeed(arenasList);
     } catch (err) {
       console.error("Load Arenas Error:", err);
       feed.innerHTML =
         `<div style="padding:36px 16px;text-align:center;color:#dc2626;font-weight:600;width:100%;">` +
         `Could not load arenas right now. Please try again.</div>`;
+    } finally {
+      isLoadingMoreArenas = false;
+    }
+  }
+
+  async function loadMoreArenas() {
+    if (!arenasHasMore || isLoadingMoreArenas) return;
+    const feed = document.getElementById("arenasFeed");
+    if (!feed) return;
+
+    isLoadingMoreArenas = true;
+    _syncArenaBottomLoader(feed, true);
+
+    try {
+      const params = new URLSearchParams();
+      params.set("filter", activeFilter);
+      params.set("limit", String(ARENA_PAGE_SIZE));
+      if (searchQuery) params.set("q", searchQuery);
+      if (seenArenaIds.length) {
+        params.set("seen", seenArenaIds.slice(-300).join(","));
+      }
+
+      const res = await fetch(`/arenas?${params.toString()}`);
+      if (!res.ok) throw new Error("Failed to load more arenas.");
+      const payload = await res.json();
+      const items = Array.isArray(payload) ? payload : payload.arenas || [];
+      arenasHasMore = Boolean(payload?.hasMore);
+
+      const fresh = [];
+      for (const item of items) {
+        const idStr = String(item._id || "");
+        if (idStr && !seenArenaSet.has(idStr)) {
+          seenArenaSet.add(idStr);
+          seenArenaIds.push(idStr);
+          arenasList.push(item);
+          fresh.push(item);
+        }
+      }
+
+      if (fresh.length) {
+        _appendArenaCards(feed, fresh);
+      } else {
+        arenasHasMore = false;
+      }
+    } catch (err) {
+      console.error("Load More Arenas Error:", err);
+    } finally {
+      isLoadingMoreArenas = false;
+      _syncArenaBottomLoader(feed, false);
     }
   }
 
@@ -768,6 +868,19 @@ const Arenas = (() => {
         }
       });
       feed.dataset.wired = "true";
+    }
+
+    const arenaScrollEl = document.getElementById("arenaMajor2");
+    if (arenaScrollEl && !arenaScrollEl.dataset.scrollWired) {
+      arenaScrollEl.addEventListener("scroll", () => {
+        if (
+          arenaScrollEl.scrollTop + arenaScrollEl.clientHeight >=
+          arenaScrollEl.scrollHeight - 600
+        ) {
+          loadMoreArenas();
+        }
+      });
+      arenaScrollEl.dataset.scrollWired = "true";
     }
 
     const savedBtn = document.getElementById("savedArenasBtn");
