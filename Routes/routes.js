@@ -40,9 +40,39 @@ import {
   verifyPhoneForReset,
   resetPasswordHandler,
 } from "../Controllers/auth/passwordResetController.js";
+import {
+  globalLimiter,
+  loginLimiter,
+  signupLimiter,
+  authResetLimiter,
+  otpLimiter,
+  searchLimiter,
+  writeLimiter,
+} from "../middlewares/rateLimiter.js";
 const Router = express.Router();
 let errors = [];
 const APP_URL = process.env.PRODUCTION_URL;
+Router.use(globalLimiter);
+Router.use(["/checkUsername", "/checkEmail"], searchLimiter);
+Router.use(
+  [
+    "/posts",
+    "/upload-image",
+    "/profile/update/text",
+    "/toggleFollow",
+    "/toggleLike",
+    "/comments",
+    "/post/comments",
+    "/post/commentsP",
+    "/deleteComment",
+    "/interests/accept",
+    "/interests/decline",
+    "/updateYear",
+    "/fcmTokenUpdater",
+    "/api/groups",
+  ],
+  writeLimiter,
+);
 Router.get("/",authenticate, sanity, unreadFinder);
 Router.get("/login", (req, res) => {
   res.render("login", { errors });
@@ -61,7 +91,7 @@ Router.get("/interests", authenticate, (req, res) => {
   res.render("interests", { user: req.user });
 });
 Router.get("/home", authenticate, sanity, unreadFinder);
-Router.post("/signup", upload.single("profilePic"), (req, res) => {
+Router.post("/signup", signupLimiter, upload.single("profilePic"), (req, res) => {
   validateUser(req, res);
 });
 
@@ -94,7 +124,7 @@ Router.get("/logout", authenticate, (req, res) => {
   });
   res.render("login", { errors: ["You Logged Out"] });
 });
-Router.post("/login", async (req, res) => {
+Router.post("/login", loginLimiter, async (req, res) => {
   const Login = await validateLogin(req.body, res);
   if (Login.status == "success") {
     const { token, user } = Login;
@@ -125,13 +155,13 @@ Router.post("/login", async (req, res) => {
   }
 });
 
-Router.post("/api/send-verification-code", sendVerificationCodeHandler);
-Router.post("/api/verify-code", verifyCodeHandler);
-Router.get("/auth/forgot-password/suggest-usernames", suggestUsernamesForReset);
-Router.post("/auth/forgot-password/check-username", checkUsernameForReset);
-Router.post("/auth/forgot-password/verify-phone", verifyPhoneForReset);
-Router.post("/auth/forgot-password/reset", resetPasswordHandler);
-Router.post("/sendInterest", authenticate, async (req, res) => { 
+Router.post("/api/send-verification-code", otpLimiter, sendVerificationCodeHandler);
+Router.post("/api/verify-code", otpLimiter, verifyCodeHandler);
+Router.get("/auth/forgot-password/suggest-usernames", searchLimiter, suggestUsernamesForReset);
+Router.post("/auth/forgot-password/check-username", authResetLimiter, checkUsernameForReset);
+Router.post("/auth/forgot-password/verify-phone", authResetLimiter, verifyPhoneForReset);
+Router.post("/auth/forgot-password/reset", authResetLimiter, resetPasswordHandler);
+Router.post("/sendInterest", writeLimiter, authenticate, async (req, res) => { 
   const isExisting = await interests.findOne({
     from: req.user.username,
     to: req.body.foreignUser,
@@ -184,7 +214,7 @@ Router.get("/blog/edit",authenticate, async(req,res)=>{
 
 Router.post("/homepage", authenticate, getHomeFeed);
 Router.post("/others",   authenticate, getHomeFeed);
-Router.post("/likeUserProfile", authenticate, async (req, res) => {
+Router.post("/likeUserProfile", writeLimiter, authenticate, async (req, res) => {
   const mainUser = req.user.username;
   const { viewedUser, likeMode } = req.body;
 
@@ -228,7 +258,7 @@ Router.post("/likeUserProfile", authenticate, async (req, res) => {
     }
   }
 });
-Router.get("/everyone/:username", authenticate, async (req, res) => {
+Router.get("/everyone/:username", searchLimiter, authenticate, async (req, res) => {
   try {
     const searchString = req.params.username;
 
@@ -426,6 +456,7 @@ Router.get("/arenas", authenticateArenaApi, async (req, res) => {
 
 Router.post(
   "/arenas",
+  writeLimiter,
   authenticateArenaApi,
   handleArenaImagesUpload,
   createPostHandler({
@@ -498,7 +529,7 @@ Router.post(
   }),
 );
 
-Router.get("/arenas/search", authenticateArenaApi, async (req, res) => {
+Router.get("/arenas/search", searchLimiter, authenticateArenaApi, async (req, res) => {
   try {
     const username = req.user.username.trim();
     const { q = "" } = req.query;
@@ -544,7 +575,7 @@ Router.get("/arenas/:arenaId", authenticateArenaApi, async (req, res) => {
   }
 });
 
-Router.post("/arenas/:arenaId/join", authenticateArenaApi, async (req, res) => {
+Router.post("/arenas/:arenaId/join", writeLimiter, authenticateArenaApi, async (req, res) => {
   try {
     if (!isValidObjectId(req.params.arenaId)) {
       return res.status(400).json({ error: "Invalid arena ID" });
@@ -567,7 +598,7 @@ Router.post("/arenas/:arenaId/join", authenticateArenaApi, async (req, res) => {
   }
 });
 
-Router.delete("/arenas/:arenaId/join", authenticateArenaApi, async (req, res) => {
+Router.delete("/arenas/:arenaId/join", writeLimiter, authenticateArenaApi, async (req, res) => {
   try {
     if (!isValidObjectId(req.params.arenaId)) {
       return res.status(400).json({ error: "Invalid arena ID" });
@@ -590,7 +621,7 @@ Router.delete("/arenas/:arenaId/join", authenticateArenaApi, async (req, res) =>
   }
 });
 
-Router.post("/arenas/:arenaId/inspire", authenticateArenaApi, async (req, res) => {
+Router.post("/arenas/:arenaId/inspire", writeLimiter, authenticateArenaApi, async (req, res) => {
   try {
     if (!isValidObjectId(req.params.arenaId)) {
       return res.status(400).json({ error: "Invalid arena ID" });
@@ -613,7 +644,7 @@ Router.post("/arenas/:arenaId/inspire", authenticateArenaApi, async (req, res) =
   }
 });
 
-Router.delete("/arenas/:arenaId/inspire", authenticateArenaApi, async (req, res) => {
+Router.delete("/arenas/:arenaId/inspire", writeLimiter, authenticateArenaApi, async (req, res) => {
   try {
     if (!isValidObjectId(req.params.arenaId)) {
       return res.status(400).json({ error: "Invalid arena ID" });
@@ -638,7 +669,7 @@ Router.delete("/arenas/:arenaId/inspire", authenticateArenaApi, async (req, res)
 
 // --- ANNOUNCEMENTS ROUTES ---
 
-Router.post("/announcements", authenticate, upload.single("image"), async (req, res) => {
+Router.post("/announcements", writeLimiter, authenticate, upload.single("image"), async (req, res) => {
   try {
     const { title, body, endsAt } = req.body;
     let imageUrl = "";
@@ -667,7 +698,7 @@ Router.post("/announcements", authenticate, upload.single("image"), async (req, 
   }
 });
 
-Router.post("/announcements/:announcementId/keep", authenticate, async (req, res) => {
+Router.post("/announcements/:announcementId/keep", writeLimiter, authenticate, async (req, res) => {
   try {
     await Announcement.findByIdAndUpdate(req.params.announcementId, { $addToSet: { keptBy: req.user.username } });
     res.json({ message: "Kept" });
@@ -677,7 +708,7 @@ Router.post("/announcements/:announcementId/keep", authenticate, async (req, res
   }
 });
 
-Router.delete("/announcements/:announcementId/keep", authenticate, async (req, res) => {
+Router.delete("/announcements/:announcementId/keep", writeLimiter, authenticate, async (req, res) => {
   try {
     await Announcement.findByIdAndUpdate(req.params.announcementId, { $pull: { keptBy: req.user.username } });
     res.json({ message: "Unkepped" });
@@ -699,7 +730,7 @@ Router.get("/timetables", authenticate, async (req, res) => {
   }
 });
 
-Router.post("/timetables", authenticate, async (req, res) => {
+Router.post("/timetables", writeLimiter, authenticate, async (req, res) => {
   try {
     const { title, description, runsTill } = req.body;
     const timetable = await Timetable.create({
@@ -715,16 +746,16 @@ Router.post("/timetables", authenticate, async (req, res) => {
   }
 });
 
-Router.post("/subscribe/announcer", async (req, res) => {
+Router.post("/subscribe/announcer", writeLimiter, async (req, res) => {
   // Logic for subscribing to an announcer
   res.json({ message: "Subscribed" });
 });
 
-Router.post("/follow/:targetUserId", async (req, res) => {
+Router.post("/follow/:targetUserId", writeLimiter, async (req, res) => {
   res.json({ message: "Now following" });
 });
 
-Router.post("/feedback/page/vote",authenticate, async (req,res)=>{
+Router.post("/feedback/page/vote", writeLimiter, authenticate, async (req,res)=>{
   const { vote, page } = req.body.voteData;
   const statusOfVote = await feedback.find({ username: req.user.username, page });
   if (!statusOfVote.length){
@@ -790,6 +821,7 @@ function cleanStr(v) {
 // ─────────────────────────────────────────────────────────────────────────────
 Router.post(
   "/upload-signature",
+  writeLimiter,
   authenticate,
   upload.single("image"),   // reuse your existing multer upload instance
   async (req, res) => {
@@ -848,7 +880,7 @@ Router.post(
 // Body: JSON (see payload below)
 // Returns: { success, message }
 // ─────────────────────────────────────────────────────────────────────────────
-Router.post("/apply", authenticate, async (req, res) => {
+Router.post("/apply", writeLimiter, authenticate, async (req, res) => {
   try {
     const u = req.user; // set by authenticate middleware
 
@@ -1052,7 +1084,7 @@ Router.get("/applications", authenticate, async (req, res) => {
 // PATCH /applications/:id/status
 // Body: { status: "reviewing" | "accepted" | "rejected" }
 // ─────────────────────────────────────────────────────────────────────────────
-Router.patch("/applications/:id/status", authenticate, async (req, res) => {
+Router.patch("/applications/:id/status", writeLimiter, authenticate, async (req, res) => {
   try {
     if (req.user.Role !== "Founder" && req.user.Role !== "Admin") {
       return res.status(403).json({ success: false, message: "Access denied" });
