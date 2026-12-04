@@ -50,35 +50,767 @@ function _hideModal(id) {
 /* ── Notics (system / social notifications) ─────────────── */
 
 const Notics = (() => {
-
-  function viewArena(btn, arenaId) {
-    Arenas.viewArena(btn, arenaId);
+  function _getCurrentUser() {
+    const nameEl = document.querySelector("#HEADER-USERNAME h3");
+    return (nameEl?.textContent || "Comrade").trim() || "Comrade";
   }
 
-  function viewFriendRequest(btn, senderId) {
-    alert(`Viewing friend request from: ${senderId}`);
+  function _keys() {
+    const suffix = _getCurrentUser().toLowerCase().replace(/[^a-z0-9_-]/g, "_");
+    return {
+      items: `mmun_notics_items_${suffix}`,
+      settings: `mmun_notics_settings_${suffix}`,
+    };
   }
 
-  function viewEvent(btn, arenaId) {
-    Arenas.viewArena(btn, arenaId);
+  function _esc(val) {
+    return String(val ?? "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
   }
 
-  async function followBack(btn, targetUserId) {
-    btn.disabled = true;
+  function _toast(msg, type = "info") {
+    const existing = document.getElementById("arenas-floating-toast");
+    if (existing) existing.remove();
+    const el = document.createElement("div");
+    el.id = "arenas-floating-toast";
+    el.textContent = msg;
+    el.style.cssText =
+      "position:fixed;bottom:24px;left:50%;transform:translateX(-50%);z-index:10050;" +
+      "max-width:90vw;text-align:center;padding:11px 18px;border-radius:10px;color:#fff;" +
+      "font-weight:600;font-size:14px;pointer-events:none;" +
+      `background:${type === "error" ? "#dc2626" : type === "success" ? "#059669" : "#1d4ed8"};` +
+      "box-shadow:0 4px 16px rgba(0,0,0,0.35);";
+    document.body.appendChild(el);
+    setTimeout(() => el.remove(), 2900);
+  }
+
+  function _partyArenaBannerSvg() {
+    const svg = `
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 280">
+        <defs>
+          <linearGradient id="partyBg" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="#1e1b4b"/>
+            <stop offset="55%" stop-color="#7c2d12"/>
+            <stop offset="100%" stop-color="#065f46"/>
+          </linearGradient>
+        </defs>
+        <rect width="800" height="280" fill="url(#partyBg)"/>
+        <circle cx="690" cy="65" r="85" fill="#f59e0b" fill-opacity="0.22"/>
+        <circle cx="110" cy="230" r="95" fill="#10b981" fill-opacity="0.2"/>
+        <text x="36" y="74" fill="#fde68a" font-family="system-ui, sans-serif" font-size="16" font-weight="800">CAMPUS ARENA · FRIDAY 8:00 PM</text>
+        <text x="36" y="132" fill="#ffffff" font-family="Georgia, serif" font-size="38" font-weight="700">Neon Rooftop Birthday Bash</text>
+        <text x="36" y="176" fill="#e2e8f0" font-family="system-ui, sans-serif" font-size="20">Student Pavillion Rooftop · Live DJ, Cake &amp; Photo Booth</text>
+        <rect x="36" y="206" width="220" height="40" rx="10" fill="#10b981"/>
+        <text x="58" y="232" fill="#ffffff" font-family="system-ui, sans-serif" font-size="16" font-weight="700">74 Comrades Going</text>
+      </svg>
+    `.trim();
+    return `data:image/svg+xml;charset=UTF-8,${encodeURIComponent(svg)}`;
+  }
+
+  const DEFAULT_SETTINGS = {
+    master: true,
+    posts: true,
+    messages: true,
+    arenas: true,
+    nounces: true,
+    notics: true,
+    style: "banner-sound",
+    preview: true,
+    quiet: false,
+  };
+
+  const SEED_NOTICS = [
+    {
+      id: "nt-arena-birthday",
+      group: "activity",
+      channel: "arenas",
+      kindLabel: "New Arena",
+      kindMod: "is-arena",
+      actor: "Birthday_Parties",
+      headline: "dropped a brand-new Arena!",
+      body: "🎉 Neon Rooftop Birthday Bash is live for Friday 8:00 PM at Student Pavilion — pull up with your squad!",
+      timeLabel: "4 mins ago",
+      avatar: "/mediafiles/boynguitar.png",
+      mediaImage: _partyArenaBannerSvg(),
+      unread: true,
+      joined: false,
+      liked: false,
+      buttons: [
+        { action: "visit-arena", label: "Visit", style: "is-primary" },
+        { action: "join-arena", label: "Join", style: "is-success" },
+        { action: "like-arena", label: "Like", style: "" },
+      ],
+      detail: {
+        title: "Neon Rooftop Birthday Bash",
+        meta: "Hosted by Birthday_Parties · Friday 8:00 PM · Student Pavilion",
+        notes: "Music, free birthday cupcakes, and glow sticks for the first 50 arrivals. Tap Join to reserve your spot.",
+      },
+    },
+    {
+      id: "nt-admin-nounce",
+      group: "activity",
+      channel: "nounces",
+      kindLabel: "Admin Announcement",
+      kindMod: "is-admin",
+      actor: "MMUN_Admin",
+      headline: "posted a priority Announcement",
+      body: "📣 Heads up! Semester Exam Clearance & Smart Card collection dates just went live — tap to read now.",
+      timeLabel: "18 mins ago",
+      avatar: "/mediafiles/MMUNlogo_production.png",
+      mediaImage: "",
+      unread: true,
+      saved: false,
+      kept: false,
+      buttons: [
+        { action: "view-nounce", label: "Click to View", style: "is-primary" },
+        { action: "save-nounce", label: "Save", style: "" },
+        { action: "keep-nounce", label: "Keep", style: "" },
+      ],
+    },
+    {
+      id: "nt-like-post",
+      group: "social",
+      channel: "posts",
+      kindLabel: "Post Love",
+      kindMod: "",
+      actor: "RickDeazer",
+      headline: "and 14 others liked your post!",
+      body: "🔥 Your post 'Late night Systems revision notes before CAT II' is catching fire on the timeline.",
+      timeLabel: "42 mins ago",
+      avatar: "/mediafiles/boynguitar.png",
+      mediaImage: "/mediafiles/chalk-4829602_1280.jpg",
+      unread: true,
+      likedBack: false,
+      buttons: [
+        { action: "view-post", label: "View Post", style: "is-primary" },
+        { action: "like-back", label: "Send Fire 🔥", style: "" },
+      ],
+      detail: {
+        title: "Your Post: Late night Systems revision notes before CAT II",
+        meta: "15 likes · 6 replies · Shared 4 times",
+        notes: "Top reaction from @RickDeazer: 'These Banker's algorithm steps literally saved my prep!'",
+      },
+    },
+    {
+      id: "nt-new-disciple",
+      group: "social",
+      channel: "notics",
+      kindLabel: "New Disciple",
+      kindMod: "",
+      actor: "Sarah_K",
+      headline: "is now your disciple!",
+      body: "✨ Sarah_K just started following your arenas, posts, and campus drops on MMUN.",
+      timeLabel: "1 hr ago",
+      avatar: "/mediafiles/profileOfagirl.jpg",
+      mediaImage: "",
+      unread: true,
+      followingBack: false,
+      buttons: [
+        { action: "follow-back", label: "Follow Back", style: "is-primary" },
+        { action: "view-profile", label: "View Profile", style: "" },
+      ],
+      detail: {
+        title: "@Sarah_K · Year 2 Applied Computer Science",
+        meta: "128 Disciples · 42 Posts · Active in 3 Arenas",
+        notes: "Follow back to keep tabs on their study notes and campus hangouts.",
+      },
+    },
+    {
+      id: "nt-request-baih",
+      group: "social",
+      channel: "notics",
+      kindLabel: "Circle Request",
+      kindMod: "",
+      actor: "BAIH",
+      headline: "wants to co-host & connect with you",
+      body: "🤝 BAIH sent a circle request to share event updates and co-announce CS updates.",
+      timeLabel: "3 hrs ago",
+      avatar: "/mediafiles/africanGirl.jpg",
+      mediaImage: "",
+      unread: false,
+      requestStatus: null,
+      buttons: [
+        { action: "accept-request", label: "Accept", style: "is-success" },
+        { action: "decline-request", label: "Decline", style: "is-muted" },
+      ],
+    },
+    {
+      id: "nt-comment-kamau",
+      group: "social",
+      channel: "posts",
+      kindLabel: "Post Tag",
+      kindMod: "",
+      actor: "DrKamau",
+      headline: "mentioned you in a discussion",
+      body: "💬 'Check the updated Operating Systems lab rubric before tomorrow morning's makeup session.'",
+      timeLabel: "5 hrs ago",
+      avatar: "/mediafiles/darkgirl.jpg",
+      mediaImage: "",
+      unread: false,
+      thanked: false,
+      buttons: [
+        { action: "view-comment", label: "View Comment", style: "is-primary" },
+        { action: "say-thanks", label: "Say Thanks", style: "" },
+      ],
+      detail: {
+        title: "Thread on COM 312 Lab Guide",
+        meta: "@DrKamau commented 5 hrs ago",
+        notes: "'Make sure everyone in Groups 1–8 tests semaphore cleanup before submission.'",
+      },
+    },
+    {
+      id: "nt-dm-ping",
+      group: "social",
+      channel: "messages",
+      kindLabel: "New Message",
+      kindMod: "",
+      actor: "Campus_Buzz",
+      headline: "slid into your messages",
+      body: "📩 'Hey! Are you joining the group before we lock the Friday stage slots?'",
+      timeLabel: "Yesterday",
+      avatar: "/mediafiles/defaultProfile.png",
+      mediaImage: "",
+      unread: false,
+      buttons: [
+        { action: "open-chat", label: "Open Chats", style: "is-primary" },
+        { action: "mark-one-read", label: "Dismiss", style: "is-muted" },
+      ],
+    },
+    {
+      id: "nt-milestone",
+      group: "activity",
+      channel: "nounces",
+      kindLabel: "Milestone",
+      kindMod: "is-admin",
+      actor: "MMUN_Pulse",
+      headline: "spotted your notice trending!",
+      body: "🚀 Your Campus Announcement hit 120 views and 38 keeps across the Computing faculty.",
+      timeLabel: "2 days ago",
+      avatar: "/mediafiles/MMUNlogo_production.png",
+      mediaImage: "",
+      unread: false,
+      muted: false,
+      buttons: [
+        { action: "view-nounce", label: "Open Nounces", style: "is-primary" },
+        { action: "mute-milestone", label: "Mute Milestones", style: "is-muted" },
+      ],
+    },
+  ];
+
+  const state = {
+    activeSection: "all", // "all" | "unread" | "social" | "activity" | "settings"
+    items: [],
+    settings: { ...DEFAULT_SETTINGS },
+    detailId: null,
+    initialized: false,
+  };
+
+  function _readJson(key, fallback) {
     try {
-      await _post(`/follow/${targetUserId}`);
-      btn.textContent = "Following";
+      const raw = localStorage.getItem(key);
+      return raw ? JSON.parse(raw) : fallback;
     } catch {
-      alert("Could not follow back.");
-    } finally {
-      btn.disabled = false;
+      return fallback;
     }
   }
 
-  function init() { /* no top-level bindings needed for Notics */ }
+  function _writeJson(key, val) {
+    try {
+      localStorage.setItem(key, JSON.stringify(val));
+    } catch {
+      // ignore storage quota errors
+    }
+  }
 
-  return { viewArena, viewFriendRequest, viewEvent, followBack, init };
+  function _loadState() {
+    const keys = _keys();
+    const storedSettings = _readJson(keys.settings, null);
+    state.settings = storedSettings ? { ...DEFAULT_SETTINGS, ...storedSettings } : { ...DEFAULT_SETTINGS };
+
+    const storedItems = _readJson(keys.items, null);
+    if (Array.isArray(storedItems) && storedItems.length) {
+      state.items = storedItems;
+    } else {
+      state.items = SEED_NOTICS.map((x) => ({ ...x, buttons: [...x.buttons] }));
+    }
+  }
+
+  function _saveItems() {
+    _writeJson(_keys().items, state.items);
+  }
+
+  function _saveSettings() {
+    _writeJson(_keys().settings, state.settings);
+  }
+
+  function _syncUnreadCount() {
+    const unread = state.items.filter((i) => i.unread).length;
+    const badge = document.getElementById("noticsUnreadCount");
+    if (badge) {
+      badge.textContent = String(unread);
+      badge.classList.toggle("is-zero", unread === 0);
+    }
+  }
+
+  function _syncNavAndViews() {
+    document.querySelectorAll("[data-notics-section]").forEach((btn) => {
+      btn.classList.toggle("is-active", btn.dataset.noticsSection === state.activeSection);
+    });
+
+    const markBtn = document.getElementById("noticsMarkReadBtn");
+    if (markBtn) {
+      markBtn.style.display = state.activeSection === "settings" ? "none" : "";
+    }
+
+    const feedView = document.getElementById("noticsFeedView");
+    const settingsView = document.getElementById("noticsSettingsView");
+    if (feedView) feedView.classList.toggle("is-visible", state.activeSection !== "settings");
+    if (settingsView) settingsView.classList.toggle("is-visible", state.activeSection === "settings");
+
+    _syncUnreadCount();
+
+    if (state.activeSection === "settings") {
+      _syncSettingsForm();
+    } else {
+      _renderFeed();
+    }
+  }
+
+  function _renderInlineDetail() {
+    const el = document.getElementById("noticsInlineDetail");
+    if (!el) return;
+
+    const item = state.detailId ? state.items.find((x) => x.id === state.detailId) : null;
+    if (!item || !item.detail) {
+      el.classList.add("hidden");
+      el.innerHTML = "";
+      return;
+    }
+
+    el.classList.remove("hidden");
+    el.innerHTML = `
+      <div class="notic-inline-detail-top">
+        <div class="notic-author-row">
+          <img class="notic-avatar" src="${_esc(item.avatar)}" alt="${_esc(item.actor)}">
+          <div>
+            <strong style="color:var(--n-ink);font-size:0.95rem;">${_esc(item.detail.title)}</strong>
+            <div class="notic-time-text">${_esc(item.detail.meta)}</div>
+          </div>
+        </div>
+        <button type="button" class="nounce-inline-close" data-close-notic-detail aria-label="Close detail">✕</button>
+      </div>
+      <div class="notic-card-body">${_esc(item.detail.notes)}</div>
+    `;
+  }
+
+  function _renderButtonMarkup(item, btnDef) {
+    if (item.requestStatus && (btnDef.action === "accept-request" || btnDef.action === "decline-request")) {
+      return "";
+    }
+
+    let label = btnDef.label;
+    let cls = btnDef.style || "";
+
+    if (btnDef.action === "join-arena") {
+      label = item.joined ? "Joined ✓" : "Join";
+      cls = item.joined ? "is-success" : "is-primary";
+    } else if (btnDef.action === "like-arena") {
+      label = item.liked ? "Liked ♥" : "Like";
+      cls = item.liked ? "is-danger" : "";
+    } else if (btnDef.action === "like-back") {
+      label = item.likedBack ? "Fire Sent 🔥" : "Send Fire 🔥";
+      cls = item.likedBack ? "is-danger" : "";
+    } else if (btnDef.action === "follow-back") {
+      label = item.followingBack ? "Following ✓" : "Follow Back";
+      cls = item.followingBack ? "is-success" : "is-primary";
+    } else if (btnDef.action === "say-thanks") {
+      label = item.thanked ? "Thanked ✓" : "Say Thanks";
+      cls = item.thanked ? "is-success" : "";
+    } else if (btnDef.action === "save-nounce") {
+      label = item.saved ? "Saved ✓" : "Save";
+      cls = item.saved ? "is-primary" : "";
+    } else if (btnDef.action === "keep-nounce") {
+      label = item.kept ? "Kept ✓" : "Keep";
+      cls = item.kept ? "is-success" : "";
+    } else if (btnDef.action === "mute-milestone") {
+      label = item.muted ? "Muted" : "Mute Milestones";
+      cls = "is-muted";
+    }
+
+    return `<button type="button" class="notic-action-btn ${cls}" data-notic-action="${_esc(btnDef.action)}" data-notic-id="${_esc(item.id)}">${_esc(label)}</button>`;
+  }
+
+  function _renderFeed() {
+    const listEl = document.getElementById("noticsFeedList");
+    if (!listEl) return;
+
+    _renderInlineDetail();
+
+    let pool = state.items;
+    if (state.activeSection === "unread") {
+      pool = state.items.filter((i) => i.unread);
+    } else if (state.activeSection === "social") {
+      pool = state.items.filter((i) => i.group === "social");
+    } else if (state.activeSection === "activity") {
+      pool = state.items.filter((i) => i.group === "activity");
+    }
+
+    if (!pool.length) {
+      listEl.innerHTML = `
+        <div class="nounce-empty-state">
+          <div style="font-weight:700;color:var(--n-ink);">All caught up!</div>
+          <div style="font-size:0.86rem;">No notifications in this section right now.</div>
+        </div>`;
+      return;
+    }
+
+    listEl.innerHTML = pool
+      .map((item) => {
+        const footerBtns = item.requestStatus
+          ? `<span class="nounce-footer-status">${item.requestStatus === "accepted" ? `Connected with ${_esc(item.actor)} ✓` : "Request dismissed"}</span>`
+          : item.buttons.map((b) => _renderButtonMarkup(item, b)).join("");
+
+        return `
+          <article class="notic-card ${item.unread ? "is-unread" : ""}" data-notic-id="${_esc(item.id)}">
+            <div class="notic-card-header">
+              <div class="notic-author-row">
+                <div class="notic-avatar-wrap">
+                  <img class="notic-avatar" src="${_esc(item.avatar)}" alt="${_esc(item.actor)}" onerror="this.onerror=null;this.src='/mediafiles/defaultProfile.png';">
+                  ${item.unread ? `<span class="notic-unread-dot" aria-label="Unread"></span>` : ""}
+                </div>
+                <div class="notic-meta-col">
+                  <div class="notic-title-line">
+                    <strong>${_esc(item.actor)}</strong>
+                    <span class="notic-action-text">${_esc(item.headline)}</span>
+                  </div>
+                  <div class="notic-time-text">
+                    <span class="notic-kind-label ${_esc(item.kindMod || "")}">${_esc(item.kindLabel)}</span>
+                  </div>
+                </div>
+              </div>
+              <div class="notic-top-right">
+                <span class="notic-time-compact">${_esc(item.timeLabel)}</span>
+                <button
+                  type="button"
+                  class="notic-read-toggle"
+                  data-toggle-notic-read="${_esc(item.id)}"
+                  title="${item.unread ? "Mark as read" : "Mark as unread"}"
+                  aria-label="${item.unread ? "Mark as read" : "Mark as unread"}"
+                >${item.unread ? "●" : "✓"}</button>
+              </div>
+            </div>
+
+            <div class="notic-card-body">${_esc(item.body)}</div>
+
+            ${
+              item.mediaImage
+                ? `<div class="notic-media-preview"><img src="${_esc(item.mediaImage)}" alt="${_esc(item.actor)} preview" loading="lazy"></div>`
+                : ""
+            }
+
+            <div class="notic-card-footer">${footerBtns}</div>
+          </article>`;
+      })
+      .join("");
+  }
+
+  /* ── Settings & Phone Pop Notification Preview ── */
+  function _syncSettingsForm() {
+    const s = state.settings;
+    const setCheck = (id, val) => {
+      const el = document.getElementById(id);
+      if (el) el.checked = Boolean(val);
+    };
+
+    setCheck("noticSetMaster", s.master);
+    setCheck("noticSetPosts", s.posts);
+    setCheck("noticSetMessages", s.messages);
+    setCheck("noticSetArenas", s.arenas);
+    setCheck("noticSetNounces", s.nounces);
+    setCheck("noticSetNotics", s.notics);
+    setCheck("noticSetPreview", s.preview);
+    setCheck("noticSetQuiet", s.quiet);
+
+    const styleEl = document.getElementById("noticSetStyle");
+    if (styleEl) styleEl.value = s.style || "banner-sound";
+
+    const themeEl = document.getElementById("noticSetTheme");
+    if (themeEl) {
+      const root = document.documentElement;
+      const activeTheme =
+        ["simple-light", "simple-dark", "colorful-light", "colorful-dark"].find((m) =>
+          root.classList.contains(m)
+        ) || "colorful-light";
+      themeEl.value = activeTheme;
+    }
+
+    ["noticSetPosts", "noticSetMessages", "noticSetArenas", "noticSetNounces", "noticSetNotics"].forEach((id) => {
+      const input = document.getElementById(id);
+      const row = input?.closest(".notics-setting-row");
+      if (input) input.disabled = !s.master;
+      if (row) row.classList.toggle("is-disabled", !s.master);
+    });
+  }
+
+  function triggerPopPreview() {
+    const s = state.settings;
+    if (!s.master || s.style === "in-app-only") {
+      _toast("Phone pop alerts are turned off. Enable Master switch & Pop Banner to preview.", "info");
+      return;
+    }
+
+    const enabledChannels = [
+      s.arenas && { title: "Birthday_Parties · New Arena 🎉", body: "Neon Rooftop Birthday Bash drops Friday 8:00 PM — tap Visit or Join!", avatar: "/mediafiles/boynguitar.png" },
+      s.posts && { title: "RickDeazer & 14 others 🔥", body: "Liked your Systems revision post! Tap to see who reacted.", avatar: "/mediafiles/boynguitar.png" },
+      s.nounces && { title: "MMUN Admin Announcement 📣", body: "Exam Clearance & Smart Card collection dates announced.", avatar: "/mediafiles/MMUNlogo_production.png" },
+      s.messages && { title: "Campus_Buzz · New Message 📩", body: "Are you joining the group before we lock the Friday stage slots?", avatar: "/mediafiles/defaultProfile.png" },
+      s.notics && { title: "New Disciple ✨", body: "Sarah_K just started following you on MMUN!", avatar: "/mediafiles/profileOfagirl.jpg" },
+    ].filter(Boolean);
+
+    if (!enabledChannels.length) {
+      _toast("Enable at least one alert channel (Posts, Messages, Arenas, Nounces, Notics).", "error");
+      return;
+    }
+
+    const sample = enabledChannels[Math.floor(Math.random() * enabledChannels.length)];
+    const bodyText = s.preview ? sample.body : "New alert waiting inside MMUN Notics.";
+
+    // Native Android WebView local notification hook if present
+    if (typeof window.sendAndroidNotification === "function") {
+      window.sendAndroidNotification(sample.title, bodyText);
+    }
+
+    // Visual top-of-phone pop notification banner preview
+    const existing = document.getElementById("noticLivePopPreview");
+    if (existing) existing.remove();
+
+    const banner = document.createElement("div");
+    banner.id = "noticLivePopPreview";
+    banner.className = "notic-pop-banner";
+    banner.innerHTML = `
+      <img src="${_esc(sample.avatar)}" alt="Alert">
+      <div style="min-width:0;flex:1;">
+        <div style="display:flex;justify-content:space-between;gap:8px;align-items:center;">
+          <strong style="font-size:0.86rem;color:#ffffff;">${_esc(sample.title)}</strong>
+          <span style="font-size:0.7rem;color:#94a3b8;">MMUN · now</span>
+        </div>
+        <div style="font-size:0.8rem;color:#cbd5e1;margin-top:3px;line-height:1.35;">${_esc(bodyText)}</div>
+      </div>
+    `;
+    document.body.appendChild(banner);
+    requestAnimationFrame(() => banner.classList.add("is-shown"));
+    setTimeout(() => {
+      banner.classList.remove("is-shown");
+      setTimeout(() => banner.remove(), 300);
+    }, 3600);
+  }
+
+  /* ── Notification Actions ── */
+  function _handleAction(btn) {
+    const action = btn.dataset.noticAction;
+    const id = btn.dataset.noticId;
+    const item = state.items.find((x) => x.id === id);
+    if (!item) return;
+
+    item.unread = false;
+
+    if (action === "visit-arena") {
+      state.detailId = item.id;
+      _toast("Opening Birthday_Parties Arena details...", "info");
+    } else if (action === "join-arena") {
+      item.joined = !item.joined;
+      _toast(item.joined ? `Joined ${item.actor}'s Arena!` : "Left Arena.", item.joined ? "success" : "info");
+    } else if (action === "like-arena") {
+      item.liked = !item.liked;
+      _toast(item.liked ? "Liked Arena ♥" : "Unliked Arena.", "info");
+    } else if (action === "view-post" || action === "view-profile" || action === "view-comment") {
+      state.detailId = state.detailId === item.id ? null : item.id;
+    } else if (action === "like-back") {
+      item.likedBack = !item.likedBack;
+      _toast(item.likedBack ? "Sent fire reaction back 🔥" : "Removed reaction.", "success");
+    } else if (action === "follow-back") {
+      item.followingBack = !item.followingBack;
+      _toast(item.followingBack ? `You are now following @${item.actor}!` : `Unfollowed @${item.actor}.`, "success");
+    } else if (action === "accept-request") {
+      item.requestStatus = "accepted";
+      _toast(`Connected with ${item.actor}!`, "success");
+    } else if (action === "decline-request") {
+      item.requestStatus = "declined";
+      _toast("Circle request dismissed.", "info");
+    } else if (action === "say-thanks") {
+      item.thanked = !item.thanked;
+      _toast(item.thanked ? `Sent appreciation to ${item.actor}!` : "Reaction removed.", "success");
+    } else if (action === "view-nounce") {
+      _saveItems();
+      _syncUnreadCount();
+      if (typeof window.showTab === "function") {
+        window.showTab("Announcements");
+      }
+      _toast("Opened Nounces Announcements!", "info");
+      return;
+    } else if (action === "save-nounce") {
+      item.saved = !item.saved;
+      _toast(item.saved ? "Saved Admin Announcement to Nounces." : "Removed from Saved.", "success");
+    } else if (action === "keep-nounce") {
+      item.kept = !item.kept;
+      _toast(item.kept ? "Kept Admin Announcement for quick access." : "Removed from Kept.", "success");
+    } else if (action === "open-chat") {
+      _saveItems();
+      window.location.href = "/chats";
+      return;
+    } else if (action === "mark-one-read") {
+      _toast("Alert marked as read.", "info");
+    } else if (action === "mute-milestone") {
+      item.muted = !item.muted;
+      _toast(item.muted ? "Milestone alerts muted." : "Milestone alerts unmuted.", "info");
+    }
+
+    _saveItems();
+    _syncUnreadCount();
+    _renderFeed();
+  }
+
+  function viewArena(btn, arenaId) {
+    if (arenaId && /^[a-f\d]{24}$/i.test(arenaId) && typeof Arenas !== "undefined") {
+      Arenas.viewArena(btn, arenaId);
+      return;
+    }
+    if (typeof window.showTab === "function") {
+      window.showTab("Arenas-BODY");
+    }
+  }
+
+  function viewEvent(btn, arenaId) {
+    viewArena(btn, arenaId);
+  }
+
+  function _wireEvents() {
+    const root = document.getElementById("Notics-BODY");
+    if (!root || root.dataset.wired) return;
+    root.dataset.wired = "true";
+
+    root.addEventListener("click", (e) => {
+      const navBtn = e.target.closest("[data-notics-section]");
+      if (navBtn) {
+        state.activeSection = navBtn.dataset.noticsSection;
+        _syncNavAndViews();
+        return;
+      }
+
+      if (e.target.closest("#noticsMarkReadBtn")) {
+        state.items.forEach((i) => {
+          i.unread = false;
+        });
+        _saveItems();
+        _syncUnreadCount();
+        _renderFeed();
+        _toast("All notifications marked as read.", "success");
+        return;
+      }
+
+      if (e.target.closest("[data-close-notic-detail]")) {
+        state.detailId = null;
+        _renderInlineDetail();
+        return;
+      }
+
+      if (e.target.closest("#noticsTestPopBtn")) {
+        triggerPopPreview();
+        return;
+      }
+
+      if (e.target.closest("#noticsResetSettingsBtn")) {
+        state.settings = { ...DEFAULT_SETTINGS };
+        _saveSettings();
+        _syncSettingsForm();
+        _toast("Notification settings reset to defaults.", "info");
+        return;
+      }
+
+      const readToggleBtn = e.target.closest("[data-toggle-notic-read]");
+      if (readToggleBtn) {
+        const item = state.items.find((x) => x.id === readToggleBtn.dataset.toggleNoticRead);
+        if (item) {
+          item.unread = !item.unread;
+          _saveItems();
+          _syncUnreadCount();
+          _renderFeed();
+        }
+        return;
+      }
+
+      const actionBtn = e.target.closest("[data-notic-action]");
+      if (actionBtn) {
+        _handleAction(actionBtn);
+      }
+    });
+
+    const toggleMap = {
+      noticSetMaster: "master",
+      noticSetPosts: "posts",
+      noticSetMessages: "messages",
+      noticSetArenas: "arenas",
+      noticSetNounces: "nounces",
+      noticSetNotics: "notics",
+      noticSetPreview: "preview",
+      noticSetQuiet: "quiet",
+    };
+
+    Object.entries(toggleMap).forEach(([elId, prop]) => {
+      const el = document.getElementById(elId);
+      if (!el) return;
+      el.addEventListener("change", () => {
+        state.settings[prop] = Boolean(el.checked);
+        _saveSettings();
+        _syncSettingsForm();
+        const statusEl = document.getElementById("noticsSettingsStatus");
+        if (statusEl) statusEl.textContent = "Saved just now";
+        _toast(
+          `${prop === "master" ? "Phone Pop Alerts" : prop.charAt(0).toUpperCase() + prop.slice(1)} ${el.checked ? "enabled" : "turned off"}.`,
+          "success"
+        );
+      });
+    });
+
+    const styleEl = document.getElementById("noticSetStyle");
+    if (styleEl) {
+      styleEl.addEventListener("change", () => {
+        state.settings.style = styleEl.value;
+        _saveSettings();
+        const statusEl = document.getElementById("noticsSettingsStatus");
+        if (statusEl) statusEl.textContent = "Saved just now";
+      });
+    }
+  }
+
+  function onTabActivated() {
+    if (!state.initialized) {
+      init();
+    } else {
+      _syncNavAndViews();
+    }
+  }
+
+  function init() {
+    _loadState();
+    _wireEvents();
+    state.initialized = true;
+    _syncNavAndViews();
+  }
+
+  return {
+    init,
+    onTabActivated,
+    triggerPopPreview,
+    viewArena,
+    viewEvent,
+  };
 })();
+
 
 /* ── Arenas ─────────────────────────────────────────────── */
 
@@ -988,474 +1720,1356 @@ const Arenas = (() => {
 /* ── Nounces (announcements, subscriptions, timetables) ──── */
 
 const Nounces = (() => {
+  /* ── Current logged-in user identity from header DOM ── */
+  function _getCurrentUser() {
+    const nameEl = document.querySelector("#HEADER-USERNAME h3");
+    const picEl = document.getElementById("HEADER-PROFILEPIC");
+    const username = (nameEl?.textContent || "Comrade").trim() || "Comrade";
 
-  /* ── Toast ── */
-  function showToast(message, type = "info") {
-    const toast = document.createElement("div");
-    toast.className = `toast toast-${type}`;
-    toast.textContent = message;
-    document.body.appendChild(toast);
-    setTimeout(() => toast.classList.add("visible"), 10);
-    setTimeout(() => toast.remove(), 3000);
+    let avatar = "/mediafiles/defaultProfile.png";
+    const bg = picEl?.style?.backgroundImage || picEl?.style?.background || "";
+    const match = bg.match(/url\(['"]?([^'")]+)['"]?\)/i);
+    if (match && match[1]) avatar = match[1];
+
+    return { username, avatar };
   }
 
-  /* ── Keep / Unkeep ── */
-  async function toggleKeep(btn) {
-    const id = btn.dataset.announcementId;
-    if (!id) return;
-    const isKept = btn.classList.contains("kept");
-    btn.disabled = true;
+  function _storageSuffix() {
+    return _getCurrentUser().username.toLowerCase().replace(/[^a-z0-9_-]/g, "_");
+  }
+
+  function _keys() {
+    const s = _storageSuffix();
+    return {
+      announcer: `mmun_nounce_announcer_${s}`,
+      subs: `mmun_nounce_subs_${s}`,
+      items: `mmun_nounce_items_${s}`,
+      saved: `mmun_nounce_saved_${s}`,
+      kept: `mmun_nounce_kept_${s}`,
+    };
+  }
+
+  /* ── Inline SVG Timetable Illustrations (offline-safe data URIs) ── */
+  function _buildTimetableSvg(heading, subtitle, rows, accentHex) {
+    const rowSvg = rows
+      .map((r, idx) => {
+        const y = 132 + idx * 54;
+        return `
+          <rect x="28" y="${y}" width="744" height="44" rx="8" fill="${idx % 2 === 0 ? "#18252f" : "#121b22"}" stroke="rgba(148,163,184,0.22)" />
+          <text x="44" y="${y + 27}" fill="${accentHex}" font-family="system-ui, -apple-system, sans-serif" font-size="14" font-weight="700">${r.day}</text>
+          <text x="148" y="${y + 27}" fill="#e2e8f0" font-family="system-ui, -apple-system, sans-serif" font-size="14" font-weight="600">${r.unit}</text>
+          <text x="468" y="${y + 27}" fill="#94a3b8" font-family="system-ui, -apple-system, sans-serif" font-size="13">${r.time}</text>
+          <text x="635" y="${y + 27}" fill="#cbd5e1" font-family="system-ui, -apple-system, sans-serif" font-size="13" font-weight="600">${r.hall}</text>
+        `;
+      })
+      .join("");
+
+    const svg = `
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 440">
+        <rect width="800" height="440" fill="#0b1116" />
+        <rect x="16" y="16" width="768" height="408" rx="14" fill="#0f172a" stroke="${accentHex}" stroke-width="2" />
+        <rect x="16" y="16" width="768" height="82" rx="14" fill="${accentHex}" fill-opacity="0.16" />
+        <text x="34" y="52" fill="#f8fafc" font-family="Georgia, serif" font-size="22" font-weight="700">${heading}</text>
+        <text x="34" y="78" fill="#cbd5e1" font-family="system-ui, -apple-system, sans-serif" font-size="13">${subtitle}</text>
+        <text x="44" y="118" fill="#94a3b8" font-family="system-ui, -apple-system, sans-serif" font-size="11" font-weight="700">DAY</text>
+        <text x="148" y="118" fill="#94a3b8" font-family="system-ui, -apple-system, sans-serif" font-size="11" font-weight="700">COURSE / SESSION</text>
+        <text x="468" y="118" fill="#94a3b8" font-family="system-ui, -apple-system, sans-serif" font-size="11" font-weight="700">TIME</text>
+        <text x="635" y="118" fill="#94a3b8" font-family="system-ui, -apple-system, sans-serif" font-size="11" font-weight="700">VENUE</text>
+        ${rowSvg}
+      </svg>
+    `.trim();
+
+    return `data:image/svg+xml;charset=UTF-8,${encodeURIComponent(svg)}`;
+  }
+
+  /* ── Static Directory & Seed Data ── */
+  const STATIC_ANNOUNCERS = [
+    {
+      announcerId: "ANN-1042",
+      username: "RickDeazer",
+      role: "BSc Computer Science Year 3 Rep",
+      dept: "School of Information Sciences",
+      avatar: "/mediafiles/boynguitar.png",
+      subscribers: 248,
+    },
+    {
+      announcerId: "ANN-2089",
+      username: "BAIH",
+      role: "Academic Affairs Coordinator",
+      dept: "MMUN Academic Guild",
+      avatar: "/mediafiles/africanGirl.jpg",
+      subscribers: 412,
+    },
+    {
+      announcerId: "ANN-3115",
+      username: "DeanCS",
+      role: "Chair of Computing Department",
+      dept: "Department of Computer Science",
+      avatar: "/mediafiles/MMUNlogo_production.png",
+      subscribers: 865,
+    },
+    {
+      announcerId: "ANN-4077",
+      username: "DrKamau",
+      role: "Senior Lecturer — Systems & Networks",
+      dept: "School of Computing",
+      avatar: "/mediafiles/darkgirl.jpg",
+      subscribers: 319,
+    },
+    {
+      announcerId: "ANN-5018",
+      username: "ExamOffice",
+      role: "University Examinations Secretariat",
+      dept: "Academic Registrar Office",
+      avatar: "/mediafiles/profileOfagirl.jpg",
+      subscribers: 1240,
+    },
+    {
+      announcerId: "ANN-5510",
+      username: "HostelUnion",
+      role: "Student Welfare & Accommodation",
+      dept: "MMUN Students Council",
+      avatar: "/mediafiles/defaultProfile.png",
+      subscribers: 690,
+    },
+  ];
+
+  const SEED_TIMETABLE_CS = _buildTimetableSvg(
+    "BSc Computer Science — Week 8 Master Schedule",
+    "Effective Monday to Friday · Semester II · Issued by ANN-3115",
+    [
+      { day: "MON", unit: "COM 312 · Operating Systems", time: "08:00 - 10:00", hall: "LH 3" },
+      { day: "TUE", unit: "COM 314 · Distributed Computing", time: "10:30 - 12:30", hall: "Lab 2" },
+      { day: "WED", unit: "COM 318 · Compiler Design", time: "14:00 - 16:00", hall: "SCI-204" },
+      { day: "THU", unit: "COM 320 · Software Engineering", time: "09:00 - 11:00", hall: "LH 1" },
+      { day: "FRI", unit: "COM 322 · Machine Learning Seminar", time: "11:00 - 13:00", hall: "Auditorium" },
+    ],
+    "#10b981"
+  );
+
+  const SEED_TIMETABLE_EXAMS = _buildTimetableSvg(
+    "CAT II Block Timetable — Faculty of Science",
+    "Assessment Window: Next Week · Carry Student ID & Clearance Card",
+    [
+      { day: "MON", unit: "MAT 210 · Linear Algebra II", time: "08:30 - 10:00", hall: "Hall B" },
+      { day: "TUE", unit: "COM 312 · Operating Systems CAT", time: "11:00 - 12:30", hall: "Sci-B" },
+      { day: "WED", unit: "STA 205 · Probability Models", time: "14:00 - 15:30", hall: "MPH 1" },
+      { day: "THU", unit: "COM 314 · Distributed Systems CAT", time: "09:00 - 10:30", hall: "Lab 1" },
+      { day: "FRI", unit: "IRD 301 · Research Methods", time: "13:30 - 15:00", hall: "LH 4" },
+    ],
+    "#3b82f6"
+  );
+
+  const SEED_ITEMS = [
+    {
+      id: "nounce-seed-1",
+      type: "class",
+      title: "COM 312 — Operating Systems Makeup Lecture",
+      body: "We will cover Deadlock Avoidance, Banker's Algorithm worked examples, and Memory Paging before next week's CAT. Please review slides 4–7 beforehand.",
+      authorUsername: "DrKamau",
+      authorAvatar: "/mediafiles/darkgirl.jpg",
+      announcerId: "ANN-4077",
+      createdLabel: "35 mins ago",
+      createdAt: Date.now() - 35 * 60 * 1000,
+      meta: {
+        date: "2026-12-07",
+        from: "10:00",
+        to: "12:00",
+        venue: "Lecture Hall 3",
+        lecturer: "Dr. Kamau",
+        cohort: "BSc CS Year 3",
+      },
+      image: "/mediafiles/chalk-4829602_1280.jpg",
+    },
+    {
+      id: "nounce-seed-2",
+      type: "cat",
+      title: "COM 312 & COM 314 Combined CAT II Seating & Rules",
+      body: "Bring your physical Student ID, non-programmable calculator, and blue/black pen. Doors seal 10 minutes before start time; bags stay at the front aisle.",
+      authorUsername: "ExamOffice",
+      authorAvatar: "/mediafiles/profileOfagirl.jpg",
+      announcerId: "ANN-5018",
+      createdLabel: "2 hrs ago",
+      createdAt: Date.now() - 2 * 3600 * 1000,
+      meta: {
+        date: "2026-12-09",
+        time: "11:00",
+        venue: "Science Complex Hall B",
+        duration: "1 hr 30 mins",
+      },
+      image: "",
+    },
+    {
+      id: "nounce-seed-3",
+      type: "reminder",
+      title: "Portal Unit Registration & Fee Clearance Lockout",
+      body: "All continuing students must confirm registered units on the student portal before Friday 5:00 PM so your exam cards generate without manual overrides.",
+      authorUsername: "BAIH",
+      authorAvatar: "/mediafiles/africanGirl.jpg",
+      announcerId: "ANN-2089",
+      createdLabel: "4 hrs ago",
+      createdAt: Date.now() - 4 * 3600 * 1000,
+      meta: {
+        deadline: "2026-12-11T17:00",
+        priority: "Urgent",
+        target: "All Continuing Students",
+      },
+      image: "",
+    },
+    {
+      id: "nounce-seed-4",
+      type: "class",
+      title: "COM 318 — Lab Demo & Group Project Check-in",
+      body: "Groups 1 to 8 will demonstrate their lexical analyzer prototype during the practical session. Ensure one team member pushes the latest commit.",
+      authorUsername: "RickDeazer",
+      authorAvatar: "/mediafiles/boynguitar.png",
+      announcerId: "ANN-1042",
+      createdLabel: "Yesterday",
+      createdAt: Date.now() - 22 * 3600 * 1000,
+      meta: {
+        date: "2026-12-08",
+        from: "14:00",
+        to: "16:00",
+        venue: "Computing Lab 2",
+        lecturer: "Mr. Ochieng",
+        cohort: "CS Year 3 Groups 1–8",
+      },
+      image: "",
+    },
+    {
+      id: "nounce-seed-5",
+      type: "reminder",
+      title: "Hostel Wing B Water Maintenance Notice",
+      body: "Scheduled tank cleaning will run between 9:00 AM and 1:00 PM tomorrow. Residents are advised to store adequate water tonight.",
+      authorUsername: "HostelUnion",
+      authorAvatar: "/mediafiles/defaultProfile.png",
+      announcerId: "ANN-5510",
+      createdLabel: "Yesterday",
+      createdAt: Date.now() - 28 * 3600 * 1000,
+      meta: {
+        deadline: "2026-12-06T13:00",
+        priority: "Important",
+        target: "Wing B Residents",
+      },
+      image: "",
+    },
+    {
+      id: "nounce-tt-1",
+      type: "timetable",
+      title: "BSc Computer Science — Week 8 Lecture Timetable",
+      body: "",
+      authorUsername: "DeanCS",
+      authorAvatar: "/mediafiles/MMUNlogo_production.png",
+      announcerId: "ANN-3115",
+      createdLabel: "Updated today",
+      createdAt: Date.now() - 6 * 3600 * 1000,
+      meta: {},
+      image: SEED_TIMETABLE_CS,
+    },
+    {
+      id: "nounce-tt-2",
+      type: "timetable",
+      title: "Faculty of Science — CAT II Exam Schedule",
+      body: "",
+      authorUsername: "ExamOffice",
+      authorAvatar: "/mediafiles/profileOfagirl.jpg",
+      announcerId: "ANN-5018",
+      createdLabel: "Updated 1d ago",
+      createdAt: Date.now() - 25 * 3600 * 1000,
+      meta: {},
+      image: SEED_TIMETABLE_EXAMS,
+    },
+  ];
+
+  /* ── Local State ── */
+  const state = {
+    activeSection: "announcements", // "announcements" | "saved" | "timetables" | "kept"
+    activeMode: null, // null | "onboarding" | "composer" | "subscribe"
+    searchQuery: "",
+    categoryFilter: "all", // "all" | "class" | "cat" | "reminder"
+    announcerProfile: null,
+    subscriptions: [],
+    items: [],
+    savedIds: new Set(),
+    keptIds: new Set(),
+    draftImageDataUrl: "",
+    zoomedTimetableId: null,
+    initialized: false,
+  };
+
+  /* ── Utilities ── */
+  function _esc(val) {
+    return String(val ?? "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
+
+  function _readJson(key, fallback) {
     try {
-      if (isKept) {
-        await _del(`/announcements/${id}/keep`);
-        btn.classList.remove("kept");
-        btn.textContent = "Keep";
-      } else {
-        await _post(`/announcements/${id}/keep`);
-        btn.classList.add("kept");
-        btn.textContent = "Kept";
-      }
+      const raw = localStorage.getItem(key);
+      return raw ? JSON.parse(raw) : fallback;
     } catch {
-      alert("Could not update keep status.");
-    } finally {
-      btn.disabled = false;
+      return fallback;
     }
   }
 
-  /* ── Announce options (opens the announcement modal) ── */
-  function showAnnounceOptions() {
-    openAnnounceModal();
-  }
-
-  /* ── Announcement modal ── */
-  function openAnnounceModal() {
-    const html = `
-      <div class="announce-modal small-popup">
-        <div class="modal-content">
-          <div class="modal-header">
-            <div class="modal-title">📢 New Announcement</div>
-            <button class="close-btn" onclick="Nounces.closeAnnounceModal()">✕</button>
-          </div>
-          <div class="modal-body">
-            <input type="text" id="ann-title" placeholder="Announcement title" maxlength="100">
-            <textarea id="ann-body" rows="5" placeholder="Write your announcement here…"></textarea>
-            <div class="ends-on">
-              <label>Ends on</label>
-              <input type="datetime-local" id="ann-ends">
-            </div>
-            <label class="custom-file-btn">
-              📎 Attach image (optional)
-              <input type="file" id="ann-image" accept="image/*"
-                     onchange="Nounces.handleAnnImageChange()">
-            </label>
-            <div id="ann-preview" class="image-preview" style="display:none;">
-              <img id="ann-preview-img" alt="Preview">
-              <button type="button" onclick="Nounces.removeAnnImage()">Remove</button>
-            </div>
-            <div id="ann-error" class="ann-error" style="display:none;"></div>
-          </div>
-          <div class="modal-footer">
-            <button class="btn-cancel" onclick="Nounces.closeAnnounceModal()">Cancel</button>
-            <button class="btn-post-announce" onclick="Nounces.submitAnnouncement()">📢 Post</button>
-          </div>
-        </div>
-      </div>`;
-
-    _makeModal("announce-modal", html);
-    _showModal("announce-modal");
-  }
-
-  function closeAnnounceModal() {
-    _hideModal("announce-modal");
-  }
-
-  /* ── Image preview helpers ── */
-  function handleAnnImageChange() {
-    const fileInput    = document.getElementById("ann-image");
-    const previewWrap  = document.getElementById("ann-preview");
-    const previewImg   = document.getElementById("ann-preview-img");
-    if (!fileInput || !previewWrap || !previewImg) return;
-
-    const file = fileInput.files[0];
-    if (file) {
-      const reader = new FileReader();
-      reader.onload = (e) => {
-        previewImg.src = e.target.result;
-        previewWrap.style.display = "block";
-      };
-      reader.readAsDataURL(file);
-    } else {
-      previewWrap.style.display = "none";
-      previewImg.src = "";
-    }
-  }
-
-  function removeAnnImage() {
-    const fileInput   = document.getElementById("ann-image");
-    const previewWrap = document.getElementById("ann-preview");
-    const previewImg  = document.getElementById("ann-preview-img");
-    if (!fileInput || !previewWrap || !previewImg) return;
-    fileInput.value = "";
-    previewWrap.style.display = "none";
-    previewImg.src = "";
-  }
-
-  /* ── Submit announcement ── */
-  async function submitAnnouncement() {
-    const title     = document.getElementById("ann-title").value.trim();
-    const body      = document.getElementById("ann-body").value.trim();
-    const endsAt    = document.getElementById("ann-ends").value;
-    const imgFile   = document.getElementById("ann-image").files[0];
-    const errorEl   = document.getElementById("ann-error");
-    const submitBtn = document.querySelector(".btn-post-announce");
-
-    errorEl.style.display = "none";
-
-    if (!body) {
-      errorEl.textContent = "Announcement text cannot be empty.";
-      errorEl.style.display = "block";
-      return;
-    }
-
-    submitBtn.disabled = true;
-    submitBtn.textContent = "Posting…";
-
+  function _writeJson(key, value) {
     try {
-      const fd = new FormData();
-      fd.append("title",  title);
-      fd.append("body",   body);
-      fd.append("endsAt", endsAt);
-      if (imgFile) fd.append("image", imgFile);
-
-      const res = await fetch("/announcements", { method: "POST", body: fd });
-      if (!res.ok) {
-        const errData = await res.json();
-        throw new Error(errData.error || "Failed to post.");
-      }
-
-      const newAnn = await res.json();
-      closeAnnounceModal();
-      appendToFeed(newAnn);
-      showToast("Announcement posted successfully!", "success");
+      localStorage.setItem(key, JSON.stringify(value));
     } catch (err) {
-      console.error("Submit Announcement Error:", err);
-      errorEl.textContent = `Could not post announcement: ${err.message}`;
-      errorEl.style.display = "block";
-    } finally {
-      submitBtn.disabled = false;
-      submitBtn.textContent = "📢 Post";
+      console.warn("Nounces storage write failed:", err);
     }
   }
 
-  /* ── Append new announcement card to feed ── */
-  function appendToFeed(ann) {
-    const feed = document.getElementById("announcements-feed");
-    if (!feed) return;
-
-    const card = document.createElement("div");
-    card.className = "announcement-post";
-    card.dataset.announcementId = ann._id;
-    card.innerHTML = `
-      <div class="announcement-header">
-        <div class="announcement-profile"
-             style="background-image:url('${ann.author.profileLink || "/mediafiles/defaultProfile.png"}');"></div>
-        <div>
-          <div class="announcement-username">${ann.author.username}</div>
-          <div class="announcement-time">Posted just now</div>
-        </div>
-      </div>
-      <div class="announcement-body">
-        ${ann.title
-          ? `<h3 style="font-weight:bold;font-size:1.2rem;margin-bottom:8px;
-                        color:var(--accent-magenta);">${ann.title}</h3>`
-          : ""}
-        <p style="line-height:1.6;">${ann.body}</p>
-        ${ann.image
-          ? `<img src="${ann.image}" alt="Announcement image"
-                  style="max-width:100%;margin-top:10px;border-radius:8px;">`
-          : ""}
-      </div>
-      <div class="announcement-footer">
-        <div class="end-time">
-          Ends: ${ann.endsAt ? new Date(ann.endsAt).toDateString() : "N/A"}
-        </div>
-        <button class="keep-btn" data-announcement-id="${ann._id}">Keep</button>
-      </div>`;
-
-    const keepBtn = card.querySelector(".keep-btn");
-    if (keepBtn) keepBtn.onclick = function () { Nounces.toggleKeep(this); };
-
-    feed.prepend(card);
+  function showToast(message, type = "info") {
+    const existing = document.getElementById("arenas-floating-toast");
+    if (existing) existing.remove();
+    const el = document.createElement("div");
+    el.id = "arenas-floating-toast";
+    el.textContent = message;
+    el.style.cssText =
+      "position:fixed;bottom:24px;left:50%;transform:translateX(-50%);z-index:10050;" +
+      "max-width:90vw;text-align:center;padding:11px 18px;border-radius:10px;color:#fff;" +
+      "font-weight:600;font-size:14px;pointer-events:none;" +
+      `background:${type === "error" ? "#dc2626" : type === "success" ? "#059669" : "#1d4ed8"};` +
+      "box-shadow:0 4px 16px rgba(0,0,0,0.35);";
+    document.body.appendChild(el);
+    setTimeout(() => el.remove(), 2900);
   }
 
-  /* ── Subscribe to announcer ── */
-  function showSubscribeModal() {
-    const html = `
-      <div class="announce-modal small-popup">
-        <div class="modal-content" style="max-width:380px;">
-          <div class="modal-header">
-            <div class="modal-title">🔖 Subscribe to Announcer</div>
-            <button class="close-btn" onclick="Nounces.closeSubscribeModal()">✕</button>
-          </div>
-          <div class="modal-body">
-            <input type="text" id="subscribe-username"
-                   placeholder="Enter username (e.g. RickDeazer)">
-            <div id="subscribe-error" style="color:red;margin-top:10px;display:none;"></div>
-          </div>
-          <div class="modal-footer">
-            <button class="btn-cancel" onclick="Nounces.closeSubscribeModal()">Cancel</button>
-            <button class="btn-post-announce" onclick="Nounces.subscribeToUser()">Subscribe</button>
-          </div>
-        </div>
-      </div>`;
-
-    _makeModal("subscribe-modal", html);
-    _showModal("subscribe-modal");
+  function _formatDateShort(dateStr) {
+    if (!dateStr) return "TBD";
+    const d = new Date(dateStr.includes("T") ? dateStr : `${dateStr}T00:00:00`);
+    if (Number.isNaN(d.getTime())) return dateStr;
+    return d.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
   }
 
-  function closeSubscribeModal() {
-    _hideModal("subscribe-modal");
+  function _formatTime12(timeStr) {
+    if (!timeStr) return "";
+    const parts = String(timeStr).split(":");
+    if (parts.length < 2) return timeStr;
+    const h = Number(parts[0]);
+    const m = parts[1];
+    if (Number.isNaN(h)) return timeStr;
+    const suffix = h >= 12 ? "PM" : "AM";
+    const h12 = h % 12 === 0 ? 12 : h % 12;
+    return `${h12}:${m} ${suffix}`;
   }
 
-  async function subscribeToUser() {
-    const username = document.getElementById("subscribe-username").value.trim();
-    const errorEl  = document.getElementById("subscribe-error");
-
-    errorEl.style.display = "none";
-
-    if (!username) {
-      errorEl.textContent = "Please enter a username.";
-      errorEl.style.display = "block";
-      return;
-    }
-    try {
-      await _post("/subscribe/announcer", { username });
-      closeSubscribeModal();
-      showToast(`Successfully subscribed to ${username}!`, "success");
-    } catch {
-      errorEl.textContent = "Failed to subscribe. User may not exist.";
-      errorEl.style.display = "block";
-    }
-  }
-
-  /* ── Filter kept announcements ── */
-  function filterKept() {
-    const feed      = document.getElementById("announcements-feed");
-    const keptView  = document.getElementById("kept-view");
-    const timetableView = document.getElementById("timetable-view");
-    if (!feed || !keptView) return;
-
-    feed.style.display = "none";
-    if (timetableView) timetableView.style.display = "none";
-    keptView.style.display = "block";
-    keptView.innerHTML = "";
-
-    const keptBtns = feed.querySelectorAll(".announcement-post .keep-btn.kept");
-    if (!keptBtns.length) {
-      keptView.innerHTML =
-        `<div style="text-align:center;color:gray;padding:40px;">
-           You haven't kept any announcements yet.
-         </div>`;
-      return;
-    }
-
-    keptBtns.forEach((btn) => {
-      const card = btn.closest(".announcement-post").cloneNode(true);
-      card.querySelector(".keep-btn").onclick = function () {
-        Nounces.toggleKeep(this);
-      };
-      keptView.appendChild(card);
+  function _formatDeadline(dtStr) {
+    if (!dtStr) return "Open Notice";
+    const d = new Date(dtStr);
+    if (Number.isNaN(d.getTime())) return dtStr;
+    return d.toLocaleString(undefined, {
+      month: "short",
+      day: "numeric",
+      hour: "numeric",
+      minute: "2-digit",
     });
   }
 
-  /* ── Timetable view ── */
-  async function showTimetable(btn) {
-    const feed          = document.getElementById("announcements-feed");
-    const keptView      = document.getElementById("kept-view");
-    const timetableView = document.getElementById("timetable-view");
-    if (!feed || !keptView || !timetableView) return;
+  /* ── Load & Save Persistence ── */
+  function _loadState() {
+    const keys = _keys();
+    state.announcerProfile = _readJson(keys.announcer, null);
 
-    // Toggle off if already active
-    if (btn && btn.classList.contains("active")) {
-      feed.style.display          = "block";
-      keptView.style.display      = "none";
-      timetableView.style.display = "none";
-      btn.classList.remove("active");
+    const savedSubs = _readJson(keys.subs, null);
+    state.subscriptions = Array.isArray(savedSubs) ? savedSubs : ["ANN-1042", "ANN-2089"];
+
+    const savedSet = _readJson(keys.saved, null);
+    state.savedIds = new Set(Array.isArray(savedSet) ? savedSet : ["nounce-seed-2"]);
+
+    const keptSet = _readJson(keys.kept, null);
+    state.keptIds = new Set(Array.isArray(keptSet) ? keptSet : ["nounce-seed-1", "nounce-seed-3"]);
+
+    const customItems = _readJson(keys.items, []);
+    const customList = Array.isArray(customItems) ? customItems : [];
+    const customIds = new Set(customList.map((x) => x.id));
+    const mergedSeeds = SEED_ITEMS.filter((x) => !customIds.has(x.id));
+    state.items = [...customList, ...mergedSeeds].sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+  }
+
+  function _saveCustomItems() {
+    const keys = _keys();
+    const seedIds = new Set(SEED_ITEMS.map((x) => x.id));
+    const customOnly = state.items.filter((x) => !seedIds.has(x.id));
+    _writeJson(keys.items, customOnly);
+  }
+
+  function _saveFlags() {
+    const keys = _keys();
+    _writeJson(keys.saved, Array.from(state.savedIds));
+    _writeJson(keys.kept, Array.from(state.keptIds));
+  }
+
+  function _saveSubs() {
+    _writeJson(_keys().subs, state.subscriptions);
+  }
+
+  function _saveAnnouncerProfile(profile) {
+    state.announcerProfile = profile;
+    _writeJson(_keys().announcer, profile);
+  }
+
+  function _getAllAnnouncers() {
+    const list = [...STATIC_ANNOUNCERS];
+    if (state.announcerProfile) {
+      const me = _getCurrentUser();
+      const exists = list.some((a) => a.announcerId === state.announcerProfile.announcerId);
+      if (!exists) {
+        list.unshift({
+          announcerId: state.announcerProfile.announcerId,
+          username: me.username,
+          role: state.announcerProfile.role || "MMUN Announcer",
+          dept: state.announcerProfile.dept || "Campus Channel",
+          avatar: me.avatar,
+          subscribers: 1,
+          isSelf: true,
+        });
+      }
+    }
+    return list;
+  }
+
+  /* ── View Switching (All Inline, Zero Popups) ── */
+  function _syncToolbarAndViews() {
+    const announceBtn = document.getElementById("nounceAnnounceBtn");
+    const filterStrip = document.getElementById("nounceFilterStrip");
+    const catRow = document.getElementById("nounceCategoryChips");
+
+    document.querySelectorAll("[data-nounce-section]").forEach((btn) => {
+      const sec = btn.dataset.nounceSection;
+      btn.classList.toggle("is-active", !state.activeMode && sec === state.activeSection);
+    });
+
+    if (announceBtn) {
+      const isModeOpen = Boolean(state.activeMode);
+      announceBtn.classList.toggle("is-open", isModeOpen);
+      announceBtn.innerHTML = isModeOpen
+        ? `<span aria-hidden="true">✕</span><span>Close</span>`
+        : `<span class="nounce-plus-mark" aria-hidden="true">+</span><span>Announce</span>`;
+    }
+
+    if (filterStrip) {
+      filterStrip.classList.toggle("is-hidden", Boolean(state.activeMode));
+    }
+
+    if (catRow) {
+      catRow.classList.toggle("is-hidden", state.activeSection === "timetables");
+    }
+
+    const viewMap = {
+      feed: document.getElementById("nounceFeedView"),
+      timetables: document.getElementById("nounceTimetablesView"),
+      onboarding: document.getElementById("nounceOnboardingView"),
+      composer: document.getElementById("nounceComposerView"),
+      subscribe: document.getElementById("nounceSubscribeView"),
+    };
+
+    Object.values(viewMap).forEach((el) => {
+      if (el) el.classList.remove("is-visible");
+    });
+
+    if (state.activeMode === "onboarding" && viewMap.onboarding) {
+      viewMap.onboarding.classList.add("is-visible");
+      _renderAnnouncerDirectory("announcerDirResults", document.getElementById("announcerDirSearchInput")?.value || "");
       return;
     }
 
-    feed.style.display          = "none";
-    keptView.style.display      = "none";
-    timetableView.style.display = "block";
-    if (btn) btn.classList.add("active");
+    if (state.activeMode === "composer" && viewMap.composer) {
+      _syncComposerHeader();
+      _applyComposerType(document.getElementById("nounceTypeSelect")?.value || "class");
+      viewMap.composer.classList.add("is-visible");
+      return;
+    }
 
-    timetableView.innerHTML =
-      `<div class="loading-spinner">Loading Timetables…</div>`;
+    if (state.activeMode === "subscribe" && viewMap.subscribe) {
+      viewMap.subscribe.classList.add("is-visible");
+      _renderAnnouncerDirectory("announcerDirResults2", document.getElementById("announcerDirSearchInput2")?.value || "");
+      return;
+    }
 
-    const addBtn = document.createElement("button");
-    addBtn.textContent = "+ Add Timetable";
-    addBtn.className   = "option-btn announce-btn";
-    addBtn.style.cssText =
-      "margin-bottom:20px;width:100%;border-radius:12px;padding:12px;";
-    addBtn.onclick = () => Nounces.openTimetableModal();
+    if (state.activeSection === "timetables" && viewMap.timetables) {
+      viewMap.timetables.classList.add("is-visible");
+      _renderTimetables();
+    } else if (viewMap.feed) {
+      viewMap.feed.classList.add("is-visible");
+      _renderFeed();
+    }
+  }
 
+  function switchSection(sectionName) {
+    state.activeMode = null;
+    state.activeSection = sectionName;
+    if (sectionName !== "timetables") state.zoomedTimetableId = null;
+    _syncToolbarAndViews();
+  }
+
+  function handleAnnounceButtonClick() {
+    if (state.activeMode) {
+      state.activeMode = null;
+      _syncToolbarAndViews();
+      return;
+    }
+
+    // Consecutive clicks after becoming an announcer go straight to announcing!
+    if (state.announcerProfile && state.announcerProfile.announcerId) {
+      state.activeMode = "composer";
+    } else {
+      state.activeMode = "onboarding";
+      const formEl = document.querySelector("#nounceOnboardingView .nounce-become-form");
+      const issuedEl = document.getElementById("newAnnouncerIssuedCard");
+      if (formEl) formEl.classList.remove("hidden");
+      if (issuedEl) issuedEl.classList.add("hidden");
+    }
+    _syncToolbarAndViews();
+  }
+
+  /* ── Become an Announcer ── */
+  function _generateAnnouncerId() {
+    const existing = new Set(_getAllAnnouncers().map((a) => a.announcerId));
+    let code = "";
+    do {
+      const n = Math.floor(1000 + Math.random() * 8999);
+      code = `ANN-${n}`;
+    } while (existing.has(code));
+    return code;
+  }
+
+  function activateAnnouncer() {
+    const roleInput = document.getElementById("announcerRoleInput");
+    const deptInput = document.getElementById("announcerDeptInput");
+    const role = (roleInput?.value || "").trim() || "Class / Community Announcer";
+    const dept = (deptInput?.value || "").trim() || "MMUN Campus Channel";
+
+    const announcerId = _generateAnnouncerId();
+    const profile = {
+      announcerId,
+      role,
+      dept,
+      createdAt: new Date().toISOString(),
+    };
+    _saveAnnouncerProfile(profile);
+
+    const formEl = document.querySelector("#nounceOnboardingView .nounce-become-form");
+    const issuedEl = document.getElementById("newAnnouncerIssuedCard");
+    const idTextEl = document.getElementById("issuedAnnouncerIdText");
+
+    if (formEl) formEl.classList.add("hidden");
+    if (idTextEl) idTextEl.textContent = announcerId;
+    if (issuedEl) issuedEl.classList.remove("hidden");
+
+    showToast(`Announcer ID ${announcerId} activated and saved!`, "success");
+  }
+
+  async function _copyText(text) {
+    if (!text) return;
     try {
-      const res        = await fetch("/timetables");
-      if (!res.ok) throw new Error("Failed to load timetables.");
-      const timetables = await res.json();
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(text);
+      } else {
+        const ta = document.createElement("textarea");
+        ta.value = text;
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand("copy");
+        ta.remove();
+      }
+      showToast(`Copied ${text}`, "success");
+    } catch {
+      showToast(`Your ID: ${text}`, "info");
+    }
+  }
 
-      timetableView.innerHTML = "";
-      timetableView.appendChild(addBtn);
+  function _syncComposerHeader() {
+    const idEl = document.getElementById("composerAnnouncerId");
+    const roleEl = document.getElementById("composerAnnouncerRole");
+    if (idEl) idEl.textContent = state.announcerProfile?.announcerId || "ANN-0000";
+    if (roleEl) roleEl.textContent = state.announcerProfile?.role || "MMUN Announcer";
+  }
 
-      if (!timetables.length) {
-        timetableView.innerHTML +=
-          `<div style="text-align:center;color:gray;padding:40px;
-                       font-family:'Lora';">No timetables found.</div>`;
+  /* ── Announcer Directory & Subscriptions ── */
+  function _renderAnnouncerDirectory(targetId, query) {
+    const container = document.getElementById(targetId);
+    if (!container) return;
+
+    const q = (query || "").trim().toLowerCase().replace(/^@/, "");
+    const all = _getAllAnnouncers();
+    const filtered = !q
+      ? all
+      : all.filter(
+          (a) =>
+            a.username.toLowerCase().includes(q) ||
+            a.announcerId.toLowerCase().includes(q) ||
+            a.role.toLowerCase().includes(q) ||
+            a.dept.toLowerCase().includes(q)
+        );
+
+    if (!filtered.length) {
+      container.innerHTML = `
+        <div class="nounce-empty-state" style="padding:20px;">
+          <div>No announcer matched "<strong>${_esc(query)}</strong>".</div>
+          <small>Try a username like @RickDeazer or an ID like ANN-1042.</small>
+        </div>`;
+      return;
+    }
+
+    container.innerHTML = filtered
+      .map((a) => {
+        const isSub = state.subscriptions.includes(a.announcerId);
+        return `
+          <div class="nounce-dir-row">
+            <div class="nounce-dir-left">
+              <img class="nounce-avatar" src="${_esc(a.avatar)}" alt="${_esc(a.username)}">
+              <div style="min-width:0;">
+                <div class="nounce-dir-name">@${_esc(a.username)} · <code class="nounce-id-code" style="font-size:0.75rem;">${_esc(a.announcerId)}</code></div>
+                <div class="nounce-dir-meta">${_esc(a.role)} · ${_esc(a.dept)}</div>
+              </div>
+            </div>
+            ${
+              a.isSelf
+                ? `<span class="nounce-footer-status">You</span>`
+                : `<button type="button" class="nounce-sub-mini-btn ${isSub ? "is-subscribed" : ""}" data-toggle-sub="${_esc(a.announcerId)}" data-sub-name="${_esc(a.username)}">
+                    ${isSub ? "Subscribed ✓" : "Subscribe"}
+                  </button>`
+            }
+          </div>`;
+      })
+      .join("");
+  }
+
+  function toggleSubscription(announcerId, displayName) {
+    if (!announcerId) return;
+    const idx = state.subscriptions.indexOf(announcerId);
+    if (idx >= 0) {
+      state.subscriptions.splice(idx, 1);
+      showToast(`Unsubscribed from ${displayName || announcerId}.`, "info");
+    } else {
+      state.subscriptions.push(announcerId);
+      showToast(`Subscribed to ${displayName || announcerId}!`, "success");
+    }
+    _saveSubs();
+
+    if (state.activeMode === "onboarding") {
+      _renderAnnouncerDirectory("announcerDirResults", document.getElementById("announcerDirSearchInput")?.value || "");
+    } else if (state.activeMode === "subscribe") {
+      _renderAnnouncerDirectory("announcerDirResults2", document.getElementById("announcerDirSearchInput2")?.value || "");
+    } else if (!state.activeMode) {
+      _renderFeed();
+    }
+  }
+
+  /* ── Dynamic Adaptive Composer ── */
+  const TYPE_CONFIG = {
+    class: {
+      helper: "Include the unit title, hall, date, and start/end times for students.",
+      titleLabel: "Title / Unit Name *",
+      titlePlaceholder: "e.g. COM 312 — Operating Systems Lecture",
+      imageLabel: "Attach Class Poster / Slide (optional)",
+      imageHint: "Optional PNG, JPG, or WEBP attachment",
+      publishLabel: "Publish Class Notice",
+    },
+    reminder: {
+      helper: "Share clear deadlines, priority level, and who needs to take action.",
+      titleLabel: "Reminder Headline *",
+      titlePlaceholder: "e.g. Portal Unit Registration Deadline",
+      imageLabel: "Attach Notice Image (optional)",
+      imageHint: "Optional PNG, JPG, or WEBP flyer",
+      publishLabel: "Publish Reminder",
+    },
+    cat: {
+      helper: "Specify exact CAT date, start time, exam room, and duration.",
+      titleLabel: "CAT Course / Title *",
+      titlePlaceholder: "e.g. COM 312 — CAT II Assessment",
+      imageLabel: "Attach Seating Plan / Notice Image (optional)",
+      imageHint: "Optional seating layout or instructions photo",
+      publishLabel: "Publish CAT Notice",
+    },
+    timetable: {
+      helper: "Timetable mode: simply provide a clear Timetable Title and upload the timetable image.",
+      titleLabel: "Timetable Title *",
+      titlePlaceholder: "e.g. BSc Computer Science — Week 9 Timetable",
+      imageLabel: "Timetable Image *",
+      imageHint: "Required: upload your timetable PNG, JPG, or WEBP image",
+      publishLabel: "Publish Timetable",
+    },
+  };
+
+  function _applyComposerType(type) {
+    const cfg = TYPE_CONFIG[type] || TYPE_CONFIG.class;
+    const dynamicWrap = document.getElementById("nounceDynamicFields");
+    const helperEl = document.getElementById("nounceTypeHelper");
+    const titleLabelEl = document.getElementById("nounceTitleLabel");
+    const titleInputEl = document.getElementById("nounceTitleInput");
+    const imgLabelEl = document.getElementById("nounceImageLabel");
+    const uploadHintEl = document.getElementById("nounceUploadHint");
+    const publishBtn = document.getElementById("nouncePublishBtn");
+    const feedbackEl = document.getElementById("nounceComposerFeedback");
+
+    if (dynamicWrap) dynamicWrap.dataset.postType = type;
+    if (helperEl) helperEl.textContent = cfg.helper;
+    if (titleLabelEl) titleLabelEl.textContent = cfg.titleLabel;
+    if (titleInputEl) titleInputEl.placeholder = cfg.titlePlaceholder;
+    if (imgLabelEl) imgLabelEl.textContent = cfg.imageLabel;
+    if (uploadHintEl) uploadHintEl.textContent = cfg.imageHint;
+    if (publishBtn) publishBtn.textContent = cfg.publishLabel;
+    if (feedbackEl) feedbackEl.classList.add("hidden");
+
+    document.querySelectorAll("#nounceDynamicFields .nounce-type-section").forEach((sec) => {
+      const types = (sec.dataset.forTypes || "").split(/\s+/).filter(Boolean);
+      sec.classList.toggle("hidden", !types.includes(type));
+    });
+  }
+
+  function _showComposerError(msg) {
+    const el = document.getElementById("nounceComposerFeedback");
+    if (!el) return;
+    el.textContent = msg;
+    el.classList.remove("hidden");
+  }
+
+  function _clearComposerImage() {
+    state.draftImageDataUrl = "";
+    const fileInput = document.getElementById("nounceImageInput");
+    const emptyEl = document.getElementById("nounceUploadEmpty");
+    const previewWrap = document.getElementById("nounceUploadPreviewWrap");
+    const previewImg = document.getElementById("nounceUploadPreviewImg");
+    if (fileInput) fileInput.value = "";
+    if (previewImg) previewImg.src = "";
+    if (previewWrap) previewWrap.classList.add("hidden");
+    if (emptyEl) emptyEl.classList.remove("hidden");
+  }
+
+  function _handleImageFile(file) {
+    if (!file || !file.type.startsWith("image/")) {
+      _showComposerError("Please select a valid image file (PNG, JPG, or WEBP).");
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      const rawUrl = ev.target?.result || "";
+      const img = new Image();
+      img.onload = () => {
+        const maxDim = 1100;
+        let { width, height } = img;
+        if (width > maxDim || height > maxDim) {
+          const ratio = Math.min(maxDim / width, maxDim / height);
+          width = Math.round(width * ratio);
+          height = Math.round(height * ratio);
+        }
+        const canvas = document.createElement("canvas");
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext("2d");
+        ctx.drawImage(img, 0, 0, width, height);
+        const compressed = canvas.toDataURL("image/jpeg", 0.84);
+
+        state.draftImageDataUrl = compressed;
+        const emptyEl = document.getElementById("nounceUploadEmpty");
+        const previewWrap = document.getElementById("nounceUploadPreviewWrap");
+        const previewImg = document.getElementById("nounceUploadPreviewImg");
+        if (previewImg) previewImg.src = compressed;
+        if (emptyEl) emptyEl.classList.add("hidden");
+        if (previewWrap) previewWrap.classList.remove("hidden");
+      };
+      img.src = rawUrl;
+    };
+    reader.readAsDataURL(file);
+  }
+
+  function _resetComposerForm() {
+    const form = document.getElementById("nounceComposerForm");
+    if (form) form.reset();
+    _clearComposerImage();
+    const feedbackEl = document.getElementById("nounceComposerFeedback");
+    if (feedbackEl) feedbackEl.classList.add("hidden");
+    _applyComposerType("class");
+  }
+
+  function publishAnnouncement() {
+    const type = document.getElementById("nounceTypeSelect")?.value || "class";
+    const title = (document.getElementById("nounceTitleInput")?.value || "").trim();
+    const body = (document.getElementById("nounceBodyInput")?.value || "").trim();
+
+    if (!title) {
+      _showComposerError(type === "timetable" ? "Please provide a timetable title." : "Please enter a title.");
+      return;
+    }
+
+    let meta = {};
+
+    if (type === "timetable") {
+      if (!state.draftImageDataUrl) {
+        _showComposerError("Please upload the timetable image.");
+        return;
+      }
+    } else {
+      if (!body) {
+        _showComposerError("Please add details and instructions for your readers.");
+        return;
+      }
+      if (type === "class") {
+        const date = document.getElementById("nounceClassDate")?.value || "";
+        const venue = (document.getElementById("nounceClassVenue")?.value || "").trim();
+        const from = document.getElementById("nounceClassFrom")?.value || "";
+        const to = document.getElementById("nounceClassTo")?.value || "";
+        const lecturer = (document.getElementById("nounceClassLecturer")?.value || "").trim();
+        const cohort = (document.getElementById("nounceClassCohort")?.value || "").trim();
+        if (!date || !venue || !from) {
+          _showComposerError("Class announcements require Date, Venue, and Start Time.");
+          return;
+        }
+        meta = { date, venue, from, to, lecturer, cohort };
+      } else if (type === "cat") {
+        const date = document.getElementById("nounceCatDate")?.value || "";
+        const time = document.getElementById("nounceCatTime")?.value || "";
+        const venue = (document.getElementById("nounceCatVenue")?.value || "").trim();
+        const duration = (document.getElementById("nounceCatDuration")?.value || "").trim();
+        if (!date || !time || !venue) {
+          _showComposerError("CAT notices require CAT Date, Start Time, and Exam Venue.");
+          return;
+        }
+        meta = { date, time, venue, duration };
+      } else if (type === "reminder") {
+        const deadline = document.getElementById("nounceRemDeadline")?.value || "";
+        const priority = document.getElementById("nounceRemPriority")?.value || "Normal";
+        const target = (document.getElementById("nounceRemTarget")?.value || "").trim();
+        meta = { deadline, priority, target };
+      }
+    }
+
+    const me = _getCurrentUser();
+    const newItem = {
+      id: `nounce-custom-${Date.now()}`,
+      type,
+      title,
+      body: type === "timetable" ? "" : body,
+      authorUsername: me.username,
+      authorAvatar: me.avatar,
+      announcerId: state.announcerProfile?.announcerId || "ANN-0000",
+      createdLabel: "Just now",
+      createdAt: Date.now(),
+      meta,
+      image: state.draftImageDataUrl || "",
+    };
+
+    state.items.unshift(newItem);
+    _saveCustomItems();
+    _resetComposerForm();
+
+    state.activeMode = null;
+    if (type === "timetable") {
+      state.activeSection = "timetables";
+      state.zoomedTimetableId = newItem.id;
+      showToast("Timetable published to Timetables!", "success");
+    } else {
+      state.activeSection = "announcements";
+      state.categoryFilter = "all";
+      document.querySelectorAll("#nounceCategoryChips .nounce-cat-btn").forEach((b) => {
+        b.classList.toggle("is-active", b.dataset.cat === "all");
+      });
+      showToast("Announcement published!", "success");
+    }
+
+    _syncToolbarAndViews();
+  }
+
+  /* ── Rendering Cards & Timetables ── */
+  function _buildFactRail(item) {
+    const facts = [];
+    if (item.type === "class") {
+      facts.push({ label: "DATE", val: _formatDateShort(item.meta?.date) });
+      const span = [
+        _formatTime12(item.meta?.from),
+        item.meta?.to ? _formatTime12(item.meta.to) : "",
+      ]
+        .filter(Boolean)
+        .join(" – ");
+      facts.push({ label: "TIME", val: span || "TBD" });
+      facts.push({ label: "VENUE", val: item.meta?.venue || "TBD" });
+      if (item.meta?.lecturer) facts.push({ label: "BY", val: item.meta.lecturer });
+      if (item.meta?.cohort) facts.push({ label: "GROUP", val: item.meta.cohort });
+    } else if (item.type === "cat") {
+      facts.push({ label: "ASSESSMENT", val: "CAT Notice" });
+      facts.push({ label: "DATE", val: _formatDateShort(item.meta?.date) });
+      facts.push({ label: "STARTS", val: _formatTime12(item.meta?.time) || "TBD" });
+      facts.push({ label: "ROOM", val: item.meta?.venue || "TBD" });
+      if (item.meta?.duration) facts.push({ label: "DURATION", val: item.meta.duration });
+    } else {
+      facts.push({ label: "PRIORITY", val: item.meta?.priority || "Normal" });
+      facts.push({ label: "DEADLINE", val: _formatDeadline(item.meta?.deadline) });
+      if (item.meta?.target) facts.push({ label: "FOR", val: item.meta.target });
+    }
+
+    return facts
+      .map(
+        (f) => `
+        <div class="nounce-fact-item">
+          <span class="nounce-fact-label">${_esc(f.label)}</span>
+          <span class="nounce-fact-val">${_esc(f.val)}</span>
+        </div>`
+      )
+      .join("");
+  }
+
+  function _typeLabel(type) {
+    if (type === "cat") return "CAT Notice";
+    if (type === "reminder") return "Reminder";
+    if (type === "timetable") return "Timetable";
+    return "Class";
+  }
+
+  function _renderFeed() {
+    const bannerEl = document.getElementById("nounceFeedBanner");
+    const listEl = document.getElementById("nouncesFeedList");
+    if (!bannerEl || !listEl) return;
+
+    const nonTimetables = state.items.filter((item) => item.type !== "timetable");
+    let pool = nonTimetables;
+
+    if (state.activeSection === "saved") {
+      pool = nonTimetables.filter((i) => state.savedIds.has(i.id));
+    } else if (state.activeSection === "kept") {
+      pool = nonTimetables.filter((i) => state.keptIds.has(i.id));
+    }
+
+    if (state.categoryFilter !== "all") {
+      pool = pool.filter((i) => i.type === state.categoryFilter);
+    }
+
+    const q = state.searchQuery.trim().toLowerCase();
+    if (q) {
+      pool = pool.filter((i) => {
+        const hay = `${i.title} ${i.body} ${i.authorUsername} ${i.announcerId} ${JSON.stringify(i.meta || {})}`.toLowerCase();
+        return hay.includes(q);
+      });
+    }
+
+    const titles = {
+      announcements: "Campus Announcements",
+      saved: "Saved Announcements",
+      kept: "Kept Reference Notices",
+    };
+
+    bannerEl.innerHTML = `
+      <h3 class="nounce-banner-title">${titles[state.activeSection] || "Announcements"}</h3>
+      <span class="nounce-banner-meta">${pool.length} ${pool.length === 1 ? "notice" : "notices"} · ${state.subscriptions.length} subscribed</span>
+    `;
+
+    if (!pool.length) {
+      const emptyCopy =
+        state.activeSection === "saved"
+          ? "You have not saved any announcements yet. Tap Save on any notice to bookmark it here."
+          : state.activeSection === "kept"
+          ? "You have not kept any announcements yet. Tap Keep on important classes, CATs, or deadlines."
+          : "No announcements matched your current search or category filter.";
+      listEl.innerHTML = `
+        <div class="nounce-empty-state">
+          <div style="font-weight:700;color:var(--n-ink);">Nothing here yet</div>
+          <div style="font-size:0.86rem;max-width:360px;">${_esc(emptyCopy)}</div>
+        </div>`;
+      return;
+    }
+
+    const myId = state.announcerProfile?.announcerId;
+
+    listEl.innerHTML = pool
+      .map((item) => {
+        const isSaved = state.savedIds.has(item.id);
+        const isKept = state.keptIds.has(item.id);
+        const isSub = state.subscriptions.includes(item.announcerId);
+        const isSelf = myId && item.announcerId === myId;
+        const typeMod = item.type === "cat" ? "is-cat" : item.type === "reminder" ? "is-reminder" : "";
+
+        return `
+          <article class="nounce-card" data-nounce-id="${_esc(item.id)}">
+            <header class="nounce-card-head">
+              <div class="nounce-author-wrap">
+                <img class="nounce-avatar" src="${_esc(item.authorAvatar)}" alt="${_esc(item.authorUsername)}">
+                <div class="nounce-author-info">
+                  <div class="nounce-author-line">
+                    <span class="nounce-author-name">${_esc(item.authorUsername)}</span>
+                    <span class="nounce-author-id">${_esc(item.announcerId)}</span>
+                  </div>
+                  <div class="nounce-meta-line">
+                    <span class="nounce-type-text ${typeMod}">${_esc(_typeLabel(item.type))}</span>
+                    <span> · ${_esc(item.createdLabel || "Recently")}</span>
+                  </div>
+                </div>
+              </div>
+              ${
+                isSelf
+                  ? `<span class="nounce-footer-status">Your post</span>`
+                  : `<button type="button" class="nounce-sub-mini-btn ${isSub ? "is-subscribed" : ""}" data-toggle-sub="${_esc(item.announcerId)}" data-sub-name="${_esc(item.authorUsername)}">
+                      ${isSub ? "Subscribed ✓" : "Subscribe"}
+                    </button>`
+              }
+            </header>
+
+            <div class="nounce-card-split">
+              <aside class="nounce-fact-rail">${_buildFactRail(item)}</aside>
+              <div class="nounce-card-main">
+                <h4 class="nounce-card-title">${_esc(item.title)}</h4>
+                <p class="nounce-card-body">${_esc(item.body)}</p>
+                ${
+                  item.image
+                    ? `<img class="nounce-card-poster" src="${_esc(item.image)}" alt="${_esc(item.title)}" loading="lazy">`
+                    : ""
+                }
+              </div>
+            </div>
+
+            <footer class="nounce-card-footer">
+              <span class="nounce-footer-status">${isKept ? "Kept for quick access" : isSaved ? "Bookmarked" : "Live notice"}</span>
+              <div class="nounce-footer-actions">
+                <button type="button" class="nounce-action-btn ${isSaved ? "is-saved" : ""}" data-toggle-save="${_esc(item.id)}">
+                  ${isSaved ? "Saved ✓" : "Save"}
+                </button>
+                <button type="button" class="nounce-action-btn ${isKept ? "is-kept" : ""}" data-toggle-keep="${_esc(item.id)}">
+                  ${isKept ? "Kept ✓" : "Keep"}
+                </button>
+              </div>
+            </footer>
+          </article>`;
+      })
+      .join("");
+  }
+
+  function _renderTimetables() {
+    const headerEl = document.getElementById("nounceTimetablesHeader");
+    const zoomEl = document.getElementById("nounceTimetableZoomStage");
+    const listEl = document.getElementById("nouncesTimetablesList");
+    if (!headerEl || !zoomEl || !listEl) return;
+
+    const q = state.searchQuery.trim().toLowerCase();
+    const timetables = state.items.filter((item) => {
+      if (item.type !== "timetable") return false;
+      if (!q) return true;
+      return `${item.title} ${item.authorUsername} ${item.announcerId}`.toLowerCase().includes(q);
+    });
+
+    headerEl.innerHTML = `
+      <h3 class="nounce-banner-title">Academic &amp; Exam Timetables</h3>
+      <span class="nounce-banner-meta">${timetables.length} ${timetables.length === 1 ? "schedule" : "schedules"} · Tap any timetable to expand</span>
+    `;
+
+    const zoomedItem = state.zoomedTimetableId
+      ? timetables.find((t) => t.id === state.zoomedTimetableId)
+      : null;
+
+    if (zoomedItem) {
+      zoomEl.classList.remove("hidden");
+      zoomEl.innerHTML = `
+        <div class="nounce-zoom-bar">
+          <div>
+            <strong style="font-size:0.95rem;color:var(--n-ink);">${_esc(zoomedItem.title)}</strong>
+            <div style="font-size:0.76rem;color:var(--n-muted);">Published by ${_esc(zoomedItem.authorUsername)} (${_esc(zoomedItem.announcerId)}) · ${_esc(zoomedItem.createdLabel)}</div>
+          </div>
+          <button type="button" class="nounce-inline-close" data-close-tt-zoom aria-label="Close expanded timetable">✕</button>
+        </div>
+        <img class="nounce-zoom-img" src="${_esc(zoomedItem.image)}" alt="${_esc(zoomedItem.title)}">
+      `;
+    } else {
+      zoomEl.classList.add("hidden");
+      zoomEl.innerHTML = "";
+    }
+
+    if (!timetables.length) {
+      listEl.innerHTML = `
+        <div class="nounce-empty-state">
+          <div style="font-weight:700;color:var(--n-ink);">No timetables found</div>
+          <div style="font-size:0.86rem;">Use <strong>+ Announce</strong> and select <strong>Timetable</strong> to upload a schedule image.</div>
+        </div>`;
+      return;
+    }
+
+    listEl.innerHTML = timetables
+      .map(
+        (t) => `
+        <article class="nounce-timetable-card" data-tt-id="${_esc(t.id)}">
+          <div class="nounce-timetable-media" data-zoom-tt="${_esc(t.id)}" title="Expand timetable">
+            <img src="${_esc(t.image)}" alt="${_esc(t.title)}" loading="lazy">
+          </div>
+          <div class="nounce-timetable-info">
+            <div style="min-width:0;">
+              <h4 class="nounce-timetable-title">${_esc(t.title)}</h4>
+              <div class="nounce-meta-line">${_esc(t.authorUsername)} · <span class="nounce-author-id">${_esc(t.announcerId)}</span> · ${_esc(t.createdLabel)}</div>
+            </div>
+            <button type="button" class="nounce-ghost-btn" data-zoom-tt="${_esc(t.id)}">
+              ${state.zoomedTimetableId === t.id ? "Viewing" : "Expand"}
+            </button>
+          </div>
+        </article>`
+      )
+      .join("");
+  }
+
+  function _toggleSaved(id) {
+    if (!id) return;
+    if (state.savedIds.has(id)) {
+      state.savedIds.delete(id);
+      showToast("Removed from Saved.", "info");
+    } else {
+      state.savedIds.add(id);
+      showToast("Saved to your bookmarks.", "success");
+    }
+    _saveFlags();
+    _renderFeed();
+  }
+
+  function _toggleKept(id) {
+    if (!id) return;
+    if (state.keptIds.has(id)) {
+      state.keptIds.delete(id);
+      showToast("Removed from Kept.", "info");
+    } else {
+      state.keptIds.add(id);
+      showToast("Kept for quick reference.", "success");
+    }
+    _saveFlags();
+    _renderFeed();
+  }
+
+  /* ── Lifecycle & Event Wiring ── */
+  function _wireEvents() {
+    const root = document.getElementById("Announcements");
+    if (!root || root.dataset.wired) return;
+    root.dataset.wired = "true";
+
+    // Toolbar navigation + close buttons + delegated card/directory actions
+    root.addEventListener("click", (e) => {
+      const navBtn = e.target.closest("[data-nounce-section]");
+      if (navBtn) {
+        switchSection(navBtn.dataset.nounceSection);
         return;
       }
 
-      timetables.forEach((t) => {
-        const card = document.createElement("div");
-        card.className = "announcement-post";
-        card.innerHTML = `
-          <div class="announcement-header">
-            <div class="announcement-profile"
-                 style="background-image:url('${t.author.profileLink || "/mediafiles/defaultProfile.png"}');"></div>
-            <div>
-              <div class="announcement-username">${t.author.username}</div>
-              <div class="announcement-time">
-                Posted ${new Date(t.postedDate).toDateString()}
-              </div>
-            </div>
-          </div>
-          <div class="announcement-body">
-            <h3 style="font-weight:bold;font-size:1.2rem;margin-bottom:8px;
-                       color:var(--accent-magenta);">${t.title}</h3>
-            <p style="line-height:1.6;">${t.description}</p>
-          </div>
-          <div class="announcement-footer">
-            <div class="end-time">
-              Runs till: ${t.runsTill ? new Date(t.runsTill).toDateString() : "N/A"}
-            </div>
-          </div>`;
-        timetableView.appendChild(card);
-      });
-    } catch (err) {
-      timetableView.innerHTML =
-        `<div style="color:red;text-align:center;padding:40px;">
-           ${err.message}
-         </div>`;
-    }
-  }
+      if (e.target.closest("#nounceAnnounceBtn")) {
+        handleAnnounceButtonClick();
+        return;
+      }
 
-  /* ── Timetable modal ── */
-  function openTimetableModal() {
-    const html = `
-      <div class="announce-modal small-popup">
-        <div class="modal-content">
-          <div class="modal-header">
-            <div class="modal-title">📅 New Timetable</div>
-            <button class="close-btn" onclick="Nounces.closeTimetableModal()">✕</button>
-          </div>
-          <div class="modal-body">
-            <input type="text" id="tt-title" placeholder="Timetable Title">
-            <textarea id="tt-desc" rows="4" placeholder="Description…"></textarea>
-            <div class="ends-on">
-              <label>Runs till</label>
-              <input type="date" id="tt-runs">
-            </div>
-            <div id="tt-error" style="color:red;display:none;margin-top:10px;"></div>
-          </div>
-          <div class="modal-footer">
-            <button class="btn-cancel" onclick="Nounces.closeTimetableModal()">Cancel</button>
-            <button class="btn-post-announce" onclick="Nounces.submitTimetable()">Post Timetable</button>
-          </div>
-        </div>
-      </div>`;
+      if (e.target.closest("[data-close-nounce-mode]")) {
+        state.activeMode = null;
+        _syncToolbarAndViews();
+        return;
+      }
 
-    _makeModal("timetable-modal", html);
-    _showModal("timetable-modal");
-  }
+      const catBtn = e.target.closest("[data-cat]");
+      if (catBtn) {
+        state.categoryFilter = catBtn.dataset.cat;
+        document.querySelectorAll("#nounceCategoryChips .nounce-cat-btn").forEach((b) => {
+          b.classList.toggle("is-active", b === catBtn);
+        });
+        _renderFeed();
+        return;
+      }
 
-  function closeTimetableModal() {
-    _hideModal("timetable-modal");
-  }
+      if (e.target.closest("#nounceClearSearch")) {
+        const searchEl = document.getElementById("nounceSearchInput");
+        if (searchEl) searchEl.value = "";
+        state.searchQuery = "";
+        e.target.closest("#nounceClearSearch").classList.add("hidden");
+        _syncToolbarAndViews();
+        return;
+      }
 
-  async function submitTimetable() {
-    const title       = document.getElementById("tt-title").value.trim();
-    const description = document.getElementById("tt-desc").value.trim();
-    const runsTill    = document.getElementById("tt-runs").value;
-    const errorEl     = document.getElementById("tt-error");
-    const submitBtn   = document.querySelector("#timetable-modal .btn-post-announce");
+      if (e.target.closest("#activateAnnouncerBtn")) {
+        activateAnnouncer();
+        return;
+      }
 
-    errorEl.style.display = "none";
+      if (e.target.closest("#copyIssuedIdBtn")) {
+        _copyText(document.getElementById("issuedAnnouncerIdText")?.textContent || "");
+        return;
+      }
 
-    if (!title) {
-      errorEl.textContent = "Title is required.";
-      errorEl.style.display = "block";
-      return;
-    }
+      if (e.target.closest("#copyComposerIdBtn")) {
+        _copyText(document.getElementById("composerAnnouncerId")?.textContent || "");
+        return;
+      }
 
-    submitBtn.disabled    = true;
-    submitBtn.textContent = "Posting…";
+      if (e.target.closest("#proceedToAnnounceBtn")) {
+        state.activeMode = "composer";
+        _syncToolbarAndViews();
+        return;
+      }
 
-    try {
-      await _post("/timetables", { title, description, runsTill });
-      closeTimetableModal();
-      showToast("Timetable posted!", "success");
-      await showTimetable(document.querySelector(".btn-timetable")); // refresh view
-    } catch {
-      errorEl.textContent = "Failed to post timetable.";
-      errorEl.style.display = "block";
-    } finally {
-      submitBtn.disabled    = false;
-      submitBtn.textContent = "Post Timetable";
-    }
-  }
+      if (e.target.closest("#openSubDirectoryFromComposer")) {
+        state.activeMode = "subscribe";
+        _syncToolbarAndViews();
+        return;
+      }
 
-  /* ── Init ── */
-  function init() {
-    const bindings = {
-      ".btn-kept":      filterKept,
-      ".btn-announce":  showAnnounceOptions,
-      ".btn-subscribe": showSubscribeModal,
-      ".btn-timetable": (e) => showTimetable(e.currentTarget),
-    };
+      if (e.target.closest("#backFromSubDirectory")) {
+        state.activeMode = state.announcerProfile ? "composer" : "onboarding";
+        _syncToolbarAndViews();
+        return;
+      }
 
-    Object.entries(bindings).forEach(([sel, fn]) => {
-      const el = document.querySelector(sel);
-      if (el && !el.dataset.wired) {
-        el.addEventListener("click", fn);
-        el.dataset.wired = "true";
+      if (e.target.closest("#nounceRemoveImageBtn")) {
+        e.stopPropagation();
+        _clearComposerImage();
+        return;
+      }
+
+      if (e.target.closest("#nounceUploadZone")) {
+        const fileInput = document.getElementById("nounceImageInput");
+        if (fileInput && e.target !== fileInput) fileInput.click();
+        return;
+      }
+
+      const posterImg = e.target.closest(".nounce-card-poster");
+      if (posterImg) {
+        const expanded = posterImg.dataset.expanded === "true";
+        posterImg.dataset.expanded = expanded ? "false" : "true";
+        posterImg.style.maxHeight = expanded ? "190px" : "none";
+        posterImg.style.objectFit = expanded ? "cover" : "contain";
+        return;
+      }
+
+      if (e.target.closest("#nouncePublishBtn")) {
+        publishAnnouncement();
+        return;
+      }
+
+      const subBtn = e.target.closest("[data-toggle-sub]");
+      if (subBtn) {
+        toggleSubscription(subBtn.dataset.toggleSub, subBtn.dataset.subName);
+        return;
+      }
+
+      const saveBtn = e.target.closest("[data-toggle-save]");
+      if (saveBtn) {
+        _toggleSaved(saveBtn.dataset.toggleSave);
+        return;
+      }
+
+      const keepBtn = e.target.closest("[data-toggle-keep]");
+      if (keepBtn) {
+        _toggleKept(keepBtn.dataset.toggleKeep);
+        return;
+      }
+
+      const zoomBtn = e.target.closest("[data-zoom-tt]");
+      if (zoomBtn) {
+        const ttId = zoomBtn.dataset.zoomTt;
+        state.zoomedTimetableId = state.zoomedTimetableId === ttId ? null : ttId;
+        _renderTimetables();
+        return;
+      }
+
+      if (e.target.closest("[data-close-tt-zoom]")) {
+        state.zoomedTimetableId = null;
+        _renderTimetables();
       }
     });
+
+    // Search input (Feed / Timetables)
+    const searchInput = document.getElementById("nounceSearchInput");
+    const clearBtn = document.getElementById("nounceClearSearch");
+    if (searchInput) {
+      searchInput.addEventListener("input", () => {
+        state.searchQuery = searchInput.value;
+        if (clearBtn) clearBtn.classList.toggle("hidden", !searchInput.value.trim());
+        if (state.activeSection === "timetables") {
+          _renderTimetables();
+        } else {
+          _renderFeed();
+        }
+      });
+    }
+
+    // Announcer directory live searches (onboarding + existing announcer subscribe view)
+    const dirInput1 = document.getElementById("announcerDirSearchInput");
+    if (dirInput1) {
+      dirInput1.addEventListener("input", () => {
+        _renderAnnouncerDirectory("announcerDirResults", dirInput1.value);
+      });
+    }
+
+    const dirInput2 = document.getElementById("announcerDirSearchInput2");
+    if (dirInput2) {
+      dirInput2.addEventListener("input", () => {
+        _renderAnnouncerDirectory("announcerDirResults2", dirInput2.value);
+      });
+    }
+
+    // Adaptive composer dropdown
+    const typeSelect = document.getElementById("nounceTypeSelect");
+    if (typeSelect) {
+      typeSelect.addEventListener("change", () => {
+        _applyComposerType(typeSelect.value);
+      });
+    }
+
+    // Image file selection
+    const imageInput = document.getElementById("nounceImageInput");
+    if (imageInput) {
+      imageInput.addEventListener("change", () => {
+        const file = imageInput.files?.[0];
+        if (file) _handleImageFile(file);
+      });
+    }
+  }
+
+  function onTabActivated() {
+    if (!state.initialized) {
+      init();
+    } else {
+      _syncToolbarAndViews();
+    }
+  }
+
+  function init() {
+    _loadState();
+    _wireEvents();
+    state.initialized = true;
+    _syncToolbarAndViews();
   }
 
   return {
-    showToast,
-    toggleKeep,
-    showAnnounceOptions,
-    openAnnounceModal,
-    closeAnnounceModal,
-    handleAnnImageChange,
-    removeAnnImage,
-    submitAnnouncement,
-    appendToFeed,
-    showSubscribeModal,
-    closeSubscribeModal,
-    subscribeToUser,
-    filterKept,
-    showTimetable,
-    openTimetableModal,
-    closeTimetableModal,
-    submitTimetable,
     init,
+    onTabActivated,
+    switchSection,
+    handleAnnounceButtonClick,
+    activateAnnouncer,
+    toggleSubscription,
+    publishAnnouncement,
+    showToast,
   };
 })();
 
+window.Notics = Notics;
+window.Arenas = Arenas;
+window.Nounces = Nounces;
+
 /* ── Bootstrap ──────────────────────────────────────────── */
 
-document.addEventListener("DOMContentLoaded", () => {
-  Arenas.init();
-  Nounces.init();
-});
+function _bootstrapNoticsPage() {
+  try {
+    Arenas.init();
+  } catch (err) {
+    console.warn("Arenas init warning:", err);
+  }
+  try {
+    Notics.init();
+  } catch (err) {
+    console.warn("Notics init warning:", err);
+  }
+  try {
+    Nounces.init();
+  } catch (err) {
+    console.warn("Nounces init warning:", err);
+  }
+}
+
+if (document.readyState === "loading") {
+  document.addEventListener("DOMContentLoaded", _bootstrapNoticsPage);
+} else {
+  _bootstrapNoticsPage();
+}

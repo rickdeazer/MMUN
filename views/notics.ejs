@@ -1,18 +1,14 @@
 <!DOCTYPE html>
-<html lang="en" class="light-mode">
+<html lang="en" class="light-mode colorful-light">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="rgb(77, 4, 4)">
-  <title>Notics</title>
+  <title>Notics &amp; Nounces</title>
 
   <link rel="stylesheet" href="notics.css">
-
-  <!-- Material Symbols for header icons -->
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined">
-
   <script src="https://cdn.tailwindcss.com"></script>
-
 </head>
 <body>
   <div id="NOTICS-PAGE">
@@ -21,29 +17,43 @@
         <div id="APP-DETAILS">
           <div id="HEADER-LOGO"></div>
           <div id="HEADER-APPNAME"><h2>MMUN</h2></div>
-        </div>  
+        </div>
 
         <div id="HEADER-BTNS">
-            <button onclick="document.documentElement.classList.toggle('light-mode'); setAndroidHeaderColor(document.documentElement.classList.contains('light-mode') ? '#10330D' : '#5B2A90');" 
-        style="position:fixed; bottom:20px; right:20px; z-index:999; padding:10px; border-radius:50%; background:#9333ea; color:white; border:none;">
-  🌙
-</button>
-          <button onclick="setAndroidHeaderColor('#1B5A1B'); window.location.href='/home'" class="HEADER-BTNS">
-            <img class="imgSvg" src="/Assets/home_24GREEN.svg" alt="">
+          <button
+            type="button"
+            id="themeToggleBtn"
+            aria-label="Switch color theme"
+            title="Switch theme (Simple Light / Simple Dark / Colorful Light / Colorful Dark)"
+            onclick="cycleMMUNTheme()"
+          >
+            🌙
           </button>
-          <button onclick="setAndroidHeaderColor('#651E5E'); window.location.href='/jobs'" class="HEADER-BTNS">
-            <img class="imgSvg" src="/Assets/business_center_24dp_75FB4C_FILL0_wght400_GRAD0_opsz24.svg" alt="jobs">
+          <button type="button" onclick="setAndroidHeaderColor('#1B5A1B'); window.location.href='/home'" class="HEADER-BTNS" aria-label="Home" title="Home">
+            <img class="imgSvg" src="/Assets/home_24GREEN.svg" alt="Home">
+          </button>
+          <button type="button" onclick="setAndroidHeaderColor('#6B3A9B'); window.location.href='/jobs'" class="HEADER-BTNS" aria-label="Jobs & MABS" title="Jobs &amp; MABS">
+            <img class="imgSvg" src="/Assets/business_center_24dp_75FB4C_FILL0_wght400_GRAD0_opsz24.svg" alt="Jobs">
+          </button>
+          <button type="button" onclick="setAndroidHeaderColor('#651E5E'); window.location.href='/chats'" class="HEADER-BTNS" aria-label="Chats" title="Chats">
+            <img class="imgSvg" src="/Assets/chat_24dpGREEN.svg" alt="Chats">
+          </button>
+          <button type="button" onclick="setAndroidHeaderColor('#7D1404'); window.location.href='/interests'" class="HEADER-BTNS" aria-label="Interests" title="Interests">
+            <img class="imgSvg" src="/Assets/heart_smile_24dp_75FB4C_FILL0_wght400_GRAD0_opsz24.svg" alt="Interests">
+          </button>
+          <button type="button" onclick="setAndroidHeaderColor('#FF5722'); window.location.href='/tmt'" class="HEADER-BTNS" aria-label="Take Me To" title="Take Me To">
+            <img class="imgSvg" src="/Assets/emoji_people_24dp_75FB4C_FILL0_wght400_GRAD0_opsz24.svg" alt="Take Me To">
           </button>
         </div>
 
         <div id="USER-DETAILS">
           <div id="HEADER-USERNAME"><h3><%= user.username %></h3></div>
           <a href="/userProfile">
-            <div id="HEADER-PROFILEPIC" 
+            <div id="HEADER-PROFILEPIC"
               <% if (user.profileLink) { %>
                 style="background: url('<%= user.profileLink %>'); background-size: cover; background-position: center;"
               <% } else { %>
-                style="background: #ccc;"
+                style="background: #ccc url('/mediafiles/defaultProfile.png') center/cover no-repeat;"
               <% } %>>
             </div>
           </a>
@@ -56,54 +66,45 @@
       <div id="mainSection-HEADER">
         <div class="mainsection-Header-top tab-bar">
           <button type="button" class="tab tab-active" id="Arenas-left" onclick="showTab('Arenas-BODY')">Arenas</button>
-          <button type="button" class="tab " id="Nounces-center" onclick="showTab('Announcements')">Nounces</button>
+          <button type="button" class="tab" id="Nounces-center" onclick="showTab('Announcements')">Nounces</button>
           <button type="button" class="tab" id="Notics-right" onclick="showTab('Notics-BODY')">Notics</button>
         </div>
       </div>
 
       <div id="BODIES">
-        <!-- Bright Mode Arenas Feed -->
+        <!-- ================= ARENAS SECTION ================= -->
         <div id="Arenas-BODY" class="CONTAINER">
           <div class="arenas-container">
             <div id="arenaMajor1" class="majorClass">
               <button type="button" id="savedArenasBtn" class="major1btns">Saved</button>
-              <input type="text" id="searchArena" placeholder="Search.." >
+              <input type="text" id="searchArena" placeholder="Search..">
               <button type="button" id="attendingArenasBtn" class="major1btns">Attending</button>
               <button type="button" id="createArenaBtn" class="major1btns">Create</button>
             </div>
 
-
             <div id="arenaMajor2" class="majorClass">
               <div class="dataBlocks" id="arenasFeed"></div>
               <div class="createArena">
-
-
                 <div class="createBlocks" id="createBlocks1">
                   <h3 id="createBlocks11">EASILY CREATE AN ARENA AND WE'LL HOST</h3>
                   <h2 id="createBlocks12">X</h2>
                 </div>
 
-
-
                 <div class="createBlocks" id="createBlocks2">
-                <div id="createBlocks21">
-                  <label for="arenaTitle">TITLE:</label>
-                  <textarea rows="1" id="arenaTitle" name="arenaTitle" placeholder="Enter arena title..."></textarea>
+                  <div id="createBlocks21">
+                    <label for="arenaTitle">TITLE:</label>
+                    <textarea rows="1" id="arenaTitle" name="arenaTitle" placeholder="Enter arena title..."></textarea>
+                  </div>
+                  <button type="button" id="postArenabtn" class="btn createBlocks22">POST</button>
                 </div>
-
-                <button type="button" id="postArenabtn" class="btn createBlocks22">POST</button>
-                </div>
-
 
                 <div class="createBlocks" id="addedAssetsBlock" style="display:none;"></div>
-
 
                 <div id="createCentralBlock" class="createBlocks">
                   <button type="button" class="addNewItemBtn">ADD IMAGES</button>
                   <input type="file" id="arenaImagesInput" accept="image/*" multiple hidden>
                   <h3 class="newItemsAdded">0/6 IMAGES ADDED</h3>
                 </div>
-
 
                 <div id="bottomCreateBlock5" class="createBlocks">
                   <div class="bottomBlock1">
@@ -113,259 +114,742 @@
                   <div class="bottomBlock2">
                     <div class="arenaDataField"><label for="CDate">Date of Event:</label><input type="date" id="CDate"></div>
                     <div class="arenaDataField"><label for="CVenue">Venue/ Where to happen:</label><input type="text" id="CVenue"></div>
-                    <div class="arenaDataField"><label for="CSpan">Time of event: <span style="font-weight: bold;">  FROM:</span></label><div class="smallTime">
-                      <input class="timeToAttend" id="CSpan" type="time">
-                    <label for="TO" class="timeToAttendLabel">TO:</label><input id="TO" class="timeToAttend" type="time">
-                    </div>
+                    <div class="arenaDataField">
+                      <label for="CSpan">Time of event: <span style="font-weight: bold;">  FROM:</span></label>
+                      <div class="smallTime">
+                        <input class="timeToAttend" id="CSpan" type="time">
+                        <label for="TO" class="timeToAttendLabel">TO:</label>
+                        <input id="TO" class="timeToAttend" type="time">
+                      </div>
                     </div>
                     <div class="arenaDataField"><label for="CTarget">Whom do you target: </label><input id="CTarget" type="text"></div>
                     <div class="arenaDataField"><label for="CMinAttendance">Attendance Cap: MIN</label><input type="text" id="CMinAttendance"></div>
-                    <div class="arenaDataField"><label for="CJBefore">Should Join Before:</label><input id="CJBefore" type="text"></div>
+                    <div class="arenaDataField"><label for="CJBefore">Should Join Before:</label><input type="text" id="CJBefore"></div>
                     <div class="arenaDataField"><label for="CEDetail">Describe the event in detail:</label><input type="text" id="CEDetail"></div>
                   </div>
 
                   <div id="bottomBay5" class="bottomBlocks">
                     <h2 class="specialGstxt">Are there any special guests?</h2>
-
                     <div class="buttonDivider">
                       <button type="button" class="option dotyes">YES</button>
-                    <button type="button" class="option dotno">NO</button>
+                      <button type="button" class="option dotno">NO</button>
                     </div>
-
                   </div>
                   <div class="specialGuests hidden">
-                    <label for="specialGs">Special Guests names: </label><br><input placeholder="guest 1, guest 2, guest 3 ..."  id="specialGs" type="text">
+                    <label for="specialGs">Special Guests names: </label><br>
+                    <input placeholder="guest 1, guest 2, guest 3 ..." id="specialGs" type="text">
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- ================= NOUNCES (ANNOUNCEMENTS) SECTION ================= -->
+        <div id="Announcements" class="CONTAINER">
+          <div class="nounces-shell">
+            <!-- Section Navigation Toolbar (mirrors Arenas #arenaMajor1, Announce at right end) -->
+            <div id="nounceMajor1" class="nounce-toolbar" role="toolbar" aria-label="Nounces sections">
+              <div class="nounce-nav-group">
+                <button type="button" id="nounceBtnAnnouncements" class="nounce-nav-btn is-active" data-nounce-section="announcements">
+                  Announcements
+                </button>
+                <button type="button" id="nounceBtnSaved" class="nounce-nav-btn" data-nounce-section="saved">
+                  Saved
+                </button>
+                <button type="button" id="nounceBtnTimetables" class="nounce-nav-btn" data-nounce-section="timetables">
+                  Timetables
+                </button>
+                <button type="button" id="nounceBtnKept" class="nounce-nav-btn" data-nounce-section="kept">
+                  Kept
+                </button>
+              </div>
+
+              <button type="button" id="nounceAnnounceBtn" class="nounce-announce-cta" title="Announce or Subscribe">
+                <span class="nounce-plus-mark" aria-hidden="true">+</span>
+                <span>Announce</span>
+              </button>
+            </div>
+
+            <!-- Inline Filter & Search Strip (visible during feed/timetables browsing) -->
+            <div id="nounceFilterStrip" class="nounce-filter-strip">
+              <div class="nounce-search-wrap">
+                <span class="material-symbols-outlined nounce-search-icon" aria-hidden="true">search</span>
+                <input
+                  type="text"
+                  id="nounceSearchInput"
+                  placeholder="Search announcements, units, venues, or announcer ID..."
+                  autocomplete="off"
+                >
+                <button type="button" id="nounceClearSearch" class="nounce-clear-btn hidden" aria-label="Clear search">✕</button>
+              </div>
+              <div id="nounceCategoryChips" class="nounce-category-row" aria-label="Filter announcement category">
+                <button type="button" class="nounce-cat-btn is-active" data-cat="all">All</button>
+                <button type="button" class="nounce-cat-btn" data-cat="class">Classes</button>
+                <button type="button" class="nounce-cat-btn" data-cat="cat">CATs</button>
+                <button type="button" class="nounce-cat-btn" data-cat="reminder">Reminders</button>
+              </div>
+            </div>
+
+            <!-- Main Dynamic Content Stage (NO popups; all views swap inline here) -->
+            <div id="nounceMajor2" class="nounce-stage">
+
+              <!-- VIEW 1: Main Feed (Announcements / Saved / Kept) -->
+              <div id="nounceFeedView" class="nounce-view is-visible">
+                <div id="nounceFeedBanner" class="nounce-section-banner">
+                  <h3 class="nounce-banner-title">Campus Announcements</h3>
+                  <span class="nounce-banner-meta">5 notices · 2 subscribed</span>
+                </div>
+                <div id="nouncesFeedList" class="nounce-cards-list">
+                  <article class="nounce-card" data-nounce-id="nounce-seed-1">
+                    <header class="nounce-card-head">
+                      <div class="nounce-author-wrap">
+                        <img class="nounce-avatar" src="/mediafiles/darkgirl.jpg" alt="DrKamau">
+                        <div class="nounce-author-info">
+                          <div class="nounce-author-line">
+                            <span class="nounce-author-name">DrKamau</span>
+                            <span class="nounce-author-id">ANN-4077</span>
+                          </div>
+                          <div class="nounce-meta-line">
+                            <span class="nounce-type-text">Class</span>
+                            <span> · 35 mins ago</span>
+                          </div>
+                        </div>
+                      </div>
+                      <button type="button" class="nounce-sub-mini-btn" data-toggle-sub="ANN-4077" data-sub-name="DrKamau">Subscribe</button>
+                    </header>
+                    <div class="nounce-card-split">
+                      <aside class="nounce-fact-rail">
+                        <div class="nounce-fact-item"><span class="nounce-fact-label">DATE</span><span class="nounce-fact-val">Mon, Dec 7</span></div>
+                        <div class="nounce-fact-item"><span class="nounce-fact-label">TIME</span><span class="nounce-fact-val">10:00 AM – 12:00 PM</span></div>
+                        <div class="nounce-fact-item"><span class="nounce-fact-label">VENUE</span><span class="nounce-fact-val">Lecture Hall 3</span></div>
+                      </aside>
+                      <div class="nounce-card-main">
+                        <h4 class="nounce-card-title">COM 312 — Operating Systems Makeup Lecture</h4>
+                        <p class="nounce-card-body">We will cover Deadlock Avoidance, Banker's Algorithm worked examples, and Memory Paging before next week's CAT. Please review slides 4–7 beforehand.</p>
+                        <img class="nounce-card-poster" src="/mediafiles/chalk-4829602_1280.jpg" alt="COM 312 — Operating Systems Makeup Lecture" loading="lazy">
+                      </div>
+                    </div>
+                    <footer class="nounce-card-footer">
+                      <span class="nounce-footer-status">Kept for quick access</span>
+                      <div class="nounce-footer-actions">
+                        <button type="button" class="nounce-action-btn" data-toggle-save="nounce-seed-1">Save</button>
+                        <button type="button" class="nounce-action-btn is-kept" data-toggle-keep="nounce-seed-1">Kept ✓</button>
+                      </div>
+                    </footer>
+                  </article>
+
+                  <article class="nounce-card" data-nounce-id="nounce-seed-2">
+                    <header class="nounce-card-head">
+                      <div class="nounce-author-wrap">
+                        <img class="nounce-avatar" src="/mediafiles/profileOfagirl.jpg" alt="ExamOffice">
+                        <div class="nounce-author-info">
+                          <div class="nounce-author-line">
+                            <span class="nounce-author-name">ExamOffice</span>
+                            <span class="nounce-author-id">ANN-5018</span>
+                          </div>
+                          <div class="nounce-meta-line">
+                            <span class="nounce-type-text is-cat">CAT Notice</span>
+                            <span> · 2 hrs ago</span>
+                          </div>
+                        </div>
+                      </div>
+                      <button type="button" class="nounce-sub-mini-btn" data-toggle-sub="ANN-5018" data-sub-name="ExamOffice">Subscribe</button>
+                    </header>
+                    <div class="nounce-card-split">
+                      <aside class="nounce-fact-rail">
+                        <div class="nounce-fact-item"><span class="nounce-fact-label">ASSESSMENT</span><span class="nounce-fact-val">CAT Notice</span></div>
+                        <div class="nounce-fact-item"><span class="nounce-fact-label">DATE</span><span class="nounce-fact-val">Wed, Dec 9</span></div>
+                        <div class="nounce-fact-item"><span class="nounce-fact-label">ROOM</span><span class="nounce-fact-val">Science Complex Hall B</span></div>
+                      </aside>
+                      <div class="nounce-card-main">
+                        <h4 class="nounce-card-title">COM 312 &amp; COM 314 Combined CAT II Seating &amp; Rules</h4>
+                        <p class="nounce-card-body">Bring your physical Student ID, non-programmable calculator, and blue/black pen. Doors seal 10 minutes before start time; bags stay at the front aisle.</p>
+                      </div>
+                    </div>
+                    <footer class="nounce-card-footer">
+                      <span class="nounce-footer-status">Bookmarked</span>
+                      <div class="nounce-footer-actions">
+                        <button type="button" class="nounce-action-btn is-saved" data-toggle-save="nounce-seed-2">Saved ✓</button>
+                        <button type="button" class="nounce-action-btn" data-toggle-keep="nounce-seed-2">Keep</button>
+                      </div>
+                    </footer>
+                  </article>
+                </div>
+              </div>
+
+              <!-- VIEW 2: Timetables Section -->
+              <div id="nounceTimetablesView" class="nounce-view">
+                <div id="nounceTimetablesHeader" class="nounce-section-banner"></div>
+                <div id="nounceTimetableZoomStage" class="nounce-timetable-zoom hidden"></div>
+                <div id="nouncesTimetablesList" class="nounce-timetables-grid"></div>
+              </div>
+
+              <!-- VIEW 3: Inline Onboarding Hub (shown ONLY before user becomes an announcer) -->
+              <div id="nounceOnboardingView" class="nounce-view">
+                <div class="nounce-inline-topbar">
+                  <div class="nounce-inline-title-block">
+                    <h3 class="nounce-inline-heading">Announce or Subscribe on MMUN</h3>
+                    <p class="nounce-inline-subtext">Choose how you want to participate in Nounces — publish notices or follow announcers.</p>
+                  </div>
+                  <button type="button" class="nounce-inline-close" data-close-nounce-mode aria-label="Back to feed">✕</button>
+                </div>
+
+                <div class="nounce-onboarding-grid">
+                  <!-- Option A: Become an Announcer -->
+                  <section class="nounce-choice-card nounce-choice-become" aria-labelledby="becomeHeading">
+                    <div class="nounce-choice-kicker">Broadcast Channel</div>
+                    <h4 id="becomeHeading" class="nounce-choice-title">Become an Announcer</h4>
+                    <p class="nounce-choice-desc">
+                      Activate an official Announcer Number so classmates and members can subscribe to your classes, CATs, reminders, and timetables.
+                    </p>
+
+                    <div class="nounce-become-form">
+                      <label for="announcerRoleInput" class="nounce-field-label">Your Channel Label / Role</label>
+                      <input
+                        type="text"
+                        id="announcerRoleInput"
+                        class="nounce-text-input"
+                        maxlength="60"
+                        placeholder="e.g. Year 3 Computer Science Class Rep"
+                      >
+                      <label for="announcerDeptInput" class="nounce-field-label">Faculty / Group</label>
+                      <input
+                        type="text"
+                        id="announcerDeptInput"
+                        class="nounce-text-input"
+                        maxlength="60"
+                        placeholder="e.g. School of Information Sciences"
+                      >
+                      <button type="button" id="activateAnnouncerBtn" class="nounce-primary-btn">
+                        Activate &amp; Get Announcer Number
+                      </button>
+                    </div>
+
+                    <div id="newAnnouncerIssuedCard" class="nounce-issued-card hidden">
+                      <div class="nounce-issued-label">Announcer ID Activated &amp; Saved</div>
+                      <div class="nounce-issued-id-row">
+                        <span id="issuedAnnouncerIdText" class="nounce-id-code">ANN-0000</span>
+                        <button type="button" id="copyIssuedIdBtn" class="nounce-ghost-btn">Copy ID</button>
+                      </div>
+                      <p class="nounce-issued-hint">
+                        Every time you tap <strong>+ Announce</strong> from now on, you will go straight to posting with this ID.
+                      </p>
+                      <button type="button" id="proceedToAnnounceBtn" class="nounce-primary-btn">
+                        Continue to Announce
+                      </button>
+                    </div>
+                  </section>
+
+                  <!-- Option B: Subscribe to an Announcer -->
+                  <section class="nounce-choice-card nounce-choice-subscribe" aria-labelledby="subscribeHeading">
+                    <div class="nounce-choice-kicker">Follow Updates</div>
+                    <h4 id="subscribeHeading" class="nounce-choice-title">Subscribe to an Announcer</h4>
+                    <p class="nounce-choice-desc">
+                      Find your class rep, lecturer, or campus organizer by their username or Announcer Number.
+                    </p>
+
+                    <div class="nounce-sub-search-box">
+                      <span class="material-symbols-outlined nounce-search-icon" aria-hidden="true">person_search</span>
+                      <input
+                        type="text"
+                        id="announcerDirSearchInput"
+                        placeholder="Search by @username or Announcer Number (e.g. ANN-1042)..."
+                        autocomplete="off"
+                      >
+                    </div>
+
+                    <div id="announcerDirResults" class="nounce-dir-list"></div>
+                  </section>
+                </div>
+              </div>
+
+              <!-- VIEW 4: Direct Announce Composer (shown directly once user IS an announcer) -->
+              <div id="nounceComposerView" class="nounce-view">
+                <div class="nounce-inline-topbar">
+                  <div class="nounce-inline-title-block">
+                    <h3 class="nounce-inline-heading">Publish to Nounces</h3>
+                    <div class="nounce-id-strip">
+                      <span class="nounce-id-caption">Your Announcer ID:</span>
+                      <code id="composerAnnouncerId" class="nounce-id-code">ANN-0000</code>
+                      <button type="button" id="copyComposerIdBtn" class="nounce-mini-btn">Copy</button>
+                      <span class="nounce-meta-dot" aria-hidden="true">·</span>
+                      <span id="composerAnnouncerRole" class="nounce-role-caption">MMUN Announcer</span>
+                    </div>
+                  </div>
+                  <div class="nounce-composer-top-actions">
+                    <button type="button" id="openSubDirectoryFromComposer" class="nounce-ghost-btn">Subscriptions</button>
+                    <button type="button" class="nounce-inline-close" data-close-nounce-mode aria-label="Close composer">✕</button>
                   </div>
                 </div>
 
+                <form id="nounceComposerForm" class="nounce-composer-form" onsubmit="return false;">
+                  <!-- Adaptive Announcement Type Selector -->
+                  <div class="nounce-type-bar">
+                    <div class="nounce-type-select-wrap">
+                      <label for="nounceTypeSelect" class="nounce-field-label">What are you posting?</label>
+                      <select id="nounceTypeSelect" class="nounce-select-input">
+                        <option value="class">Class (Lecture / Session)</option>
+                        <option value="reminder">Reminder (Notice / Deadline)</option>
+                        <option value="cat">CAT (Assessment / Exam)</option>
+                        <option value="timetable">Timetable (Schedule Image)</option>
+                      </select>
+                    </div>
+                    <div id="nounceTypeHelper" class="nounce-type-helper">
+                      Include the unit title, hall, date, and start/end times for students.
+                    </div>
+                  </div>
 
+                  <!-- Adaptive Fields Area -->
+                  <div id="nounceDynamicFields" class="nounce-dynamic-fields" data-post-type="class">
+
+                    <!-- Shared Title (used by ALL types, including Timetable) -->
+                    <div class="nounce-field-group nounce-field-full">
+                      <label for="nounceTitleInput" id="nounceTitleLabel" class="nounce-field-label">Title / Unit Name *</label>
+                      <input
+                        type="text"
+                        id="nounceTitleInput"
+                        class="nounce-text-input"
+                        maxlength="120"
+                        placeholder="e.g. COM 312 — Operating Systems Lecture"
+                      >
+                    </div>
+
+                    <!-- Fields for CLASS -->
+                    <div class="nounce-type-section" data-for-types="class">
+                      <div class="nounce-fields-row">
+                        <div class="nounce-field-group">
+                          <label for="nounceClassDate" class="nounce-field-label">Class Date *</label>
+                          <input type="date" id="nounceClassDate" class="nounce-text-input">
+                        </div>
+                        <div class="nounce-field-group">
+                          <label for="nounceClassVenue" class="nounce-field-label">Venue / Room *</label>
+                          <input type="text" id="nounceClassVenue" class="nounce-text-input" placeholder="e.g. Lecture Hall 3">
+                        </div>
+                      </div>
+                      <div class="nounce-fields-row">
+                        <div class="nounce-field-group">
+                          <label for="nounceClassFrom" class="nounce-field-label">Starts At *</label>
+                          <input type="time" id="nounceClassFrom" class="nounce-text-input">
+                        </div>
+                        <div class="nounce-field-group">
+                          <label for="nounceClassTo" class="nounce-field-label">Ends At</label>
+                          <input type="time" id="nounceClassTo" class="nounce-text-input">
+                        </div>
+                      </div>
+                      <div class="nounce-fields-row">
+                        <div class="nounce-field-group">
+                          <label for="nounceClassLecturer" class="nounce-field-label">Lecturer / Facilitator</label>
+                          <input type="text" id="nounceClassLecturer" class="nounce-text-input" placeholder="e.g. Dr. Kamau">
+                        </div>
+                        <div class="nounce-field-group">
+                          <label for="nounceClassCohort" class="nounce-field-label">Target Group</label>
+                          <input type="text" id="nounceClassCohort" class="nounce-text-input" placeholder="e.g. BSc CS Year 3">
+                        </div>
+                      </div>
+                    </div>
+
+                    <!-- Fields for REMINDER -->
+                    <div class="nounce-type-section hidden" data-for-types="reminder">
+                      <div class="nounce-fields-row">
+                        <div class="nounce-field-group">
+                          <label for="nounceRemDeadline" class="nounce-field-label">Deadline / Ends On</label>
+                          <input type="datetime-local" id="nounceRemDeadline" class="nounce-text-input">
+                        </div>
+                        <div class="nounce-field-group">
+                          <label for="nounceRemPriority" class="nounce-field-label">Priority Level</label>
+                          <select id="nounceRemPriority" class="nounce-select-input">
+                            <option value="Normal">Normal Notice</option>
+                            <option value="Important">Important</option>
+                            <option value="Urgent">Urgent Action</option>
+                          </select>
+                        </div>
+                      </div>
+                      <div class="nounce-field-group nounce-field-full">
+                        <label for="nounceRemTarget" class="nounce-field-label">Applies To</label>
+                        <input type="text" id="nounceRemTarget" class="nounce-text-input" placeholder="e.g. All Final-Year Students">
+                      </div>
+                    </div>
+
+                    <!-- Fields for CAT -->
+                    <div class="nounce-type-section hidden" data-for-types="cat">
+                      <div class="nounce-fields-row">
+                        <div class="nounce-field-group">
+                          <label for="nounceCatDate" class="nounce-field-label">CAT Date *</label>
+                          <input type="date" id="nounceCatDate" class="nounce-text-input">
+                        </div>
+                        <div class="nounce-field-group">
+                          <label for="nounceCatTime" class="nounce-field-label">Start Time *</label>
+                          <input type="time" id="nounceCatTime" class="nounce-text-input">
+                        </div>
+                      </div>
+                      <div class="nounce-fields-row">
+                        <div class="nounce-field-group">
+                          <label for="nounceCatVenue" class="nounce-field-label">Exam Room / Venue *</label>
+                          <input type="text" id="nounceCatVenue" class="nounce-text-input" placeholder="e.g. Science Complex Hall B">
+                        </div>
+                        <div class="nounce-field-group">
+                          <label for="nounceCatDuration" class="nounce-field-label">Duration</label>
+                          <input type="text" id="nounceCatDuration" class="nounce-text-input" placeholder="e.g. 1 hr 30 mins">
+                        </div>
+                      </div>
+                    </div>
+
+                    <!-- Shared Body Notes (hidden for Timetable!) -->
+                    <div class="nounce-type-section" data-for-types="class reminder cat">
+                      <div class="nounce-field-group nounce-field-full">
+                        <label for="nounceBodyInput" id="nounceBodyLabel" class="nounce-field-label">Details &amp; Instructions *</label>
+                        <textarea
+                          id="nounceBodyInput"
+                          class="nounce-textarea-input"
+                          rows="4"
+                          placeholder="Write clear instructions, topics covered, or notes..."
+                        ></textarea>
+                      </div>
+                    </div>
+
+                    <!-- Image Upload (optional for Class/Reminder/CAT, primary/only second field for Timetable) -->
+                    <div class="nounce-field-group nounce-field-full">
+                      <label for="nounceImageInput" id="nounceImageLabel" class="nounce-field-label">Attach Poster / Image (optional)</label>
+                      <div id="nounceUploadZone" class="nounce-upload-zone">
+                        <input type="file" id="nounceImageInput" accept="image/*" hidden>
+                        <div id="nounceUploadEmpty" class="nounce-upload-empty">
+                          <span class="material-symbols-outlined nounce-upload-icon" aria-hidden="true">add_photo_alternate</span>
+                          <div class="nounce-upload-copy">
+                            <strong>Tap to select an image</strong>
+                            <span id="nounceUploadHint">PNG, JPG, or WEBP timetable / poster</span>
+                          </div>
+                        </div>
+                        <div id="nounceUploadPreviewWrap" class="nounce-upload-preview hidden">
+                          <img id="nounceUploadPreviewImg" alt="Selected upload preview">
+                          <button type="button" id="nounceRemoveImageBtn" class="nounce-remove-img-btn">Remove Image</button>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div id="nounceComposerFeedback" class="nounce-form-feedback hidden" role="status"></div>
+
+                  <div class="nounce-composer-footer">
+                    <button type="button" class="nounce-ghost-btn" data-close-nounce-mode>Cancel</button>
+                    <button type="button" id="nouncePublishBtn" class="nounce-primary-btn">Publish Announcement</button>
+                  </div>
+                </form>
               </div>
+
+              <!-- VIEW 5: Inline Subscriptions Directory (for existing announcers wanting to subscribe to peers) -->
+              <div id="nounceSubscribeView" class="nounce-view">
+                <div class="nounce-inline-topbar">
+                  <div class="nounce-inline-title-block">
+                    <h3 class="nounce-inline-heading">Subscribe to Announcers</h3>
+                    <p class="nounce-inline-subtext">Search by @username or Announcer Number to tailor your Nounces feed.</p>
+                  </div>
+                  <button type="button" id="backFromSubDirectory" class="nounce-inline-close" aria-label="Back">✕</button>
+                </div>
+
+                <div class="nounce-sub-search-box">
+                  <span class="material-symbols-outlined nounce-search-icon" aria-hidden="true">person_search</span>
+                  <input
+                    type="text"
+                    id="announcerDirSearchInput2"
+                    placeholder="Search by @username or Announcer Number (e.g. ANN-1042)..."
+                    autocomplete="off"
+                  >
+                </div>
+
+                <div id="announcerDirResults2" class="nounce-dir-list"></div>
+              </div>
+
             </div>
           </div>
         </div>
 
-        <!-- Notics-BODY (unchanged) -->
-        <div id="Announcements" class="CONTAINER">
-          <div class="announcements-container">
-
-            <!-- Sample Notic 1: Mention in comment -->
-            <div class="announcement-post">
-              <div class="announcement-header">
-                <div class="announcement-profile" style="background-image: url('https://www.shutterstock.com/image-photo/smiling-portrait-young-asian-man-600nw-2492067901.jpg');"></div>
-                <div>
-                  <div class="announcement-username">RickDeazer</div>
-                  <div class="text-sm text-gray-600">mentioned you in a comment</div>
-                </div>
-                <div class="announcement-time">3h ago</div>
-              </div>
-              <div class="announcement-body"> check out my new arena post! You'd love this science congress 🔥"
-              </div>
-              <div class="announcement-footer">
-                <button class="keep-btn bg-blue-600 hover:bg-blue-700">View Arena</button>
-              </div>
-            </div>
-
-            <!-- Sample Notic 2: Friend Request -->
-            <div class="announcement-post">
-              <div class="announcement-header">
-                <div class="announcement-profile" style="background-image: url('https://img.freepik.com/free-photo/selfie-portrait-videocall_23-2149186122.jpg?semt=ais_hybrid&w=740&q=80');"></div>
-                <div>
-                  <div class="announcement-username">BAIH</div>
-                  <div class="text-sm text-gray-600">sent you a friend request</div>
-                </div>
-                <div class="announcement-time">5h ago</div>
-              </div>
-              <div class="announcement-body">
-                BAIH wants to connect with you on MMUN.
-              </div>
-              <div class="announcement-footer">
-                <button class="keep-btn bg-green-600 hover:bg-green-700 mr-3">Accept</button>
-                <button class="keep-btn bg-gray-500 hover:bg-gray-600">Decline</button>
-              </div>
-            </div>
-
-            <!-- Sample Notic 3: Event Reminder -->
-            <div class="announcement-post">
-              <div class="announcement-header">
-                <div class="announcement-profile" style="background: #ccc;"></div>
-                <div>
-                  <div class="announcement-username">System</div>
-                  <div class="text-sm text-gray-600">event reminder</div>
-                </div>
-                <div class="announcement-time">1d ago</div>
-              </div>
-              <div class="announcement-body">
-                Don't forget: You're attending <strong>THE NATIONAL SCIENCE CONGRESS</strong> tomorrow at 10 AM!
-              </div>
-              <div class="announcement-footer">
-                <button class="keep-btn bg-indigo-600 hover:bg-indigo-700">View Event</button>
-              </div>
-            </div>
-
-            <!-- Sample Notic 4: New Follower -->
-            <div class="announcement-post">
-              <div class="announcement-header">
-                <div class="announcement-profile" style="background-image: url('https://randomuser.me/api/portraits/women/44.jpg');"></div>
-                <div>
-                  <div class="announcement-username">Sarah_K</div>
-                  <div class="text-sm text-gray-600">started following you</div>
-                </div>
-                <div class="announcement-time">2d ago</div>
-              </div>
-              <div class="announcement-body">
-                Sarah_K is now following your arenas and announcements.
-              </div>
-              <div class="announcement-footer">
-                <button class="keep-btn bg-blue-600 hover:bg-blue-700">Follow Back</button>
-              </div>
-            </div>
-
-          </div>
-        </div>
-
-        <!-- Announcements (unchanged) -->
+        <!-- ================= NOTICS (NOTIFICATIONS) SECTION ================= -->
         <div id="Notics-BODY" class="CONTAINER">
-          <div class="announcements-container">
+          <div class="notics-feed-shell">
+            <!-- Sub-Sections Navigation Toolbar -->
+            <div id="noticsMajor1" class="notics-toolbar" role="toolbar" aria-label="Notics sub-sections">
+              <div class="notics-nav-group">
+                <button type="button" id="noticsTabAll" class="notics-nav-btn is-active" data-notics-section="all">
+                  All
+                </button>
+                <button type="button" id="noticsTabUnread" class="notics-nav-btn" data-notics-section="unread">
+                  Unread <span id="noticsUnreadCount" class="notics-count-tag">4</span>
+                </button>
+                <button type="button" id="noticsTabSocial" class="notics-nav-btn" data-notics-section="social">
+                  Social
+                </button>
+                <button type="button" id="noticsTabActivity" class="notics-nav-btn" data-notics-section="activity">
+                  Arenas &amp; Nounces
+                </button>
+                <button type="button" id="noticsTabSettings" class="notics-nav-btn" data-notics-section="settings">
+                  Settings
+                </button>
+              </div>
 
-            <!-- Top buttons -->
-            <div class="announcements-header">
-              <button class="btn-kept">Kept</button>
-              <button class="btn-announce">Announce</button>
-              <button class="btn-timetable">Timetable</button>
+              <button type="button" id="noticsMarkReadBtn" class="nounce-ghost-btn" title="Mark all notifications as read">
+                Mark all read
+              </button>
             </div>
 
-            <!-- Sample Announcement 1 -->
-            <div class="announcement-post">
-              <div class="announcement-header">
-                <div class="announcement-profile" style="background-image: url('https://www.shutterstock.com/image-photo/smiling-portrait-young-asian-man-600nw-2492067901.jpg');"></div>
-                <div>
-                  <div class="announcement-username">RickDeazer</div>
+            <!-- Inline Content Stage (Feed + Settings, Zero Popups) -->
+            <div id="noticsMajor2" class="notics-stage">
+              <!-- VIEW A: Notifications Feed -->
+              <div id="noticsFeedView" class="notics-view is-visible">
+                <!-- Expandable Inline Detail Drawer (no modal popups) -->
+                <div id="noticsInlineDetail" class="notic-inline-detail hidden"></div>
+
+                <!-- Notifications List (hydrated & persisted by Notics module) -->
+                <div id="noticsFeedList" class="notics-list"></div>
+              </div>
+
+              <!-- VIEW B: Notification Settings Sub-Section -->
+              <div id="noticsSettingsView" class="notics-view">
+                <div class="nounce-inline-topbar">
+                  <div class="nounce-inline-title-block">
+                    <h3 class="nounce-inline-heading">Phone Pop Notifications &amp; Preferences</h3>
+                    <p class="nounce-inline-subtext">Choose exactly which MMUN alerts pop up on your phone and how they are delivered.</p>
+                  </div>
+                  <button type="button" id="noticsTestPopBtn" class="nounce-primary-btn" style="min-height:40px;padding:0 14px;">
+                    Preview Pop Alert
+                  </button>
                 </div>
-                <div class="announcement-time">Posted 2h ago</div>
-              </div>
-              <div class="announcement-body">
-                All students are reminded to submit their project proposals by the end of this week. Late submissions will not be accepted. Contact your supervisor if you have any questions.
-              </div>
-              <div class="announcement-footer">
-                <div class="end-time">Ends: 31st Dec 2025</div>
-                <button class="keep-btn">Keep</button>
-              </div>
-            </div>
 
-            <!-- Sample Announcement 2 -->
-            <div class="announcement-post">
-              <div class="announcement-header">
-                <div class="announcement-profile" style="background-image: url('https://img.freepik.com/free-photo/selfie-portrait-videocall_23-2149186122.jpg?semt=ais_hybrid&w=740&q=80');"></div>
-                <div>
-                  <div class="announcement-username">BAIH</div>
+                <div class="notics-settings-grid">
+                  <!-- Master & Channel Toggles -->
+                  <section class="notics-settings-card" aria-labelledby="noticChannelsTitle">
+                    <h4 id="noticChannelsTitle" class="notics-settings-title">Pop Notification Channels</h4>
+                    <p class="notics-settings-sub">Toggle phone pop alerts independently for each area of MMUN.</p>
+
+                    <label class="notics-setting-row notics-setting-master" for="noticSetMaster">
+                      <div class="notics-setting-info">
+                        <strong>Allow Phone Pop Notifications</strong>
+                        <span>Master switch for lock-screen and top banner pop alerts</span>
+                      </div>
+                      <input type="checkbox" id="noticSetMaster" class="notics-switch" checked>
+                    </label>
+
+                    <label class="notics-setting-row" for="noticSetPosts">
+                      <div class="notics-setting-info">
+                        <strong>Posts</strong>
+                        <span>Likes, comments, replies, and tags on your posts</span>
+                      </div>
+                      <input type="checkbox" id="noticSetPosts" class="notics-switch" checked>
+                    </label>
+
+                    <label class="notics-setting-row" for="noticSetMessages">
+                      <div class="notics-setting-info">
+                        <strong>Messages</strong>
+                        <span>Direct chats, group replies, and unread message pings</span>
+                      </div>
+                      <input type="checkbox" id="noticSetMessages" class="notics-switch" checked>
+                    </label>
+
+                    <label class="notics-setting-row" for="noticSetArenas">
+                      <div class="notics-setting-info">
+                        <strong>Arenas</strong>
+                        <span>New campus bashes, invites, and countdown reminders</span>
+                      </div>
+                      <input type="checkbox" id="noticSetArenas" class="notics-switch" checked>
+                    </label>
+
+                    <label class="notics-setting-row" for="noticSetNounces">
+                      <div class="notics-setting-info">
+                        <strong>Nounces</strong>
+                        <span>Admin announcements, class changes, CATs, and timetables</span>
+                      </div>
+                      <input type="checkbox" id="noticSetNounces" class="notics-switch" checked>
+                    </label>
+
+                    <label class="notics-setting-row" for="noticSetNotics">
+                      <div class="notics-setting-info">
+                        <strong>Notics &amp; Disciples</strong>
+                        <span>New disciples (followers), connection requests, and milestones</span>
+                      </div>
+                      <input type="checkbox" id="noticSetNotics" class="notics-switch" checked>
+                    </label>
+                  </section>
+
+                  <!-- Delivery & Quiet Controls -->
+                  <section class="notics-settings-card" aria-labelledby="noticDeliveryTitle">
+                    <h4 id="noticDeliveryTitle" class="notics-settings-title">Delivery &amp; Quiet Controls</h4>
+                    <p class="notics-settings-sub">Fine-tune banner previews, sound, and study-hour muting.</p>
+
+                    <div class="notics-setting-select-wrap">
+                      <label for="noticSetStyle" class="nounce-field-label">Phone Alert Style</label>
+                      <select id="noticSetStyle" class="nounce-select-input">
+                        <option value="banner-sound">Pop Banner + Sound</option>
+                        <option value="banner-silent">Silent Pop Banner</option>
+                        <option value="in-app-only">In-App Feed Only (No Pop)</option>
+                      </select>
+                    </div>
+
+                    <div class="notics-setting-select-wrap">
+                      <label for="noticSetTheme" class="nounce-field-label">Color Theme Mode</label>
+                      <select id="noticSetTheme" class="nounce-select-input" onchange="setMMUNTheme(this.value)">
+                        <option value="simple-light">Simple Light (White Only)</option>
+                        <option value="simple-dark">Simple Dark (Dark Only)</option>
+                        <option value="colorful-light">Colorful Light</option>
+                        <option value="colorful-dark">Colorful Dark</option>
+                      </select>
+                    </div>
+
+                    <label class="notics-setting-row" for="noticSetPreview">
+                      <div class="notics-setting-info">
+                        <strong>Show Preview Text</strong>
+                        <span>Display sender message snippet inside pop notification banners</span>
+                      </div>
+                      <input type="checkbox" id="noticSetPreview" class="notics-switch" checked>
+                    </label>
+
+                    <label class="notics-setting-row" for="noticSetQuiet">
+                      <div class="notics-setting-info">
+                        <strong>Quiet Hours (10:00 PM – 6:30 AM)</strong>
+                        <span>Hold non-urgent pop alerts overnight during sleep &amp; study</span>
+                      </div>
+                      <input type="checkbox" id="noticSetQuiet" class="notics-switch">
+                    </label>
+
+                    <div class="notics-settings-actions">
+                      <span id="noticsSettingsStatus" class="nounce-footer-status">Preferences saved automatically</span>
+                      <button type="button" id="noticsResetSettingsBtn" class="nounce-ghost-btn">Reset Defaults</button>
+                    </div>
+                  </section>
                 </div>
-                <div class="announcement-time">Posted 5h ago</div>
-              </div>
-              <div class="announcement-body">
-                The Computer Science department will be hosting a guest lecture on Artificial Intelligence and Machine Learning next Tuesday at 2 PM in Lecture Hall 3. Attendance is mandatory for all final-year students.
-              </div>
-              <div class="announcement-footer">
-                <div class="end-time">Ends: 5th Jan 2026</div>
-                <button class="keep-btn kept">Kept</button>
               </div>
             </div>
-
-            <!-- Sample Announcement 3 -->
-            <div class="announcement-post">
-              <div class="announcement-header">
-                <div class="announcement-profile" style="background: #ccc;"></div>
-                <div>
-                  <div class="announcement-username">AdminOffice</div>
-                </div>
-                <div class="announcement-time">Posted 1 day ago</div>
-              </div>
-              <div class="announcement-body">
-                Campus will remain closed on 1st January 2026 for New Year holidays. Classes will resume on 2nd January. Enjoy the break responsibly!
-              </div>
-              <div class="announcement-footer">
-                <div class="end-time">Ends: 2nd Jan 2026</div>
-                <button class="keep-btn">Keep</button>
-              </div>
-            </div>
-
           </div>
         </div>
       </div>
     </section>
+
     <div id="feedBackMVP">
       <h3>NOTE! <span onclick="document.querySelector('#feedBackMVP').style.display='none'">x</span></h3>
       <div id="x">
         <h4>MMUN is currently an MVP</h4>
-      <h5>This means some features like this one have been disabled to avoid overwhelming or confusing our users.</h5>
+        <h5>This means some features like this one have been disabled to avoid overwhelming or confusing our users.</h5>
       </div>
-      <div >
+      <div>
         <button id="options" onclick="document.getElementById('whatToDo').style.display = 'block'">What was this feature meant to do?</button>
         <div id="whatToDo" style="display: none">
-          <p> This feature will allow you to post an Arena such as a birthday party or a bash so that other comrades can join you event</p>
+          <p>This feature will allow you to post an Arena such as a birthday party or a bash so that other comrades can join you event</p>
           <p>This feature will also allow you to subscribe to an announcer e.g. your classrep and view announcements from them, or rather become an announcer so people can subscribe to your announcements.</p>
           <p>We decided to disable this feature for now to avoid overwhelming our users with too many features at once, and to focus on perfecting the core experience of MMUN.</p>
           <div>
             <button onclick="document.getElementById('whatToDo').style.display = 'none'">Got it!</button>
-            <button class="voteBtn" id="voteToComeTrue" onclick=" 
-              document.querySelectorAll('.voteBtn').forEach(btn => btn.style.display='none');alert('Thankyou for the vote.'); 
-              sendfeedback('true','notics');
-            ">Bring this feature</button>
-           <button class="voteBtn" id="voteToComeFalse" 
-            onclick="
-              document.querySelectorAll('.voteBtn').forEach(btn => btn.style.display='none');
-              alert('Thanks for voting'); 
-              sendfeedback('false','notics'); 
-            ">
-            Don't bring this feature
-      </button>
-            <button class="voteBtn" id="voteToComeNeutral" 
-            onclick="
-              document.querySelectorAll('.voteBtn').forEach(btn => btn.style.display='none');
-              alert('Thanks for the opinion'); x
-              sendfeedback('improve', 'jobs'); 
-            ">
-            Improve current features</button>
+            <button class="voteBtn" id="voteToComeTrue" onclick="document.querySelectorAll('.voteBtn').forEach(btn => btn.style.display='none'); sendfeedback('true','notics');">Bring this feature</button>
+            <button class="voteBtn" id="voteToComeFalse" onclick="document.querySelectorAll('.voteBtn').forEach(btn => btn.style.display='none'); sendfeedback('false','notics');">Don't bring this feature</button>
+            <button class="voteBtn" id="voteToComeNeutral" onclick="document.querySelectorAll('.voteBtn').forEach(btn => btn.style.display='none'); sendfeedback('improve', 'jobs');">Improve current features</button>
           </div>
         </div>
       </div>
     </div>
   </div>
-    <script src="/dist/androidNotification.js"></script>
-    <script src="/dist/uploadWithProgress.js"></script>
-    <script src="/dist/androidHeader.js"></script>
-    <script src="/dist/notics.js"></script>
-    <script>
-    function showTab(containerId) {
-      
-      document.querySelectorAll('.CONTAINER').forEach(el => el.classList.remove('active'));
 
-      document.getElementById(containerId).classList.add('active');
+  <script src="/dist/androidNotification.js"></script>
+  <script src="/dist/uploadWithProgress.js"></script>
+  <script src="/dist/androidHeader.js"></script>
+  <script src="/dist/notics.js"></script>
+  <script>
+    const THEME_MODES = ['simple-light', 'simple-dark', 'colorful-light', 'colorful-dark'];
+    function setMMUNTheme(mode) {
+      const normalized = THEME_MODES.includes(mode) ? mode : 'colorful-light';
+      const root = document.documentElement;
+      root.classList.remove('light-mode', 'simple-light', 'simple-dark', 'colorful-light', 'colorful-dark');
+      if (normalized === 'colorful-light') {
+        root.classList.add('light-mode', 'colorful-light');
+      } else {
+        root.classList.add(normalized);
+      }
+
+      try {
+        localStorage.setItem('mmun_theme_mode', normalized);
+      } catch {}
+
+      const btn = document.getElementById('themeToggleBtn');
+      const icons = {
+        'simple-light': '☀️',
+        'simple-dark': '🌑',
+        'colorful-light': '🌤️',
+        'colorful-dark': '🌙'
+      };
+      if (btn) btn.textContent = icons[normalized] || '🌙';
+
+      const sel = document.getElementById('noticSetTheme');
+      if (sel && sel.value !== normalized) sel.value = normalized;
+
+      const headerColors = {
+        'simple-light': '#FFFFFF',
+        'simple-dark': '#09090B',
+        'colorful-light': '#10330D',
+        'colorful-dark': '#5B2A90'
+      };
+      if (typeof setAndroidHeaderColor === 'function') {
+        setAndroidHeaderColor(headerColors[normalized]);
+      }
+    }
+
+    function cycleMMUNTheme() {
+      const root = document.documentElement;
+      const current = THEME_MODES.find(m => root.classList.contains(m)) || 'colorful-light';
+      const next = THEME_MODES[(THEME_MODES.indexOf(current) + 1) % THEME_MODES.length];
+      setMMUNTheme(next);
+    }
+
+    window.setMMUNTheme = setMMUNTheme;
+    window.cycleMMUNTheme = cycleMMUNTheme;
+
+    try {
+      const savedTheme = localStorage.getItem('mmun_theme_mode');
+      if (savedTheme && THEME_MODES.includes(savedTheme)) {
+        setMMUNTheme(savedTheme);
+      }
+    } catch {}
+
+    function showTab(containerId) {
+      document.querySelectorAll('.CONTAINER').forEach(el => el.classList.remove('active'));
+      const target = document.getElementById(containerId);
+      if (target) target.classList.add('active');
 
       document.querySelectorAll('.tab').forEach(tab => tab.classList.remove('tab-active'));
       if (containerId === 'Arenas-BODY') document.getElementById('Arenas-left').classList.add('tab-active');
-      if (containerId === 'Announcements') document.getElementById('Nounces-center').classList.add('tab-active');
-      if (containerId === 'Notics-BODY') document.getElementById('Notics-right').classList.add('tab-active');
+      if (containerId === 'Announcements') {
+        document.getElementById('Nounces-center').classList.add('tab-active');
+        if (window.Nounces && typeof window.Nounces.onTabActivated === 'function') {
+          window.Nounces.onTabActivated();
+        }
+      }
+      if (containerId === 'Notics-BODY') {
+        document.getElementById('Notics-right').classList.add('tab-active');
+        if (window.Notics && typeof window.Notics.onTabActivated === 'function') {
+          window.Notics.onTabActivated();
+        }
+      }
     }
 
     showTab('Arenas-BODY');
-    function sendfeedback(vote,page) {
-        fetch('/feedback/page/vote', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json'
-          },
-          body: JSON.stringify({ voteData: {vote: vote, page: page} })
-        });}
-      const createArena = document.getElementById('createArenaBtn');
-      const arenaMainPage = document.getElementById('arenaMajor2');
-      const closeCreatePage = document.getElementById('createBlocks12');
-      createArena.addEventListener('click',()=>{
+
+    function sendfeedback(vote, page) {
+      fetch('/feedback/page/vote', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ voteData: { vote: vote, page: page } })
+      });
+    }
+
+    const createArena = document.getElementById('createArenaBtn');
+    const arenaMainPage = document.getElementById('arenaMajor2');
+    const closeCreatePage = document.getElementById('createBlocks12');
+    if (createArena && arenaMainPage) {
+      createArena.addEventListener('click', () => {
         arenaMainPage.classList.toggle('createMode');
       });
-      closeCreatePage.addEventListener('click', ()=>{
+    }
+    if (closeCreatePage && arenaMainPage) {
+      closeCreatePage.addEventListener('click', () => {
         arenaMainPage.classList.toggle('createMode');
-      })
+      });
+    }
   </script>
-
 </body>
 </html>

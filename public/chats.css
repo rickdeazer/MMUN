@@ -32,17 +32,18 @@ body {
     display: flex;
     place-content: space-between;
     align-items: center;
-    justify-content: start;
-    gap: 5px;
+    justify-content: space-between;
+    gap: 6px;
+    padding: 0 6px;
     height: 3.5rem;
-    place-content: space-between;
   }
   #APP-DETAILS {
     display: flex;
     flex-direction: row;
-    gap: 8px;
+    gap: 6px;
     height: 95%;
     width: auto;
+    flex-shrink: 0;
     justify-content: start;
   }
   #HEADER-LOGO {
@@ -99,22 +100,49 @@ body {
     font-size: small;
   }
   #HEADER-BTNS {
-    height: inherit;
-    width: 100px;
-    margin-left: 10px;
+    flex: 1 1 auto;
+    min-width: 0;
+    height: 40px;
+    margin-left: 4px;
     display: flex;
-    gap: 10px;
+    gap: 8px;
     align-items: center;
+    justify-content: flex-start;
+    padding: 4px 12px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    scroll-behavior: smooth;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+    border-radius: 999px;
+    background: rgba(0, 0, 0, 0.28);
+    box-shadow:
+      inset 16px 0 14px -8px rgba(0, 0, 0, 0.88),
+      inset -16px 0 14px -8px rgba(0, 0, 0, 0.88),
+      inset 0 1px 3px rgba(255, 255, 255, 0.08);
+    -webkit-mask-image: linear-gradient(to right, rgba(0, 0, 0, 0.28) 0%, #000 13px, #000 calc(100% - 13px), rgba(0, 0, 0, 0.28) 100%);
+    mask-image: linear-gradient(to right, rgba(0, 0, 0, 0.28) 0%, #000 13px, #000 calc(100% - 13px), rgba(0, 0, 0, 0.28) 100%);
+  }
+  #HEADER-BTNS::-webkit-scrollbar {
+    display: none;
+    width: 0;
+    height: 0;
   }
   .HEADER-BTNS {
-    width: 4em;
-    height: 50%;
+    flex: 0 0 auto;
+    width: 40px;
+    height: 30px;
     border-radius: 30px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
     outline: none;
     color: white;
     font-size: 1.2rem;
     background: radial-gradient(rgb(12, 12, 46), rgb(162, 16, 121));
     border: solid 1px gray;
+    cursor: pointer;
   }
   .HEADER-BTNS a {
     text-decoration: none;
@@ -135,7 +163,9 @@ body {
     display: flex;
     flex-direction: row;
     justify-content: end;
-    gap: 10px;
+    align-items: center;
+    flex-shrink: 0;
+    gap: 6px;
   }
   #USER-DETAILS a{
     display: flex;
@@ -389,16 +419,29 @@ body {
     display: flex;
     gap: 10px;
     align-items: center;
+    justify-content: center;
+    overflow: visible;
+    padding: 0;
+    background: transparent;
+    border-radius: 0;
+    box-shadow: none;
+    -webkit-mask-image: none;
+    mask-image: none;
   }
   .HEADER-BTNS {
-    width: 4em;
-    height: 50%;
+    flex: 0 0 auto;
+    width: 40px;
+    height: 30px;
     border-radius: 30px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
     outline: none;
-    border: none;
+    border: solid 1px gray;
     color: white;
     font-size: 1.2rem;
     background: radial-gradient(rgb(12, 12, 46), rgb(162, 16, 121));
+    cursor: pointer;
   }
   .HEADER-BTNS a {
     text-decoration: none;
@@ -1782,20 +1825,23 @@ body.chat-open {
 @media (max-width: 400px) {
   #APP-DETAILS {  
     scale: 1;
-    margin-left: 8px;
+    margin-left: 4px;
     gap: 3px;
     justify-content: start;
     width: auto;
+    flex-shrink: 0;
   }
   #HEADER-BTNS {
-    scale: 0.9;
-    margin-left: 20px;
+    scale: 1;
+    margin-left: 2px;
   }
   #USER-DETAILS {
-    scale: 0.8;
+    scale: 0.85;
+    flex-shrink: 0;
   }  
   #HEADER-TOP-DIV {
-    gap: 0;
+    gap: 4px;
+    padding: 0 4px;
   }
   #HEADER-USERNAME {
     margin-bottom: 9px;
@@ -1809,5 +1855,21 @@ body.chat-open {
   }
   #HEADER-LOGO {
     margin: 0;
+  }
+}
+
+@media (min-width: 768px) {
+  #HEADER-BTNS {
+    flex: 0 1 auto;
+    justify-content: center;
+    overflow-x: visible;
+    overflow-y: visible;
+    padding: 0;
+    margin-left: 10px;
+    background: transparent;
+    border-radius: 0;
+    box-shadow: none;
+    -webkit-mask-image: none;
+    mask-image: none;
   }
 }

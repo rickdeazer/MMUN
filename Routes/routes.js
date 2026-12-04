@@ -80,7 +80,6 @@ Router.use(
 );
 Router.get("/",authenticate, sanity, unreadFinder);
 Router.get("/login", (req, res) => {
-  res.setHeader("X-MMUN-Auth", "unauthenticated");
   res.render("login", { errors });
 });
 
@@ -102,7 +101,6 @@ Router.post("/signup", signupLimiter, upload.single("profilePic"), (req, res) =>
 });
 
 Router.get("/signup", (req, res) => {
-  res.setHeader("X-MMUN-Auth", "unauthenticated");
   res.render("index", { errors: [] });
 });
 Router.get("/userProfile", authenticate, giveUserProfile);
@@ -123,7 +121,6 @@ Router.post("/user", authenticate, sanity, giveUserPage);
 Router.get("/user",(req,res)=>{
   res.render("defaultStartup")})
 Router.get("/logout", authenticate, (req, res) => {
-  res.setHeader("X-MMUN-Auth", "unauthenticated");
   res.setHeader("Cache-Control", "no-store");
   res.cookie("token", "Logged out User", {
     secure: true,

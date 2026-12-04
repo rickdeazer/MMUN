@@ -118,13 +118,10 @@
         }
       });
 
-      if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.register('/service-worker.js', { scope: '/' })
-    .then(reg => console.log('SW registered', reg))
-    .catch(err => console.error('SW register failed', err));
-} else {
-  const stateEl = document.getElementById('pwastate');
-  if (stateEl) stateEl.textContent = 'no service worker support';
+      if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.getRegistrations()
+    .then((regs) => Promise.all(regs.map((r) => r.unregister())))
+    .catch(() => {});
 }
 
 

@@ -25,63 +25,23 @@ function setAndroidHeaderColor(hexColor, timing = 800) {
     }
 }
 
-(function initHtmlShellCache() {
-    if (!("serviceWorker" in navigator)) return;
-
-    const HTML_CACHE = "mmun-ejs-html-v1";
-    const CORE_HEADER_PAGES = ["/home", "/chats", "/interests", "/notics", "/jobs"];
-    const path = window.location.pathname;
-    if (path === "/login" || path === "/signup" || path === "/logout") return;
-
-    navigator.serviceWorker.addEventListener("message", (event) => {
-        if (event.data && event.data.type === "MMUN_SESSION_EXPIRED") {
-            window.location.replace("/login");
-        }
-    });
-
-    async function warmMissingHeaderPages() {
-        if (!navigator.serviceWorker.controller) return;
-        try {
-            const cache = await caches.open(HTML_CACHE);
-            for (const pagePath of CORE_HEADER_PAGES) {
-                const alreadyCached = await cache.match(pagePath);
-                if (!alreadyCached) {
-                    await fetch(pagePath, {
-                        method: "GET",
-                        credentials: "same-origin",
-                        headers: {
-                            "X-MMUN-Warm-HTML": "1",
-                            Accept: "text/html",
-                        },
-                    }).catch(() => {});
-                }
-            }
-        } catch {
-            // ignore cache API errors
-        }
-    }
-
-    function scheduleWarmup() {
-        const run = () => {
-            if ("requestIdleCallback" in window) {
-                window.requestIdleCallback(() => warmMissingHeaderPages(), { timeout: 2500 });
-            } else {
-                setTimeout(warmMissingHeaderPages, 800);
-            }
-        };
-
-        if (navigator.serviceWorker.controller) {
-            run();
-        } else {
-            navigator.serviceWorker.addEventListener("controllerchange", run, { once: true });
-        }
-    }
-
-    window.addEventListener("load", () => {
+(function cleanupLegacyServiceWorkers() {
+    if ("serviceWorker" in navigator) {
         navigator.serviceWorker
-            .register("/service-worker.js", { scope: "/" })
-            .then(() => navigator.serviceWorker.ready)
-            .then(scheduleWarmup)
+            .getRegistrations()
+            .then((regs) => Promise.all(regs.map((r) => r.unregister())))
             .catch(() => {});
-    });
+    }
+    if ("caches" in window) {
+        caches
+            .keys()
+            .then((keys) =>
+                Promise.all(
+                    keys
+                        .filter((k) => k.startsWith("mmun-ejs-html"))
+                        .map((k) => caches.delete(k))
+                )
+            )
+            .catch(() => {});
+    }
 })();

@@ -47,15 +47,7 @@ app.use(cors());
 app.use("/", Router);
 app.set("x-powered-by", false);
 app.set("env", process.env.NODE_ENV);
-app.use(
-  express.static("public", {
-    setHeaders: (res, filePath) => {
-      if (filePath.endsWith("service-worker.js")) {
-        res.setHeader("Cache-Control", "no-cache");
-      }
-    },
-  })
-);
+app.use(express.static("public"));
 app.use("/", express.static("html"));
 app.use("/mediafiles", express.static("mediafiles"));
 app.use("/uploads", express.static("uploads"));

@@ -8,6 +8,81 @@
   <link rel="stylesheet" href="homepage.css">
   <link rel="stylesheet" href="tmt.css">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined">
+  <style>
+    #TMT-PAGE #HEADER-TOP-DIV {
+      gap: 6px;
+      padding: 0 8px;
+    }
+    #TMT-PAGE #APP-DETAILS,
+    #TMT-PAGE #USER-DETAILS {
+      flex-shrink: 0;
+    }
+    #TMT-PAGE #HEADER-BTNS {
+      flex: 1 1 auto;
+      min-width: 0;
+      width: auto;
+      height: 40px;
+      margin-right: 0;
+      display: flex;
+      align-items: center;
+      justify-content: flex-start;
+      gap: 8px;
+      padding: 4px 12px;
+      overflow-x: auto;
+      overflow-y: hidden;
+      scroll-behavior: smooth;
+      -webkit-overflow-scrolling: touch;
+      scrollbar-width: none;
+      -ms-overflow-style: none;
+      border-radius: 999px;
+      background: rgba(0, 0, 0, 0.28);
+      box-shadow:
+        inset 16px 0 14px -8px rgba(0, 0, 0, 0.85),
+        inset -16px 0 14px -8px rgba(0, 0, 0, 0.85),
+        inset 0 1px 3px rgba(255, 255, 255, 0.08);
+      -webkit-mask-image: linear-gradient(to right, rgba(0, 0, 0, 0.28) 0%, #000 13px, #000 calc(100% - 13px), rgba(0, 0, 0, 0.28) 100%);
+      mask-image: linear-gradient(to right, rgba(0, 0, 0, 0.28) 0%, #000 13px, #000 calc(100% - 13px), rgba(0, 0, 0, 0.28) 100%);
+    }
+    #TMT-PAGE #HEADER-BTNS::-webkit-scrollbar {
+      display: none;
+      width: 0;
+      height: 0;
+    }
+    #TMT-PAGE .HEADER-BTNS {
+      flex: 0 0 auto;
+      width: 40px;
+      height: 30px;
+      border-radius: 30px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      border: 1px solid rgb(147, 146, 146);
+      background: linear-gradient(30deg, #4b1d75, #9333ea);
+      color: #ffffff;
+      padding: 0;
+    }
+    #TMT-PAGE .HEADER-BTNS .imgSvg {
+      width: 20px;
+      height: 20px;
+      object-fit: contain;
+      padding-right: 0;
+      scale: 1;
+    }
+    @media (min-width: 768px) {
+      #TMT-PAGE #HEADER-BTNS {
+        flex: 0 1 auto;
+        justify-content: center;
+        overflow: visible;
+        padding: 0;
+        margin-right: 0;
+        background: transparent;
+        border-radius: 0;
+        box-shadow: none;
+        -webkit-mask-image: none;
+        mask-image: none;
+      }
+    }
+  </style>
 </head>
 <body class="body">
   <div id="TMT-PAGE">
@@ -23,8 +98,20 @@
             </button>
         </div>
         <div id="HEADER-BTNS">
-            <button onclick="window.location.href='/home'" class="HEADER-BTNS">
-                <span class="material-symbols-outlined"><img class="imgSvg" src="/Assets/emoji_people_24dp_75FB4C_FILL0_wght400_GRAD0_opsz24.svg"></span>
+            <button type="button" onclick="if(typeof setAndroidHeaderColor==='function')setAndroidHeaderColor('#1B5A1B'); window.location.href='/home'" class="HEADER-BTNS" title="Home" aria-label="Home">
+                <img class="imgSvg" src="/Assets/home_24GREEN.svg" alt="Home">
+            </button>
+            <button type="button" onclick="if(typeof setAndroidHeaderColor==='function')setAndroidHeaderColor('#651E5E'); window.location.href='/chats'" class="HEADER-BTNS" title="Chats" aria-label="Chats">
+                <img class="imgSvg" src="/Assets/chat_24dpGREEN.svg" alt="Chats">
+            </button>
+            <button type="button" onclick="if(typeof setAndroidHeaderColor==='function')setAndroidHeaderColor('#5B2A90'); window.location.href='/notics'" class="HEADER-BTNS" title="Notics &amp; Arenas" aria-label="Notics">
+                <img class="imgSvg" src="/Assets/notifications_24dp_75FB4C_FILL0_wght400_GRAD0_opsz24.svg" alt="Notics">
+            </button>
+            <button type="button" onclick="if(typeof setAndroidHeaderColor==='function')setAndroidHeaderColor('#7D1404'); window.location.href='/interests'" class="HEADER-BTNS" title="Interests" aria-label="Interests">
+                <img class="imgSvg" src="/Assets/heart_smile_24dp_75FB4C_FILL0_wght400_GRAD0_opsz24.svg" alt="Interests">
+            </button>
+            <button type="button" onclick="if(typeof setAndroidHeaderColor==='function')setAndroidHeaderColor('#6B3A9B'); window.location.href='/jobs'" class="HEADER-BTNS" title="Jobs &amp; MABS" aria-label="Jobs">
+                <img class="imgSvg" src="/Assets/business_center_24dp_75FB4C_FILL0_wght400_GRAD0_opsz24.svg" alt="Jobs">
             </button>
         </div>
         <div id="USER-DETAILS" onclick="window.location.href = '/userProfile'">
