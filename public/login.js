@@ -127,146 +127,392 @@
 
 
       let deferredPrompt = null;
-let installTimer = null;
+const PLAY_STORE_URL = "https://play.google.com/store/apps/details?id=com.moispace.mmun";
 
 const installBtn = document.getElementById("installBtn");
 const stateEl = document.getElementById("pwastate");
-
-const INSTALL_DELAY = 1; 
-const DISMISS_COOLDOWN =1 * 1000; 
+const pwaModal = document.getElementById("pwaInstallModal");
+const closePwaModalBtn = document.getElementById("closePwaModalBtn");
+const pwaActionPrimaryBtn = document.getElementById("pwaActionPrimaryBtn");
+const iosNonSafariNotice = document.getElementById("iosNonSafariNotice");
+const iosInstallSteps = document.getElementById("iosInstallSteps");
+const pwaModalTitle = document.getElementById("pwaModalTitle");
+const pwaModalSubtitle = document.getElementById("pwaModalSubtitle");
+const pwaOsBadge = document.getElementById("pwaOsBadge");
+const installStageText = document.getElementById("installStageText");
+const installProgressPercent = document.getElementById("installProgressPercent");
+const installProgressBarFill = document.getElementById("installProgressBarFill");
 
 function isInstalled() {
-  return window.matchMedia("(display-mode: standalone)").matches ||
-         window.navigator.standalone === true;
+  return (
+    window.matchMedia("(display-mode: standalone)").matches ||
+    window.navigator.standalone === true
+  );
 }
 
-function isIOS() {
-  return /iphone|ipad|ipod/i.test(navigator.userAgent);
+function isAndroidWebView() {
+  return Boolean(window.AndroidInterface);
 }
 
-function canShowInstall() {
-  const lastDismiss = localStorage.getItem("pwaDismissTime");
-  if (!lastDismiss) return true;
+function detectEnvironment() {
+  const ua = navigator.userAgent || "";
+  const platformHint =
+    (navigator.userAgentData && navigator.userAgentData.platform) ||
+    navigator.platform ||
+    "";
+  const lowerUa = ua.toLowerCase();
+  const lowerPlatform = String(platformHint).toLowerCase();
 
-  return Date.now() - Number(lastDismiss) > DISMISS_COOLDOWN;
+  let os = "desktop";
+  let osLabel = "Desktop PC";
+
+  if (/android/i.test(ua)) {
+    os = "android";
+    osLabel = "Android";
+  } else if (/ipad/i.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1)) {
+    os = "ios";
+    osLabel = "iPadOS";
+  } else if (/iphone|ipod/i.test(ua)) {
+    os = "ios";
+    osLabel = "iPhone (iOS)";
+  } else if (/mac/i.test(lowerPlatform) || /macintosh|mac os x/i.test(lowerUa)) {
+    os = "macos";
+    osLabel = "macOS";
+  } else if (/win/i.test(lowerPlatform) || /windows/i.test(lowerUa)) {
+    os = "windows";
+    osLabel = "Windows PC";
+  } else if (/cros/i.test(lowerUa)) {
+    os = "chromeos";
+    osLabel = "ChromeOS";
+  } else if (/linux/i.test(lowerPlatform) || /linux/i.test(lowerUa)) {
+    os = "linux";
+    osLabel = "Linux PC";
+  }
+
+  let browser = "unknown";
+  let browserLabel = "Browser";
+  if (/instagram|fbav|fban|whatsapp|tiktok|line\//i.test(lowerUa)) {
+    browser = "inapp";
+    browserLabel = "In-App Browser";
+  } else if (/edg|edgios|edga/i.test(lowerUa)) {
+    browser = "edge";
+    browserLabel = "Microsoft Edge";
+  } else if (/opr|opera|opios/i.test(lowerUa)) {
+    browser = "opera";
+    browserLabel = "Opera";
+  } else if (/firefox|fxios/i.test(lowerUa)) {
+    browser = "firefox";
+    browserLabel = "Firefox";
+  } else if (/chrome|crios/i.test(lowerUa)) {
+    browser = "chrome";
+    browserLabel = "Chrome";
+  } else if (/safari/i.test(lowerUa)) {
+    browser = "safari";
+    browserLabel = "Safari";
+  }
+
+  const inIframe = window.self !== window.top;
+  return { os, osLabel, browser, browserLabel, inIframe };
 }
 
-function setInstalledState() {
-  localStorage.setItem("pwaInstalled", "true");
-}
-
-function clearInstalledState() {
-  localStorage.removeItem("pwaInstalled");
-}
-
-function checkUninstall() {
-  if (!isInstalled() && localStorage.getItem("pwaInstalled")) {
-    console.log("User likely uninstalled PWA");
-
-    clearInstalledState();
-    localStorage.removeItem("pwaDismissTime");
+function setInstallProgress(percent, text) {
+  if (installProgressBarFill) {
+    installProgressBarFill.style.width = `${Math.max(0, Math.min(100, percent))}%`;
+  }
+  if (installProgressPercent) {
+    installProgressPercent.textContent = `${Math.max(0, Math.min(100, percent))}%`;
+  }
+  if (installStageText && text) {
+    installStageText.textContent = text;
   }
 }
 
-if (installBtn) installBtn.style.display = "block";
-
-if (stateEl && isInstalled()) {
-  stateEl.textContent = "installed";
+function openPwaModal() {
+  if (pwaModal) pwaModal.classList.add("open");
 }
 
-checkUninstall();
+function closePwaModal() {
+  if (pwaModal) pwaModal.classList.remove("open");
+}
+
+function renderStepItems(steps) {
+  if (!iosInstallSteps) return;
+  iosInstallSteps.innerHTML = "";
+  steps.forEach((htmlText, idx) => {
+    const li = document.createElement("li");
+    const badge = document.createElement("span");
+    badge.className = "pwa-step-num";
+    badge.textContent = String(idx + 1);
+    const body = document.createElement("span");
+    body.innerHTML = htmlText;
+    li.appendChild(badge);
+    li.appendChild(body);
+    iosInstallSteps.appendChild(li);
+  });
+  iosInstallSteps.classList.toggle("reset-hidden", steps.length === 0);
+}
+
+function updateInstallButtonUI() {
+  if (!installBtn) return;
+
+  if (isInstalled() || isAndroidWebView()) {
+    installBtn.style.display = "none";
+    if (stateEl && isInstalled()) stateEl.textContent = "installed";
+    return;
+  }
+
+  const env = detectEnvironment();
+  installBtn.style.display = "inline-block";
+  installBtn.disabled = false;
+
+  if (env.os === "android") {
+    installBtn.textContent = "Get MMUN App";
+  } else if (env.os === "ios") {
+    installBtn.textContent = env.osLabel === "iPadOS" ? "Install MMUN (iPad)" : "Install MMUN (iPhone)";
+  } else if (env.os === "macos") {
+    installBtn.textContent = env.browser === "safari" ? "Add MMUN to Dock" : "Install MMUN (Mac)";
+  } else if (env.os === "windows") {
+    installBtn.textContent = "Install MMUN (Windows)";
+  } else if (env.os === "linux") {
+    installBtn.textContent = "Install MMUN (Linux)";
+  } else {
+    installBtn.textContent = "Install MMUN App";
+  }
+}
+
+async function verifyWebAppPackage(env) {
+  setInstallProgress(25, "Reading manifest.json specs...");
+  try {
+    const manifestRes = await fetch("/manifest.json", { cache: "no-cache" });
+    if (!manifestRes.ok) throw new Error("Manifest unavailable");
+    const manifest = await manifestRes.json();
+
+    if (!manifest || manifest.display !== "standalone" || !Array.isArray(manifest.icons)) {
+      throw new Error("Invalid manifest configuration");
+    }
+
+    setInstallProgress(45, "Verifying official white-backed icons...");
+    const iconChecks = await Promise.all([
+      fetch("/icons/mmun-180.png", { cache: "no-cache" }),
+      fetch("/icons/mmun-192.png", { cache: "no-cache" }),
+      fetch("/icons/mmun-512.png", { cache: "no-cache" }),
+    ]);
+
+    if (iconChecks.some((r) => !r.ok)) {
+      throw new Error("App icons failed to load");
+    }
+
+    if (env.os === "ios") {
+      setInstallProgress(
+        65,
+        env.browser === "safari"
+          ? "Package ready — tap Safari Share → Add to Home Screen"
+          : "Package ready — open this page in Safari to finish"
+      );
+    } else if (env.os === "macos" && env.browser === "safari") {
+      setInstallProgress(65, "Package ready — click File → Add to Dock in Safari");
+    } else if (env.browser === "firefox") {
+      setInstallProgress(65, "Manifest ready — open in Chrome, Edge, or Safari to install");
+    } else {
+      setInstallProgress(65, "Package ready — click Install in your browser address bar");
+    }
+    return true;
+  } catch (err) {
+    console.error("Manifest verification failed:", err);
+    setInstallProgress(15, "Could not verify manifest.json — check your connection.");
+    return false;
+  }
+}
+
+if (!isInstalled() && localStorage.getItem("pwaInstalled")) {
+  localStorage.removeItem("pwaInstalled");
+}
+
+updateInstallButtonUI();
 
 window.addEventListener("beforeinstallprompt", (e) => {
-
-  if (!installBtn) return;
-  if (isInstalled()) return;
-  if (!canShowInstall()) return;
-
+  const env = detectEnvironment();
+  if (env.os === "android" || isAndroidWebView() || isInstalled()) return;
   e.preventDefault();
   deferredPrompt = e;
-
-  localStorage.removeItem("pwaDismissTime");
-
-  if (installTimer) clearTimeout(installTimer);
-
-  installTimer = setTimeout(() => {
-    if (deferredPrompt) {
-      installBtn.style.display = "inline-block";
-      installBtn.disabled = false;
-    }
-  }, INSTALL_DELAY);
+  updateInstallButtonUI();
 });
 
+if (closePwaModalBtn) {
+  closePwaModalBtn.addEventListener("click", closePwaModal);
+}
+if (pwaModal) {
+  pwaModal.addEventListener("click", (e) => {
+    if (e.target === pwaModal) closePwaModal();
+  });
+}
+
 if (installBtn) {
-
   installBtn.addEventListener("click", async () => {
-    window.location.href="https://play.google.com/store/apps/details?id=com.moispace.mmun"
-    // if (isIOS() && !deferredPrompt) {
-    //   alert("Install: Tap Share → Add to Home Screen");
-    //   return;
-    // }
+    const env = detectEnvironment();
 
-    // if (!deferredPrompt) {
-    //   alert("Wait for your browser to ask for installation request.");
-    //   return;
-    // }
+    // Android browsers go straight to Google Play Store
+    if (env.os === "android") {
+      window.location.href = PLAY_STORE_URL;
+      return;
+    }
 
-    // deferredPrompt.prompt();
+    if (pwaOsBadge) {
+      pwaOsBadge.textContent = `${env.osLabel} · ${env.browserLabel}`;
+    }
 
-    // const choice = await deferredPrompt.userChoice;
+    // Chromium desktop / Mac Chrome/Edge native 1-click prompt when available
+    if (deferredPrompt) {
+      if (pwaModalTitle) pwaModalTitle.textContent = `Install MMUN on ${env.osLabel}`;
+      if (pwaModalSubtitle) pwaModalSubtitle.textContent = "Runs in its own standalone desktop window";
+      if (iosNonSafariNotice) iosNonSafariNotice.classList.add("reset-hidden");
+      renderStepItems([]);
+      if (pwaActionPrimaryBtn) pwaActionPrimaryBtn.classList.add("reset-hidden");
+      openPwaModal();
+      setInstallProgress(35, `Opening ${env.browserLabel} installer...`);
 
-    // if (choice.outcome === "accepted") {
-    //   console.log("Install accepted");
-    // } else {
-    //   console.log("Install dismissed");
+      try {
+        await deferredPrompt.prompt();
+        const choice = await deferredPrompt.userChoice;
+        if (choice && choice.outcome === "accepted") {
+          setInstallProgress(85, "Installing MMUN app window...");
+        } else {
+          setInstallProgress(0, "Install cancelled. Tap Install MMUN anytime.");
+        }
+      } catch (err) {
+        console.error("Native prompt error:", err);
+        setInstallProgress(0, "Install prompt unavailable right now.");
+      }
+      deferredPrompt = null;
+      return;
+    }
 
-    //   localStorage.setItem("pwaDismissTime", Date.now());
-    // }
+    // Guided smart fallback by OS & Browser
+    let noticeHtml = "";
+    let steps = [];
 
-    // installBtn.style.display = "none";
-    // deferredPrompt = null;
+    if (env.os === "ios") {
+      if (pwaModalTitle) pwaModalTitle.textContent = `Install MMUN on ${env.osLabel}`;
+      if (pwaModalSubtitle) pwaModalSubtitle.textContent = "Standalone full-screen app (no Safari bars)";
+      if (env.browser !== "safari") {
+        noticeHtml =
+          "You are using a non-Safari or in-app browser. Open this link in <strong>Safari</strong> so iOS installs MMUN cleanly without browser bars.";
+      }
+      steps = [
+        "Tap Safari's <span class=\"pwa-share-chip\">Share ↑</span> button on the toolbar.",
+        "Scroll down and select <strong>Add to Home Screen</strong>.",
+        "Tap <strong>Add</strong> — MMUN launches full-screen from your Home Screen.",
+      ];
+    } else if (env.os === "macos" && env.browser === "safari") {
+      if (pwaModalTitle) pwaModalTitle.textContent = "Add MMUN to Your Mac Dock";
+      if (pwaModalSubtitle) pwaModalSubtitle.textContent = "macOS Safari standalone Dock app";
+      steps = [
+        "In Safari's top menu bar, click <strong>File → Add to Dock…</strong> (or tap the <span class=\"pwa-share-chip\">Share</span> button → <strong>Add to Dock</strong>).",
+        "Confirm the name <strong>MMUN</strong> and white-backed logo icon.",
+        "Click <strong>Add</strong> — MMUN opens like a native Mac app right from your Dock.",
+      ];
+    } else if (env.browser === "firefox") {
+      if (pwaModalTitle) pwaModalTitle.textContent = `Install MMUN on ${env.osLabel}`;
+      if (pwaModalSubtitle) pwaModalSubtitle.textContent = "Switch browser for standalone desktop install";
+      noticeHtml =
+        "Firefox desktop does not support standalone web app installation yet. Open this URL in <strong>Chrome</strong> or <strong>Edge</strong>" +
+        (env.os === "macos" ? " (or <strong>Safari → Add to Dock</strong>)" : "") +
+        " to install MMUN as a desktop app.";
+      steps = [
+        "Click <strong>Copy App Link</strong> below.",
+        "Paste it into <strong>Chrome</strong> or <strong>Microsoft Edge</strong>.",
+        "Click the install icon in the address bar to add MMUN to your desktop.",
+      ];
+    } else {
+      // Windows / macOS / Linux / ChromeOS Chromium when beforeinstallprompt hasn't fired (e.g. iframe preview or dismissed)
+      if (pwaModalTitle) pwaModalTitle.textContent = `Install MMUN on ${env.osLabel}`;
+      if (pwaModalSubtitle) pwaModalSubtitle.textContent = "Standalone desktop window (no browser tabs or URL bar)";
+      if (env.inIframe) {
+        noticeHtml =
+          "You are viewing inside an embedded preview frame, where browsers hide the 1-click install prompt. Open MMUN directly in a full browser tab to install.";
+      }
+      steps = [
+        "Look at the right side of your <strong>address bar</strong> for the <span class=\"pwa-share-chip\">Install ⊕</span> icon.",
+        `Or open <strong>${env.browserLabel} menu</strong> (<code>⋮</code> / <code>⋯</code>) → <strong>Apps / Cast, save, and share → Install MMUN</strong>.`,
+        "Confirm <strong>Install</strong> to pin MMUN with its white-backed official logo.",
+      ];
+    }
+
+    if (iosNonSafariNotice) {
+      iosNonSafariNotice.innerHTML = noticeHtml;
+      iosNonSafariNotice.classList.toggle("reset-hidden", !noticeHtml);
+    }
+    renderStepItems(steps);
+
+    if (pwaActionPrimaryBtn) {
+      if (env.os === "ios" && env.browser === "safari" && typeof navigator.share === "function") {
+        pwaActionPrimaryBtn.textContent = "Open iOS Share Sheet";
+        pwaActionPrimaryBtn.classList.remove("reset-hidden");
+        pwaActionPrimaryBtn.onclick = async () => {
+          try {
+            await navigator.share({
+              title: "MMUN",
+              text: "Install MMUN standalone app",
+              url: window.location.origin + "/",
+            });
+          } catch (_) {}
+        };
+      } else {
+        pwaActionPrimaryBtn.textContent = env.os === "ios" ? "Copy Link for Safari" : "Copy App Link";
+        pwaActionPrimaryBtn.classList.remove("reset-hidden");
+        pwaActionPrimaryBtn.onclick = async () => {
+          try {
+            await navigator.clipboard.writeText(window.location.origin + "/login");
+            pwaActionPrimaryBtn.textContent = "Copied! Ready to Paste";
+          } catch (_) {
+            pwaActionPrimaryBtn.textContent = "Copy URL from Address Bar";
+          }
+        };
+      }
+    }
+
+    openPwaModal();
+    await verifyWebAppPackage(env);
   });
 }
 
 window.addEventListener("appinstalled", () => {
-
-  console.log("PWA Installed Successfully");
-
-  setInstalledState();
-
-  if (installBtn) installBtn.style.display = "block";
-  if (stateEl) stateEl.textContent = "installed";
-
-  localStorage.removeItem("pwaDismissTime");
+  localStorage.setItem("pwaInstalled", "true");
+  setInstallProgress(100, "MMUN installed! Launch it from your apps or Home Screen.");
+  deferredPrompt = null;
+  updateInstallButtonUI();
 });
+
+try {
+  const standaloneMq = window.matchMedia("(display-mode: standalone)");
+  standaloneMq.addEventListener?.("change", (ev) => {
+    if (ev.matches) {
+      localStorage.setItem("pwaInstalled", "true");
+      setInstallProgress(100, "Running in standalone MMUN app mode.");
+      updateInstallButtonUI();
+    }
+  });
+} catch (_) {}
 
 window.addEventListener("DOMContentLoaded", () => {
-
-  if (isInstalled()) {
-    console.log("Running as installed PWA");
-
-    if (stateEl) stateEl.textContent = "installed";
-  }
+  updateInstallButtonUI();
 });
 
-
-//ANDROID FCM TOKEN RECEIVER SECTION 
-window.onFcmTokenReceived = function(token) {
-    installBtn.style.display = "none";
-    tokenSaved = token;
-    let input4 = document.createElement("input"); 
-    input4.type = "hidden";
-    input4.name = "fcm_token";
-    input4.value = tokenSaved;
-    mainForm.appendChild(input4);
+//ANDROID FCM TOKEN RECEIVER SECTION
+window.onFcmTokenReceived = function (token) {
+  if (installBtn) installBtn.style.display = "none";
+  tokenSaved = token;
+  const input4 = document.createElement("input");
+  input4.type = "hidden";
+  input4.name = "fcm_token";
+  input4.value = tokenSaved;
+  mainForm.appendChild(input4);
 };
 if (window.AndroidInterface && window.AndroidInterface.requestFcmToken) {
-    window.AndroidInterface.requestFcmToken();
+  window.AndroidInterface.requestFcmToken();
 } else {
-    // If you see this alert, it means you are in a normal web browser (like Chrome), 
-    // or the Android bridge hasn't finished loading yet.
-    console.log("Android app bridge not detected. User is on a web browser.");
-};
+  console.log("Android app bridge not detected. User is on a web browser.");
+}
 
 // PASSWORD RESET MODAL FLOW (Step 1: Username -> Step 2: Phone -> Step 3: Email/Code -> Step 4: New Password)
 (function initPasswordReset() {

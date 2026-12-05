@@ -2,11 +2,18 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="theme-color" content="rgb(0, 0, 0)" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#000000" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="MMUN" />
     <title>Sign Up</title>
     <link rel="stylesheet" href="/login.css" />
-    <link rel="manifest" href="/manifest.json">
+    <link rel="manifest" href="/manifest.json" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/icons/mmun-180.png" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/icons/mmun-32.png" />
+    <link rel="icon" type="image/png" sizes="16x16" href="/icons/mmun-16.png" />
     <style>
       #installBtn {
   display: inline-block;
@@ -197,12 +204,194 @@
 .reset-hidden {
   display: none !important;
 }
+#pwaInstallModal {
+  display: none;
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.86);
+  backdrop-filter: blur(8px);
+  z-index: 2500;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 14px;
+  box-sizing: border-box;
+}
+#pwaInstallModal.open {
+  display: flex;
+}
+@media (min-width: 560px) {
+  #pwaInstallModal {
+    align-items: center;
+  }
+}
+.pwa-sheet {
+  width: 100%;
+  max-width: 420px;
+  border-radius: 22px;
+  background: radial-gradient(circle at top center, rgba(16, 72, 16, 0.45), rgba(14, 22, 46, 0.92), #07090d);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.75), inset 0 0 18px rgba(255, 255, 255, 0.08);
+  padding: 18px;
+  color: #f8fafc;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  box-sizing: border-box;
+}
+.pwa-sheet-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+.pwa-app-icon {
+  width: 54px;
+  height: 54px;
+  border-radius: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  object-fit: contain;
+  flex-shrink: 0;
+  background: #ffffff;
+  padding: 4px;
+  box-sizing: border-box;
+}
+.pwa-os-badge {
+  display: inline-block;
+  margin-top: 5px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  color: #86efac;
+  background: rgba(34, 197, 94, 0.14);
+  border: 1px solid rgba(34, 197, 94, 0.32);
+}
+.pwa-head-meta h3 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 700;
+  color: #ffffff;
+}
+.pwa-head-meta p {
+  margin: 3px 0 0;
+  font-size: 12px;
+  color: #94a3b8;
+}
+.pwa-progress-box {
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 14px;
+  padding: 11px 12px;
+  margin-bottom: 12px;
+}
+.pwa-progress-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 12px;
+  margin-bottom: 7px;
+  color: #e2e8f0;
+  gap: 8px;
+}
+.pwa-progress-track {
+  width: 100%;
+  height: 7px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+  overflow: hidden;
+}
+.pwa-progress-fill {
+  height: 100%;
+  width: 0%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #22c55e, #38bdf8);
+  transition: width 0.35s ease;
+}
+.pwa-browser-warn {
+  background: rgba(245, 158, 11, 0.14);
+  border: 1px solid rgba(245, 158, 11, 0.45);
+  border-radius: 12px;
+  padding: 10px 12px;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: #fde68a;
+  margin-bottom: 12px;
+}
+.pwa-steps {
+  list-style: none;
+  margin: 0 0 14px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.pwa-steps li {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  font-size: 13px;
+  line-height: 1.4;
+  color: #e2e8f0;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  border-radius: 11px;
+  padding: 9px 10px;
+}
+.pwa-step-num {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #16a34a, #0284c7);
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.pwa-share-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 7px;
+  border-radius: 6px;
+  background: rgba(56, 189, 248, 0.2);
+  border: 1px solid rgba(56, 189, 248, 0.45);
+  color: #7dd3fc;
+  font-weight: 600;
+  font-size: 12px;
+}
+.pwa-sheet-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.pwa-btn-primary {
+  flex: 1 1 auto;
+  border: none;
+  border-radius: 11px;
+  padding: 10px 14px;
+  background: linear-gradient(135deg, #16a34a, #0ea5e9);
+  color: #ffffff;
+  font-weight: 600;
+  font-size: 13px;
+  cursor: pointer;
+}
+.pwa-btn-secondary {
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  border-radius: 11px;
+  padding: 10px 14px;
+  background: rgba(255, 255, 255, 0.07);
+  color: #e2e8f0;
+  font-weight: 600;
+  font-size: 13px;
+  cursor: pointer;
+}
 
     </style>
   </head>
   <body>
     <div id="SIGNUP-PAGE">
-      <button id="installBtn">Install MMUN </button>
+      <button type="button" id="installBtn">Install MMUN</button>
       <!---Top Div Wrapper has header, top div, and header bottom div-->
       <div id="TOP-WRAPPER">
         <!--This is header-->
@@ -385,6 +574,38 @@
         </div>
       </div>
     </div>
+    <div id="pwaInstallModal" role="dialog" aria-modal="true" aria-labelledby="pwaModalTitle">
+      <div class="pwa-sheet">
+        <div class="pwa-sheet-head">
+          <img class="pwa-app-icon" src="/mediafiles/MMUNlogo_production.png" alt="MMUN Official Logo" />
+          <div class="pwa-head-meta">
+            <h3 id="pwaModalTitle">Install MMUN App</h3>
+            <p id="pwaModalSubtitle">Full-screen standalone app (no browser bars)</p>
+            <span id="pwaOsBadge" class="pwa-os-badge">Detecting device...</span>
+          </div>
+        </div>
+
+        <div class="pwa-progress-box">
+          <div class="pwa-progress-top">
+            <span id="installStageText">Checking app package...</span>
+            <strong id="installProgressPercent">0%</strong>
+          </div>
+          <div class="pwa-progress-track">
+            <div id="installProgressBarFill" class="pwa-progress-fill"></div>
+          </div>
+        </div>
+
+        <div id="iosNonSafariNotice" class="pwa-browser-warn reset-hidden"></div>
+
+        <ol id="iosInstallSteps" class="pwa-steps"></ol>
+
+        <div class="pwa-sheet-actions">
+          <button type="button" id="pwaActionPrimaryBtn" class="pwa-btn-primary reset-hidden">Copy App Link</button>
+          <button type="button" id="closePwaModalBtn" class="pwa-btn-secondary">Close</button>
+        </div>
+      </div>
+    </div>
+
     <footer id="incompatibleText">
       <h1>
         Desktop,laptops and tablets support is coming soon. For now use a
