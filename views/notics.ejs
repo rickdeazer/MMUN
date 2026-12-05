@@ -187,6 +187,8 @@
                 <button type="button" class="nounce-cat-btn is-active" data-cat="all">All</button>
                 <button type="button" class="nounce-cat-btn" data-cat="class">Classes</button>
                 <button type="button" class="nounce-cat-btn" data-cat="cat">CATs</button>
+                <button type="button" class="nounce-cat-btn" data-cat="exam">Exams</button>
+                <button type="button" class="nounce-cat-btn" data-cat="assignment">Assignments</button>
                 <button type="button" class="nounce-cat-btn" data-cat="reminder">Reminders</button>
               </div>
             </div>
@@ -390,8 +392,10 @@
                       <label for="nounceTypeSelect" class="nounce-field-label">What are you posting?</label>
                       <select id="nounceTypeSelect" class="nounce-select-input">
                         <option value="class">Class (Lecture / Session)</option>
+                        <option value="cat">CAT (Assessment Test)</option>
+                        <option value="exam">EXAM (Final / Semester Exam)</option>
+                        <option value="assignment">Assignment (Classrep Task)</option>
                         <option value="reminder">Reminder (Notice / Deadline)</option>
-                        <option value="cat">CAT (Assessment / Exam)</option>
                         <option value="timetable">Timetable (Schedule Image)</option>
                       </select>
                     </div>
@@ -449,8 +453,8 @@
                       </div>
                     </div>
 
-                    <!-- Fields for REMINDER -->
-                    <div class="nounce-type-section hidden" data-for-types="reminder">
+                    <!-- Fields for REMINDER & ASSIGNMENT -->
+                    <div class="nounce-type-section hidden" data-for-types="reminder assignment">
                       <div class="nounce-fields-row">
                         <div class="nounce-field-group">
                           <label for="nounceRemDeadline" class="nounce-field-label">Deadline / Ends On</label>
@@ -471,8 +475,8 @@
                       </div>
                     </div>
 
-                    <!-- Fields for CAT -->
-                    <div class="nounce-type-section hidden" data-for-types="cat">
+                    <!-- Fields for CAT & EXAM -->
+                    <div class="nounce-type-section hidden" data-for-types="cat exam">
                       <div class="nounce-fields-row">
                         <div class="nounce-field-group">
                           <label for="nounceCatDate" class="nounce-field-label">CAT Date *</label>
@@ -496,7 +500,7 @@
                     </div>
 
                     <!-- Shared Body Notes (hidden for Timetable!) -->
-                    <div class="nounce-type-section" data-for-types="class reminder cat">
+                    <div class="nounce-type-section" data-for-types="class reminder cat exam assignment">
                       <div class="nounce-field-group nounce-field-full">
                         <label for="nounceBodyInput" id="nounceBodyLabel" class="nounce-field-label">Details &amp; Instructions *</label>
                         <textarea
@@ -746,8 +750,10 @@
     </div>
   </div>
 
+  <script src="/socket.io/socket.io.js"></script>
   <script src="/dist/androidNotification.js"></script>
   <script src="/dist/uploadWithProgress.js"></script>
+  <script src="/dist/scrollDateTime.js"></script>
   <script src="/dist/androidHeader.js"></script>
   <script src="/dist/notics.js"></script>
   <script>
@@ -842,7 +848,10 @@
     const closeCreatePage = document.getElementById('createBlocks12');
     if (createArena && arenaMainPage) {
       createArena.addEventListener('click', () => {
-        arenaMainPage.classList.toggle('createMode');
+        const opened = arenaMainPage.classList.toggle('createMode');
+        if (opened && window.SmartDateTime && typeof window.SmartDateTime.applyDefaults === 'function') {
+          window.SmartDateTime.applyDefaults(document.querySelector('.createArena'));
+        }
       });
     }
     if (closeCreatePage && arenaMainPage) {

@@ -195,11 +195,102 @@ const messageL = new mongoose.Schema(
   { timestamps: true },
 );
 
-const noticsSchema = new mongoose.Schema({
-  username: {type: String},
-  description: {type: String},
-  likes: Number
-},{strict:true, strictQuery:true, timestamps: true});
+const noticsSchema = new mongoose.Schema(
+  {
+    // Legacy compatibility fields
+    username: { type: String, trim: true },
+    description: { type: String },
+    likes: { type: Number, default: 0 },
+
+    // Production Notics fields
+    recipientUsername: { type: String, required: true, trim: true, index: true },
+    group: {
+      type: String,
+      enum: ["activity", "social"],
+      default: "activity",
+      index: true,
+    },
+    channel: {
+      type: String,
+      enum: ["posts", "messages", "arenas", "nounces", "notics"],
+      default: "notics",
+      index: true,
+    },
+    catchyTag: { type: String, trim: true, default: "" },
+    kindLabel: { type: String, trim: true, default: "Update" },
+    kindMod: { type: String, enum: ["", "is-arena", "is-admin"], default: "" },
+    actor: { type: String, required: true, trim: true },
+    actorAvatar: { type: String, default: "/mediafiles/defaultProfile.png" },
+    headline: { type: String, required: true, trim: true },
+    body: { type: String, default: "" },
+    mediaImage: { type: String, default: "" },
+    targetType: {
+      type: String,
+      enum: ["arena", "nounce", "timetable", "post", "profile", "chat", "notics", "interest"],
+      default: "notics",
+    },
+    targetId: { type: String, default: "" },
+    targetUrl: { type: String, default: "/notics" },
+    unread: { type: Boolean, default: true, index: true },
+    detail: { type: mongoose.Schema.Types.Mixed, default: null },
+    buttons: {
+      type: [
+        {
+          _id: false,
+          action: { type: String, required: true },
+          label: { type: String, required: true },
+          style: { type: String, default: "" },
+        },
+      ],
+      default: [],
+    },
+    joined: { type: Boolean, default: false },
+    liked: { type: Boolean, default: false },
+    saved: { type: Boolean, default: false },
+    kept: { type: Boolean, default: false },
+    likedBack: { type: Boolean, default: false },
+    followingBack: { type: Boolean, default: false },
+    thanked: { type: Boolean, default: false },
+    muted: { type: Boolean, default: false },
+    requestStatus: {
+      type: String,
+      enum: [null, "accepted", "declined"],
+      default: null,
+    },
+    dedupeKey: { type: String, default: null },
+  },
+  { strict: true, strictQuery: true, timestamps: true },
+);
+noticsSchema.index({ recipientUsername: 1, createdAt: -1 }, { name: "notics_recipient_created" });
+noticsSchema.index({ recipientUsername: 1, unread: 1, createdAt: -1 }, { name: "notics_recipient_unread" });
+noticsSchema.index(
+  { recipientUsername: 1, dedupeKey: 1 },
+  {
+    name: "notics_recipient_dedupe",
+    partialFilterExpression: { dedupeKey: { $type: "string" } },
+  },
+);
+
+const noticPreferenceSchema = new mongoose.Schema(
+  {
+    username: { type: String, required: true, trim: true, unique: true, index: true },
+    master: { type: Boolean, default: true },
+    posts: { type: Boolean, default: true },
+    messages: { type: Boolean, default: true },
+    arenas: { type: Boolean, default: true },
+    nounces: { type: Boolean, default: true },
+    notics: { type: Boolean, default: true },
+    style: {
+      type: String,
+      enum: ["banner-sound", "banner-silent", "in-app-only"],
+      default: "banner-sound",
+    },
+    preview: { type: Boolean, default: true },
+    quiet: { type: Boolean, default: false },
+    mutedMilestones: { type: Boolean, default: false },
+  },
+  { strict: true, strictQuery: true, timestamps: true },
+);
 
 const feedbackSchema = new mongoose.Schema({
   page: {type: String, required: true},
@@ -210,19 +301,65 @@ const feedbackSchema = new mongoose.Schema({
 },{strict:true, strictQuery:true, timestamps: true});
 const feedback = mongoose.model("feedback", feedbackSchema);
 
-const noticsSubscribe = new mongoose.Schema({
-  to: {type: String},
-  from: {type: String},
-  id: {type: Number, index: true}
-},{timestamps: true, strict: true, strictQuery: true})
-const announcementSchema = new mongoose.Schema({
-  body: { type: String, required: true },
-  title: { type: String },
-  image: { type: String },
-  author: { type: mongoose.Schema.Types.ObjectId, ref: "Users" },
-  endsAt: { type: Date },
-  keptBy: [{ type: mongoose.Schema.Types.ObjectId, ref: "Users" }]
-}, { timestamps: true });
+const announcerSchema = new mongoose.Schema(
+  {
+    userId: { type: mongoose.Schema.Types.ObjectId, ref: "Users", default: null },
+    username: { type: String, required: true, trim: true, unique: true, index: true },
+    announcerId: { type: String, required: true, trim: true, unique: true, index: true },
+    role: { type: String, trim: true, maxlength: 80, default: "Class / Community Announcer" },
+    dept: { type: String, trim: true, maxlength: 80, default: "MMUN Campus Channel" },
+    avatar: { type: String, default: "/mediafiles/defaultProfile.png" },
+    subscribers: { type: [String], default: [] },
+    subscribersCount: { type: Number, default: 0, min: 0 },
+    verifiedBadge: { type: Boolean, default: false },
+    isActive: { type: Boolean, default: true },
+  },
+  { strict: true, strictQuery: true, timestamps: true },
+);
+announcerSchema.index({ subscribers: 1 }, { name: "announcer_subscribers_idx" });
+
+const noticsSubscribe = new mongoose.Schema(
+  {
+    subscriberUsername: { type: String, required: true, trim: true, index: true },
+    announcerId: { type: String, required: true, trim: true, index: true },
+    announcerUsername: { type: String, trim: true, default: "" },
+  },
+  { timestamps: true, strict: true, strictQuery: true },
+);
+noticsSubscribe.index(
+  { subscriberUsername: 1, announcerId: 1 },
+  { unique: true, name: "sub_user_announcer_unique" },
+);
+
+const announcementSchema = new mongoose.Schema(
+  {
+    type: {
+      type: String,
+      enum: ["class", "reminder", "cat", "exam", "assignment", "timetable"],
+      default: "class",
+      index: true,
+    },
+    title: { type: String, required: true, trim: true, maxlength: 160 },
+    body: { type: String, default: "", trim: true, maxlength: 4000 },
+    image: { type: String, default: "" },
+    author: { type: mongoose.Schema.Types.ObjectId, ref: "Users", default: null },
+    authorUsername: { type: String, required: true, trim: true, index: true },
+    authorAvatar: { type: String, default: "/mediafiles/defaultProfile.png" },
+    announcerId: { type: String, required: true, trim: true, index: true },
+    categoryTag: { type: String, trim: true, default: "" },
+    meta: { type: mongoose.Schema.Types.Mixed, default: {} },
+    endsAt: { type: Date, default: null },
+    savedBy: { type: [String], default: [] },
+    keptBy: { type: [String], default: [] },
+    views: { type: Number, default: 0, min: 0 },
+    notifiedAt: { type: Date, default: null },
+  },
+  { timestamps: true },
+);
+announcementSchema.index({ type: 1, createdAt: -1 }, { name: "announcement_type_created" });
+announcementSchema.index({ announcerId: 1, createdAt: -1 }, { name: "announcement_announcer_created" });
+announcementSchema.index({ savedBy: 1, createdAt: -1 }, { name: "announcement_saved_created" });
+announcementSchema.index({ keptBy: 1, createdAt: -1 }, { name: "announcement_kept_created" });
 
 const arenaSchema = new mongoose.Schema({
   title: { type: String, required: true, trim: true },
@@ -248,18 +385,32 @@ const arenaSchema = new mongoose.Schema({
 arenaSchema.index({ marketingNotifiedAt: 1, date: 1, createdAt: -1 }, { name: "arena_marketing_idx" });
 arenaSchema.index({ createdAt: -1, _id: -1 }, { name: "arena_created_id" });
 
-const timetableSchema = new mongoose.Schema({
-  title: { type: String, required: true },
-  description: { type: String },
-  postedDate: { type: Date, default: Date.now },
-  runsTill: { type: Date },
-  author: { type: mongoose.Schema.Types.ObjectId, ref: "Users" }
-}, { timestamps: true });
+const timetableSchema = new mongoose.Schema(
+  {
+    title: { type: String, required: true, trim: true },
+    description: { type: String, default: "" },
+    image: { type: String, default: "" },
+    postedDate: { type: Date, default: Date.now },
+    runsTill: { type: Date, default: null },
+    author: { type: mongoose.Schema.Types.ObjectId, ref: "Users", default: null },
+    authorUsername: { type: String, trim: true, default: "" },
+    authorAvatar: { type: String, default: "/mediafiles/defaultProfile.png" },
+    announcerId: { type: String, trim: true, default: "" },
+    savedBy: { type: [String], default: [] },
+    keptBy: { type: [String], default: [] },
+    announcementRef: { type: mongoose.Schema.Types.ObjectId, ref: "Announcement", default: null },
+  },
+  { timestamps: true },
+);
 
 const Announcement = mongoose.model("Announcement", announcementSchema);
+const Announcer = mongoose.model("Announcer", announcerSchema);
+const NoticsSubscription = mongoose.model("NoticsSubscription", noticsSubscribe);
 const Arena = mongoose.model("Arena", arenaSchema);
 const Timetable = mongoose.model("Timetable", timetableSchema);
 const notics = mongoose.model("notics", noticsSchema);
+const Notic = notics;
+const NoticPreference = mongoose.model("NoticPreference", noticPreferenceSchema);
 
 
 const Messages = mongoose.model("Messages", messageL);
@@ -507,6 +658,92 @@ callHistorySchema.index({ receiver: 1, startTime: -1 });
 
 const CallHistory = mongoose.model("CallHistory", callHistorySchema);
 
+const jobApplicationSubSchema = new mongoose.Schema(
+  {
+    applicant: { type: String, required: true, trim: true },
+    applicantAvatar: { type: String, default: "/mediafiles/defaultProfile.png" },
+    contact: { type: String, required: true, trim: true, maxlength: 140 },
+    portfolio: { type: String, trim: true, maxlength: 300, default: "" },
+    note: { type: String, required: true, trim: true, maxlength: 1200 },
+    status: {
+      type: String,
+      enum: ["Under Review", "Shortlisted", "Accepted", "Declined", "Pending"],
+      default: "Under Review",
+    },
+    appliedAt: { type: Date, default: Date.now },
+  },
+  { _id: true },
+);
+
+const jobListingSchema = new mongoose.Schema(
+  {
+    title: { type: String, required: true, trim: true, maxlength: 160 },
+    company: { type: String, required: true, trim: true, maxlength: 120 },
+    type: {
+      type: String,
+      enum: ["Internship", "Attachment", "Part-time", "Full-time", "Freelance", "Campus Gig"],
+      default: "Internship",
+    },
+    location: { type: String, required: true, trim: true, maxlength: 140 },
+    pay: { type: String, required: true, trim: true, maxlength: 100 },
+    deadline: { type: String, required: true, trim: true, maxlength: 40 },
+    skills: { type: [String], default: [] },
+    description: { type: String, required: true, trim: true, maxlength: 3000 },
+    image: { type: String, default: "" },
+    owner: { type: String, required: true, trim: true, index: true },
+    avatar: { type: String, default: "/mediafiles/defaultProfile.png" },
+    closed: { type: Boolean, default: false, index: true },
+    savedBy: { type: [String], default: [] },
+    applicantsCount: { type: Number, default: 0, min: 0 },
+    applications: { type: [jobApplicationSubSchema], default: [] },
+  },
+  { timestamps: true },
+);
+jobListingSchema.index({ closed: 1, createdAt: -1 }, { name: "job_closed_created" });
+jobListingSchema.index({ "applications.applicant": 1 }, { name: "job_apps_applicant" });
+const JobListing = mongoose.model("JobListing", jobListingSchema);
+
+const mabsOfferSubSchema = new mongoose.Schema(
+  {
+    buyer: { type: String, required: true, trim: true },
+    buyerAvatar: { type: String, default: "/mediafiles/defaultProfile.png" },
+    amount: { type: Number, default: 0, min: 0 },
+    meetupSpot: { type: String, trim: true, maxlength: 140, default: "" },
+    message: { type: String, required: true, trim: true, maxlength: 1000 },
+    createdAt: { type: Date, default: Date.now },
+  },
+  { _id: true },
+);
+
+const mabsListingSchema = new mongoose.Schema(
+  {
+    intent: {
+      type: String,
+      enum: ["For Sale", "Wanted", "Service", "Swap"],
+      default: "For Sale",
+    },
+    category: { type: String, trim: true, default: "Electronics", maxlength: 60 },
+    title: { type: String, required: true, trim: true, maxlength: 160 },
+    price: { type: Number, default: 0, min: 0 },
+    negotiable: { type: Boolean, default: true },
+    condition: { type: String, trim: true, default: "Like New", maxlength: 60 },
+    location: { type: String, required: true, trim: true, maxlength: 140 },
+    description: { type: String, required: true, trim: true, maxlength: 3000 },
+    image: { type: String, default: "" },
+    seller: { type: String, required: true, trim: true, index: true },
+    avatar: { type: String, default: "/mediafiles/defaultProfile.png" },
+    tradesCount: { type: Number, default: 1, min: 0 },
+    verified: { type: Boolean, default: true },
+    status: { type: String, trim: true, default: "Available", maxlength: 40 },
+    closed: { type: Boolean, default: false, index: true },
+    interestedBy: { type: [String], default: [] },
+    offers: { type: [mabsOfferSubSchema], default: [] },
+  },
+  { timestamps: true },
+);
+mabsListingSchema.index({ closed: 1, createdAt: -1 }, { name: "mabs_closed_created" });
+const MabsListing = mongoose.model("MabsListing", mabsListingSchema);
+
 export {
   userModel,
   Messages,
@@ -520,8 +757,15 @@ export {
   groupMessages,
   CallHistory,
   Announcement,
+  Announcer,
+  NoticsSubscription,
+  Notic,
+  notics,
+  NoticPreference,
   Arena,
   Timetable,
   feedback,
-  Application
+  Application,
+  JobListing,
+  MabsListing
 };

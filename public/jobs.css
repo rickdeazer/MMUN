@@ -294,54 +294,56 @@ body {
   width: 100%;
   max-width: 1200px;
   margin-top: 58px;
-  padding: 14px 16px 32px;
+  padding: 8px 14px 28px;
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 12px;
 }
 
-/* Sticky Sub-header Toolbar */
+/* Compact Single-Row Sub-header Toolbar */
 .jobs-topbar-strip {
   position: sticky;
   top: 58px;
   z-index: 40;
   background: var(--j-canvas);
-  padding: 8px 0;
+  padding: 6px 0;
   border-bottom: 1px solid var(--j-border);
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  flex-wrap: wrap;
+  gap: 8px;
+  flex-wrap: nowrap;
 }
 
 .jobs-nav-tabs {
   display: flex;
   align-items: center;
-  gap: 4px;
-  padding: 4px;
-  border-radius: 12px;
+  gap: 3px;
+  padding: 3px;
+  border-radius: 11px;
   background: var(--j-surface);
   border: 1px solid var(--j-border);
   overflow-x: auto;
-  max-width: 100%;
+  scrollbar-width: none;
+  min-width: 0;
+  flex: 1 1 auto;
 }
 
 .jobs-tab-btn {
-  min-height: 38px;
-  padding: 0 15px;
+  min-height: 34px;
+  padding: 0 12px;
   border-radius: 8px;
   border: none;
   background: transparent;
   color: var(--j-muted);
   font-family: inherit;
-  font-size: 0.85rem;
+  font-size: 0.82rem;
   font-weight: 700;
   white-space: nowrap;
   flex-shrink: 0;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   cursor: pointer;
   transition: background-color 0.16s ease, color 0.16s ease;
 }
@@ -362,39 +364,19 @@ body {
   opacity: 0.9;
 }
 
-.jobs-toolbar-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-left: auto;
-}
-
-.jobs-theme-select {
-  min-height: 40px;
-  padding: 0 10px;
-  border-radius: 10px;
-  border: 1px solid var(--j-border);
-  background: var(--j-surface);
-  color: var(--j-ink);
-  font-family: inherit;
-  font-size: 0.8rem;
-  font-weight: 600;
-  cursor: pointer;
-}
-
 .jobs-post-cta {
-  min-height: 40px;
-  padding: 0 16px;
+  min-height: 38px;
+  padding: 0 14px;
   border-radius: 10px;
   border: none;
   background: var(--j-accent);
   color: var(--j-accent-ink);
   font-family: inherit;
-  font-size: 0.86rem;
+  font-size: 0.83rem;
   font-weight: 700;
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
   white-space: nowrap;
   flex-shrink: 0;
   cursor: pointer;
@@ -410,19 +392,19 @@ body {
 }
 
 .jobs-cta-icon {
-  font-size: 19px !important;
+  font-size: 18px !important;
 }
 
 /* ====================== HERO BAND & FILTERS ====================== */
 .jobs-hero-band {
   background: var(--j-surface);
   border: 1px solid var(--j-border);
-  border-radius: 16px;
-  padding: 20px 22px;
+  border-radius: 14px;
+  padding: 14px 16px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
+  gap: 12px;
   flex-wrap: wrap;
 }
 

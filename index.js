@@ -25,6 +25,8 @@ import {
   CallHistory,
 } from "./models/models.js";
 import { Router } from "./Routes/routes.js";
+import { announcementRouter } from "./Routes/announcement_routes.js";
+import { jobsRouter } from "./Routes/jobs_routes.js";
 import {
   authenticate,
   authenticateOptional,
@@ -32,11 +34,19 @@ import {
 import upload, { imagekit } from "./multer.js";
 import { Console } from "console";
 import distributeAnnouncementToAll from "./Controllers/notifications_pushers/notificationsDistributor.js";
+import {
+  setNotifierIo,
+  notifyDirectMessageNotic,
+  notifyNewDisciple,
+  notifyPostComment,
+  notifyPostLike,
+} from "./Controllers/announcements/catchyNotifier.js";
 
 dotenv.config();
 const app = express();
 const server = http.createServer(app);
 const io = new Server(server, { cors: { origin: "*" } });
+setNotifierIo(io);
 
 app.use(express.json({ limit: "10mb" }));
 app.use(express.urlencoded({ limit: "10mb", extended: true }));
@@ -45,6 +55,8 @@ const PORT = process.env.PORT;
 export const APP_URL = process.env.PRODUCTION_URL;
 app.use(cors());
 app.use("/", Router);
+app.use("/", announcementRouter);
+app.use("/", jobsRouter);
 app.set("x-powered-by", false);
 app.set("env", process.env.NODE_ENV);
 app.use(express.static("public"));
@@ -154,6 +166,7 @@ io.on("connection", async (socket) => {
           .lean();
         const receiver = participants.find((u) => u.username === cleanTo);
         const sender = participants.find((u) => u.username === cleanFrom);
+        notifyDirectMessageNotic(cleanFrom, cleanTo, msgType, text, sender?.profileLink);
         if (receiver?.fcmToken) {
           const msgImages =
             msgType === "image" && text
@@ -914,6 +927,7 @@ app.post("/toggleFollow", async (req, res) => {
       }
     } else {
       await followers.create({ from, to });
+      notifyNewDisciple(from, to, fromUser?.profileLink);
       const userToken = await userModel.findOne(
         { username: to },
         { fcmToken: 1 },
@@ -1109,9 +1123,10 @@ app.post("/post/commentsP",authenticate, async (req, res) => {
   const [userpostFCM, commentedPost] = await Promise.all([
     userModel.findOne({ username: to }, { fcmToken: 1 }).lean(),
     mongoose.isValidObjectId(postId)
-      ? Posts.findById(postId, { mediaLinks: 1, mediaTypes: 1 }).lean()
+      ? Posts.findById(postId, { mediaLinks: 1, mediaTypes: 1, description: 1 }).lean()
       : null,
   ]);
+  notifyPostComment(from, to, comment, commentedPost, req.user.profileLink);
   const token1 = userpostFCM?.fcmToken;
   if (token1){
     const postMedia = Array.isArray(commentedPost?.mediaLinks)
@@ -1207,6 +1222,10 @@ app.post("/posts/:postId/like", authenticate, async (req, res) => {
     post.likes = post.likedBy.length;
 
     await post.save();
+
+    if (!alreadyLiked && post.fromName && post.fromName !== username) {
+      notifyPostLike(username, post.fromName, post, req.user.profileLink);
+    }
 
     res.json({
       liked: !alreadyLiked,

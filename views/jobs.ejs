@@ -88,7 +88,7 @@
 
     <!-- MAIN CONTENT WORKSPACE -->
     <main id="jobsWorkspace" class="jobs-workspace">
-      <!-- Primary Navigation Bar + Theme & Post Controls -->
+      <!-- Single-Row Primary Navigation Bar + Post CTA -->
       <section class="jobs-topbar-strip" aria-label="Workspace navigation">
         <div class="jobs-nav-tabs" role="tablist" aria-label="Opportunities sections">
           <button type="button" id="tabJobsBtn" class="jobs-tab-btn is-active" data-main-tab="jobs" role="tab" aria-selected="true">
@@ -98,26 +98,14 @@
             MABS
           </button>
           <button type="button" id="tabAppsBtn" class="jobs-tab-btn" data-main-tab="my-applications" role="tab" aria-selected="false">
-            Applications <span id="appsTotalCounter" class="jobs-tab-count">3</span>
+            Apps <span id="appsTotalCounter" class="jobs-tab-count">0</span>
           </button>
         </div>
 
-        <div class="jobs-toolbar-actions">
-          <div class="jobs-theme-wrap">
-            <label for="jobsThemeSelect" class="sr-only">Theme</label>
-            <select id="jobsThemeSelect" class="jobs-theme-select" title="Switch color theme" aria-label="Switch color theme">
-              <option value="purple-dark">Purple Dark</option>
-              <option value="purple-light">Purple Light</option>
-              <option value="simple-dark">Simple Dark</option>
-              <option value="simple-light">Simple Light</option>
-            </select>
-          </div>
-
-          <button type="button" id="fab" class="jobs-post-cta" aria-label="Post a job or sell an item">
-            <span class="material-symbols-outlined jobs-cta-icon" aria-hidden="true">add</span>
-            <span>Post</span>
-          </button>
-        </div>
+        <button type="button" id="fab" class="jobs-post-cta" aria-label="Post a job or sell an item">
+          <span class="material-symbols-outlined jobs-cta-icon" aria-hidden="true">add</span>
+          <span>Post</span>
+        </button>
       </section>
 
       <!-- INLINE POST CHOOSER & COMPOSERS (Zero Auto-Closing Popups) -->
@@ -513,6 +501,8 @@
     </button>
   </div>
 
+  <script src="/dist/uploadWithProgress.js"></script>
+  <script src="/dist/scrollDateTime.js"></script>
   <script src="/dist/androidHeader.js"></script>
   <script src="/dist/jobs.js"></script>
 </body>

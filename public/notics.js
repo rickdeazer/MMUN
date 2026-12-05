@@ -22,6 +22,33 @@ async function _del(url) {
   return res.json();
 }
 
+async function _apiJson(url, options = {}) {
+  const { method = "GET", body, isFormData = false } = options;
+  const fetchOpts = { method, credentials: "same-origin" };
+  if (isFormData && body) {
+    fetchOpts.body = body;
+  } else if (body !== undefined) {
+    fetchOpts.headers = { "Content-Type": "application/json" };
+    fetchOpts.body = JSON.stringify(body);
+  }
+  const res = await fetch(url, fetchOpts);
+  let data = null;
+  try {
+    data = await res.json();
+  } catch {
+    data = null;
+  }
+  if (!res.ok) {
+    const errMsg = data?.error || data?.message || `${method} ${url} → ${res.status}`;
+    const err = new Error(errMsg);
+    err.status = res.status;
+    throw err;
+  }
+  return data;
+}
+
+const _isObjectId = (id) => /^[a-fA-F0-9]{24}$/.test(String(id || ""));
+
 function _makeModal(id, innerHTML) {
   let m = document.getElementById(id);
   if (!m) {
@@ -154,10 +181,10 @@ const Notics = (() => {
       id: "nt-admin-nounce",
       group: "activity",
       channel: "nounces",
-      kindLabel: "Admin Announcement",
+      kindLabel: "EXAM: Official Dispatch",
       kindMod: "is-admin",
       actor: "MMUN_Admin",
-      headline: "posted a priority Announcement",
+      headline: "EXAM: 📋 Clearance & Smart Card dates locked",
       body: "📣 Heads up! Semester Exam Clearance & Smart Card collection dates just went live — tap to read now.",
       timeLabel: "18 mins ago",
       avatar: "/mediafiles/MMUNlogo_production.png",
@@ -219,94 +246,17 @@ const Notics = (() => {
         notes: "Follow back to keep tabs on their study notes and campus hangouts.",
       },
     },
-    {
-      id: "nt-request-baih",
-      group: "social",
-      channel: "notics",
-      kindLabel: "Circle Request",
-      kindMod: "",
-      actor: "BAIH",
-      headline: "wants to co-host & connect with you",
-      body: "🤝 BAIH sent a circle request to share event updates and co-announce CS updates.",
-      timeLabel: "3 hrs ago",
-      avatar: "/mediafiles/africanGirl.jpg",
-      mediaImage: "",
-      unread: false,
-      requestStatus: null,
-      buttons: [
-        { action: "accept-request", label: "Accept", style: "is-success" },
-        { action: "decline-request", label: "Decline", style: "is-muted" },
-      ],
-    },
-    {
-      id: "nt-comment-kamau",
-      group: "social",
-      channel: "posts",
-      kindLabel: "Post Tag",
-      kindMod: "",
-      actor: "DrKamau",
-      headline: "mentioned you in a discussion",
-      body: "💬 'Check the updated Operating Systems lab rubric before tomorrow morning's makeup session.'",
-      timeLabel: "5 hrs ago",
-      avatar: "/mediafiles/darkgirl.jpg",
-      mediaImage: "",
-      unread: false,
-      thanked: false,
-      buttons: [
-        { action: "view-comment", label: "View Comment", style: "is-primary" },
-        { action: "say-thanks", label: "Say Thanks", style: "" },
-      ],
-      detail: {
-        title: "Thread on COM 312 Lab Guide",
-        meta: "@DrKamau commented 5 hrs ago",
-        notes: "'Make sure everyone in Groups 1–8 tests semaphore cleanup before submission.'",
-      },
-    },
-    {
-      id: "nt-dm-ping",
-      group: "social",
-      channel: "messages",
-      kindLabel: "New Message",
-      kindMod: "",
-      actor: "Campus_Buzz",
-      headline: "slid into your messages",
-      body: "📩 'Hey! Are you joining the group before we lock the Friday stage slots?'",
-      timeLabel: "Yesterday",
-      avatar: "/mediafiles/defaultProfile.png",
-      mediaImage: "",
-      unread: false,
-      buttons: [
-        { action: "open-chat", label: "Open Chats", style: "is-primary" },
-        { action: "mark-one-read", label: "Dismiss", style: "is-muted" },
-      ],
-    },
-    {
-      id: "nt-milestone",
-      group: "activity",
-      channel: "nounces",
-      kindLabel: "Milestone",
-      kindMod: "is-admin",
-      actor: "MMUN_Pulse",
-      headline: "spotted your notice trending!",
-      body: "🚀 Your Campus Announcement hit 120 views and 38 keeps across the Computing faculty.",
-      timeLabel: "2 days ago",
-      avatar: "/mediafiles/MMUNlogo_production.png",
-      mediaImage: "",
-      unread: false,
-      muted: false,
-      buttons: [
-        { action: "view-nounce", label: "Open Nounces", style: "is-primary" },
-        { action: "mute-milestone", label: "Mute Milestones", style: "is-muted" },
-      ],
-    },
   ];
 
   const state = {
     activeSection: "all", // "all" | "unread" | "social" | "activity" | "settings"
     items: [],
+    hasServerItems: false,
     settings: { ...DEFAULT_SETTINGS },
     detailId: null,
     initialized: false,
+    isLoading: false,
+    socketConnected: false,
   };
 
   function _readJson(key, fallback) {
@@ -326,7 +276,7 @@ const Notics = (() => {
     }
   }
 
-  function _loadState() {
+  function _loadLocalCache() {
     const keys = _keys();
     const storedSettings = _readJson(keys.settings, null);
     state.settings = storedSettings ? { ...DEFAULT_SETTINGS, ...storedSettings } : { ...DEFAULT_SETTINGS };
@@ -343,8 +293,112 @@ const Notics = (() => {
     _writeJson(_keys().items, state.items);
   }
 
-  function _saveSettings() {
+  function _saveSettingsLocal() {
     _writeJson(_keys().settings, state.settings);
+  }
+
+  async function refreshFromServer(silent = true) {
+    if (state.isLoading) return;
+    state.isLoading = true;
+    try {
+      const data = await _apiJson("/api/notics?limit=60");
+      if (data?.settings) {
+        state.settings = { ...DEFAULT_SETTINGS, ...data.settings };
+        _saveSettingsLocal();
+      }
+      if (Array.isArray(data?.items)) {
+        if (data.items.length > 0) {
+          state.hasServerItems = true;
+          state.items = data.items;
+          _saveItems();
+        } else if (!state.hasServerItems && !state.items.length) {
+          state.items = SEED_NOTICS.map((x) => ({ ...x, buttons: [...x.buttons] }));
+        }
+      }
+      _syncNavAndViews();
+    } catch (err) {
+      if (!silent) _toast(err.message || "Could not refresh notifications", "error");
+    } finally {
+      state.isLoading = false;
+    }
+  }
+
+  function _showPopBanner(sample) {
+    const s = state.settings;
+    if (!s.master || s.style === "in-app-only") return;
+    const bodyText = s.preview ? sample.body : "New alert waiting inside MMUN Notics.";
+
+    if (typeof window.sendAndroidNotification === "function") {
+      window.sendAndroidNotification(sample.title, bodyText);
+    }
+
+    const existing = document.getElementById("noticLivePopPreview");
+    if (existing) existing.remove();
+
+    const banner = document.createElement("div");
+    banner.id = "noticLivePopPreview";
+    banner.className = "notic-pop-banner";
+    banner.innerHTML = `
+      <img src="${_esc(sample.avatar || "/mediafiles/MMUNlogo_production.png")}" alt="Alert">
+      <div style="min-width:0;flex:1;">
+        <div style="display:flex;justify-content:space-between;gap:8px;align-items:center;">
+          <strong style="font-size:0.86rem;color:#ffffff;">${_esc(sample.title)}</strong>
+          <span style="font-size:0.7rem;color:#94a3b8;">MMUN · now</span>
+        </div>
+        <div style="font-size:0.8rem;color:#cbd5e1;margin-top:3px;line-height:1.35;">${_esc(bodyText)}</div>
+      </div>
+    `;
+    document.body.appendChild(banner);
+    requestAnimationFrame(() => banner.classList.add("is-shown"));
+    setTimeout(() => {
+      banner.classList.remove("is-shown");
+      setTimeout(() => banner.remove(), 300);
+    }, 3600);
+  }
+
+  function _wireSocket() {
+    if (state.socketConnected || typeof window.io !== "function") return;
+    try {
+      const socket = window.io();
+      state.socketConnected = true;
+      const uname = _getCurrentUser();
+      if (uname && uname !== "Comrade") {
+        socket.emit("register", uname);
+      }
+
+      socket.on("new_notic", (incoming) => {
+        if (!incoming || !incoming.id) return;
+        const already = state.items.some((x) => x.id === incoming.id);
+        if (!already) {
+          if (!state.hasServerItems) {
+            state.items = state.items.filter((x) => _isObjectId(x.id));
+            state.hasServerItems = true;
+          }
+          state.items.unshift(incoming);
+          _saveItems();
+          _syncUnreadCount();
+          if (state.activeSection !== "settings") {
+            _renderFeed();
+          }
+          const chEnabled = state.settings[incoming.channel] !== false;
+          if (state.settings.master && chEnabled && state.settings.style !== "in-app-only") {
+            _showPopBanner({
+              title: `${incoming.actor} · ${incoming.kindLabel || "Alert"}`,
+              body: incoming.body || incoming.headline,
+              avatar: incoming.avatar,
+            });
+          }
+        }
+      });
+
+      socket.on("new_nounce", () => {
+        if (window.Nounces && typeof window.Nounces.refreshState === "function") {
+          window.Nounces.refreshState(true);
+        }
+      });
+    } catch {
+      // ignore socket setup errors
+    }
   }
 
   function _syncUnreadCount() {
@@ -472,7 +526,7 @@ const Notics = (() => {
       .map((item) => {
         const footerBtns = item.requestStatus
           ? `<span class="nounce-footer-status">${item.requestStatus === "accepted" ? `Connected with ${_esc(item.actor)} ✓` : "Request dismissed"}</span>`
-          : item.buttons.map((b) => _renderButtonMarkup(item, b)).join("");
+          : (item.buttons || []).map((b) => _renderButtonMarkup(item, b)).join("");
 
         return `
           <article class="notic-card ${item.unread ? "is-unread" : ""}" data-notic-id="${_esc(item.id)}">
@@ -556,18 +610,52 @@ const Notics = (() => {
     });
   }
 
-  function triggerPopPreview() {
+  async function _persistSettingsToServer(statusEl) {
+    _saveSettingsLocal();
+    try {
+      const res = await _apiJson("/api/notics/settings", {
+        method: "PUT",
+        body: state.settings,
+      });
+      if (res?.settings) {
+        state.settings = { ...DEFAULT_SETTINGS, ...res.settings };
+        _saveSettingsLocal();
+      }
+      if (statusEl) statusEl.textContent = "Synced to your MMUN account";
+    } catch {
+      if (statusEl) statusEl.textContent = "Saved locally";
+    }
+  }
+
+  async function triggerPopPreview() {
     const s = state.settings;
     if (!s.master || s.style === "in-app-only") {
       _toast("Phone pop alerts are turned off. Enable Master switch & Pop Banner to preview.", "info");
       return;
     }
 
+    try {
+      const res = await _apiJson("/api/notics/test-push", { method: "POST", body: {} });
+      if (res && res.sent === false) {
+        _toast(res.reason || "Check notification channel settings.", "error");
+        return;
+      }
+      if (res?.preview) {
+        _showPopBanner(res.preview);
+        if (res.fcmDelivered) {
+          _toast("Live phone push sent + preview banner shown!", "success");
+        }
+        return;
+      }
+    } catch {
+      // fallback to local preview
+    }
+
     const enabledChannels = [
-      s.arenas && { title: "Birthday_Parties · New Arena 🎉", body: "Neon Rooftop Birthday Bash drops Friday 8:00 PM — tap Visit or Join!", avatar: "/mediafiles/boynguitar.png" },
-      s.posts && { title: "RickDeazer & 14 others 🔥", body: "Liked your Systems revision post! Tap to see who reacted.", avatar: "/mediafiles/boynguitar.png" },
-      s.nounces && { title: "MMUN Admin Announcement 📣", body: "Exam Clearance & Smart Card collection dates announced.", avatar: "/mediafiles/MMUNlogo_production.png" },
-      s.messages && { title: "Campus_Buzz · New Message 📩", body: "Are you joining the group before we lock the Friday stage slots?", avatar: "/mediafiles/defaultProfile.png" },
+      s.nounces && { title: "CAT: 🚨 COM 312 Room Locked", body: "Science Complex Hall B · Bring Student ID!", avatar: "/mediafiles/MMUNlogo_production.png" },
+      s.nounces && { title: "Assignment_Classrep: 📚 Lab 4 Due 5 PM", body: "Push final work before the portal closes!", avatar: "/mediafiles/MMUNlogo_production.png" },
+      s.arenas && { title: "Birthday_Parties · New Arena 🎉", body: "Neon Rooftop Birthday Bash drops Friday 8:00 PM!", avatar: "/mediafiles/boynguitar.png" },
+      s.posts && { title: "RickDeazer & 14 others 🔥", body: "Liked your Systems revision post!", avatar: "/mediafiles/boynguitar.png" },
       s.notics && { title: "New Disciple ✨", body: "Sarah_K just started following you on MMUN!", avatar: "/mediafiles/profileOfagirl.jpg" },
     ].filter(Boolean);
 
@@ -577,40 +665,11 @@ const Notics = (() => {
     }
 
     const sample = enabledChannels[Math.floor(Math.random() * enabledChannels.length)];
-    const bodyText = s.preview ? sample.body : "New alert waiting inside MMUN Notics.";
-
-    // Native Android WebView local notification hook if present
-    if (typeof window.sendAndroidNotification === "function") {
-      window.sendAndroidNotification(sample.title, bodyText);
-    }
-
-    // Visual top-of-phone pop notification banner preview
-    const existing = document.getElementById("noticLivePopPreview");
-    if (existing) existing.remove();
-
-    const banner = document.createElement("div");
-    banner.id = "noticLivePopPreview";
-    banner.className = "notic-pop-banner";
-    banner.innerHTML = `
-      <img src="${_esc(sample.avatar)}" alt="Alert">
-      <div style="min-width:0;flex:1;">
-        <div style="display:flex;justify-content:space-between;gap:8px;align-items:center;">
-          <strong style="font-size:0.86rem;color:#ffffff;">${_esc(sample.title)}</strong>
-          <span style="font-size:0.7rem;color:#94a3b8;">MMUN · now</span>
-        </div>
-        <div style="font-size:0.8rem;color:#cbd5e1;margin-top:3px;line-height:1.35;">${_esc(bodyText)}</div>
-      </div>
-    `;
-    document.body.appendChild(banner);
-    requestAnimationFrame(() => banner.classList.add("is-shown"));
-    setTimeout(() => {
-      banner.classList.remove("is-shown");
-      setTimeout(() => banner.remove(), 300);
-    }, 3600);
+    _showPopBanner(sample);
   }
 
   /* ── Notification Actions ── */
-  function _handleAction(btn) {
+  async function _handleAction(btn) {
     const action = btn.dataset.noticAction;
     const id = btn.dataset.noticId;
     const item = state.items.find((x) => x.id === id);
@@ -618,17 +677,115 @@ const Notics = (() => {
 
     item.unread = false;
 
-    if (action === "visit-arena") {
-      state.detailId = item.id;
-      _toast("Opening Birthday_Parties Arena details...", "info");
-    } else if (action === "join-arena") {
+    if (action === "view-nounce") {
+      if (_isObjectId(id)) {
+        _apiJson(`/api/notics/${encodeURIComponent(id)}/action`, {
+          method: "POST",
+          body: { action },
+        }).catch(() => {});
+      }
+      _saveItems();
+      _syncUnreadCount();
+      if (typeof window.showTab === "function") {
+        window.showTab("Announcements");
+      }
+      _toast("Opened Nounces Announcements!", "info");
+      return;
+    }
+
+    if (action === "view-timetable") {
+      if (_isObjectId(id)) {
+        _apiJson(`/api/notics/${encodeURIComponent(id)}/action`, {
+          method: "POST",
+          body: { action },
+        }).catch(() => {});
+      }
+      _saveItems();
+      _syncUnreadCount();
+      if (typeof window.showTab === "function") {
+        window.showTab("Announcements");
+      }
+      if (window.Nounces && typeof window.Nounces.switchSection === "function") {
+        window.Nounces.switchSection("timetables");
+      }
+      return;
+    }
+
+    if (action === "open-chat") {
+      if (_isObjectId(id)) {
+        _apiJson(`/api/notics/${encodeURIComponent(id)}/action`, {
+          method: "POST",
+          body: { action },
+        }).catch(() => {});
+      }
+      _saveItems();
+      const targetUser = item.targetId ? `?user=${encodeURIComponent(item.targetId)}` : "";
+      window.location.href = `/chats${targetUser}`;
+      return;
+    }
+
+    if (action === "visit-arena" && _isObjectId(item.targetId)) {
+      if (_isObjectId(id)) {
+        _apiJson(`/api/notics/${encodeURIComponent(id)}/action`, {
+          method: "POST",
+          body: { action },
+        }).catch(() => {});
+      }
+      viewArena(btn, item.targetId);
+      return;
+    }
+
+    if (action === "view-profile" && _isObjectId(id) && !item.detail) {
+      _apiJson(`/api/notics/${encodeURIComponent(id)}/action`, {
+        method: "POST",
+        body: { action },
+      }).catch(() => {});
+      window.location.href = `/modern/${encodeURIComponent(item.actor)}`;
+      return;
+    }
+
+    if (action === "visit-arena" || action === "view-post" || action === "view-profile" || action === "view-comment") {
+      state.detailId = state.detailId === item.id ? null : item.id;
+      if (_isObjectId(id)) {
+        _apiJson(`/api/notics/${encodeURIComponent(id)}/action`, {
+          method: "POST",
+          body: { action },
+        }).catch(() => {});
+      }
+      _saveItems();
+      _syncUnreadCount();
+      _renderFeed();
+      return;
+    }
+
+    if (_isObjectId(id)) {
+      try {
+        const res = await _apiJson(`/api/notics/${encodeURIComponent(id)}/action`, {
+          method: "POST",
+          body: { action },
+        });
+        if (res?.item) {
+          const idx = state.items.findIndex((x) => x.id === id);
+          if (idx >= 0) state.items[idx] = res.item;
+        }
+        _saveItems();
+        _syncUnreadCount();
+        _renderFeed();
+        if (res?.message) _toast(res.message, "success");
+        return;
+      } catch (err) {
+        _toast(err.message || "Could not update notification", "error");
+        return;
+      }
+    }
+
+    // Fallback optimistic interaction for local starter seed cards
+    if (action === "join-arena") {
       item.joined = !item.joined;
       _toast(item.joined ? `Joined ${item.actor}'s Arena!` : "Left Arena.", item.joined ? "success" : "info");
     } else if (action === "like-arena") {
       item.liked = !item.liked;
       _toast(item.liked ? "Liked Arena ♥" : "Unliked Arena.", "info");
-    } else if (action === "view-post" || action === "view-profile" || action === "view-comment") {
-      state.detailId = state.detailId === item.id ? null : item.id;
     } else if (action === "like-back") {
       item.likedBack = !item.likedBack;
       _toast(item.likedBack ? "Sent fire reaction back 🔥" : "Removed reaction.", "success");
@@ -644,24 +801,12 @@ const Notics = (() => {
     } else if (action === "say-thanks") {
       item.thanked = !item.thanked;
       _toast(item.thanked ? `Sent appreciation to ${item.actor}!` : "Reaction removed.", "success");
-    } else if (action === "view-nounce") {
-      _saveItems();
-      _syncUnreadCount();
-      if (typeof window.showTab === "function") {
-        window.showTab("Announcements");
-      }
-      _toast("Opened Nounces Announcements!", "info");
-      return;
     } else if (action === "save-nounce") {
       item.saved = !item.saved;
-      _toast(item.saved ? "Saved Admin Announcement to Nounces." : "Removed from Saved.", "success");
+      _toast(item.saved ? "Saved Announcement to Nounces." : "Removed from Saved.", "success");
     } else if (action === "keep-nounce") {
       item.kept = !item.kept;
-      _toast(item.kept ? "Kept Admin Announcement for quick access." : "Removed from Kept.", "success");
-    } else if (action === "open-chat") {
-      _saveItems();
-      window.location.href = "/chats";
-      return;
+      _toast(item.kept ? "Kept Announcement for quick access." : "Removed from Kept.", "success");
     } else if (action === "mark-one-read") {
       _toast("Alert marked as read.", "info");
     } else if (action === "mute-milestone") {
@@ -675,12 +820,11 @@ const Notics = (() => {
   }
 
   function viewArena(btn, arenaId) {
-    if (arenaId && /^[a-f\d]{24}$/i.test(arenaId) && typeof Arenas !== "undefined") {
-      Arenas.viewArena(btn, arenaId);
-      return;
-    }
     if (typeof window.showTab === "function") {
       window.showTab("Arenas-BODY");
+    }
+    if (arenaId && /^[a-f\d]{24}$/i.test(arenaId) && typeof Arenas !== "undefined") {
+      Arenas.viewArena(btn, arenaId);
     }
   }
 
@@ -693,7 +837,7 @@ const Notics = (() => {
     if (!root || root.dataset.wired) return;
     root.dataset.wired = "true";
 
-    root.addEventListener("click", (e) => {
+    root.addEventListener("click", async (e) => {
       const navBtn = e.target.closest("[data-notics-section]");
       if (navBtn) {
         state.activeSection = navBtn.dataset.noticsSection;
@@ -708,6 +852,7 @@ const Notics = (() => {
         _saveItems();
         _syncUnreadCount();
         _renderFeed();
+        _apiJson("/api/notics/read-all", { method: "POST", body: {} }).catch(() => {});
         _toast("All notifications marked as read.", "success");
         return;
       }
@@ -725,20 +870,27 @@ const Notics = (() => {
 
       if (e.target.closest("#noticsResetSettingsBtn")) {
         state.settings = { ...DEFAULT_SETTINGS };
-        _saveSettings();
         _syncSettingsForm();
+        await _persistSettingsToServer(document.getElementById("noticsSettingsStatus"));
         _toast("Notification settings reset to defaults.", "info");
         return;
       }
 
       const readToggleBtn = e.target.closest("[data-toggle-notic-read]");
       if (readToggleBtn) {
-        const item = state.items.find((x) => x.id === readToggleBtn.dataset.toggleNoticRead);
+        const targetId = readToggleBtn.dataset.toggleNoticRead;
+        const item = state.items.find((x) => x.id === targetId);
         if (item) {
           item.unread = !item.unread;
           _saveItems();
           _syncUnreadCount();
           _renderFeed();
+          if (_isObjectId(targetId)) {
+            _apiJson(`/api/notics/${encodeURIComponent(targetId)}/read`, {
+              method: "PATCH",
+              body: { unread: item.unread },
+            }).catch(() => {});
+          }
         }
         return;
       }
@@ -765,10 +917,9 @@ const Notics = (() => {
       if (!el) return;
       el.addEventListener("change", () => {
         state.settings[prop] = Boolean(el.checked);
-        _saveSettings();
         _syncSettingsForm();
         const statusEl = document.getElementById("noticsSettingsStatus");
-        if (statusEl) statusEl.textContent = "Saved just now";
+        _persistSettingsToServer(statusEl);
         _toast(
           `${prop === "master" ? "Phone Pop Alerts" : prop.charAt(0).toUpperCase() + prop.slice(1)} ${el.checked ? "enabled" : "turned off"}.`,
           "success"
@@ -780,9 +931,8 @@ const Notics = (() => {
     if (styleEl) {
       styleEl.addEventListener("change", () => {
         state.settings.style = styleEl.value;
-        _saveSettings();
         const statusEl = document.getElementById("noticsSettingsStatus");
-        if (statusEl) statusEl.textContent = "Saved just now";
+        _persistSettingsToServer(statusEl);
       });
     }
   }
@@ -792,19 +942,23 @@ const Notics = (() => {
       init();
     } else {
       _syncNavAndViews();
+      refreshFromServer(true);
     }
   }
 
   function init() {
-    _loadState();
+    _loadLocalCache();
     _wireEvents();
+    _wireSocket();
     state.initialized = true;
     _syncNavAndViews();
+    refreshFromServer(true);
   }
 
   return {
     init,
     onTabActivated,
+    refreshFromServer,
     triggerPopPreview,
     viewArena,
     viewEvent,
@@ -1376,6 +1530,9 @@ const Arenas = (() => {
 
     _renderImagePreviews();
     _setSpecialGuests(false);
+    if (window.SmartDateTime && typeof window.SmartDateTime.applyDefaults === "function") {
+      window.SmartDateTime.applyDefaults(document.querySelector(".createArena"), true);
+    }
   }
 
   async function submitCreateArena() {
@@ -1434,7 +1591,7 @@ const Arenas = (() => {
         url: "/arenas",
         method: "POST",
         body: fd,
-        label: "Uploading Arena to MMUN...",
+        label: "Uploading to MMUN...",
         liveNoticeType: "arena",
       });
 
@@ -1986,14 +2143,18 @@ const Nounces = (() => {
     activeSection: "announcements", // "announcements" | "saved" | "timetables" | "kept"
     activeMode: null, // null | "onboarding" | "composer" | "subscribe"
     searchQuery: "",
-    categoryFilter: "all", // "all" | "class" | "cat" | "reminder"
+    categoryFilter: "all", // "all" | "class" | "cat" | "exam" | "assignment" | "reminder"
     announcerProfile: null,
     subscriptions: [],
+    announcersDirectory: [],
     items: [],
+    hasServerItems: false,
     savedIds: new Set(),
     keptIds: new Set(),
     draftImageDataUrl: "",
+    selectedFile: null,
     zoomedTimetableId: null,
+    isPublishing: false,
     initialized: false,
   };
 
@@ -2114,24 +2275,64 @@ const Nounces = (() => {
     _writeJson(_keys().announcer, profile);
   }
 
+  async function refreshState(silent = true) {
+    try {
+      const data = await _apiJson("/api/nounces/state");
+      if (data?.announcerProfile !== undefined) {
+        _saveAnnouncerProfile(data.announcerProfile);
+      }
+      if (Array.isArray(data?.subscriptions)) {
+        state.subscriptions = data.subscriptions;
+        _saveSubs();
+      }
+      if (Array.isArray(data?.announcers)) {
+        state.announcersDirectory = data.announcers;
+      }
+      if (Array.isArray(data?.items)) {
+        if (data.items.length > 0) {
+          state.hasServerItems = true;
+          const seenIds = new Set();
+          state.items = data.items.filter((item) => {
+            if (!item || !item.id || seenIds.has(item.id)) return false;
+            seenIds.add(item.id);
+            return true;
+          });
+          state.savedIds = new Set(data.savedIds || []);
+          state.keptIds = new Set(data.keptIds || []);
+          _saveFlags();
+        } else if (!state.hasServerItems && !state.items.length) {
+          state.items = [...SEED_ITEMS];
+        }
+      }
+      _syncToolbarAndViews();
+    } catch (err) {
+      if (!silent) showToast(err.message || "Could not load Nounces", "error");
+    }
+  }
+
   function _getAllAnnouncers() {
-    const list = [...STATIC_ANNOUNCERS];
-    if (state.announcerProfile) {
+    const map = new Map();
+    for (const a of state.announcersDirectory) {
+      map.set(a.announcerId, a);
+    }
+    if (state.announcerProfile && !map.has(state.announcerProfile.announcerId)) {
       const me = _getCurrentUser();
-      const exists = list.some((a) => a.announcerId === state.announcerProfile.announcerId);
-      if (!exists) {
-        list.unshift({
-          announcerId: state.announcerProfile.announcerId,
-          username: me.username,
-          role: state.announcerProfile.role || "MMUN Announcer",
-          dept: state.announcerProfile.dept || "Campus Channel",
-          avatar: me.avatar,
-          subscribers: 1,
-          isSelf: true,
-        });
+      map.set(state.announcerProfile.announcerId, {
+        announcerId: state.announcerProfile.announcerId,
+        username: me.username,
+        role: state.announcerProfile.role || "MMUN Announcer",
+        dept: state.announcerProfile.dept || "Campus Channel",
+        avatar: me.avatar,
+        subscribers: 0,
+        isSelf: true,
+      });
+    }
+    if (map.size === 0) {
+      for (const s of STATIC_ANNOUNCERS) {
+        map.set(s.announcerId, s);
       }
     }
-    return list;
+    return Array.from(map.values());
   }
 
   /* ── View Switching (All Inline, Zero Popups) ── */
@@ -2215,7 +2416,6 @@ const Nounces = (() => {
       return;
     }
 
-    // Consecutive clicks after becoming an announcer go straight to announcing!
     if (state.announcerProfile && state.announcerProfile.announcerId) {
       state.activeMode = "composer";
     } else {
@@ -2229,40 +2429,38 @@ const Nounces = (() => {
   }
 
   /* ── Become an Announcer ── */
-  function _generateAnnouncerId() {
-    const existing = new Set(_getAllAnnouncers().map((a) => a.announcerId));
-    let code = "";
-    do {
-      const n = Math.floor(1000 + Math.random() * 8999);
-      code = `ANN-${n}`;
-    } while (existing.has(code));
-    return code;
-  }
-
-  function activateAnnouncer() {
+  async function activateAnnouncer() {
+    const btn = document.getElementById("activateAnnouncerBtn");
     const roleInput = document.getElementById("announcerRoleInput");
     const deptInput = document.getElementById("announcerDeptInput");
     const role = (roleInput?.value || "").trim() || "Class / Community Announcer";
     const dept = (deptInput?.value || "").trim() || "MMUN Campus Channel";
 
-    const announcerId = _generateAnnouncerId();
-    const profile = {
-      announcerId,
-      role,
-      dept,
-      createdAt: new Date().toISOString(),
-    };
-    _saveAnnouncerProfile(profile);
+    if (btn) btn.disabled = true;
+    try {
+      const res = await _apiJson("/api/nounces/announcer", {
+        method: "POST",
+        body: { role, dept },
+      });
+      const profile = res?.announcerProfile;
+      if (!profile?.announcerId) throw new Error("Announcer ID missing from server");
+      _saveAnnouncerProfile(profile);
 
-    const formEl = document.querySelector("#nounceOnboardingView .nounce-become-form");
-    const issuedEl = document.getElementById("newAnnouncerIssuedCard");
-    const idTextEl = document.getElementById("issuedAnnouncerIdText");
+      const formEl = document.querySelector("#nounceOnboardingView .nounce-become-form");
+      const issuedEl = document.getElementById("newAnnouncerIssuedCard");
+      const idTextEl = document.getElementById("issuedAnnouncerIdText");
 
-    if (formEl) formEl.classList.add("hidden");
-    if (idTextEl) idTextEl.textContent = announcerId;
-    if (issuedEl) issuedEl.classList.remove("hidden");
+      if (formEl) formEl.classList.add("hidden");
+      if (idTextEl) idTextEl.textContent = profile.announcerId;
+      if (issuedEl) issuedEl.classList.remove("hidden");
 
-    showToast(`Announcer ID ${announcerId} activated and saved!`, "success");
+      showToast(`Announcer ID ${profile.announcerId} activated and saved!`, "success");
+      refreshState(true);
+    } catch (err) {
+      showToast(err.message || "Could not activate Announcer ID", "error");
+    } finally {
+      if (btn) btn.disabled = false;
+    }
   }
 
   async function _copyText(text) {
@@ -2292,6 +2490,23 @@ const Nounces = (() => {
   }
 
   /* ── Announcer Directory & Subscriptions ── */
+  let dirSearchTimer = null;
+  function _scheduleRemoteAnnouncerSearch(targetId, query) {
+    if (dirSearchTimer) clearTimeout(dirSearchTimer);
+    dirSearchTimer = setTimeout(async () => {
+      try {
+        const q = encodeURIComponent(String(query || "").trim());
+        const data = await _apiJson(`/api/nounces/announcers?q=${q}`);
+        if (Array.isArray(data?.announcers)) {
+          state.announcersDirectory = data.announcers;
+          _renderAnnouncerDirectory(targetId, query);
+        }
+      } catch {
+        // retain local list
+      }
+    }, 220);
+  }
+
   function _renderAnnouncerDirectory(targetId, query) {
     const container = document.getElementById(targetId);
     if (!container) return;
@@ -2319,11 +2534,11 @@ const Nounces = (() => {
 
     container.innerHTML = filtered
       .map((a) => {
-        const isSub = state.subscriptions.includes(a.announcerId);
+        const isSub = state.subscriptions.includes(a.announcerId) || a.subscribed;
         return `
           <div class="nounce-dir-row">
             <div class="nounce-dir-left">
-              <img class="nounce-avatar" src="${_esc(a.avatar)}" alt="${_esc(a.username)}">
+              <img class="nounce-avatar" src="${_esc(a.avatar)}" alt="${_esc(a.username)}" onerror="this.onerror=null;this.src='/mediafiles/defaultProfile.png';">
               <div style="min-width:0;">
                 <div class="nounce-dir-name">@${_esc(a.username)} · <code class="nounce-id-code" style="font-size:0.75rem;">${_esc(a.announcerId)}</code></div>
                 <div class="nounce-dir-meta">${_esc(a.role)} · ${_esc(a.dept)}</div>
@@ -2341,24 +2556,53 @@ const Nounces = (() => {
       .join("");
   }
 
-  function toggleSubscription(announcerId, displayName) {
+  async function toggleSubscription(announcerId, displayName) {
     if (!announcerId) return;
     const idx = state.subscriptions.indexOf(announcerId);
-    if (idx >= 0) {
+    const wasSubscribed = idx >= 0;
+
+    if (wasSubscribed) {
       state.subscriptions.splice(idx, 1);
-      showToast(`Unsubscribed from ${displayName || announcerId}.`, "info");
     } else {
       state.subscriptions.push(announcerId);
-      showToast(`Subscribed to ${displayName || announcerId}!`, "success");
     }
     _saveSubs();
 
-    if (state.activeMode === "onboarding") {
-      _renderAnnouncerDirectory("announcerDirResults", document.getElementById("announcerDirSearchInput")?.value || "");
-    } else if (state.activeMode === "subscribe") {
-      _renderAnnouncerDirectory("announcerDirResults2", document.getElementById("announcerDirSearchInput2")?.value || "");
-    } else if (!state.activeMode) {
-      _renderFeed();
+    const rerender = () => {
+      if (state.activeMode === "onboarding") {
+        _renderAnnouncerDirectory("announcerDirResults", document.getElementById("announcerDirSearchInput")?.value || "");
+      } else if (state.activeMode === "subscribe") {
+        _renderAnnouncerDirectory("announcerDirResults2", document.getElementById("announcerDirSearchInput2")?.value || "");
+      } else if (!state.activeMode) {
+        _renderFeed();
+      }
+    };
+    rerender();
+
+    try {
+      if (wasSubscribed) {
+        await _apiJson(`/api/nounces/subscribe/${encodeURIComponent(announcerId)}`, {
+          method: "DELETE",
+        });
+        showToast(`Unsubscribed from ${displayName || announcerId}.`, "info");
+      } else {
+        await _apiJson("/api/nounces/subscribe", {
+          method: "POST",
+          body: { announcerId },
+        });
+        showToast(`Subscribed to ${displayName || announcerId}!`, "success");
+      }
+    } catch (err) {
+      if (err.status === 404) {
+        showToast(wasSubscribed ? `Unsubscribed from ${displayName || announcerId}.` : `Subscribed to ${displayName || announcerId}!`, wasSubscribed ? "info" : "success");
+        return;
+      }
+      // revert on real API error
+      if (wasSubscribed) state.subscriptions.push(announcerId);
+      else state.subscriptions = state.subscriptions.filter((id) => id !== announcerId);
+      _saveSubs();
+      rerender();
+      showToast(err.message || "Subscription update failed", "error");
     }
   }
 
@@ -2372,6 +2616,30 @@ const Nounces = (() => {
       imageHint: "Optional PNG, JPG, or WEBP attachment",
       publishLabel: "Publish Class Notice",
     },
+    cat: {
+      helper: "Triggers urgent CAT: push alerts — specify date, start time, exam room, and duration.",
+      titleLabel: "CAT Course / Title *",
+      titlePlaceholder: "e.g. COM 312 — CAT II Assessment",
+      imageLabel: "Attach Seating Plan / Notice Image (optional)",
+      imageHint: "Optional seating layout or instructions photo",
+      publishLabel: "Publish CAT Notice",
+    },
+    exam: {
+      helper: "Triggers urgent EXAM: dispatch alerts — specify exam date, start time, hall, and rules.",
+      titleLabel: "EXAM Course / Title *",
+      titlePlaceholder: "e.g. COM 312 — Final Semester Examination",
+      imageLabel: "Attach Exam Card / Room Plan (optional)",
+      imageHint: "Optional room chart or clearance guide",
+      publishLabel: "Publish EXAM Notice",
+    },
+    assignment: {
+      helper: "Triggers Assignment_Classrep: alerts — set due date/time, target class, and submission details.",
+      titleLabel: "Assignment / Task Title *",
+      titlePlaceholder: "e.g. COM 314 — Distributed Systems Lab 4 Submission",
+      imageLabel: "Attach Rubric / Task Sheet (optional)",
+      imageHint: "Optional PNG, JPG, or WEBP instructions sheet",
+      publishLabel: "Publish Assignment Notice",
+    },
     reminder: {
       helper: "Share clear deadlines, priority level, and who needs to take action.",
       titleLabel: "Reminder Headline *",
@@ -2379,14 +2647,6 @@ const Nounces = (() => {
       imageLabel: "Attach Notice Image (optional)",
       imageHint: "Optional PNG, JPG, or WEBP flyer",
       publishLabel: "Publish Reminder",
-    },
-    cat: {
-      helper: "Specify exact CAT date, start time, exam room, and duration.",
-      titleLabel: "CAT Course / Title *",
-      titlePlaceholder: "e.g. COM 312 — CAT II Assessment",
-      imageLabel: "Attach Seating Plan / Notice Image (optional)",
-      imageHint: "Optional seating layout or instructions photo",
-      publishLabel: "Publish CAT Notice",
     },
     timetable: {
       helper: "Timetable mode: simply provide a clear Timetable Title and upload the timetable image.",
@@ -2422,6 +2682,10 @@ const Nounces = (() => {
       const types = (sec.dataset.forTypes || "").split(/\s+/).filter(Boolean);
       sec.classList.toggle("hidden", !types.includes(type));
     });
+
+    if (window.SmartDateTime && typeof window.SmartDateTime.applyDefaults === "function") {
+      window.SmartDateTime.applyDefaults(document.getElementById("nounceDynamicFields"));
+    }
   }
 
   function _showComposerError(msg) {
@@ -2433,6 +2697,7 @@ const Nounces = (() => {
 
   function _clearComposerImage() {
     state.draftImageDataUrl = "";
+    state.selectedFile = null;
     const fileInput = document.getElementById("nounceImageInput");
     const emptyEl = document.getElementById("nounceUploadEmpty");
     const previewWrap = document.getElementById("nounceUploadPreviewWrap");
@@ -2448,6 +2713,8 @@ const Nounces = (() => {
       _showComposerError("Please select a valid image file (PNG, JPG, or WEBP).");
       return;
     }
+
+    state.selectedFile = file;
 
     const reader = new FileReader();
     reader.onload = (ev) => {
@@ -2488,9 +2755,13 @@ const Nounces = (() => {
     const feedbackEl = document.getElementById("nounceComposerFeedback");
     if (feedbackEl) feedbackEl.classList.add("hidden");
     _applyComposerType("class");
+    if (window.SmartDateTime && typeof window.SmartDateTime.applyDefaults === "function") {
+      window.SmartDateTime.applyDefaults(document.getElementById("nounceDynamicFields"), true);
+    }
   }
 
-  function publishAnnouncement() {
+  async function publishAnnouncement() {
+    if (state.isPublishing) return;
     const type = document.getElementById("nounceTypeSelect")?.value || "class";
     const title = (document.getElementById("nounceTitleInput")?.value || "").trim();
     const body = (document.getElementById("nounceBodyInput")?.value || "").trim();
@@ -2503,7 +2774,7 @@ const Nounces = (() => {
     let meta = {};
 
     if (type === "timetable") {
-      if (!state.draftImageDataUrl) {
+      if (!state.selectedFile && !state.draftImageDataUrl) {
         _showComposerError("Please upload the timetable image.");
         return;
       }
@@ -2524,17 +2795,17 @@ const Nounces = (() => {
           return;
         }
         meta = { date, venue, from, to, lecturer, cohort };
-      } else if (type === "cat") {
+      } else if (type === "cat" || type === "exam") {
         const date = document.getElementById("nounceCatDate")?.value || "";
         const time = document.getElementById("nounceCatTime")?.value || "";
         const venue = (document.getElementById("nounceCatVenue")?.value || "").trim();
         const duration = (document.getElementById("nounceCatDuration")?.value || "").trim();
         if (!date || !time || !venue) {
-          _showComposerError("CAT notices require CAT Date, Start Time, and Exam Venue.");
+          _showComposerError(`${type.toUpperCase()} notices require Date, Start Time, and Exam Venue.`);
           return;
         }
         meta = { date, time, venue, duration };
-      } else if (type === "reminder") {
+      } else if (type === "reminder" || type === "assignment") {
         const deadline = document.getElementById("nounceRemDeadline")?.value || "";
         const priority = document.getElementById("nounceRemPriority")?.value || "Normal";
         const target = (document.getElementById("nounceRemTarget")?.value || "").trim();
@@ -2542,40 +2813,75 @@ const Nounces = (() => {
       }
     }
 
-    const me = _getCurrentUser();
-    const newItem = {
-      id: `nounce-custom-${Date.now()}`,
-      type,
-      title,
-      body: type === "timetable" ? "" : body,
-      authorUsername: me.username,
-      authorAvatar: me.avatar,
-      announcerId: state.announcerProfile?.announcerId || "ANN-0000",
-      createdLabel: "Just now",
-      createdAt: Date.now(),
-      meta,
-      image: state.draftImageDataUrl || "",
-    };
+    const publishBtn = document.getElementById("nouncePublishBtn");
+    state.isPublishing = true;
+    if (publishBtn) publishBtn.disabled = true;
 
-    state.items.unshift(newItem);
-    _saveCustomItems();
-    _resetComposerForm();
+    try {
+      const fd = new FormData();
+      fd.append("type", type);
+      fd.append("title", title);
+      fd.append("body", type === "timetable" ? "" : body);
+      fd.append("meta", JSON.stringify(meta));
+      if (state.selectedFile) {
+        fd.append("image", state.selectedFile);
+      } else if (state.draftImageDataUrl) {
+        fd.append("image", state.draftImageDataUrl);
+      }
 
-    state.activeMode = null;
-    if (type === "timetable") {
-      state.activeSection = "timetables";
-      state.zoomedTimetableId = newItem.id;
-      showToast("Timetable published to Timetables!", "success");
-    } else {
-      state.activeSection = "announcements";
-      state.categoryFilter = "all";
-      document.querySelectorAll("#nounceCategoryChips .nounce-cat-btn").forEach((b) => {
-        b.classList.toggle("is-active", b.dataset.cat === "all");
-      });
-      showToast("Announcement published!", "success");
+      let res;
+      if (typeof window.uploadWithProgress === "function") {
+        const uploaded = await window.uploadWithProgress({
+          url: "/api/nounces",
+          method: "POST",
+          body: fd,
+          label: "Uploading to MMUN...",
+          liveNoticeType: type === "timetable" ? "timetable" : "nounce",
+        });
+        res = uploaded?.data;
+      } else {
+        res = await _apiJson("/api/nounces", {
+          method: "POST",
+          body: fd,
+          isFormData: true,
+        });
+      }
+
+      const createdItem = res?.item;
+      if (!state.hasServerItems) {
+        state.items = state.items.filter((x) => _isObjectId(x.id));
+        state.hasServerItems = true;
+      }
+      if (createdItem) {
+        state.items = [createdItem, ...state.items.filter((x) => x.id !== createdItem.id)];
+      }
+
+      _resetComposerForm();
+      state.activeMode = null;
+
+      const notifiedCount = res?.notified?.created || 0;
+      const notifyHint = notifiedCount > 0 ? ` · Alerted ${notifiedCount} subscribers!` : "";
+
+      if (type === "timetable") {
+        state.activeSection = "timetables";
+        state.zoomedTimetableId = createdItem?.id || null;
+        showToast(`Timetable published${notifyHint}`, "success");
+      } else {
+        state.activeSection = "announcements";
+        state.categoryFilter = "all";
+        document.querySelectorAll("#nounceCategoryChips .nounce-cat-btn").forEach((b) => {
+          b.classList.toggle("is-active", b.dataset.cat === "all");
+        });
+        showToast(`Announcement published${notifyHint}`, "success");
+      }
+
+      _syncToolbarAndViews();
+    } catch (err) {
+      _showComposerError(err.message || "Failed to publish announcement.");
+    } finally {
+      state.isPublishing = false;
+      if (publishBtn) publishBtn.disabled = false;
     }
-
-    _syncToolbarAndViews();
   }
 
   /* ── Rendering Cards & Timetables ── */
@@ -2593,8 +2899,8 @@ const Nounces = (() => {
       facts.push({ label: "VENUE", val: item.meta?.venue || "TBD" });
       if (item.meta?.lecturer) facts.push({ label: "BY", val: item.meta.lecturer });
       if (item.meta?.cohort) facts.push({ label: "GROUP", val: item.meta.cohort });
-    } else if (item.type === "cat") {
-      facts.push({ label: "ASSESSMENT", val: "CAT Notice" });
+    } else if (item.type === "cat" || item.type === "exam") {
+      facts.push({ label: "ASSESSMENT", val: item.type === "exam" ? "EXAM Notice" : "CAT Notice" });
       facts.push({ label: "DATE", val: _formatDateShort(item.meta?.date) });
       facts.push({ label: "STARTS", val: _formatTime12(item.meta?.time) || "TBD" });
       facts.push({ label: "ROOM", val: item.meta?.venue || "TBD" });
@@ -2618,6 +2924,8 @@ const Nounces = (() => {
 
   function _typeLabel(type) {
     if (type === "cat") return "CAT Notice";
+    if (type === "exam") return "EXAM Notice";
+    if (type === "assignment") return "Assignment";
     if (type === "reminder") return "Reminder";
     if (type === "timetable") return "Timetable";
     return "Class";
@@ -2682,14 +2990,19 @@ const Nounces = (() => {
         const isSaved = state.savedIds.has(item.id);
         const isKept = state.keptIds.has(item.id);
         const isSub = state.subscriptions.includes(item.announcerId);
-        const isSelf = myId && item.announcerId === myId;
-        const typeMod = item.type === "cat" ? "is-cat" : item.type === "reminder" ? "is-reminder" : "";
+        const isSelf = item.isMine || (myId && item.announcerId === myId);
+        const typeMod =
+          item.type === "cat" || item.type === "exam"
+            ? "is-cat"
+            : item.type === "reminder" || item.type === "assignment"
+            ? "is-reminder"
+            : "";
 
         return `
           <article class="nounce-card" data-nounce-id="${_esc(item.id)}">
             <header class="nounce-card-head">
               <div class="nounce-author-wrap">
-                <img class="nounce-avatar" src="${_esc(item.authorAvatar)}" alt="${_esc(item.authorUsername)}">
+                <img class="nounce-avatar" src="${_esc(item.authorAvatar)}" alt="${_esc(item.authorUsername)}" onerror="this.onerror=null;this.src='/mediafiles/defaultProfile.png';">
                 <div class="nounce-author-info">
                   <div class="nounce-author-line">
                     <span class="nounce-author-name">${_esc(item.authorUsername)}</span>
@@ -2724,7 +3037,7 @@ const Nounces = (() => {
             </div>
 
             <footer class="nounce-card-footer">
-              <span class="nounce-footer-status">${isKept ? "Kept for quick access" : isSaved ? "Bookmarked" : "Live notice"}</span>
+              <span class="nounce-footer-status">${isKept ? "Kept for quick access" : isSaved ? "Bookmarked" : item.categoryTag || "Live notice"}</span>
               <div class="nounce-footer-actions">
                 <button type="button" class="nounce-action-btn ${isSaved ? "is-saved" : ""}" data-toggle-save="${_esc(item.id)}">
                   ${isSaved ? "Saved ✓" : "Save"}
@@ -2732,6 +3045,11 @@ const Nounces = (() => {
                 <button type="button" class="nounce-action-btn ${isKept ? "is-kept" : ""}" data-toggle-keep="${_esc(item.id)}">
                   ${isKept ? "Kept ✓" : "Keep"}
                 </button>
+                ${
+                  item.isMine && _isObjectId(item.id)
+                    ? `<button type="button" class="nounce-action-btn" data-delete-nounce="${_esc(item.id)}" title="Delete notice">Delete</button>`
+                    : ""
+                }
               </div>
             </footer>
           </article>`;
@@ -2746,8 +3064,11 @@ const Nounces = (() => {
     if (!headerEl || !zoomEl || !listEl) return;
 
     const q = state.searchQuery.trim().toLowerCase();
+    const seenTtIds = new Set();
     const timetables = state.items.filter((item) => {
       if (item.type !== "timetable") return false;
+      if (!item.id || seenTtIds.has(item.id)) return false;
+      seenTtIds.add(item.id);
       if (!q) return true;
       return `${item.title} ${item.authorUsername} ${item.announcerId}`.toLowerCase().includes(q);
     });
@@ -2787,7 +3108,16 @@ const Nounces = (() => {
       return;
     }
 
-    listEl.innerHTML = timetables
+    const listTimetables = zoomedItem
+      ? timetables.filter((t) => t.id !== zoomedItem.id)
+      : timetables;
+
+    if (!listTimetables.length) {
+      listEl.innerHTML = "";
+      return;
+    }
+
+    listEl.innerHTML = listTimetables
       .map(
         (t) => `
         <article class="nounce-timetable-card" data-tt-id="${_esc(t.id)}">
@@ -2800,7 +3130,7 @@ const Nounces = (() => {
               <div class="nounce-meta-line">${_esc(t.authorUsername)} · <span class="nounce-author-id">${_esc(t.announcerId)}</span> · ${_esc(t.createdLabel)}</div>
             </div>
             <button type="button" class="nounce-ghost-btn" data-zoom-tt="${_esc(t.id)}">
-              ${state.zoomedTimetableId === t.id ? "Viewing" : "Expand"}
+              Expand
             </button>
           </div>
         </article>`
@@ -2808,30 +3138,69 @@ const Nounces = (() => {
       .join("");
   }
 
-  function _toggleSaved(id) {
+  async function _toggleSaved(id) {
     if (!id) return;
-    if (state.savedIds.has(id)) {
-      state.savedIds.delete(id);
-      showToast("Removed from Saved.", "info");
-    } else {
-      state.savedIds.add(id);
-      showToast("Saved to your bookmarks.", "success");
-    }
+    const wasSaved = state.savedIds.has(id);
+    if (wasSaved) state.savedIds.delete(id);
+    else state.savedIds.add(id);
     _saveFlags();
     _renderFeed();
+
+    if (_isObjectId(id)) {
+      try {
+        await _apiJson(`/api/nounces/${encodeURIComponent(id)}/save`, {
+          method: wasSaved ? "DELETE" : "POST",
+        });
+      } catch (err) {
+        if (wasSaved) state.savedIds.add(id);
+        else state.savedIds.delete(id);
+        _saveFlags();
+        _renderFeed();
+        showToast(err.message || "Could not update Saved state", "error");
+        return;
+      }
+    }
+    showToast(wasSaved ? "Removed from Saved." : "Saved to your bookmarks.", wasSaved ? "info" : "success");
   }
 
-  function _toggleKept(id) {
+  async function _toggleKept(id) {
     if (!id) return;
-    if (state.keptIds.has(id)) {
-      state.keptIds.delete(id);
-      showToast("Removed from Kept.", "info");
-    } else {
-      state.keptIds.add(id);
-      showToast("Kept for quick reference.", "success");
-    }
+    const wasKept = state.keptIds.has(id);
+    if (wasKept) state.keptIds.delete(id);
+    else state.keptIds.add(id);
     _saveFlags();
     _renderFeed();
+
+    if (_isObjectId(id)) {
+      try {
+        await _apiJson(`/api/nounces/${encodeURIComponent(id)}/keep`, {
+          method: wasKept ? "DELETE" : "POST",
+        });
+      } catch (err) {
+        if (wasKept) state.keptIds.add(id);
+        else state.keptIds.delete(id);
+        _saveFlags();
+        _renderFeed();
+        showToast(err.message || "Could not update Kept state", "error");
+        return;
+      }
+    }
+    showToast(wasKept ? "Removed from Kept." : "Kept for quick reference.", wasKept ? "info" : "success");
+  }
+
+  async function _deleteNounce(id) {
+    if (!_isObjectId(id)) return;
+    try {
+      await _apiJson(`/api/nounces/${encodeURIComponent(id)}`, { method: "DELETE" });
+      state.items = state.items.filter((x) => x.id !== id);
+      state.savedIds.delete(id);
+      state.keptIds.delete(id);
+      _saveFlags();
+      _renderFeed();
+      showToast("Announcement deleted.", "info");
+    } catch (err) {
+      showToast(err.message || "Could not delete notice", "error");
+    }
   }
 
   /* ── Lifecycle & Event Wiring ── */
@@ -2840,7 +3209,6 @@ const Nounces = (() => {
     if (!root || root.dataset.wired) return;
     root.dataset.wired = "true";
 
-    // Toolbar navigation + close buttons + delegated card/directory actions
     root.addEventListener("click", (e) => {
       const navBtn = e.target.closest("[data-nounce-section]");
       if (navBtn) {
@@ -2955,6 +3323,12 @@ const Nounces = (() => {
         return;
       }
 
+      const delBtn = e.target.closest("[data-delete-nounce]");
+      if (delBtn) {
+        _deleteNounce(delBtn.dataset.deleteNounce);
+        return;
+      }
+
       const zoomBtn = e.target.closest("[data-zoom-tt]");
       if (zoomBtn) {
         const ttId = zoomBtn.dataset.zoomTt;
@@ -2969,7 +3343,6 @@ const Nounces = (() => {
       }
     });
 
-    // Search input (Feed / Timetables)
     const searchInput = document.getElementById("nounceSearchInput");
     const clearBtn = document.getElementById("nounceClearSearch");
     if (searchInput) {
@@ -2984,11 +3357,11 @@ const Nounces = (() => {
       });
     }
 
-    // Announcer directory live searches (onboarding + existing announcer subscribe view)
     const dirInput1 = document.getElementById("announcerDirSearchInput");
     if (dirInput1) {
       dirInput1.addEventListener("input", () => {
         _renderAnnouncerDirectory("announcerDirResults", dirInput1.value);
+        _scheduleRemoteAnnouncerSearch("announcerDirResults", dirInput1.value);
       });
     }
 
@@ -2996,10 +3369,10 @@ const Nounces = (() => {
     if (dirInput2) {
       dirInput2.addEventListener("input", () => {
         _renderAnnouncerDirectory("announcerDirResults2", dirInput2.value);
+        _scheduleRemoteAnnouncerSearch("announcerDirResults2", dirInput2.value);
       });
     }
 
-    // Adaptive composer dropdown
     const typeSelect = document.getElementById("nounceTypeSelect");
     if (typeSelect) {
       typeSelect.addEventListener("change", () => {
@@ -3007,7 +3380,6 @@ const Nounces = (() => {
       });
     }
 
-    // Image file selection
     const imageInput = document.getElementById("nounceImageInput");
     if (imageInput) {
       imageInput.addEventListener("change", () => {
@@ -3022,6 +3394,7 @@ const Nounces = (() => {
       init();
     } else {
       _syncToolbarAndViews();
+      refreshState(true);
     }
   }
 
@@ -3030,11 +3403,13 @@ const Nounces = (() => {
     _wireEvents();
     state.initialized = true;
     _syncToolbarAndViews();
+    refreshState(true);
   }
 
   return {
     init,
     onTabActivated,
+    refreshState,
     switchSection,
     handleAnnounceButtonClick,
     activateAnnouncer,

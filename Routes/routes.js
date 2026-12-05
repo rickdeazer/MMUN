@@ -6,8 +6,6 @@ import {
   interests, 
   Arena, 
   Application,
-  Announcement, 
-  Timetable,
 } from "../models/models.js";
 import { validateLogin, validateUser } from "../models/validation.js";
 import { authenticate, authenticateOptional, sanity } from "../middlewares/validations.js";
@@ -35,6 +33,10 @@ import {
 import { getArenasFeed } from "../Controllers/algorithms/posts/arenasAlgorithm.js";
 import { createPostHandler } from "../Controllers/postingController.js";
 import distributeAnnouncementToAll from "../Controllers/notifications_pushers/notificationsDistributor.js";
+import {
+  notifyArenaCreated,
+  notifyInterestSent,
+} from "../Controllers/announcements/catchyNotifier.js";
 import {
   sendVerificationCodeHandler,
   verifyCodeHandler,
@@ -181,6 +183,7 @@ Router.post("/sendInterest", writeLimiter, authenticate, async (req, res) => {
     status: "pending",
   });
   if(savedInterest){
+      notifyInterestSent(req.user.username, req.body.foreignUser, req.user.profileLink);
       const targetUserToken = await userModel.findOne({ username: req.body.foreignUser }, { fcmToken: 1 });
       if(targetUserToken && targetUserToken.fcmToken){
           sendPushNotification(
@@ -500,6 +503,7 @@ Router.post(
         includeCreator: true,
         cooldownMs: 0,
       });
+      notifyArenaCreated(createdArena);
     },
     formatResponse: (doc, req) => formatArenaDoc(doc, req.user.username.trim()),
   }),
@@ -643,93 +647,7 @@ Router.delete("/arenas/:arenaId/inspire", writeLimiter, authenticateArenaApi, as
   }
 });
 
-// --- ANNOUNCEMENTS ROUTES ---
-
-Router.post("/announcements", writeLimiter, authenticate, upload.single("image"), async (req, res) => {
-  try {
-    const { title, body, endsAt } = req.body;
-    let imageUrl = "";
-    if (req.file) {
-      const fileBuffer = fs.readFileSync(req.file.path);
-      const response = await imagekit.upload({
-        file: fileBuffer,
-        fileName: req.file.filename,
-        folder: "/announcements",
-        useUniqueFileName: true,
-      });
-      imageUrl = response.url;
-      fs.unlinkSync(req.file.path);
-    }
-    const ann = await Announcement.create({
-      title,
-      body,
-      endsAt: endsAt ? new Date(endsAt) : null,
-      author: req.user.username,
-      image: imageUrl
-    });
-    res.status(201).json({ message: "Announcement posted", announcement: ann });
-  } catch (err) {
-    console.error("Post Announcement Error:", err);
-    res.status(500).json({ error: "Could not post announcement", details: err.message });
-  }
-});
-
-Router.post("/announcements/:announcementId/keep", writeLimiter, authenticate, async (req, res) => {
-  try {
-    await Announcement.findByIdAndUpdate(req.params.announcementId, { $addToSet: { keptBy: req.user.username } });
-    res.json({ message: "Kept" });
-  } catch (err) {
-    console.error("Keep Announcement Error:", err);
-    res.status(500).json({ error: "Could not keep announcement" });
-  }
-});
-
-Router.delete("/announcements/:announcementId/keep", writeLimiter, authenticate, async (req, res) => {
-  try {
-    await Announcement.findByIdAndUpdate(req.params.announcementId, { $pull: { keptBy: req.user.username } });
-    res.json({ message: "Unkepped" });
-  } catch (err) {
-    console.error("Unkeep Announcement Error:", err);
-    res.status(500).json({ error: "Could not unkeep announcement" });
-  }
-});
-
-// --- TIMETABLES ROUTES ---
-
-Router.get("/timetables", authenticate, async (req, res) => {
-  try {
-    const timetables = await Timetable.find().populate("author", "username profileLink").sort({ createdAt: -1 });
-    res.json(timetables);
-  } catch (err) {
-    console.error("Get Timetables Error:", err);
-    res.status(500).json({ error: "Could not fetch timetables" });
-  }
-});
-
-Router.post("/timetables", writeLimiter, authenticate, async (req, res) => {
-  try {
-    const { title, description, runsTill } = req.body;
-    const timetable = await Timetable.create({
-      title,
-      description,
-      runsTill: runsTill ? new Date(runsTill) : null,
-      author: req.user.username
-    });
-    res.status(201).json({ message: "Timetable posted", timetable });
-  } catch (err) {
-    console.error("Post Timetable Error:", err);
-    res.status(500).json({ error: "Could not post timetable" });
-  }
-});
-
-Router.post("/subscribe/announcer", writeLimiter, async (req, res) => {
-  // Logic for subscribing to an announcer
-  res.json({ message: "Subscribed" });
-});
-
-Router.post("/follow/:targetUserId", writeLimiter, async (req, res) => {
-  res.json({ message: "Now following" });
-});
+// Announcements, Timetables, Announcer Subscriptions & Notics routes are handled in Routes/announcement_routes.js
 
 Router.post("/feedback/page/vote", writeLimiter, authenticate, async (req,res)=>{
   const { vote, page } = req.body.voteData;

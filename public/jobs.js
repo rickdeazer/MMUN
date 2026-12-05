@@ -223,7 +223,10 @@
     applyDrawerJobId: null,
     dealDrawerItemId: null,
     jobDraftImg: "",
+    jobFile: null,
     itemDraftImg: "",
+    itemFile: null,
+    hasServerData: false,
     jobs: [],
     mabs: [],
     applications: [],
@@ -241,6 +244,30 @@
   };
 
   /* ── Utilities ────────────────────────────────────────── */
+  const _isObjectId = (id) => /^[a-fA-F0-9]{24}$/.test(String(id || ""));
+
+  async function _apiJson(url, options = {}) {
+    const { method = "GET", body } = options;
+    const opts = { method, credentials: "same-origin" };
+    if (body !== undefined) {
+      opts.headers = { "Content-Type": "application/json" };
+      opts.body = JSON.stringify(body);
+    }
+    const res = await fetch(url, opts);
+    let data = null;
+    try {
+      data = await res.json();
+    } catch {
+      data = null;
+    }
+    if (!res.ok) {
+      const err = new Error(data?.error || data?.message || `${method} ${url} → ${res.status}`);
+      err.status = res.status;
+      throw err;
+    }
+    return data;
+  }
+
   function _getCurrentUser() {
     const el = document.querySelector("#HEADER-USERNAME h3");
     return (el?.textContent || "Comrade").trim() || "Comrade";
@@ -333,9 +360,6 @@
       localStorage.setItem("mmun_jobs_theme", normalized);
     } catch {}
 
-    const selectEl = document.getElementById("jobsThemeSelect");
-    if (selectEl && selectEl.value !== normalized) selectEl.value = normalized;
-
     const btn = document.getElementById("themeToggleBtn");
     const icons = {
       "purple-dark": "🟣",
@@ -413,17 +437,66 @@
     const k = _keys();
     _safeWriteJson(
       k.customJobs,
-      state.jobs.filter((j) => j.isMine)
+      state.jobs.filter((j) => j.isMine && !_isObjectId(j.id))
     );
     _safeWriteJson(
       k.customMabs,
-      state.mabs.filter((m) => m.isMine)
+      state.mabs.filter((m) => m.isMine && !_isObjectId(m.id))
     );
     const closedMap = {};
     [...state.jobs, ...state.mabs].forEach((x) => {
       if (x.closed) closedMap[x.id] = true;
     });
     _safeWriteJson(k.closedIds, closedMap);
+  }
+
+  async function _refreshFromServer() {
+    try {
+      const data = await _apiJson("/api/jobs/state");
+      if (!data || !data.success) return;
+      state.hasServerData = true;
+
+      const serverJobs = Array.isArray(data.jobs) ? data.jobs : [];
+      const serverMabs = Array.isArray(data.mabs) ? data.mabs : [];
+
+      const closedMap = _safeReadJson(_keys().closedIds, {});
+      const seedJobsFiltered = SEED_JOBS.filter(
+        (sj) => !serverJobs.some((j) => j.id === sj.id)
+      ).map((j) => ({ ...j, closed: Boolean(closedMap[j.id]) }));
+
+      const seedMabsFiltered = SEED_MABS.filter(
+        (sm) => !serverMabs.some((m) => m.id === sm.id)
+      ).map((m) => ({
+        ...m,
+        status: closedMap[m.id] ? "Sold / Closed" : m.status,
+        closed: Boolean(closedMap[m.id]),
+      }));
+
+      state.jobs = serverJobs.length ? [...serverJobs, ...seedJobsFiltered] : [...serverJobs, ...seedJobsFiltered];
+      state.mabs = serverMabs.length ? [...serverMabs, ...seedMabsFiltered] : [...serverMabs, ...seedMabsFiltered];
+
+      if (Array.isArray(data.applications)) {
+        const localSeedApps = _safeReadJson(_keys().apps, []).filter((a) => !_isObjectId(a.jobId));
+        state.applications = [...data.applications, ...localSeedApps];
+      }
+      if (Array.isArray(data.savedJobIds)) {
+        const localSeedSaved = _safeReadJson(_keys().savedJobs, []).filter((id) => !_isObjectId(id));
+        state.savedJobIds = new Set([...data.savedJobIds, ...localSeedSaved]);
+      }
+      if (Array.isArray(data.interestedMabsIds)) {
+        const localSeedInt = _safeReadJson(_keys().interestedMabs, []).filter((id) => !_isObjectId(id));
+        state.interestedMabsIds = new Set([...data.interestedMabsIds, ...localSeedInt]);
+      }
+      if (data.offersLog && typeof data.offersLog === "object") {
+        state.offersLog = { ..._safeReadJson(_keys().offers, {}), ...data.offersLog };
+      }
+
+      if (state.activeTab === "my-applications") renderApplications();
+      else if (state.activeTab === "marketplace") renderMabs();
+      else renderJobs();
+    } catch {
+      // Keep local/seed view cleanly if offline or unauthenticated
+    }
   }
 
   /* ── Image Helper ─────────────────────────────────────── */
@@ -453,11 +526,12 @@
       </div>`;
   }
 
-  function _compressAndPreview(file, previewImgId, emptyId, wrapId, stateProp) {
+  function _compressAndPreview(file, previewImgId, emptyId, wrapId, stateProp, fileProp) {
     if (!file || !file.type.startsWith("image/")) {
       _toast("Please select a valid PNG, JPG, or WEBP image.", "error");
       return;
     }
+    if (fileProp) state[fileProp] = file;
     const reader = new FileReader();
     reader.onload = (ev) => {
       const img = new Image();
@@ -488,8 +562,9 @@
     reader.readAsDataURL(file);
   }
 
-  function _clearUpload(fileInputId, previewImgId, emptyId, wrapId, stateProp) {
+  function _clearUpload(fileInputId, previewImgId, emptyId, wrapId, stateProp, fileProp) {
     state[stateProp] = "";
+    if (fileProp) state[fileProp] = null;
     const f = document.getElementById(fileInputId);
     const imgEl = document.getElementById(previewImgId);
     const emptyEl = document.getElementById(emptyId);
@@ -549,6 +624,9 @@
     if (choiceV) choiceV.classList.toggle("hidden", mode !== "choice");
     if (jobV) jobV.classList.toggle("hidden", mode !== "job");
     if (itemV) itemV.classList.toggle("hidden", mode !== "item");
+    if (mode === "job" && window.SmartDateTime && typeof window.SmartDateTime.applyDefaults === "function") {
+      window.SmartDateTime.applyDefaults(jobV);
+    }
     stage.scrollIntoView({ behavior: "smooth", block: "nearest" });
   }
 
@@ -1025,6 +1103,12 @@
           .map(({ kind, item }) => {
             const label = kind === "job" ? `${item.type} · ${item.company}` : `${item.intent} · ${item.category}`;
             const stat = item.closed ? "Closed / Sold" : "Active";
+            const inboxHtml =
+              kind === "job" && Array.isArray(item.receivedApplications) && item.receivedApplications.length
+                ? `<div class="opp-specs-row"><span>${item.receivedApplications.length} application(s)</span><span>Latest: @${_esc(item.receivedApplications[0].applicant)} (${_esc(item.receivedApplications[0].contact)})</span></div>`
+                : kind === "mabs" && Array.isArray(item.receivedOffers) && item.receivedOffers.length
+                  ? `<div class="opp-specs-row"><span>${item.receivedOffers.length} offer(s)</span><span>Latest: @${_esc(item.receivedOffers[0].buyer)} · ${_formatKsh(item.receivedOffers[0].amount)}</span></div>`
+                  : "";
             return `
               <article class="opp-card">
                 <div class="opp-body">
@@ -1036,6 +1120,7 @@
                   <h3 class="opp-title">${_esc(item.title)}</h3>
                   <div class="opp-price-line">${kind === "job" ? _esc(item.pay) : _formatKsh(item.price)}</div>
                   <p class="opp-desc">${_esc(item.description)}</p>
+                  ${inboxHtml}
                   <div class="opp-footer">
                     <button type="button" class="jobs-ghost-btn" data-toggle-close-listing="${_esc(item.id)}" data-listing-kind="${kind}">
                       ${item.closed ? "Reopen" : kind === "job" ? "Mark Closed" : "Mark Sold"}
@@ -1051,7 +1136,7 @@
   }
 
   /* ── Form Submissions ─────────────────────────────────── */
-  function _handleJobSubmit(e) {
+  async function _handleJobSubmit(e) {
     e.preventDefault();
     const title = (document.getElementById("jobTitleInput")?.value || "").trim();
     const company = (document.getElementById("jobCompanyInput")?.value || "").trim();
@@ -1072,43 +1157,64 @@
     }
     if (errEl) errEl.classList.add("hidden");
 
-    const me = _getCurrentUser();
-    const newJob = {
-      id: `job-mine-${Date.now()}`,
-      title,
-      company,
-      type,
-      location,
-      pay,
-      deadline,
-      postedLabel: "Just now",
-      applicants: 0,
-      skills: skillsRaw
-        ? skillsRaw
-            .split(",")
-            .map((s) => s.trim())
-            .filter(Boolean)
-        : [],
-      description,
-      image: state.jobDraftImg || "",
-      owner: me,
-      avatar: "/mediafiles/defaultProfile.png",
-      createdAt: Date.now(),
-      isMine: true,
-      closed: false,
-    };
+    const submitBtn = document.querySelector("#jobForm button[type='submit']");
+    if (submitBtn) submitBtn.disabled = true;
 
-    state.jobs.unshift(newJob);
-    _saveCustomListings();
+    try {
+      const fd = new FormData();
+      fd.append("title", title);
+      fd.append("company", company);
+      fd.append("type", type);
+      fd.append("location", location);
+      fd.append("pay", pay);
+      fd.append("deadline", deadline);
+      fd.append("skills", skillsRaw);
+      fd.append("description", description);
+      if (state.jobFile) {
+        fd.append("image", state.jobFile);
+      }
 
-    document.getElementById("jobForm")?.reset();
-    _clearUpload("jobImageInput", "jobUploadPreviewImg", "jobUploadEmpty", "jobUploadPreview", "jobDraftImg");
-    setComposerMode(null);
-    switchTab("jobs");
-    _toast("Opportunity published to Jobs!", "success");
+      const uploadFn =
+        typeof window.uploadWithProgress === "function"
+          ? (opts) => window.uploadWithProgress(opts)
+          : async (opts) => {
+              const r = await fetch(opts.url, { method: opts.method, body: opts.body, credentials: "same-origin" });
+              return { ok: r.ok, status: r.status, data: await r.json() };
+            };
+
+      const result = await uploadFn({
+        url: "/api/jobs",
+        method: "POST",
+        body: fd,
+        label: "Uploading to MMUN...",
+        liveNoticeType: "post",
+      });
+
+      const createdJob = result?.data?.job;
+      if (createdJob) {
+        state.jobs = [createdJob, ...state.jobs.filter((j) => j.id !== createdJob.id)];
+      }
+
+      document.getElementById("jobForm")?.reset();
+      _clearUpload("jobImageInput", "jobUploadPreviewImg", "jobUploadEmpty", "jobUploadPreview", "jobDraftImg", "jobFile");
+      if (window.SmartDateTime?.applyDefaults) {
+        window.SmartDateTime.applyDefaults(document.getElementById("jobForm"));
+      }
+      setComposerMode(null);
+      switchTab("jobs");
+      _toast("Opportunity published to Jobs!", "success");
+    } catch (err) {
+      if (errEl) {
+        errEl.textContent = err.message || "Could not publish opportunity.";
+        errEl.classList.remove("hidden");
+      }
+      _toast(err.message || "Could not publish opportunity.", "error");
+    } finally {
+      if (submitBtn) submitBtn.disabled = false;
+    }
   }
 
-  function _handleItemSubmit(e) {
+  async function _handleItemSubmit(e) {
     e.preventDefault();
     const intent = document.getElementById("itemIntentSelect")?.value || "For Sale";
     const category = document.getElementById("itemCategorySelect")?.value || "Electronics";
@@ -1130,37 +1236,59 @@
     }
     if (errEl) errEl.classList.add("hidden");
 
-    const me = _getCurrentUser();
-    const newItem = {
-      id: `mabs-mine-${Date.now()}`,
-      intent,
-      category,
-      title,
-      price: priceVal,
-      negotiable,
-      condition,
-      location,
-      description,
-      image: state.itemDraftImg || "",
-      seller: me,
-      avatar: "/mediafiles/defaultProfile.png",
-      tradesCount: 1,
-      verified: true,
-      status: intent === "Wanted" ? "Active Request" : intent === "Service" ? "Open Daily" : "Available",
-      createdAt: Date.now(),
-      isMine: true,
-      closed: false,
-    };
+    const submitBtn = document.querySelector("#itemForm button[type='submit']");
+    if (submitBtn) submitBtn.disabled = true;
 
-    state.mabs.unshift(newItem);
-    _saveCustomListings();
+    try {
+      const fd = new FormData();
+      fd.append("intent", intent);
+      fd.append("category", category);
+      fd.append("title", title);
+      fd.append("price", String(priceVal));
+      fd.append("condition", condition);
+      fd.append("location", location);
+      fd.append("negotiable", String(negotiable));
+      fd.append("description", description);
+      if (state.itemFile) {
+        fd.append("image", state.itemFile);
+      }
 
-    document.getElementById("itemForm")?.reset();
-    _clearUpload("itemImageInput", "itemUploadPreviewImg", "itemUploadEmpty", "itemUploadPreview", "itemDraftImg");
-    _syncItemComposerIntent();
-    setComposerMode(null);
-    switchTab("marketplace");
-    _toast("Listing published to MABS!", "success");
+      const uploadFn =
+        typeof window.uploadWithProgress === "function"
+          ? (opts) => window.uploadWithProgress(opts)
+          : async (opts) => {
+              const r = await fetch(opts.url, { method: opts.method, body: opts.body, credentials: "same-origin" });
+              return { ok: r.ok, status: r.status, data: await r.json() };
+            };
+
+      const result = await uploadFn({
+        url: "/api/mabs",
+        method: "POST",
+        body: fd,
+        label: "Uploading to MMUN...",
+        liveNoticeType: "post",
+      });
+
+      const createdItem = result?.data?.item;
+      if (createdItem) {
+        state.mabs = [createdItem, ...state.mabs.filter((m) => m.id !== createdItem.id)];
+      }
+
+      document.getElementById("itemForm")?.reset();
+      _clearUpload("itemImageInput", "itemUploadPreviewImg", "itemUploadEmpty", "itemUploadPreview", "itemDraftImg", "itemFile");
+      _syncItemComposerIntent();
+      setComposerMode(null);
+      switchTab("marketplace");
+      _toast("Listing published to MABS!", "success");
+    } catch (err) {
+      if (errEl) {
+        errEl.textContent = err.message || "Could not publish listing.";
+        errEl.classList.remove("hidden");
+      }
+      _toast(err.message || "Could not publish listing.", "error");
+    } finally {
+      if (submitBtn) submitBtn.disabled = false;
+    }
   }
 
   /* ── Wire Events ──────────────────────────────────────── */
@@ -1233,13 +1361,13 @@
 
       if (e.target.closest("#jobRemoveImgBtn")) {
         e.stopPropagation();
-        _clearUpload("jobImageInput", "jobUploadPreviewImg", "jobUploadEmpty", "jobUploadPreview", "jobDraftImg");
+        _clearUpload("jobImageInput", "jobUploadPreviewImg", "jobUploadEmpty", "jobUploadPreview", "jobDraftImg", "jobFile");
         return;
       }
 
       if (e.target.closest("#itemRemoveImgBtn")) {
         e.stopPropagation();
-        _clearUpload("itemImageInput", "itemUploadPreviewImg", "itemUploadEmpty", "itemUploadPreview", "itemDraftImg");
+        _clearUpload("itemImageInput", "itemUploadPreviewImg", "itemUploadEmpty", "itemUploadPreview", "itemDraftImg", "itemFile");
         return;
       }
 
@@ -1284,16 +1412,20 @@
       const saveJobBtn = e.target.closest("[data-toggle-save-job]");
       if (saveJobBtn) {
         const jid = saveJobBtn.dataset.toggleSaveJob;
-        if (state.savedJobIds.has(jid)) {
+        const wasSaved = state.savedJobIds.has(jid);
+        if (wasSaved) {
           state.savedJobIds.delete(jid);
-          _toast("Removed from Saved Jobs.", "info");
         } else {
           state.savedJobIds.add(jid);
-          _toast("Job saved to Applications!", "success");
         }
         _safeWriteJson(_keys().savedJobs, [...state.savedJobIds]);
         renderJobs();
         if (state.activeTab === "my-applications") renderApplications();
+
+        if (_isObjectId(jid)) {
+          _apiJson(`/api/jobs/${encodeURIComponent(jid)}/save`, { method: wasSaved ? "DELETE" : "POST" }).catch(() => {});
+        }
+        _toast(wasSaved ? "Removed from Saved Jobs." : "Job saved to Applications!", wasSaved ? "info" : "success");
         return;
       }
 
@@ -1302,8 +1434,13 @@
       if (withdrawBtn) {
         const jid = withdrawBtn.dataset.withdrawApp;
         state.applications = state.applications.filter((a) => a.jobId !== jid);
+        const job = state.jobs.find((j) => j.id === jid);
+        if (job && job.applicants > 0) job.applicants -= 1;
         _safeWriteJson(_keys().apps, state.applications);
         renderApplications();
+        if (_isObjectId(jid)) {
+          _apiJson(`/api/jobs/${encodeURIComponent(jid)}/apply`, { method: "DELETE" }).catch(() => {});
+        }
         _toast("Application withdrawn.", "info");
         return;
       }
@@ -1327,16 +1464,19 @@
       const intBtn = e.target.closest("[data-toggle-interest]");
       if (intBtn) {
         const mid = intBtn.dataset.toggleInterest;
-        if (state.interestedMabsIds.has(mid)) {
+        const wasInt = state.interestedMabsIds.has(mid);
+        if (wasInt) {
           state.interestedMabsIds.delete(mid);
-          _toast("Removed from Interested Items.", "info");
         } else {
           state.interestedMabsIds.add(mid);
-          _toast("Added to Interested Items!", "success");
         }
         _safeWriteJson(_keys().interestedMabs, [...state.interestedMabsIds]);
         renderMabs();
         if (state.activeTab === "my-applications") renderApplications();
+        if (_isObjectId(mid)) {
+          _apiJson(`/api/mabs/${encodeURIComponent(mid)}/interest`, { method: wasInt ? "DELETE" : "POST" }).catch(() => {});
+        }
+        _toast(wasInt ? "Removed from Interested Items." : "Added to Interested Items!", wasInt ? "info" : "success");
         return;
       }
 
@@ -1352,6 +1492,11 @@
           if (kind === "mabs") found.status = found.closed ? "Sold / Closed" : "Available";
           _saveCustomListings();
           renderApplications();
+          if (_isObjectId(id)) {
+            _apiJson(`/api/${kind === "job" ? "jobs" : "mabs"}/${encodeURIComponent(id)}/status`, {
+              method: "PATCH",
+            }).catch(() => {});
+          }
           _toast(found.closed ? "Listing marked closed." : "Listing reopened.", "info");
         }
         return;
@@ -1368,6 +1513,11 @@
         }
         _saveCustomListings();
         renderApplications();
+        if (_isObjectId(id)) {
+          _apiJson(`/api/${kind === "job" ? "jobs" : "mabs"}/${encodeURIComponent(id)}`, {
+            method: "DELETE",
+          }).catch(() => {});
+        }
         _toast("Listing deleted.", "info");
         return;
       }
@@ -1408,7 +1558,7 @@
     });
 
     // Dynamic Form Submissions (Composer + Inline Quick Apply + MABS Offer)
-    shell.addEventListener("submit", (e) => {
+    shell.addEventListener("submit", async (e) => {
       if (e.target.id === "jobForm") {
         _handleJobSubmit(e);
         return;
@@ -1422,21 +1572,42 @@
       if (e.target.id === "quickApplyForm") {
         e.preventDefault();
         const jid = e.target.dataset.applyJobId;
+        const contact = (document.getElementById("applyContactInput")?.value || "").trim();
+        const portfolio = (document.getElementById("applyPortfolioInput")?.value || "").trim();
         const note = (document.getElementById("applyNoteInput")?.value || "").trim();
-        const job = state.jobs.find((j) => j.id === jid);
-        if (job && !state.applications.some((a) => a.jobId === jid)) {
-          job.applicants = (job.applicants || 0) + 1;
-          state.applications.unshift({
-            jobId: jid,
-            appliedAt: "Just now",
-            status: "Under Review",
-            note,
-          });
-          _safeWriteJson(_keys().apps, state.applications);
+        const btn = e.target.querySelector("button[type='submit']");
+        if (btn) btn.disabled = true;
+
+        try {
+          if (_isObjectId(jid)) {
+            const res = await _apiJson(`/api/jobs/${encodeURIComponent(jid)}/apply`, {
+              method: "POST",
+              body: { contact, portfolio, note },
+            });
+            const job = state.jobs.find((j) => j.id === jid);
+            if (job) job.applicants = Number(res?.applicants ?? (job.applicants || 0) + 1);
+            if (res?.application) state.applications.unshift(res.application);
+          } else {
+            const job = state.jobs.find((j) => j.id === jid);
+            if (job && !state.applications.some((a) => a.jobId === jid)) {
+              job.applicants = (job.applicants || 0) + 1;
+              state.applications.unshift({
+                jobId: jid,
+                appliedAt: "Just now",
+                status: "Under Review",
+                note,
+              });
+              _safeWriteJson(_keys().apps, state.applications);
+            }
+          }
+          state.applyDrawerJobId = null;
+          renderJobs();
+          _toast("Application submitted! Track it under Apps.", "success");
+        } catch (err) {
+          _toast(err.message || "Could not submit application.", "error");
+        } finally {
+          if (btn) btn.disabled = false;
         }
-        state.applyDrawerJobId = null;
-        renderJobs();
-        _toast("Application submitted! Track it under Applications.", "success");
         return;
       }
 
@@ -1444,22 +1615,36 @@
         e.preventDefault();
         const mid = e.target.dataset.offerItemId;
         const amount = Number(document.getElementById("offerAmountInput")?.value || 0);
+        const meetupSpot = (document.getElementById("offerSpotInput")?.value || "").trim();
         const msg = (document.getElementById("offerMsgInput")?.value || "").trim();
-        state.offersLog[mid] = { amount, msg, ts: Date.now() };
-        state.interestedMabsIds.add(mid);
-        _safeWriteJson(_keys().offers, state.offersLog);
-        _safeWriteJson(_keys().interestedMabs, [...state.interestedMabsIds]);
-        state.dealDrawerItemId = null;
-        renderMabs();
-        _toast("Offer sent & item added to Interested Items!", "success");
+        const btn = e.target.querySelector("button[type='submit']");
+        if (btn) btn.disabled = true;
+
+        try {
+          if (_isObjectId(mid)) {
+            const res = await _apiJson(`/api/mabs/${encodeURIComponent(mid)}/offer`, {
+              method: "POST",
+              body: { amount, meetupSpot, message: msg },
+            });
+            state.offersLog[mid] = res?.offer || { amount, meetupSpot, msg, ts: Date.now() };
+          } else {
+            state.offersLog[mid] = { amount, meetupSpot, msg, ts: Date.now() };
+            _safeWriteJson(_keys().offers, state.offersLog);
+          }
+          state.interestedMabsIds.add(mid);
+          _safeWriteJson(_keys().interestedMabs, [...state.interestedMabsIds]);
+          state.dealDrawerItemId = null;
+          renderMabs();
+          _toast("Offer sent & item added to Interested Items!", "success");
+        } catch (err) {
+          _toast(err.message || "Could not send offer.", "error");
+        } finally {
+          if (btn) btn.disabled = false;
+        }
       }
     });
 
     // Inputs & Selects
-    document.getElementById("jobsThemeSelect")?.addEventListener("change", (e) => {
-      applyTheme(e.target.value);
-    });
-
     document.getElementById("itemIntentSelect")?.addEventListener("change", _syncItemComposerIntent);
 
     document.getElementById("jobSearchInput")?.addEventListener("input", (e) => {
@@ -1496,12 +1681,12 @@
 
     document.getElementById("jobImageInput")?.addEventListener("change", (e) => {
       const f = e.target.files?.[0];
-      if (f) _compressAndPreview(f, "jobUploadPreviewImg", "jobUploadEmpty", "jobUploadPreview", "jobDraftImg");
+      if (f) _compressAndPreview(f, "jobUploadPreviewImg", "jobUploadEmpty", "jobUploadPreview", "jobDraftImg", "jobFile");
     });
 
     document.getElementById("itemImageInput")?.addEventListener("change", (e) => {
       const f = e.target.files?.[0];
-      if (f) _compressAndPreview(f, "itemUploadPreviewImg", "itemUploadEmpty", "itemUploadPreview", "itemDraftImg");
+      if (f) _compressAndPreview(f, "itemUploadPreviewImg", "itemUploadEmpty", "itemUploadPreview", "itemDraftImg", "itemFile");
     });
   }
 
@@ -1512,6 +1697,7 @@
     _wireEvents();
     switchTab("jobs");
     switchSubTab("sub-jobs");
+    _refreshFromServer();
   }
 
   window.JobsApp = {
