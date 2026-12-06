@@ -739,3 +739,29 @@ select {
   gap: 5px;
   width: max-content;
 }
+
+@media (max-width: 560px) {
+  #SIGNUP-PAGE {
+    width: 100%;
+    overflow-x: clip;
+  }
+
+  #SIGNUP-FORM {
+    width: 100%;
+  }
+
+  #SIGNUP-FORM-WRAPPER {
+    width: 100%;
+    min-width: 100%;
+    max-width: none;
+    border-left: none;
+    border-right: none;
+    padding: 20px 12px;
+  }
+
+  .SIGNUP-INPUTS-DIVS {
+    border-radius: 12px;
+    padding: 16px 12px;
+    width: 100%;
+  }
+}

@@ -1,5 +1,5 @@
 import { Arena, Posts, userModel } from "../../models/models.js";
-import { sendBatchPushNotification } from "../pushNotificationService.js";
+import { sendBatchPushNotification, getUserPushTokens } from "../pushNotificationService.js";
 
 const AUTHOR_BURST_MS = 15 * 60 * 1000; // 15 min anti-burst per author for Posts
 const recentAuthorBroadcast = new Map();
@@ -64,7 +64,10 @@ export async function streamMarketingNotification({
 }) {
   const now = new Date();
   const query = {
-    fcmToken: { $type: "string", $ne: "" },
+    $or: [
+      { fcmToken: { $type: "string", $ne: "" } },
+      { "webFcmTokens.0": { $exists: true } },
+    ],
   };
 
   const cleanExcludes = [...new Set(excludeUsernames.map((u) => String(u || "").trim()).filter(Boolean))];
@@ -72,28 +75,33 @@ export async function streamMarketingNotification({
     query.username = { $nin: cleanExcludes };
   }
 
+  const andClauses = [];
   if (cooldownMs > 0) {
     const cooldownCutoff = new Date(now.getTime() - cooldownMs);
-    query.$or = [
-      { lastMarketingPushAt: null },
-      { lastMarketingPushAt: { $lte: cooldownCutoff } },
-    ];
+    andClauses.push({
+      $or: [
+        { lastMarketingPushAt: null },
+        { lastMarketingPushAt: { $lte: cooldownCutoff } },
+      ],
+    });
   }
 
   if (skipActiveMinutes > 0) {
     const activeCutoff = new Date(now.getTime() - skipActiveMinutes * 60 * 1000);
-    query.$and = [
-      {
-        $or: [
-          { lastSeen: null },
-          { lastSeen: { $lte: activeCutoff } },
-        ],
-      },
-    ];
+    andClauses.push({
+      $or: [
+        { lastSeen: null },
+        { lastSeen: { $lte: activeCutoff } },
+      ],
+    });
+  }
+
+  if (andClauses.length) {
+    query.$and = andClauses;
   }
 
   const cursor = userModel
-    .find(query, { _id: 0, fcmToken: 1 })
+    .find(query, { _id: 0, fcmToken: 1, webFcmTokens: 1 })
     .lean()
     .cursor({ batchSize: 500 });
 
@@ -122,7 +130,12 @@ export async function streamMarketingNotification({
     if (res.deliveredTokens.length) {
       await userModel
         .updateMany(
-          { fcmToken: { $in: res.deliveredTokens } },
+          {
+            $or: [
+              { fcmToken: { $in: res.deliveredTokens } },
+              { webFcmTokens: { $in: res.deliveredTokens } },
+            ],
+          },
           { $set: { lastMarketingPushAt: now } }
         )
         .catch((err) => console.warn("[MarketingPush] Timestamp update error:", err.message));
@@ -130,12 +143,13 @@ export async function streamMarketingNotification({
   };
 
   for await (const doc of cursor) {
-    const token = typeof doc.fcmToken === "string" ? doc.fcmToken.trim() : "";
-    if (!token || token === "null" || token === "undefined") continue;
-    batch.push(token);
-    if (batch.length >= 500) {
-      await flushBatch(batch);
-      batch = [];
+    const docTokens = getUserPushTokens(doc);
+    for (const token of docTokens) {
+      batch.push(token);
+      if (batch.length >= 500) {
+        await flushBatch(batch);
+        batch = [];
+      }
     }
   }
 

@@ -158,10 +158,10 @@ const unreadFinder = async (req, res) => {
   }
 };
 const giveUserPage = async (req, res) => {
-  let username = req.body.username;
+  let username = String(req.body.username || "").trim();
   try {
     const userInfo = await userModel
-      .findOne({ username })
+      .findOne({ username: { $regex: new RegExp(`^${username.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "i") } })
       .select(
         "username gallaryLinks profileLink aboutMe aboutYou course year slogan " +
   "blogTitle tribe relationship locality religion " +
@@ -170,6 +170,14 @@ const giveUserPage = async (req, res) => {
   "facebookHandle facebookLink facebookPublic " +
   "viewsCount"
       );
+    if (!userInfo) {
+      return res.status(404).send(`<!DOCTYPE html><html><body style="margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:rgba(9,9,11,0.94);color:#f4f4f5;font-family:system-ui,sans-serif;padding:24px;text-align:center;">
+        <div style="max-width:340px;background:#18181b;border:1px solid rgba(255,255,255,0.14);border-radius:16px;padding:24px;">
+          <h3 style="margin:0 0 8px;">Profile unavailable</h3>
+          <p style="margin:0 0 18px;color:#a1a1aa;font-size:14px;">@${username.replace(/[<>&"']/g, "")} has no active MMUN profile yet.</p>
+          <button onclick="if(window.parent&&window.parent!==window&&typeof window.parent.closeForeignUserOverlay==='function'){window.parent.closeForeignUserOverlay();}else{window.history.back();}" style="padding:10px 20px;border-radius:10px;border:none;background:#10b981;color:#fff;font-weight:700;cursor:pointer;">Back</button>
+        </div></body></html>`);
+    }
     let links = [];
     if (userInfo.gallaryLinks) {
       links = userInfo.gallaryLinks.split(",");

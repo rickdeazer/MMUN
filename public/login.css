@@ -590,4 +590,32 @@ body {
   50% {
     transform: scale(1.1);
     background-color: rgb(255, 255, 255);   
-}};
+  }
+}
+
+@media (max-width: 560px) {
+  #SIGNUP-PAGE {
+    width: 100%;
+    overflow-x: clip;
+  }
+
+  #TOP-WRAPPER {
+    width: 100%;
+    border-left: none;
+    border-right: none;
+  }
+
+  #HEADER-BOTTOMDIV {
+    width: 100%;
+    padding: 0 10px;
+    box-sizing: border-box;
+  }
+
+  #SIGNUP-FORM-WRAPPER {
+    width: 100%;
+    border-radius: 0;
+    border-left: none;
+    border-right: none;
+    box-sizing: border-box;
+  }
+}

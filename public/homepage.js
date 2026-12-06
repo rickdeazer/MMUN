@@ -251,6 +251,19 @@ function openForeignUserOverlay(username) {
 
 commentInput.hidden = true;
 function renderHomepage(arr) {
+  if (Array.isArray(arr) && arr.length) {
+    const cache = window._mmunHomeUserCache instanceof Map ? window._mmunHomeUserCache : new Map();
+    arr.forEach((u) => {
+      if (u && u.username) {
+        cache.set(u.username, {
+          username: u.username,
+          course: u.course || "",
+          Institution: u.Institution || "",
+        });
+      }
+    });
+    window._mmunHomeUserCache = cache;
+  }
   mainSection.innerHTML = ``;
   mainSection.appendChild(commentModal);
   let isArray = arr?.[0]? true : false;
@@ -755,6 +768,46 @@ searchInput.addEventListener("keydown", (event) => {
     searchUsers();
   }
 });
+
+if (window.MMUNSearchSuggest && searchInput) {
+  window.MMUNSearchSuggest.attach({
+    input: searchInput,
+    anchor: document.getElementById("bottomSubdiv") || searchInput,
+    getSuggestions: async (query) => {
+      const q = String(query || "").trim();
+      const cache = window._mmunHomeUserCache instanceof Map ? Array.from(window._mmunHomeUserCache.values()) : [];
+      let list = cache.map((u) => ({
+        label: u.username,
+        value: u.username,
+        meta: u.course || u.Institution || "Comrade",
+        icon: "person",
+      }));
+      if (q.length >= 2) {
+        try {
+          const r = await fetch(`/everyone/${encodeURIComponent(q)}`);
+          if (r.ok) {
+            const payload = await r.json();
+            const remote = Array.isArray(payload?.data) ? payload.data : [];
+            list = [
+              ...remote.map((u) => ({
+                label: u.username,
+                value: u.username,
+                meta: u.course || u.Institution || "Comrade",
+                icon: "person",
+              })),
+              ...list,
+            ];
+          }
+        } catch {}
+      }
+      return list;
+    },
+    onSelect: () => {
+      showPeople();
+      searchUsers();
+    },
+  });
+}
 
 function renderCommentsContacts(user, NOC) {
   if (NOC) {

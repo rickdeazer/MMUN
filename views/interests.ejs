@@ -4,7 +4,13 @@
     <meta name="theme-color" content="rgb(77, 4, 4)">
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="MMUN">
     <title>Home Page</title>
+    <link rel="manifest" href="/manifest.json">
+    <link rel="apple-touch-icon" sizes="180x180" href="/icons/mmun-180.png">
     <link rel="stylesheet" href="interests.css">
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined">
 
@@ -29,8 +35,8 @@
                     <button type="button" onclick="setAndroidHeaderColor('#FF5722'); window.location.href='/tmt'" class="HEADER-BTNS" title="Take Me To" aria-label="Take Me To"><span class="material-symbols-outlined">emoji_people</span></button>
                 </div>
 
-                <div id="USER-DETAILS">
-                    <div id="HEADER-USERNAME"><h3><%= user.username%></h3></div><a href="/userProfile">
+                <div id="USER-DETAILS" onclick="window.location.href='/userProfile'" style="cursor:pointer;">
+                    <div id="HEADER-USERNAME"><h3><%= user.username%></h3></div><a href="/userProfile" onclick="event.stopPropagation();">
                     <div id="HEADER-PROFILEPIC"  <% if (user.profileLink) {%>style="background: url(<%=user.profileLink%>); background-size: cover;"<%
                       
                     }%>></div></a>
@@ -70,4 +76,5 @@
 <script src="/dist/interests.js"></script>
 <script src="/dist/androidNotification.js"></script>
 <script src="/dist/androidHeader.js"></script>
+<script src="/dist/webPushClient.js"></script>
 </html>

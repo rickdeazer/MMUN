@@ -31,33 +31,36 @@ export async function uploadFilesToImageKit(files, options = {}) {
   try {
     return await Promise.all(
       cappedFiles.map(async (file, index) => {
-        const fileBuffer = await fs.promises.readFile(file.path);
         const safeName = (file.filename || file.originalname || `file-${index}`).replace(
           /\s+/g,
           "-",
         );
-        const response = await imagekit.upload({
-          file: fileBuffer,
-          fileName: `${fileNamePrefix}-${Date.now()}-${index}-${safeName}`,
-          folder,
-          useUniqueFileName: true,
-        });
+        let fileStream = null;
+        try {
+          fileStream = fs.createReadStream(file.path);
+          const response = await imagekit.upload({
+            file: fileStream,
+            fileName: `${fileNamePrefix}-${Date.now()}-${index}-${safeName}`,
+            folder,
+            useUniqueFileName: true,
+          });
 
-        return {
-          url: response.url,
-          mediaType: file.mimetype?.startsWith("video") ? "video" : "image",
-          fileId: response.fileId || null,
-        };
+          return {
+            url: response.url,
+            mediaType: file.mimetype?.startsWith("video") ? "video" : "image",
+            fileId: response.fileId || null,
+          };
+        } finally {
+          fileStream?.destroy();
+        }
       }),
     );
   } finally {
-    for (const file of fileList) {
-      if (file?.path && fs.existsSync(file.path)) {
-        try {
-          fs.unlinkSync(file.path);
-        } catch (_) {}
-      }
-    }
+    await Promise.all(
+      fileList.map((file) =>
+        file?.path ? fs.promises.unlink(file.path).catch(() => {}) : Promise.resolve(),
+      ),
+    );
   }
 }
 

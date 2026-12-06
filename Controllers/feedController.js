@@ -175,6 +175,8 @@ export async function getHomeFeed(req, res) {
       favoriteMoviePublic: 0,
       favoriteMusicPublic: 0,
       fcmToken:            0,
+      webFcmTokens:        0,
+      pushDevices:         0,
       gender:              0,
       groups:              0,
       hobbiesPublic:       0,

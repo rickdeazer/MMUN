@@ -204,9 +204,22 @@ function paintContacts() {
       </div>
     `;
 
-    card
-      .querySelector(".CONTACTS-PROFILEPIC")
-      .addEventListener("click", () => openUserProfile(contact.username));
+    const picEl = card.querySelector(".CONTACTS-PROFILEPIC");
+    const nameEl = card.querySelector(".CONTACTS-USERNAME");
+    if (picEl) {
+      picEl.style.cursor = "pointer";
+      picEl.addEventListener("click", (e) => {
+        e.stopPropagation();
+        openUserProfile(contact.username);
+      });
+    }
+    if (nameEl) {
+      nameEl.style.cursor = "pointer";
+      nameEl.addEventListener("click", (e) => {
+        e.stopPropagation();
+        openUserProfile(contact.username);
+      });
+    }
     card
       .querySelector(".CONTACTS-INFO")
       .addEventListener("click", () => openChat(contact));
@@ -576,10 +589,16 @@ async function handleDeepLinkCall() {
 }
 
 function openUserProfile(username) {
+  const target = String(username || "").trim();
+  if (!target) return;
+  if (typeof window.openMMUNProfile === "function") {
+    window.openMMUNProfile(target);
+    return;
+  }
   const form = document.createElement("form");
   form.method = "POST";
   form.action = "/user";
-  form.innerHTML = `<input type="hidden" name="username" value="${esc(username)}">`;
+  form.innerHTML = `<input type="hidden" name="username" value="${esc(target)}">`;
   document.body.appendChild(form);
   form.submit();
 }
@@ -855,7 +874,23 @@ window.addEventListener("offline", () => {
 
 els.send?.addEventListener("click", sendMessage);
 els.back?.addEventListener("click", closeChat);
+document.getElementById("CHAT-VIEW-IDENTITY")?.addEventListener("click", () => {
+  if (activeChat?.username) openUserProfile(activeChat.username);
+});
 els.search?.addEventListener("input", paintContacts);
+if (window.MMUNSearchSuggest && els.search) {
+  window.MMUNSearchSuggest.attach({
+    input: els.search,
+    getSuggestions: () =>
+      (Array.isArray(contacts) ? contacts : []).map((c) => ({
+        label: c.username,
+        value: c.username,
+        meta: c.unread > 0 ? `${c.unread} unread` : c.slogan || "Chat",
+        icon: "chat",
+      })),
+    onSelect: () => paintContacts(),
+  });
+}
 els.voiceCall?.addEventListener("click", () => startCall("audio"));
 els.videoCall?.addEventListener("click", () => startCall("video"));
 els.fileIcon?.addEventListener("click", () =>

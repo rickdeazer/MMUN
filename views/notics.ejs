@@ -4,8 +4,14 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="rgb(77, 4, 4)">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="MMUN">
   <title>Notics &amp; Nounces</title>
 
+  <link rel="manifest" href="/manifest.json">
+  <link rel="apple-touch-icon" sizes="180x180" href="/icons/mmun-180.png">
   <link rel="stylesheet" href="notics.css">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined">
   <script src="https://cdn.tailwindcss.com"></script>
@@ -46,7 +52,7 @@
           </button>
         </div>
 
-        <div id="USER-DETAILS">
+        <div id="USER-DETAILS" onclick="window.location.href='/userProfile'" style="cursor:pointer;">
           <div id="HEADER-USERNAME"><h3><%= user.username %></h3></div>
           <a href="/userProfile">
             <div id="HEADER-PROFILEPIC"
@@ -206,10 +212,10 @@
                   <article class="nounce-card" data-nounce-id="nounce-seed-1">
                     <header class="nounce-card-head">
                       <div class="nounce-author-wrap">
-                        <img class="nounce-avatar" src="/mediafiles/darkgirl.jpg" alt="DrKamau">
+                        <img class="nounce-avatar mmun-profile-link" data-profile-user="DrKamau" src="/mediafiles/darkgirl.jpg" alt="DrKamau">
                         <div class="nounce-author-info">
                           <div class="nounce-author-line">
-                            <span class="nounce-author-name">DrKamau</span>
+                            <span class="nounce-author-name mmun-profile-link" data-profile-user="DrKamau">DrKamau</span>
                             <span class="nounce-author-id">ANN-4077</span>
                           </div>
                           <div class="nounce-meta-line">
@@ -220,6 +226,10 @@
                       </div>
                       <button type="button" class="nounce-sub-mini-btn" data-toggle-sub="ANN-4077" data-sub-name="DrKamau">Subscribe</button>
                     </header>
+                    <button type="button" class="nounce-details-expand-btn" data-toggle-nounce-details="nounce-seed-1" aria-expanded="false">
+                      <span>Details</span>
+                      <span class="nounce-expand-chevron" aria-hidden="true">▾</span>
+                    </button>
                     <div class="nounce-card-split">
                       <aside class="nounce-fact-rail">
                         <div class="nounce-fact-item"><span class="nounce-fact-label">DATE</span><span class="nounce-fact-val">Mon, Dec 7</span></div>
@@ -233,7 +243,7 @@
                       </div>
                     </div>
                     <footer class="nounce-card-footer">
-                      <span class="nounce-footer-status">Kept for quick access</span>
+                      <span class="nounce-footer-status">Kept</span>
                       <div class="nounce-footer-actions">
                         <button type="button" class="nounce-action-btn" data-toggle-save="nounce-seed-1">Save</button>
                         <button type="button" class="nounce-action-btn is-kept" data-toggle-keep="nounce-seed-1">Kept ✓</button>
@@ -244,10 +254,10 @@
                   <article class="nounce-card" data-nounce-id="nounce-seed-2">
                     <header class="nounce-card-head">
                       <div class="nounce-author-wrap">
-                        <img class="nounce-avatar" src="/mediafiles/profileOfagirl.jpg" alt="ExamOffice">
+                        <img class="nounce-avatar mmun-profile-link" data-profile-user="ExamOffice" src="/mediafiles/profileOfagirl.jpg" alt="ExamOffice">
                         <div class="nounce-author-info">
                           <div class="nounce-author-line">
-                            <span class="nounce-author-name">ExamOffice</span>
+                            <span class="nounce-author-name mmun-profile-link" data-profile-user="ExamOffice">ExamOffice</span>
                             <span class="nounce-author-id">ANN-5018</span>
                           </div>
                           <div class="nounce-meta-line">
@@ -258,6 +268,10 @@
                       </div>
                       <button type="button" class="nounce-sub-mini-btn" data-toggle-sub="ANN-5018" data-sub-name="ExamOffice">Subscribe</button>
                     </header>
+                    <button type="button" class="nounce-details-expand-btn" data-toggle-nounce-details="nounce-seed-2" aria-expanded="false">
+                      <span>Details</span>
+                      <span class="nounce-expand-chevron" aria-hidden="true">▾</span>
+                    </button>
                     <div class="nounce-card-split">
                       <aside class="nounce-fact-rail">
                         <div class="nounce-fact-item"><span class="nounce-fact-label">ASSESSMENT</span><span class="nounce-fact-val">CAT Notice</span></div>
@@ -270,7 +284,7 @@
                       </div>
                     </div>
                     <footer class="nounce-card-footer">
-                      <span class="nounce-footer-status">Bookmarked</span>
+                      <span class="nounce-footer-status">Saved</span>
                       <div class="nounce-footer-actions">
                         <button type="button" class="nounce-action-btn is-saved" data-toggle-save="nounce-seed-2">Saved ✓</button>
                         <button type="button" class="nounce-action-btn" data-toggle-keep="nounce-seed-2">Keep</button>
@@ -291,8 +305,7 @@
               <div id="nounceOnboardingView" class="nounce-view">
                 <div class="nounce-inline-topbar">
                   <div class="nounce-inline-title-block">
-                    <h3 class="nounce-inline-heading">Announce or Subscribe on MMUN</h3>
-                    <p class="nounce-inline-subtext">Choose how you want to participate in Nounces — publish notices or follow announcers.</p>
+                    <h3 class="nounce-inline-heading">Announce or Subscribe</h3>
                   </div>
                   <button type="button" class="nounce-inline-close" data-close-nounce-mode aria-label="Back to feed">✕</button>
                 </div>
@@ -300,63 +313,52 @@
                 <div class="nounce-onboarding-grid">
                   <!-- Option A: Become an Announcer -->
                   <section class="nounce-choice-card nounce-choice-become" aria-labelledby="becomeHeading">
-                    <div class="nounce-choice-kicker">Broadcast Channel</div>
                     <h4 id="becomeHeading" class="nounce-choice-title">Become an Announcer</h4>
-                    <p class="nounce-choice-desc">
-                      Activate an official Announcer Number so classmates and members can subscribe to your classes, CATs, reminders, and timetables.
-                    </p>
 
                     <div class="nounce-become-form">
-                      <label for="announcerRoleInput" class="nounce-field-label">Your Channel Label / Role</label>
+                      <label for="announcerRoleInput" class="nounce-field-label">Role</label>
                       <input
                         type="text"
                         id="announcerRoleInput"
                         class="nounce-text-input"
                         maxlength="60"
-                        placeholder="e.g. Year 3 Computer Science Class Rep"
+                        placeholder="e.g. CS Year 3 Class Rep"
                       >
-                      <label for="announcerDeptInput" class="nounce-field-label">Faculty / Group</label>
+                      <label for="announcerDeptInput" class="nounce-field-label">Group / Course</label>
                       <input
                         type="text"
                         id="announcerDeptInput"
                         class="nounce-text-input"
                         maxlength="60"
-                        placeholder="e.g. School of Information Sciences"
+                        placeholder="e.g. Information Sciences"
                       >
                       <button type="button" id="activateAnnouncerBtn" class="nounce-primary-btn">
-                        Activate &amp; Get Announcer Number
+                        Get Announcer ID
                       </button>
                     </div>
 
                     <div id="newAnnouncerIssuedCard" class="nounce-issued-card hidden">
-                      <div class="nounce-issued-label">Announcer ID Activated &amp; Saved</div>
+                      <div class="nounce-issued-label">ID Ready</div>
                       <div class="nounce-issued-id-row">
                         <span id="issuedAnnouncerIdText" class="nounce-id-code">ANN-0000</span>
-                        <button type="button" id="copyIssuedIdBtn" class="nounce-ghost-btn">Copy ID</button>
+                        <button type="button" id="copyIssuedIdBtn" class="nounce-ghost-btn">Copy</button>
                       </div>
-                      <p class="nounce-issued-hint">
-                        Every time you tap <strong>+ Announce</strong> from now on, you will go straight to posting with this ID.
-                      </p>
                       <button type="button" id="proceedToAnnounceBtn" class="nounce-primary-btn">
-                        Continue to Announce
+                        Post Now
                       </button>
                     </div>
                   </section>
 
                   <!-- Option B: Subscribe to an Announcer -->
                   <section class="nounce-choice-card nounce-choice-subscribe" aria-labelledby="subscribeHeading">
-                    <div class="nounce-choice-kicker">Follow Updates</div>
-                    <h4 id="subscribeHeading" class="nounce-choice-title">Subscribe to an Announcer</h4>
-                    <p class="nounce-choice-desc">
-                      Find your class rep, lecturer, or campus organizer by their username or Announcer Number.
-                    </p>
+                    <h4 id="subscribeHeading" class="nounce-choice-title">Subscribe</h4>
 
                     <div class="nounce-sub-search-box">
                       <span class="material-symbols-outlined nounce-search-icon" aria-hidden="true">person_search</span>
                       <input
                         type="text"
                         id="announcerDirSearchInput"
-                        placeholder="Search by @username or Announcer Number (e.g. ANN-1042)..."
+                        placeholder="Search @username or ID..."
                         autocomplete="off"
                       >
                     </div>
@@ -370,12 +372,10 @@
               <div id="nounceComposerView" class="nounce-view">
                 <div class="nounce-inline-topbar">
                   <div class="nounce-inline-title-block">
-                    <h3 class="nounce-inline-heading">Publish to Nounces</h3>
+                    <h3 class="nounce-inline-heading">New Notice</h3>
                     <div class="nounce-id-strip">
-                      <span class="nounce-id-caption">Your Announcer ID:</span>
                       <code id="composerAnnouncerId" class="nounce-id-code">ANN-0000</code>
                       <button type="button" id="copyComposerIdBtn" class="nounce-mini-btn">Copy</button>
-                      <span class="nounce-meta-dot" aria-hidden="true">·</span>
                       <span id="composerAnnouncerRole" class="nounce-role-caption">MMUN Announcer</span>
                     </div>
                   </div>
@@ -389,18 +389,15 @@
                   <!-- Adaptive Announcement Type Selector -->
                   <div class="nounce-type-bar">
                     <div class="nounce-type-select-wrap">
-                      <label for="nounceTypeSelect" class="nounce-field-label">What are you posting?</label>
+                      <label for="nounceTypeSelect" class="nounce-field-label">Type</label>
                       <select id="nounceTypeSelect" class="nounce-select-input">
-                        <option value="class">Class (Lecture / Session)</option>
-                        <option value="cat">CAT (Assessment Test)</option>
-                        <option value="exam">EXAM (Final / Semester Exam)</option>
-                        <option value="assignment">Assignment (Classrep Task)</option>
-                        <option value="reminder">Reminder (Notice / Deadline)</option>
-                        <option value="timetable">Timetable (Schedule Image)</option>
+                        <option value="class">Class</option>
+                        <option value="cat">CAT</option>
+                        <option value="exam">EXAM</option>
+                        <option value="assignment">Assignment</option>
+                        <option value="reminder">Reminder</option>
+                        <option value="timetable">Timetable</option>
                       </select>
-                    </div>
-                    <div id="nounceTypeHelper" class="nounce-type-helper">
-                      Include the unit title, hall, date, and start/end times for students.
                     </div>
                   </div>
 
@@ -409,13 +406,13 @@
 
                     <!-- Shared Title (used by ALL types, including Timetable) -->
                     <div class="nounce-field-group nounce-field-full">
-                      <label for="nounceTitleInput" id="nounceTitleLabel" class="nounce-field-label">Title / Unit Name *</label>
+                      <label for="nounceTitleInput" id="nounceTitleLabel" class="nounce-field-label">Title *</label>
                       <input
                         type="text"
                         id="nounceTitleInput"
                         class="nounce-text-input"
                         maxlength="120"
-                        placeholder="e.g. COM 312 — Operating Systems Lecture"
+                        placeholder="e.g. COM 312 Lecture"
                       >
                     </div>
 
@@ -423,32 +420,32 @@
                     <div class="nounce-type-section" data-for-types="class">
                       <div class="nounce-fields-row">
                         <div class="nounce-field-group">
-                          <label for="nounceClassDate" class="nounce-field-label">Class Date *</label>
+                          <label for="nounceClassDate" class="nounce-field-label">Date *</label>
                           <input type="date" id="nounceClassDate" class="nounce-text-input">
                         </div>
                         <div class="nounce-field-group">
-                          <label for="nounceClassVenue" class="nounce-field-label">Venue / Room *</label>
-                          <input type="text" id="nounceClassVenue" class="nounce-text-input" placeholder="e.g. Lecture Hall 3">
+                          <label for="nounceClassVenue" class="nounce-field-label">Venue *</label>
+                          <input type="text" id="nounceClassVenue" class="nounce-text-input" placeholder="e.g. LH 3">
                         </div>
                       </div>
                       <div class="nounce-fields-row">
                         <div class="nounce-field-group">
-                          <label for="nounceClassFrom" class="nounce-field-label">Starts At *</label>
+                          <label for="nounceClassFrom" class="nounce-field-label">Start *</label>
                           <input type="time" id="nounceClassFrom" class="nounce-text-input">
                         </div>
                         <div class="nounce-field-group">
-                          <label for="nounceClassTo" class="nounce-field-label">Ends At</label>
+                          <label for="nounceClassTo" class="nounce-field-label">End</label>
                           <input type="time" id="nounceClassTo" class="nounce-text-input">
                         </div>
                       </div>
                       <div class="nounce-fields-row">
                         <div class="nounce-field-group">
-                          <label for="nounceClassLecturer" class="nounce-field-label">Lecturer / Facilitator</label>
-                          <input type="text" id="nounceClassLecturer" class="nounce-text-input" placeholder="e.g. Dr. Kamau">
+                          <label for="nounceClassLecturer" class="nounce-field-label">Lecturer</label>
+                          <input type="text" id="nounceClassLecturer" class="nounce-text-input" placeholder="Optional">
                         </div>
                         <div class="nounce-field-group">
-                          <label for="nounceClassCohort" class="nounce-field-label">Target Group</label>
-                          <input type="text" id="nounceClassCohort" class="nounce-text-input" placeholder="e.g. BSc CS Year 3">
+                          <label for="nounceClassCohort" class="nounce-field-label">Group</label>
+                          <input type="text" id="nounceClassCohort" class="nounce-text-input" placeholder="e.g. CS Y3">
                         </div>
                       </div>
                     </div>
@@ -457,21 +454,21 @@
                     <div class="nounce-type-section hidden" data-for-types="reminder assignment">
                       <div class="nounce-fields-row">
                         <div class="nounce-field-group">
-                          <label for="nounceRemDeadline" class="nounce-field-label">Deadline / Ends On</label>
+                          <label for="nounceRemDeadline" class="nounce-field-label">Deadline</label>
                           <input type="datetime-local" id="nounceRemDeadline" class="nounce-text-input">
                         </div>
                         <div class="nounce-field-group">
-                          <label for="nounceRemPriority" class="nounce-field-label">Priority Level</label>
+                          <label for="nounceRemPriority" class="nounce-field-label">Priority</label>
                           <select id="nounceRemPriority" class="nounce-select-input">
-                            <option value="Normal">Normal Notice</option>
+                            <option value="Normal">Normal</option>
                             <option value="Important">Important</option>
-                            <option value="Urgent">Urgent Action</option>
+                            <option value="Urgent">Urgent</option>
                           </select>
                         </div>
                       </div>
                       <div class="nounce-field-group nounce-field-full">
-                        <label for="nounceRemTarget" class="nounce-field-label">Applies To</label>
-                        <input type="text" id="nounceRemTarget" class="nounce-text-input" placeholder="e.g. All Final-Year Students">
+                        <label for="nounceRemTarget" class="nounce-field-label">For</label>
+                        <input type="text" id="nounceRemTarget" class="nounce-text-input" placeholder="e.g. All students">
                       </div>
                     </div>
 
@@ -479,22 +476,22 @@
                     <div class="nounce-type-section hidden" data-for-types="cat exam">
                       <div class="nounce-fields-row">
                         <div class="nounce-field-group">
-                          <label for="nounceCatDate" class="nounce-field-label">CAT Date *</label>
+                          <label for="nounceCatDate" class="nounce-field-label">Date *</label>
                           <input type="date" id="nounceCatDate" class="nounce-text-input">
                         </div>
                         <div class="nounce-field-group">
-                          <label for="nounceCatTime" class="nounce-field-label">Start Time *</label>
+                          <label for="nounceCatTime" class="nounce-field-label">Start *</label>
                           <input type="time" id="nounceCatTime" class="nounce-text-input">
                         </div>
                       </div>
                       <div class="nounce-fields-row">
                         <div class="nounce-field-group">
-                          <label for="nounceCatVenue" class="nounce-field-label">Exam Room / Venue *</label>
-                          <input type="text" id="nounceCatVenue" class="nounce-text-input" placeholder="e.g. Science Complex Hall B">
+                          <label for="nounceCatVenue" class="nounce-field-label">Room *</label>
+                          <input type="text" id="nounceCatVenue" class="nounce-text-input" placeholder="e.g. Hall B">
                         </div>
                         <div class="nounce-field-group">
                           <label for="nounceCatDuration" class="nounce-field-label">Duration</label>
-                          <input type="text" id="nounceCatDuration" class="nounce-text-input" placeholder="e.g. 1 hr 30 mins">
+                          <input type="text" id="nounceCatDuration" class="nounce-text-input" placeholder="e.g. 1h 30m">
                         </div>
                       </div>
                     </div>
@@ -502,31 +499,31 @@
                     <!-- Shared Body Notes (hidden for Timetable!) -->
                     <div class="nounce-type-section" data-for-types="class reminder cat exam assignment">
                       <div class="nounce-field-group nounce-field-full">
-                        <label for="nounceBodyInput" id="nounceBodyLabel" class="nounce-field-label">Details &amp; Instructions *</label>
+                        <label for="nounceBodyInput" id="nounceBodyLabel" class="nounce-field-label">Details *</label>
                         <textarea
                           id="nounceBodyInput"
                           class="nounce-textarea-input"
-                          rows="4"
-                          placeholder="Write clear instructions, topics covered, or notes..."
+                          rows="3"
+                          placeholder="Short instructions or notes..."
                         ></textarea>
                       </div>
                     </div>
 
                     <!-- Image Upload (optional for Class/Reminder/CAT, primary/only second field for Timetable) -->
                     <div class="nounce-field-group nounce-field-full">
-                      <label for="nounceImageInput" id="nounceImageLabel" class="nounce-field-label">Attach Poster / Image (optional)</label>
+                      <label for="nounceImageInput" id="nounceImageLabel" class="nounce-field-label">Image (optional)</label>
                       <div id="nounceUploadZone" class="nounce-upload-zone">
                         <input type="file" id="nounceImageInput" accept="image/*" hidden>
                         <div id="nounceUploadEmpty" class="nounce-upload-empty">
                           <span class="material-symbols-outlined nounce-upload-icon" aria-hidden="true">add_photo_alternate</span>
                           <div class="nounce-upload-copy">
-                            <strong>Tap to select an image</strong>
-                            <span id="nounceUploadHint">PNG, JPG, or WEBP timetable / poster</span>
+                            <strong>Add image</strong>
+                            <span id="nounceUploadHint">Optional</span>
                           </div>
                         </div>
                         <div id="nounceUploadPreviewWrap" class="nounce-upload-preview hidden">
                           <img id="nounceUploadPreviewImg" alt="Selected upload preview">
-                          <button type="button" id="nounceRemoveImageBtn" class="nounce-remove-img-btn">Remove Image</button>
+                          <button type="button" id="nounceRemoveImageBtn" class="nounce-remove-img-btn">Remove</button>
                         </div>
                       </div>
                     </div>
@@ -536,7 +533,7 @@
 
                   <div class="nounce-composer-footer">
                     <button type="button" class="nounce-ghost-btn" data-close-nounce-mode>Cancel</button>
-                    <button type="button" id="nouncePublishBtn" class="nounce-primary-btn">Publish Announcement</button>
+                    <button type="button" id="nouncePublishBtn" class="nounce-primary-btn">Post</button>
                   </div>
                 </form>
               </div>
@@ -545,8 +542,7 @@
               <div id="nounceSubscribeView" class="nounce-view">
                 <div class="nounce-inline-topbar">
                   <div class="nounce-inline-title-block">
-                    <h3 class="nounce-inline-heading">Subscribe to Announcers</h3>
-                    <p class="nounce-inline-subtext">Search by @username or Announcer Number to tailor your Nounces feed.</p>
+                    <h3 class="nounce-inline-heading">Subscribe</h3>
                   </div>
                   <button type="button" id="backFromSubDirectory" class="nounce-inline-close" aria-label="Back">✕</button>
                 </div>
@@ -556,7 +552,7 @@
                   <input
                     type="text"
                     id="announcerDirSearchInput2"
-                    placeholder="Search by @username or Announcer Number (e.g. ANN-1042)..."
+                    placeholder="Search @username or ID..."
                     autocomplete="off"
                   >
                 </div>
@@ -618,6 +614,23 @@
                     Preview Pop Alert
                   </button>
                 </div>
+
+                <section id="noticDevicePushCard" class="notics-device-push-card" aria-labelledby="noticDevicePushTitle">
+                  <div class="notics-device-push-copy">
+                    <div class="notics-device-push-head">
+                      <h4 id="noticDevicePushTitle" class="notics-settings-title">Device &amp; iPhone Lock-Screen Push</h4>
+                      <span id="noticDevicePushBadge" class="notics-device-badge is-muted">Checking…</span>
+                    </div>
+                    <p id="noticDevicePushHint" class="notics-settings-sub">
+                      Enable push alerts on this phone or browser so CATs, chats, and arenas arrive even when MMUN is closed.
+                    </p>
+                  </div>
+                  <div class="notics-device-push-actions">
+                    <button type="button" id="noticEnableWebPushBtn" class="nounce-primary-btn">
+                      Enable Notifications
+                    </button>
+                  </div>
+                </section>
 
                 <div class="notics-settings-grid">
                   <!-- Master & Channel Toggles -->
@@ -754,7 +767,9 @@
   <script src="/dist/androidNotification.js"></script>
   <script src="/dist/uploadWithProgress.js"></script>
   <script src="/dist/scrollDateTime.js"></script>
+  <script src="/dist/searchSuggestions.js"></script>
   <script src="/dist/androidHeader.js"></script>
+  <script src="/dist/webPushClient.js"></script>
   <script src="/dist/notics.js"></script>
   <script>
     const THEME_MODES = ['simple-light', 'simple-dark', 'colorful-light', 'colorful-dark'];

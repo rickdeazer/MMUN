@@ -120,7 +120,20 @@
 
       if ("serviceWorker" in navigator) {
   navigator.serviceWorker.getRegistrations()
-    .then((regs) => Promise.all(regs.map((r) => r.unregister())))
+    .then((regs) =>
+      Promise.all(
+        regs
+          .filter((r) => {
+            const url =
+              r.active?.scriptURL ||
+              r.waiting?.scriptURL ||
+              r.installing?.scriptURL ||
+              "";
+            return !url.endsWith("/firebase-messaging-sw.js");
+          })
+          .map((r) => r.unregister())
+      )
+    )
     .catch(() => {});
 }
 
@@ -393,15 +406,15 @@ if (installBtn) {
 
     if (env.os === "ios") {
       if (pwaModalTitle) pwaModalTitle.textContent = `Install MMUN on ${env.osLabel}`;
-      if (pwaModalSubtitle) pwaModalSubtitle.textContent = "Standalone full-screen app (no Safari bars)";
+      if (pwaModalSubtitle) pwaModalSubtitle.textContent = "Standalone app with real Lock Screen push alerts";
       if (env.browser !== "safari") {
         noticeHtml =
           "You are using a non-Safari or in-app browser. Open this link in <strong>Safari</strong> so iOS installs MMUN cleanly without browser bars.";
       }
       steps = [
         "Tap Safari's <span class=\"pwa-share-chip\">Share ↑</span> button on the toolbar.",
-        "Scroll down and select <strong>Add to Home Screen</strong>.",
-        "Tap <strong>Add</strong> — MMUN launches full-screen from your Home Screen.",
+        "Scroll down and select <strong>Add to Home Screen</strong>, then tap <strong>Add</strong>.",
+        "Open MMUN from your <strong>Home Screen icon</strong> and tap <strong>Enable Notifications</strong> to receive alerts even when closed.",
       ];
     } else if (env.os === "macos" && env.browser === "safari") {
       if (pwaModalTitle) pwaModalTitle.textContent = "Add MMUN to Your Mac Dock";

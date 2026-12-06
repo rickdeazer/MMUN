@@ -823,3 +823,107 @@
         border-radius: 4px;
         margin: 5px;
       }/*|||$=$|||*/
+
+      @media (max-width: 767px) {
+        .app {
+          max-width: none;
+          border-radius: 0;
+          border-left: none;
+          border-right: none;
+          overflow-x: clip;
+        }
+
+        .content {
+          padding: 0;
+          gap: 4px;
+          width: 100%;
+          overflow-x: hidden;
+        }
+
+        .main,
+        .middles {
+          width: 100%;
+        }
+
+        .profile-card {
+          width: 100%;
+          top: 0;
+          left: 0;
+          right: 0;
+          padding: 0;
+          border-radius: 0;
+          border-left: none;
+          border-right: none;
+        }
+
+        .info {
+          border-radius: 0;
+          border-left: none;
+          border-right: none;
+        }
+
+        .slogan {
+          width: 100%;
+          padding: 0 8px;
+          border-radius: 0;
+        }
+
+        .gallery {
+          width: 100%;
+        }
+
+        .item {
+          border-radius: 0;
+          border-left: none;
+          border-right: none;
+        }
+
+        .item img {
+          border-radius: 0;
+        }
+
+        .desc-box {
+          width: 100%;
+          border-radius: 0;
+          border-top-left-radius: 0;
+          border-top-right-radius: 0;
+          border-left: none;
+          border-right: none;
+          padding: 10px 12px;
+        }
+
+        #socialMedia {
+          width: 100%;
+          margin: 5px 0;
+          padding: 8px 10px;
+          border-radius: 0;
+        }
+
+        .thisProfileLink {
+          width: 100%;
+          border-radius: 0;
+        }
+
+        .Sociality {
+          width: 100%;
+          border-radius: 0;
+          border-left: none;
+          border-right: none;
+        }
+
+        .Sociality .SocialData {
+          width: 100%;
+          padding-left: 0;
+          padding-right: 0;
+        }
+
+        .socialItem {
+          border-radius: 0;
+          border-left: none;
+          border-right: none;
+        }
+
+        .POSTS-CONTENT {
+          border-radius: 0;
+        }
+      }

@@ -4,8 +4,14 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#120720" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="MMUN" />
   <title>MMUN Opportunities &amp; MABS</title>
 
+  <link rel="manifest" href="/manifest.json" />
+  <link rel="apple-touch-icon" sizes="180x180" href="/icons/mmun-180.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Trade+Winds&display=swap" rel="stylesheet" />
@@ -70,9 +76,9 @@
           </button>
         </div>
 
-        <div id="USER-DETAILS">
+        <div id="USER-DETAILS" onclick="window.location.href='/userProfile'" style="cursor:pointer;">
           <div id="HEADER-USERNAME"><h3><%= user.username %></h3></div>
-          <a href="/userProfile" aria-label="Your profile">
+          <a href="/userProfile" aria-label="Your profile" onclick="event.stopPropagation();">
             <div
               id="HEADER-PROFILEPIC"
               <% if (user.profileLink) { %>
@@ -115,7 +121,6 @@
           <div class="jobs-panel-head">
             <div>
               <h2 class="jobs-panel-title">What would you like to post?</h2>
-              <p class="jobs-panel-sub">Publish campus jobs, attachments, student gigs, or sell and request items inside MABS.</p>
             </div>
             <button type="button" class="jobs-icon-close" data-close-composer aria-label="Close">
               <span class="material-symbols-outlined">close</span>
@@ -127,7 +132,7 @@
               <span class="material-symbols-outlined jobs-choice-icon" aria-hidden="true">storefront</span>
               <div class="jobs-choice-copy">
                 <strong>Sell or Request on MABS</strong>
-                <span>List electronics, textbooks, hostel essentials, campus services, or post a Wanted budget.</span>
+                <span>Items, services, or Wanted</span>
               </div>
             </button>
 
@@ -135,7 +140,7 @@
               <span class="material-symbols-outlined jobs-choice-icon" aria-hidden="true">work</span>
               <div class="jobs-choice-copy">
                 <strong>Post a Job or Attachment</strong>
-                <span>Share internships, industrial attachments, freelance projects, or part-time student gigs.</span>
+                <span>Internships, gigs, or roles</span>
               </div>
             </button>
           </div>
@@ -145,8 +150,7 @@
         <div id="jobComposerView" class="jobs-inline-panel hidden">
           <div class="jobs-panel-head">
             <div>
-              <h2 class="jobs-panel-title">Post a Job or Campus Gig</h2>
-              <p class="jobs-panel-sub">Clear pay, deadline, and work mode help students apply faster.</p>
+              <h2 class="jobs-panel-title">Post a Job or Gig</h2>
             </div>
             <div class="jobs-panel-head-actions">
               <button type="button" class="jobs-ghost-btn" data-switch-composer="choice">Switch Type</button>
@@ -232,8 +236,7 @@
         <div id="itemComposerView" class="jobs-inline-panel hidden">
           <div class="jobs-panel-head">
             <div>
-              <h2 class="jobs-panel-title">List on MABS Campus Market</h2>
-              <p class="jobs-panel-sub">Sell gear you no longer need, offer campus skills, or request an item within budget.</p>
+              <h2 class="jobs-panel-title">List on MABS</h2>
             </div>
             <div class="jobs-panel-head-actions">
               <button type="button" class="jobs-ghost-btn" data-switch-composer="choice">Switch Type</button>
@@ -331,16 +334,13 @@
       <section id="jobs" class="tab-content" aria-labelledby="tabJobsBtn">
         <div class="jobs-hero-band">
           <div class="jobs-hero-copy">
-            <h1 class="jobs-hero-title">Campus Careers, Attachments &amp; Student Gigs</h1>
-            <p class="jobs-hero-desc">
-              Verified internships, semester attachments, paid campus roles, and remote starter gigs curated for university schedules.
-            </p>
+            <h1 class="jobs-hero-title">Campus Jobs &amp; Attachments</h1>
           </div>
 
           <div class="jobs-hero-actions">
             <a href="/job-applications" class="jobs-team-link">
               <span class="material-symbols-outlined" aria-hidden="true">badge</span>
-              <span>Apply to Join MMUN Team</span>
+              <span>Join MMUN Team</span>
             </a>
           </div>
         </div>
@@ -382,15 +382,12 @@
       <section id="marketplace" class="tab-content hidden" aria-labelledby="tabMabsBtn">
         <div class="jobs-hero-band">
           <div class="jobs-hero-copy">
-            <h1 class="jobs-hero-title">MABS · Student Marketplace &amp; Campus Exchange</h1>
-            <p class="jobs-hero-desc">
-              Buy verified laptops, trade semester textbooks, furnish your hostel room, book peer services, or post a Wanted budget.
-            </p>
+            <h1 class="jobs-hero-title">MABS · Student Exchange</h1>
           </div>
 
           <div class="jobs-safety-note">
             <span class="material-symbols-outlined" aria-hidden="true">verified_user</span>
-            <span>Meet at daylight campus spots (Student Centre or Main Gate) &amp; inspect before paying.</span>
+            <span>Meet in daylight campus spots &amp; inspect before paying.</span>
           </div>
         </div>
 
@@ -503,7 +500,9 @@
 
   <script src="/dist/uploadWithProgress.js"></script>
   <script src="/dist/scrollDateTime.js"></script>
+  <script src="/dist/searchSuggestions.js"></script>
   <script src="/dist/androidHeader.js"></script>
+  <script src="/dist/webPushClient.js"></script>
   <script src="/dist/jobs.js"></script>
 </body>
 </html>

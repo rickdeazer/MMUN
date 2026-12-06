@@ -261,9 +261,27 @@
       .contact-name { font-size: 1.45rem; }
     }
 
+    @media (max-width: 767px) {
+      .wrapper { padding: 0 0 48px; }
+      section, .dark-section {
+        padding: 24px 16px;
+        border-radius: 0;
+        border-left: none;
+        border-right: none;
+        margin-bottom: 10px;
+        box-shadow: none;
+      }
+      .contact-card-main, .info-card {
+        border-radius: 0;
+        border-left: none;
+        border-right: none;
+        padding: 24px 16px;
+      }
+    }
+
     @media (max-width: 360px) {
-      section, .dark-section { padding: 28px 20px; }
-      .contact-card-main { padding: 28px 20px; }
+      section, .dark-section { padding: 22px 14px; }
+      .contact-card-main { padding: 22px 14px; }
       .contact-link { padding: 13px 18px; font-size: 0.94rem; }
     }
   </style>

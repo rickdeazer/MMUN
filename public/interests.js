@@ -43,6 +43,26 @@ let data = async () => {
   }
 };
 
+function openInterestUserProfile(targetUsername) {
+  const target = String(targetUsername || "").trim();
+  if (!target) return;
+  if (typeof window.openMMUNProfile === "function") {
+    window.openMMUNProfile(target);
+    return;
+  }
+  const form = document.createElement("form");
+  form.method = "POST";
+  form.action = "/user";
+  const input = document.createElement("input");
+  input.type = "hidden";
+  input.name = "username";
+  input.value = target;
+  form.appendChild(input);
+  document.body.appendChild(form);
+  form.submit();
+  document.body.removeChild(form);
+}
+
 let renderSent = (sent) => {
   const container = container1; // alias for clarity
   container.innerHTML = "";
@@ -62,20 +82,8 @@ let renderSent = (sent) => {
     const contactPic = document.createElement("div");
     contactPic.classList.add("CONTACTS-PROFILEPIC");
     contactPic.style.backgroundImage = `url('${v.profileLink || "/mediafiles/africanGirl.jpg"}')`;
-
-    contactPic.addEventListener("click", () => {
-      const form = document.createElement("form");
-      form.method = "POST";
-      form.action = "/user";
-      const input = document.createElement("input");
-      input.type = "hidden";
-      input.name = "username";
-      input.value = v.username;
-      form.appendChild(input);
-      document.body.appendChild(form);   // safer attach point
-      form.submit();
-      document.body.removeChild(form);   // cleanup
-    });
+    contactPic.style.cursor = "pointer";
+    contactPic.addEventListener("click", () => openInterestUserProfile(v.username));
 
     const contactInfo = document.createElement("div");
     contactInfo.classList.add("CONTACTS-INFO");
@@ -83,6 +91,8 @@ let renderSent = (sent) => {
     const h3 = document.createElement("h3");
     h3.classList.add("CONTACTS-USERNAME");
     h3.textContent = v.username;
+    h3.style.cursor = "pointer";
+    h3.addEventListener("click", () => openInterestUserProfile(v.username));
 
     const interestStatus = document.createElement("div");
     interestStatus.classList.add("INTERESTS-STATUS");
@@ -121,20 +131,8 @@ let renderReceived = (received) => {
     const contactPic = document.createElement("div");
     contactPic.classList.add("CONTACTS-PROFILEPIC");
     contactPic.style.backgroundImage = `url('${u.profileLink || "/mediafiles/africanGirl.jpg"}')`;
-
-    contactPic.addEventListener("click", () => {
-      const form = document.createElement("form");
-      form.method = "POST";
-      form.action = "/user";
-      const input = document.createElement("input");
-      input.type = "hidden";
-      input.name = "username";
-      input.value = u.username;
-      form.appendChild(input);
-      document.body.appendChild(form);
-      form.submit();
-      document.body.removeChild(form);
-    });
+    contactPic.style.cursor = "pointer";
+    contactPic.addEventListener("click", () => openInterestUserProfile(u.username));
 
     const contactInfo = document.createElement("div");
     contactInfo.classList.add("CONTACTS-INFO");
@@ -142,6 +140,8 @@ let renderReceived = (received) => {
     const h3 = document.createElement("h3");
     h3.classList.add("CONTACTS-USERNAME");
     h3.textContent = u.username;
+    h3.style.cursor = "pointer";
+    h3.addEventListener("click", () => openInterestUserProfile(u.username));
 
     const btnContainer = document.createElement("div");
     btnContainer.classList.add("INTERESTS-BTN-CONTAINER");

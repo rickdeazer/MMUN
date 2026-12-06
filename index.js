@@ -10,7 +10,8 @@ import fs from "fs";
 import axios from "axios";
 import connectionDb from "./Database/database.js";
 import mongoose from "mongoose";
-import { sendPushNotification } from "./Controllers/pushNotificationService.js";
+import path from "path";
+import { sendPushNotification, getUserPushTokens, getFirebasePublicConfig } from "./Controllers/pushNotificationService.js";
 import {
   interests,
   Messages,
@@ -27,6 +28,8 @@ import {
 import { Router } from "./Routes/routes.js";
 import { announcementRouter } from "./Routes/announcement_routes.js";
 import { jobsRouter } from "./Routes/jobs_routes.js";
+import { tmtRouter } from "./Routes/tmt_routes.js";
+import { applyRouter } from "./Routes/mmun-apply-routes.js";
 import {
   authenticate,
   authenticateOptional,
@@ -57,8 +60,26 @@ app.use(cors());
 app.use("/", Router);
 app.use("/", announcementRouter);
 app.use("/", jobsRouter);
+app.use("/", tmtRouter);
+app.use("/", applyRouter);
 app.set("x-powered-by", false);
 app.set("env", process.env.NODE_ENV);
+app.get("/firebase-messaging-sw.js", (req, res) => {
+  res.setHeader("Content-Type", "application/javascript; charset=utf-8");
+  res.setHeader("Cache-Control", "no-cache, no-store, must-revalidate");
+  res.setHeader("Service-Worker-Allowed", "/");
+  res.sendFile(path.resolve(process.cwd(), "public", "firebase-messaging-sw.js"));
+});
+app.get("/api/push/config", (req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  res.json(getFirebasePublicConfig());
+});
+app.get("/api/push/sw-config.js", (req, res) => {
+  const cfg = getFirebasePublicConfig();
+  res.setHeader("Content-Type", "application/javascript; charset=utf-8");
+  res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate");
+  res.send(`self.__MMUN_FIREBASE_PUBLIC = ${JSON.stringify(cfg)};\n`);
+});
 app.use(express.static("public"));
 app.use("/", express.static("html"));
 app.use("/mediafiles", express.static("mediafiles"));
@@ -161,13 +182,14 @@ io.on("connection", async (socket) => {
         const participants = await userModel
           .find(
             { username: { $in: [cleanTo, cleanFrom] } },
-            { username: 1, fcmToken: 1, profileLink: 1 },
+            { username: 1, fcmToken: 1, webFcmTokens: 1, profileLink: 1 },
           )
           .lean();
         const receiver = participants.find((u) => u.username === cleanTo);
         const sender = participants.find((u) => u.username === cleanFrom);
         notifyDirectMessageNotic(cleanFrom, cleanTo, msgType, text, sender?.profileLink);
-        if (receiver?.fcmToken) {
+        const receiverTokens = getUserPushTokens(receiver);
+        if (receiverTokens.length) {
           const msgImages =
             msgType === "image" && text
               ? [text]
@@ -178,7 +200,7 @@ io.on("connection", async (socket) => {
             msgType === "image" ? `${from} sent you a photo` : `${from}: ${text}`;
           await sendPushNotification(
             "msg",
-            receiver.fcmToken,
+            receiverTokens,
             "New Message",
             msgBody,
             `https://${APP_URL}/chats?user=${from}`,
@@ -349,16 +371,17 @@ socket.on("video-offer", async ({ room, offer, to, from, mediaType }) => {
     const participants = await userModel
       .find(
         { username: { $in: [calleeName, callerName] } },
-        { username: 1, fcmToken: 1, profileLink: 1 },
+        { username: 1, fcmToken: 1, webFcmTokens: 1, profileLink: 1 },
       )
       .lean();
     const receiver = participants.find((u) => u.username === calleeName);
     const caller = participants.find((u) => u.username === callerName);
 
-    if (receiver?.fcmToken) {
+    const callTokens = getUserPushTokens(receiver);
+    if (callTokens.length) {
       await sendPushNotification(
         "call",
-        receiver.fcmToken,
+        callTokens,
         `Incoming ${mediaType === "video" ? "Video" : "Voice"} Call`,
         `${callerName} is calling...`,
         callUrl,
@@ -478,18 +501,18 @@ app.post(
       const updates = {};
 
       for (const file of req.files || []) {
-        const fileBuffer = fs.readFileSync(file.path);
-
         let folder = "/profile";
         if (file.fieldname.startsWith("gallery")) {
           folder = "/gallery";
         }
 
         let url;
+        let fileStream = null;
 
         try {
+          fileStream = fs.createReadStream(file.path);
           const response = await imagekit.upload({
-            file: fileBuffer,
+            file: fileStream,
             fileName: file.filename,
             folder: folder,
             useUniqueFileName: true,
@@ -497,8 +520,9 @@ app.post(
 
           url = response.url;
         } finally {
-          if (fs.existsSync(file.path)) {
-            fs.unlinkSync(file.path);
+          fileStream?.destroy();
+          if (file?.path) {
+            await fs.promises.unlink(file.path).catch(() => {});
           }
         }
 
@@ -717,11 +741,12 @@ app.post("/interests/accept", authenticate, async (req, res) => {
         { to, from, status: "pending" },
         { $set: { status: "interested" } },
       );
-      const token = await userModel.findOne({ username: from }, { fcmToken: 1 }).lean();
-      if(doc && token?.fcmToken){ 
+      const token = await userModel.findOne({ username: from }, { fcmToken: 1, webFcmTokens: 1 }).lean();
+      const acceptTokens = getUserPushTokens(token);
+      if(doc && acceptTokens.length){ 
         sendPushNotification(
         "msg",
-        token.fcmToken, 
+        acceptTokens, 
         `Hey ${from}.`, 
         `${to} is also interested in you`, 
         `https://${APP_URL}/interests`,
@@ -745,11 +770,12 @@ app.post("/interests/decline", authenticate, async (req, res) => {
       { to, from, status: "pending" },
       { $set: { status: "declined" } },
     );
-    const token = await userModel.findOne({ username: from }, { fcmToken: 1 }).lean();
-    if(declineDoc && token?.fcmToken){ 
+    const token = await userModel.findOne({ username: from }, { fcmToken: 1, webFcmTokens: 1 }).lean();
+    const declineTokens = getUserPushTokens(token);
+    if(declineDoc && declineTokens.length){ 
         sendPushNotification(
         "msg",
-        token.fcmToken,
+        declineTokens, 
         "MMUN", 
         `${to} declined your interest.`, 
         `https://${APP_URL}/interests`,
@@ -771,12 +797,12 @@ app.post("/post/comments", authenticate, async (req, res) => {
   }
   to = to.trim();
   const time = `${new Date().getHours()}:${new Date().getMinutes()}`;
-  const userprofileFCM = await userModel.findOne({ username: to }, { fcmToken: 1 }).lean();
-  const token1 = userprofileFCM?.fcmToken;
-  if (token1){
+  const userprofileFCM = await userModel.findOne({ username: to }, { fcmToken: 1, webFcmTokens: 1 }).lean();
+  const commentTokens = getUserPushTokens(userprofileFCM);
+  if (commentTokens.length){
     sendPushNotification(
           "msg",
-          token1, 
+          commentTokens, 
           `${from}, Commented on your profile`, 
           `${comment}`, 
           `https://${APP_URL}/modern/${from}`,
@@ -842,12 +868,12 @@ app.post("/toggleLike", authenticate, async (req, res) => {
 
   await comment.save();
   if(validateToSend){
-    const profileLiker = await userModel.findOne({ username: from }, { fcmToken: 1 }).lean();
-    const token4 = profileLiker?.fcmToken;
-    if (token4){
+    const profileLiker = await userModel.findOne({ username: from }, { fcmToken: 1, webFcmTokens: 1 }).lean();
+    const tokens4 = getUserPushTokens(profileLiker);
+    if (tokens4.length){
       sendPushNotification(
             "msg",
-            token4, 
+            tokens4, 
             `${username} ${additionalMsg}liked your comment on ${to}'s profile` , 
             `${message}`, 
             `https://${APP_URL}/modern/${username}`,
@@ -898,26 +924,33 @@ app.post("/toggleFollow", async (req, res) => {
       {
         $addFields: {
           fcmToken: "$user.fcmToken",
+          webFcmTokens: "$user.webFcmTokens",
         },
       },
       {
         $project: {
           fcmToken: 1,
+          webFcmTokens: 1,
           from: 1,
           to: 1,
         },
       },
     ]);
-    const targetUserToken =
-      existing && existing.length > 0 ? existing[0].fcmToken[0] : null;
+    const targetUserTokens =
+      existing && existing.length > 0
+        ? getUserPushTokens({
+            fcmToken: existing[0].fcmToken?.[0],
+            webFcmTokens: existing[0].webFcmTokens?.[0],
+          })
+        : [];
     const fromUser = await userModel.findOne({ username: from }, { profileLink: 1 }).lean();
     const fromImages = fromUser?.profileLink ? [fromUser.profileLink] : [];
     if (existing && existing.length > 0) {
       await followers.deleteOne({ from, to });
-      if (targetUserToken) {
+      if (targetUserTokens.length) {
         sendPushNotification(
           "msg",
-          targetUserToken,
+          targetUserTokens,
           `MMUN`,
           `${from} is no longer your disciple`,
           `https://${APP_URL}/modern/${from}`,
@@ -930,12 +963,13 @@ app.post("/toggleFollow", async (req, res) => {
       notifyNewDisciple(from, to, fromUser?.profileLink);
       const userToken = await userModel.findOne(
         { username: to },
-        { fcmToken: 1 },
+        { fcmToken: 1, webFcmTokens: 1 },
       ).lean();
-      if (userToken?.fcmToken) {
+      const followTokens = getUserPushTokens(userToken);
+      if (followTokens.length) {
         sendPushNotification(
           "msg",
-          userToken.fcmToken,
+          followTokens,
           `MMUN `,
           `${from} has started following you.`,
           `https://${APP_URL}/modern/${from}`,
@@ -1013,26 +1047,32 @@ app.post("/deleteComment", authenticate, async (req, res) => {
 });
 
 app.post("/posts", upload.array("media[]"), authenticate, async (req, res) => {
+  const uploadedFiles = req.files || [];
   try {
     const { description } = req.body;
     const mediaLinks = [];
     const mediaTypes = [];
 
-    for (const file of req.files) {
-      const fileBuffer = fs.readFileSync(file.path);
-      //WARNING
-      const response = await imagekit.upload({
-        file: fileBuffer,
-        fileName: file.filename,
-        folder: file.fieldname.startsWith("prof")
-          ? "/uploads/profile"
-          : "/uploads/gallery",
-      });
+    for (const file of uploadedFiles) {
+      let fileStream = null;
+      try {
+        fileStream = fs.createReadStream(file.path);
+        const response = await imagekit.upload({
+          file: fileStream,
+          fileName: file.filename,
+          folder: file.fieldname.startsWith("prof")
+            ? "/uploads/profile"
+            : "/uploads/gallery",
+        });
 
-      mediaLinks.push(response.url);
-      mediaTypes.push(file.mimetype.startsWith("video") ? "video" : "image");
-
-      fs.unlinkSync(file.path);
+        mediaLinks.push(response.url);
+        mediaTypes.push(file.mimetype.startsWith("video") ? "video" : "image");
+      } finally {
+        fileStream?.destroy();
+        if (file?.path) {
+          await fs.promises.unlink(file.path).catch(() => {});
+        }
+      }
     }
 
     const newPost = await Posts.create({
@@ -1049,6 +1089,11 @@ app.post("/posts", upload.array("media[]"), authenticate, async (req, res) => {
     distributeAnnouncementToAll(newPost);
     res.json(newPost);
   } catch (err) {
+    await Promise.all(
+      uploadedFiles.map((f) =>
+        f?.path ? fs.promises.unlink(f.path).catch(() => {}) : Promise.resolve(),
+      ),
+    );
     console.error("ImageKit upload error:", err);
     res.status(500).json({ error: "Failed to create post" });
   }
@@ -1121,14 +1166,14 @@ app.post("/post/commentsP",authenticate, async (req, res) => {
 
   const savedComment = await newComment.save();
   const [userpostFCM, commentedPost] = await Promise.all([
-    userModel.findOne({ username: to }, { fcmToken: 1 }).lean(),
+    userModel.findOne({ username: to }, { fcmToken: 1, webFcmTokens: 1 }).lean(),
     mongoose.isValidObjectId(postId)
       ? Posts.findById(postId, { mediaLinks: 1, mediaTypes: 1, description: 1 }).lean()
       : null,
   ]);
   notifyPostComment(from, to, comment, commentedPost, req.user.profileLink);
-  const token1 = userpostFCM?.fcmToken;
-  if (token1){
+  const commentPostTokens = getUserPushTokens(userpostFCM);
+  if (commentPostTokens.length){
     const postMedia = Array.isArray(commentedPost?.mediaLinks)
       ? commentedPost.mediaLinks.filter((u, i) => u && commentedPost.mediaTypes?.[i] !== "video")
       : [];
@@ -1137,7 +1182,7 @@ app.post("/post/commentsP",authenticate, async (req, res) => {
       : (req.user.profileLink ? [req.user.profileLink] : []);
     sendPushNotification(
           "msg",
-          token1, 
+          commentPostTokens, 
           `New insight on your post from ${from}`, 
           `${comment}`, 
           `https://${APP_URL}/modern/${from}`,
@@ -1280,14 +1325,14 @@ app.post("/comments/:commentId/like",authenticate, async (req, res) => {
     await comment.save();
     if(!alreadyLiked){
       const [savecommentuser, parentPost] = await Promise.all([
-        userModel.findOne({ username: from }, { fcmToken: 1 }).lean(),
+        userModel.findOne({ username: from }, { fcmToken: 1, webFcmTokens: 1 }).lean(),
         comment.postId
           ? Posts.findById(comment.postId, { mediaLinks: 1, mediaTypes: 1 }).lean()
           : null,
       ]);
-      const token3 = savecommentuser?.fcmToken;
+      const tokens3 = getUserPushTokens(savecommentuser);
       const message = comment.comment;
-      if (token3){
+      if (tokens3.length){
         const postMedia = Array.isArray(parentPost?.mediaLinks)
           ? parentPost.mediaLinks.filter((u, i) => u && parentPost.mediaTypes?.[i] !== "video")
           : [];
@@ -1296,7 +1341,7 @@ app.post("/comments/:commentId/like",authenticate, async (req, res) => {
           : (req.user.profileLink ? [req.user.profileLink] : []);
         sendPushNotification(
               "msg",
-              token3, 
+              tokens3, 
               `${username} ${additionalMsg}liked your comment on ${to}'s post` , 
               `${message}`, 
               `https://${APP_URL}/modern/${username}`,
@@ -1413,26 +1458,33 @@ app.post(
       const iconUrl = req.body?.iconUrl?.trim();
 
       if (!name) {
+        if (req.file?.path) {
+          await fs.promises.unlink(req.file.path).catch(() => {});
+        }
         return res.status(400).json({ error: "Group name is required" });
       }
 
       let finalIcon = iconUrl || null;
 
       if (req.file) {
+        let fileStream = null;
         try {
-          const fileData = fs.readFileSync(req.file.path);
-
+          fileStream = fs.createReadStream(req.file.path);
+          const ext = req.file.mimetype?.split("/")[1] || "png";
           const uploadResult = await imagekit.upload({
-            file: fileData,
-            fileName: `${name.replace(/\s+/g, "-")}-${Date.now()}.${req.file.mimetype.split("/")[1]}`,
+            file: fileStream,
+            fileName: `${name.replace(/\s+/g, "-")}-${Date.now()}.${ext}`,
             folder: "/groups",
           });
 
           finalIcon = uploadResult.url;
-
-          fs.unlinkSync(req.file.path);
         } catch (err) {
           console.error("ImageKit upload error:", err);
+        } finally {
+          fileStream?.destroy();
+          if (req.file?.path) {
+            await fs.promises.unlink(req.file.path).catch(() => {});
+          }
         }
       }
 
@@ -1585,15 +1637,15 @@ app.post("/upload-image", upload.single("image"), async (req, res) => {
       .status(400)
       .json({ success: false, message: "No file uploaded" });
 
+  let fileStream = null;
   try {
+    fileStream = fs.createReadStream(req.file.path);
     const result = await imagekit.upload({
-      file: fs.readFileSync(req.file.path),
+      file: fileStream,
       fileName: req.file.filename,
       folder: "/chat-images",
       useUniqueFileName: true,
     });
-
-    fs.unlinkSync(req.file.path);
 
     res.json({ success: true, url: result.url });
   } catch (err) {
@@ -1601,6 +1653,11 @@ app.post("/upload-image", upload.single("image"), async (req, res) => {
     res
       .status(500)
       .json({ success: false, message: err.message || "Upload failed" });
+  } finally {
+    fileStream?.destroy();
+    if (req.file?.path) {
+      await fs.promises.unlink(req.file.path).catch(() => {});
+    }
   }
 });
 
@@ -1668,14 +1725,74 @@ app.get("/about", (req, res) => {
 
  
 app.post("/fcmTokenUpdater", authenticate, async (req, res) => {
-  const { token } = req.body;
+  const rawToken = typeof req.body?.token === "string" ? req.body.token.trim() : "";
+  const platform = typeof req.body?.platform === "string" ? req.body.platform.trim().slice(0, 32) : "android-app";
+  const standalone = Boolean(req.body?.standalone);
   const username = req.user.username.trim();
-  const date = new Date(Date.now());
+  const now = new Date();
+
+  if (!rawToken || rawToken === "null" || rawToken === "undefined") {
+    return res.status(400).json({ success: false, message: "Invalid FCM token" });
+  }
+
   try {
-    await userModel.findOneAndUpdate({ username }, { fcmToken: token, lastSeen: date });
-    res.json({ success: true });
+    const isWebToken = platform === "ios-pwa" || platform === "web" || platform.startsWith("web-");
+    if (!isWebToken) {
+      await userModel.findOneAndUpdate(
+        { username },
+        {
+          $set: { fcmToken: rawToken, lastSeen: now },
+        }
+      );
+      return res.json({ success: true, platform: "android-app" });
+    }
+
+    const user = await userModel.findOne({ username }, { fcmToken: 1, webFcmTokens: 1, pushDevices: 1 }).lean();
+    const existingWeb = Array.isArray(user?.webFcmTokens) ? user.webFcmTokens.filter((t) => t && t !== rawToken) : [];
+    const nextWeb = [rawToken, ...existingWeb].slice(0, 6);
+
+    const existingDevices = Array.isArray(user?.pushDevices)
+      ? user.pushDevices.filter((d) => d && d.token && d.token !== rawToken && nextWeb.includes(d.token))
+      : [];
+    const nextDevices = [{ token: rawToken, platform, standalone, updatedAt: now }, ...existingDevices].slice(0, 6);
+
+    const updateSet = {
+      webFcmTokens: nextWeb,
+      pushDevices: nextDevices,
+      lastSeen: now,
+    };
+    if (!user?.fcmToken) {
+      updateSet.fcmToken = rawToken;
+    }
+
+    await userModel.findOneAndUpdate({ username }, { $set: updateSet });
+    return res.json({ success: true, platform, totalWebDevices: nextWeb.length });
   } catch (error) {
     console.error("FCM token update error:", error);
+    return res.status(500).json({ success: false });
+  }
+});
+
+app.post("/api/push/unsubscribe", authenticate, async (req, res) => {
+  const rawToken = typeof req.body?.token === "string" ? req.body.token.trim() : "";
+  const username = req.user.username.trim();
+  if (!rawToken) return res.json({ success: true });
+
+  try {
+    const user = await userModel.findOne({ username }, { fcmToken: 1 }).lean();
+    const updateOps = {
+      $pull: {
+        webFcmTokens: rawToken,
+        pushDevices: { token: rawToken },
+      },
+    };
+    if (user?.fcmToken === rawToken) {
+      updateOps.$set = { fcmToken: null };
+    }
+    await userModel.updateOne({ username }, updateOps);
+    res.json({ success: true });
+  } catch (error) {
+    console.error("FCM unsubscribe error:", error);
     res.status(500).json({ success: false });
   }
 });

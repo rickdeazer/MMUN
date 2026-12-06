@@ -49,20 +49,97 @@ function normalizeImages(images, appUrl = process.env.PRODUCTION_URL) {
     return result;
 }
 
+function getFirebasePublicConfig() {
+    let projectId = String(process.env.FIREBASE_PROJECT_ID || "").trim();
+    if (!projectId && process.env.FIREBASE_SERVICE_ACCOUNT) {
+        try {
+            const parsed = JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT);
+            projectId = String(parsed?.project_id || "").trim();
+        } catch {
+            // ignore invalid service account json here
+        }
+    }
+
+    const firebaseConfig = {
+        apiKey: String(process.env.FIREBASE_API_KEY || "").trim(),
+        authDomain: String(process.env.FIREBASE_AUTH_DOMAIN || "").trim() || (projectId ? `${projectId}.firebaseapp.com` : ""),
+        projectId,
+        storageBucket: String(process.env.FIREBASE_STORAGE_BUCKET || "").trim() || (projectId ? `${projectId}.appspot.com` : ""),
+        messagingSenderId: String(process.env.FIREBASE_MESSAGING_SENDER_ID || "").trim(),
+        appId: String(process.env.FIREBASE_APP_ID || "").trim(),
+    };
+
+    const vapidKey = String(process.env.FIREBASE_VAPID_KEY || "").trim();
+    const configured = Boolean(
+        firebaseConfig.apiKey &&
+        firebaseConfig.projectId &&
+        firebaseConfig.messagingSenderId &&
+        firebaseConfig.appId &&
+        vapidKey
+    );
+
+    return {
+        configured,
+        firebaseConfig,
+        vapidKey,
+    };
+}
+
+function getUserPushTokens(userDoc) {
+    if (!userDoc) return [];
+    const raw = [];
+    if (typeof userDoc === "string") {
+        raw.push(userDoc);
+    } else {
+        if (typeof userDoc.fcmToken === "string") raw.push(userDoc.fcmToken);
+        if (Array.isArray(userDoc.webFcmTokens)) raw.push(...userDoc.webFcmTokens);
+    }
+    const seen = new Set();
+    const out = [];
+    for (const item of raw) {
+        if (typeof item !== "string") continue;
+        const clean = item.trim();
+        if (!clean || clean === "null" || clean === "undefined" || seen.has(clean)) continue;
+        seen.add(clean);
+        out.push(clean);
+    }
+    return out;
+}
+
 function buildNotificationMessage(type, title, message, redirectUrl = "", isHeadsUp = false, images = []) {
     const imageList = normalizeImages(images);
+    const baseUrl = process.env.PRODUCTION_URL
+        ? `https://${String(process.env.PRODUCTION_URL).replace(/^https?:\/\//, "").replace(/\/$/, "")}`
+        : "";
+    const resolvedLink = redirectUrl
+        ? (/^https?:\/\//i.test(String(redirectUrl))
+            ? String(redirectUrl)
+            : baseUrl
+                ? `${baseUrl}${String(redirectUrl).startsWith("/") ? "" : "/"}${String(redirectUrl)}`
+                : String(redirectUrl))
+        : (baseUrl ? `${baseUrl}/notics` : "/notics");
+
     return {
         data: {
             type: String(type),
             title: String(title),
             message: String(message),
-            targetUrl: String(redirectUrl || ""),
+            targetUrl: String(resolvedLink || "/notics"),
             priority: String(Boolean(isHeadsUp)),
             imageUrl: imageList.length > 0 ? imageList[0] : "",
             images: JSON.stringify(imageList)
         },
         android: {
             priority: isHeadsUp ? "high" : "normal"
+        },
+        webpush: {
+            headers: {
+                Urgency: isHeadsUp ? "high" : "normal",
+                TTL: "86400"
+            },
+            fcmOptions: {
+                link: resolvedLink || "/notics"
+            }
         }
     };
 }
@@ -70,36 +147,67 @@ function buildNotificationMessage(type, title, message, redirectUrl = "", isHead
 async function pruneStaleTokens(staleTokens) {
     if (!staleTokens || !staleTokens.length) return;
     try {
-        await userModel.updateMany(
-            { fcmToken: { $in: staleTokens } },
-            { $set: { fcmToken: null } }
-        );
+        await Promise.all([
+            userModel.updateMany(
+                { fcmToken: { $in: staleTokens } },
+                { $set: { fcmToken: null } }
+            ),
+            userModel.updateMany(
+                { webFcmTokens: { $in: staleTokens } },
+                {
+                    $pull: {
+                        webFcmTokens: { $in: staleTokens },
+                        pushDevices: { token: { $in: staleTokens } },
+                    },
+                }
+            ),
+        ]);
     } catch (err) {
         console.warn("FCM stale token cleanup error:", err.message);
     }
 }
 
 /**
- * 🚀 PRODUCTION MMUN NOTIFICATION ENGINE (Data-Only Version)
- * Wakes the app's background service to handle custom logic (Calls vs. Msgs).
- * 
+ * 🚀 PRODUCTION MMUN NOTIFICATION ENGINE (Data-Only + WebPush APNs-Ready)
+ * Wakes Android's background service AND triggers Web/iOS Service Worker showNotification().
+ *
  * @param {string} type - "call" (Full-screen/Ringtone) or "msg" (Standard)
- * @param {string} deviceToken - Target FCM token
+ * @param {string|string[]} deviceToken - Target FCM token or array of tokens
  * @param {string} title - Heading
  * @param {string} message - Body
- * @param {string} [redirectUrl=""] - WebView link (Optional)
+ * @param {string} [redirectUrl=""] - Target link (Optional)
  * @param {boolean} [isHeadsUp=false] - High priority flag
  * @param {string|string[]} [images=[]] - Single image URL string OR array of image URL strings
  */
 async function sendPushNotification(type, deviceToken, title, message, redirectUrl = "", isHeadsUp = false, images = []) {
-    if (!firebaseReady) {
-        return false;
-    }
-    const token = typeof deviceToken === 'string' ? deviceToken.trim() : "";
-    if (!token || !title || !message) {
+    if (!firebaseReady || !title || !message) {
         return false;
     }
 
+    const tokenList = Array.isArray(deviceToken)
+        ? getUserPushTokens({ webFcmTokens: deviceToken })
+        : (typeof deviceToken === "string" && deviceToken.trim() && deviceToken.trim() !== "null" && deviceToken.trim() !== "undefined"
+            ? [deviceToken.trim()]
+            : []);
+
+    if (!tokenList.length) {
+        return false;
+    }
+
+    if (tokenList.length > 1) {
+        const res = await sendBatchPushNotification({
+            type,
+            tokens: tokenList,
+            title,
+            message,
+            redirectUrl,
+            isHeadsUp,
+            images,
+        });
+        return res.sentCount > 0;
+    }
+
+    const token = tokenList[0];
     const basePayload = buildNotificationMessage(type, title, message, redirectUrl, isHeadsUp, images);
     const payload = { token, ...basePayload };
 
@@ -138,7 +246,7 @@ async function sendBatchPushNotification({
     for (const raw of tokens) {
         if (typeof raw !== 'string') continue;
         const t = raw.trim();
-        if (t && !seen.has(t)) {
+        if (t && t !== "null" && t !== "undefined" && !seen.has(t)) {
             seen.add(t);
             uniqueTokens.push(t);
         }
@@ -190,7 +298,13 @@ async function sendBatchPushNotification({
     };
 }
 
-export { sendPushNotification, sendBatchPushNotification, normalizeImages };
+export {
+    sendPushNotification,
+    sendBatchPushNotification,
+    normalizeImages,
+    getUserPushTokens,
+    getFirebasePublicConfig,
+};
 /*
 STRUCTURE:
 

@@ -222,6 +222,7 @@
     composerMode: null, // null | "choice" | "job" | "item"
     applyDrawerJobId: null,
     dealDrawerItemId: null,
+    expandedCardIds: new Set(),
     jobDraftImg: "",
     jobFile: null,
     itemDraftImg: "",
@@ -779,9 +780,12 @@
         const isSaved = state.savedJobIds.has(job.id);
         const dl = _formatDeadline(job.deadline);
         const skillsLine = (job.skills || []).slice(0, 3).join(" · ");
+        const profileName = job.owner || job.company;
+        const cardKey = `job:${job.id}`;
+        const isExpanded = state.expandedCardIds.has(cardKey);
 
         return `
-          <article class="opp-card" data-job-id="${_esc(job.id)}">
+          <article class="opp-card ${isExpanded ? "is-expanded" : ""}" data-job-id="${_esc(job.id)}" data-card-key="${_esc(cardKey)}">
             ${_mediaMarkup(job.image, job.title, "work_outline", `${job.company} · ${job.type}`)}
             <div class="opp-body">
               <div class="opp-meta-line">
@@ -793,19 +797,26 @@
 
               <h3 class="opp-title">${_esc(job.title)}</h3>
               <div class="opp-price-line">${_esc(job.pay)}</div>
-              <p class="opp-desc">${_esc(job.description)}</p>
 
               <div class="opp-poster-row">
                 <div class="opp-poster-id">
-                  <img class="opp-poster-avatar" src="${_esc(job.avatar || "/mediafiles/defaultProfile.png")}" alt="${_esc(job.company)}" onerror="this.onerror=null;this.src='/mediafiles/defaultProfile.png';" />
-                  <span class="opp-poster-name">${_esc(job.company)}</span>
+                  <img class="opp-poster-avatar mmun-profile-link" data-profile-user="${_esc(profileName)}" src="${_esc(job.avatar || "/mediafiles/defaultProfile.png")}" alt="${_esc(job.company)}" onerror="this.onerror=null;this.src='/mediafiles/defaultProfile.png';" />
+                  <span class="opp-poster-name mmun-profile-link" data-profile-user="${_esc(profileName)}">${_esc(job.company)}</span>
                 </div>
                 <span>${_esc(job.postedLabel)}</span>
               </div>
 
-              <div class="opp-specs-row">
-                <span>${job.applicants} applicants</span>
-                <span class="${dl.soon ? "opp-deadline-soon" : ""}">Due ${_esc(dl.text)}</span>
+              <button type="button" class="opp-details-toggle" data-toggle-opp-details="${_esc(cardKey)}" aria-expanded="${isExpanded}">
+                <span>${isExpanded ? "Hide Details" : "Details"}</span>
+                <span class="opp-details-chevron" aria-hidden="true">${isExpanded ? "▴" : "▾"}</span>
+              </button>
+
+              <div class="opp-details-extra">
+                <p class="opp-desc">${_esc(job.description)}</p>
+                <div class="opp-specs-row">
+                  <span>${job.applicants} applicants</span>
+                  <span class="${dl.soon ? "opp-deadline-soon" : ""}">Due ${_esc(dl.text)}</span>
+                </div>
               </div>
 
               <div class="opp-footer">
@@ -849,7 +860,7 @@
       <div class="jobs-panel-head">
         <div>
           <h2 class="jobs-panel-title">${isWanted ? "Make an Offer" : "Contact Seller"} · ${_esc(item.title)}</h2>
-          <p class="jobs-panel-sub">Posted by @${_esc(item.seller)} · Meetup zone: ${_esc(item.location)} · ${_formatKsh(item.price)}</p>
+          <p class="jobs-panel-sub">Posted by <span class="mmun-profile-link" data-profile-user="${_esc(item.seller)}">@${_esc(item.seller)}</span> · Meetup: ${_esc(item.location)} · ${_formatKsh(item.price)}</p>
         </div>
         <button type="button" class="jobs-icon-close" data-close-deal-drawer aria-label="Close offer drawer">
           <span class="material-symbols-outlined">close</span>
@@ -865,7 +876,7 @@
           <input id="offerSpotInput" type="text" class="jobs-input" value="${_esc(item.location)}" />
         </div>
         <div class="jobs-field jobs-field-span2">
-          <label for="offerMsgInput" class="jobs-field-label">Message to @${_esc(item.seller)} *</label>
+          <label for="offerMsgInput" class="jobs-field-label">Message to <span class="mmun-profile-link" data-profile-user="${_esc(item.seller)}">@${_esc(item.seller)}</span> *</label>
           <textarea id="offerMsgInput" class="jobs-textarea" rows="2" placeholder="${isWanted ? "Share item specs, condition, and when you can meet for inspection..." : "Ask about availability, inspection time, or negotiable price..."}" required></textarea>
         </div>
         <div class="jobs-form-footer jobs-field-span2">
@@ -931,9 +942,11 @@
         const iconName = isWanted ? "search_check" : isService ? "build" : "shopping_bag";
         const priceNote = isWanted ? "max budget" : isService ? "starting rate" : item.negotiable ? "negotiable" : "fixed price";
         const existingOffer = state.offersLog[item.id];
+        const cardKey = `mabs:${item.id}`;
+        const isExpanded = state.expandedCardIds.has(cardKey);
 
         return `
-          <article class="opp-card" data-mabs-id="${_esc(item.id)}">
+          <article class="opp-card ${isExpanded ? "is-expanded" : ""}" data-mabs-id="${_esc(item.id)}" data-card-key="${_esc(cardKey)}">
             ${_mediaMarkup(item.image, item.title, iconName, `${item.intent} · ${item.category}`)}
             <div class="opp-body">
               <div class="opp-meta-line">
@@ -948,19 +961,26 @@
               <div class="opp-price-line">
                 ${_formatKsh(item.price)}<span class="opp-price-note">${_esc(priceNote)}</span>
               </div>
-              <p class="opp-desc">${_esc(item.description)}</p>
 
               <div class="opp-poster-row">
                 <div class="opp-poster-id">
-                  <img class="opp-poster-avatar" src="${_esc(item.avatar || "/mediafiles/defaultProfile.png")}" alt="${_esc(item.seller)}" onerror="this.onerror=null;this.src='/mediafiles/defaultProfile.png';" />
-                  <span class="opp-poster-name">@${_esc(item.seller)}</span>
+                  <img class="opp-poster-avatar mmun-profile-link" data-profile-user="${_esc(item.seller)}" src="${_esc(item.avatar || "/mediafiles/defaultProfile.png")}" alt="${_esc(item.seller)}" onerror="this.onerror=null;this.src='/mediafiles/defaultProfile.png';" />
+                  <span class="opp-poster-name mmun-profile-link" data-profile-user="${_esc(item.seller)}">@${_esc(item.seller)}</span>
                 </div>
                 <span>${item.tradesCount} trades${item.verified ? " · Verified" : ""}</span>
               </div>
 
-              <div class="opp-specs-row">
-                <span>Meetup: ${_esc(item.location)}</span>
-                <span>${existingOffer ? "Inquiry Sent ✓" : _esc(item.status)}</span>
+              <button type="button" class="opp-details-toggle" data-toggle-opp-details="${_esc(cardKey)}" aria-expanded="${isExpanded}">
+                <span>${isExpanded ? "Hide Details" : "Details"}</span>
+                <span class="opp-details-chevron" aria-hidden="true">${isExpanded ? "▴" : "▾"}</span>
+              </button>
+
+              <div class="opp-details-extra">
+                <p class="opp-desc">${_esc(item.description)}</p>
+                <div class="opp-specs-row">
+                  <span>Meetup: ${_esc(item.location)}</span>
+                  <span>${existingOffer ? "Inquiry Sent ✓" : _esc(item.status)}</span>
+                </div>
               </div>
 
               <div class="opp-footer">
@@ -999,8 +1019,10 @@
             const job = state.jobs.find((j) => j.id === app.jobId);
             if (!job) return "";
             const dl = _formatDeadline(job.deadline);
+            const cardKey = `app:${job.id}`;
+            const isExpanded = state.expandedCardIds.has(cardKey);
             return `
-              <article class="opp-card">
+              <article class="opp-card ${isExpanded ? "is-expanded" : ""}" data-card-key="${_esc(cardKey)}">
                 <div class="opp-body">
                   <div class="opp-meta-line">
                     <span class="opp-meta-accent">${_esc(app.status)}</span>
@@ -1008,11 +1030,17 @@
                     <span>Applied ${_esc(app.appliedAt)}</span>
                   </div>
                   <h3 class="opp-title">${_esc(job.title)}</h3>
-                  <div class="opp-price-line">${_esc(job.company)} <span class="opp-price-note">${_esc(job.pay)}</span></div>
-                  <p class="opp-desc">${_esc(app.note || job.description)}</p>
-                  <div class="opp-specs-row">
-                    <span>${job.applicants} applicants</span>
-                    <span class="${dl.soon ? "opp-deadline-soon" : ""}">Due ${_esc(dl.text)}</span>
+                  <div class="opp-price-line"><span class="mmun-profile-link" data-profile-user="${_esc(job.owner || job.company)}">${_esc(job.company)}</span> <span class="opp-price-note">${_esc(job.pay)}</span></div>
+                  <button type="button" class="opp-details-toggle" data-toggle-opp-details="${_esc(cardKey)}" aria-expanded="${isExpanded}">
+                    <span>${isExpanded ? "Hide Details" : "Details"}</span>
+                    <span class="opp-details-chevron" aria-hidden="true">${isExpanded ? "▴" : "▾"}</span>
+                  </button>
+                  <div class="opp-details-extra">
+                    <p class="opp-desc">${_esc(app.note || job.description)}</p>
+                    <div class="opp-specs-row">
+                      <span>${job.applicants} applicants</span>
+                      <span class="${dl.soon ? "opp-deadline-soon" : ""}">Due ${_esc(dl.text)}</span>
+                    </div>
                   </div>
                   <div class="opp-footer">
                     <button type="button" class="jobs-ghost-btn" data-withdraw-app="${_esc(job.id)}">Withdraw</button>
@@ -1030,31 +1058,40 @@
         itemsEl.innerHTML = `<div class="jobs-empty-card"><strong>No interested items yet</strong><span>Tap Interest on any MABS item or service to keep track of it here.</span></div>`;
       } else {
         itemsEl.innerHTML = watched
-          .map(
-            (item) => `
-            <article class="opp-card">
+          .map((item) => {
+            const cardKey = `watch:${item.id}`;
+            const isExpanded = state.expandedCardIds.has(cardKey);
+            return `
+            <article class="opp-card ${isExpanded ? "is-expanded" : ""}" data-card-key="${_esc(cardKey)}">
               ${_mediaMarkup(item.image, item.title, "shopping_bag", item.category)}
               <div class="opp-body">
                 <div class="opp-meta-line">
                   <span class="opp-meta-accent">Watching</span>
                   <span aria-hidden="true">·</span>
-                  <span>@${_esc(item.seller)}</span>
+                  <span class="mmun-profile-link" data-profile-user="${_esc(item.seller)}">@${_esc(item.seller)}</span>
                   <span aria-hidden="true">·</span>
                   <span>${item.tradesCount} trades</span>
                 </div>
                 <h3 class="opp-title">${_esc(item.title)}</h3>
                 <div class="opp-price-line">${_formatKsh(item.price)}</div>
-                <div class="opp-specs-row">
-                  <span>Meetup: ${_esc(item.location)}</span>
-                  <span>${_esc(item.status)}</span>
+                <button type="button" class="opp-details-toggle" data-toggle-opp-details="${_esc(cardKey)}" aria-expanded="${isExpanded}">
+                  <span>${isExpanded ? "Hide Details" : "Details"}</span>
+                  <span class="opp-details-chevron" aria-hidden="true">${isExpanded ? "▴" : "▾"}</span>
+                </button>
+                <div class="opp-details-extra">
+                  <p class="opp-desc">${_esc(item.description)}</p>
+                  <div class="opp-specs-row">
+                    <span>Meetup: ${_esc(item.location)}</span>
+                    <span>${_esc(item.status)}</span>
+                  </div>
                 </div>
                 <div class="opp-footer">
                   <a href="/chats?user=${encodeURIComponent(item.seller)}" class="jobs-primary-btn" style="text-decoration:none;">Message Seller</a>
                   <button type="button" class="jobs-ghost-btn" data-toggle-interest="${_esc(item.id)}">Remove</button>
                 </div>
               </div>
-            </article>`
-          )
+            </article>`;
+          })
           .join("");
       }
     }
@@ -1068,17 +1105,25 @@
         savedEl.innerHTML = savedJobs
           .map((job) => {
             const isApplied = appliedIds.has(job.id);
+            const cardKey = `saved:${job.id}`;
+            const isExpanded = state.expandedCardIds.has(cardKey);
             return `
-              <article class="opp-card">
+              <article class="opp-card ${isExpanded ? "is-expanded" : ""}" data-card-key="${_esc(cardKey)}">
                 <div class="opp-body">
                   <div class="opp-meta-line">
                     <span class="opp-meta-accent">${_esc(job.type)}</span>
                     <span aria-hidden="true">·</span>
-                    <span>${_esc(job.company)}</span>
+                    <span class="mmun-profile-link" data-profile-user="${_esc(job.owner || job.company)}">${_esc(job.company)}</span>
                   </div>
                   <h3 class="opp-title">${_esc(job.title)}</h3>
                   <div class="opp-price-line">${_esc(job.pay)}</div>
-                  <p class="opp-desc">${_esc(job.description)}</p>
+                  <button type="button" class="opp-details-toggle" data-toggle-opp-details="${_esc(cardKey)}" aria-expanded="${isExpanded}">
+                    <span>${isExpanded ? "Hide Details" : "Details"}</span>
+                    <span class="opp-details-chevron" aria-hidden="true">${isExpanded ? "▴" : "▾"}</span>
+                  </button>
+                  <div class="opp-details-extra">
+                    <p class="opp-desc">${_esc(job.description)}</p>
+                  </div>
                   <div class="opp-footer">
                     <button type="button" class="jobs-primary-btn ${isApplied ? "is-done" : ""}" data-jump-apply="${_esc(job.id)}" ${isApplied ? "disabled" : ""}>
                       ${isApplied ? "Applied ✓" : "Apply Now"}
@@ -1103,14 +1148,16 @@
           .map(({ kind, item }) => {
             const label = kind === "job" ? `${item.type} · ${item.company}` : `${item.intent} · ${item.category}`;
             const stat = item.closed ? "Closed / Sold" : "Active";
+            const cardKey = `mine:${kind}:${item.id}`;
+            const isExpanded = state.expandedCardIds.has(cardKey);
             const inboxHtml =
               kind === "job" && Array.isArray(item.receivedApplications) && item.receivedApplications.length
-                ? `<div class="opp-specs-row"><span>${item.receivedApplications.length} application(s)</span><span>Latest: @${_esc(item.receivedApplications[0].applicant)} (${_esc(item.receivedApplications[0].contact)})</span></div>`
+                ? `<div class="opp-specs-row"><span>${item.receivedApplications.length} application(s)</span><span>Latest: <span class="mmun-profile-link" data-profile-user="${_esc(item.receivedApplications[0].applicant)}">@${_esc(item.receivedApplications[0].applicant)}</span> (${_esc(item.receivedApplications[0].contact)})</span></div>`
                 : kind === "mabs" && Array.isArray(item.receivedOffers) && item.receivedOffers.length
-                  ? `<div class="opp-specs-row"><span>${item.receivedOffers.length} offer(s)</span><span>Latest: @${_esc(item.receivedOffers[0].buyer)} · ${_formatKsh(item.receivedOffers[0].amount)}</span></div>`
+                  ? `<div class="opp-specs-row"><span>${item.receivedOffers.length} offer(s)</span><span>Latest: <span class="mmun-profile-link" data-profile-user="${_esc(item.receivedOffers[0].buyer)}">@${_esc(item.receivedOffers[0].buyer)}</span> · ${_formatKsh(item.receivedOffers[0].amount)}</span></div>`
                   : "";
             return `
-              <article class="opp-card">
+              <article class="opp-card ${isExpanded ? "is-expanded" : ""}" data-card-key="${_esc(cardKey)}">
                 <div class="opp-body">
                   <div class="opp-meta-line">
                     <span class="opp-meta-accent">${_esc(stat)}</span>
@@ -1119,8 +1166,14 @@
                   </div>
                   <h3 class="opp-title">${_esc(item.title)}</h3>
                   <div class="opp-price-line">${kind === "job" ? _esc(item.pay) : _formatKsh(item.price)}</div>
-                  <p class="opp-desc">${_esc(item.description)}</p>
-                  ${inboxHtml}
+                  <button type="button" class="opp-details-toggle" data-toggle-opp-details="${_esc(cardKey)}" aria-expanded="${isExpanded}">
+                    <span>${isExpanded ? "Hide Details" : "Details"}</span>
+                    <span class="opp-details-chevron" aria-hidden="true">${isExpanded ? "▴" : "▾"}</span>
+                  </button>
+                  <div class="opp-details-extra">
+                    <p class="opp-desc">${_esc(item.description)}</p>
+                    ${inboxHtml}
+                  </div>
                   <div class="opp-footer">
                     <button type="button" class="jobs-ghost-btn" data-toggle-close-listing="${_esc(item.id)}" data-listing-kind="${kind}">
                       ${item.closed ? "Reopen" : kind === "job" ? "Mark Closed" : "Mark Sold"}
@@ -1307,6 +1360,25 @@
       const subTabBtn = e.target.closest("[data-subtab]");
       if (subTabBtn) {
         switchSubTab(subTabBtn.dataset.subtab);
+        return;
+      }
+
+      const toggleDetailsBtn = e.target.closest("[data-toggle-opp-details]");
+      if (toggleDetailsBtn) {
+        const cardKey = toggleDetailsBtn.dataset.toggleOppDetails;
+        const card = toggleDetailsBtn.closest(".opp-card");
+        const nextOpen = !state.expandedCardIds.has(cardKey);
+        if (nextOpen) {
+          state.expandedCardIds.add(cardKey);
+        } else {
+          state.expandedCardIds.delete(cardKey);
+        }
+        if (card) card.classList.toggle("is-expanded", nextOpen);
+        toggleDetailsBtn.setAttribute("aria-expanded", String(nextOpen));
+        const lbl = toggleDetailsBtn.querySelector("span:first-child");
+        const chv = toggleDetailsBtn.querySelector(".opp-details-chevron");
+        if (lbl) lbl.textContent = nextOpen ? "Hide Details" : "Details";
+        if (chv) chv.textContent = nextOpen ? "▴" : "▾";
         return;
       }
 
@@ -1647,11 +1719,36 @@
     // Inputs & Selects
     document.getElementById("itemIntentSelect")?.addEventListener("change", _syncItemComposerIntent);
 
-    document.getElementById("jobSearchInput")?.addEventListener("input", (e) => {
+    const jobSearchEl = document.getElementById("jobSearchInput");
+    jobSearchEl?.addEventListener("input", (e) => {
       state.filters.jobQuery = e.target.value;
       document.getElementById("clearJobSearch")?.classList.toggle("hidden", !e.target.value.trim());
       renderJobs();
     });
+    if (window.MMUNSearchSuggest && jobSearchEl) {
+      window.MMUNSearchSuggest.attach({
+        input: jobSearchEl,
+        getSuggestions: () => {
+          const items = [];
+          state.jobs.filter((j) => !j.closed).forEach((j) => {
+            if (j.title) items.push({ label: j.title, value: j.title, meta: j.type || "Role", icon: "work" });
+            if (j.company) items.push({ label: j.company, value: j.company, meta: j.location || "Organizer", icon: "business" });
+            (j.skills || []).slice(0, 2).forEach((s) => {
+              items.push({ label: s, value: s, meta: "Skill", icon: "code" });
+            });
+          });
+          ["Attachment", "Internship", "Remote", "Campus Gig"].forEach((t) => {
+            items.push({ label: t, value: t, meta: "Type", icon: "tune" });
+          });
+          return items;
+        },
+        onSelect: (item) => {
+          state.filters.jobQuery = item.value;
+          document.getElementById("clearJobSearch")?.classList.toggle("hidden", !item.value.trim());
+          renderJobs();
+        },
+      });
+    }
 
     document.getElementById("jobTypeFilter")?.addEventListener("change", (e) => {
       state.filters.jobType = e.target.value;
@@ -1663,11 +1760,34 @@
       renderJobs();
     });
 
-    document.getElementById("mabsSearchInput")?.addEventListener("input", (e) => {
+    const mabsSearchEl = document.getElementById("mabsSearchInput");
+    mabsSearchEl?.addEventListener("input", (e) => {
       state.filters.mabsQuery = e.target.value;
       document.getElementById("clearMabsSearch")?.classList.toggle("hidden", !e.target.value.trim());
       renderMabs();
     });
+    if (window.MMUNSearchSuggest && mabsSearchEl) {
+      window.MMUNSearchSuggest.attach({
+        input: mabsSearchEl,
+        getSuggestions: () => {
+          const items = [];
+          state.mabs.filter((m) => !m.closed).forEach((m) => {
+            if (m.title) items.push({ label: m.title, value: m.title, meta: _formatKsh(m.price), icon: "storefront" });
+            if (m.location) items.push({ label: m.location, value: m.location, meta: "Meetup", icon: "location_on" });
+            if (m.category) items.push({ label: m.category, value: m.category, meta: m.intent || "MABS", icon: "category" });
+          });
+          ["Laptop", "Calculator", "Books", "Wanted", "Service"].forEach((t) => {
+            items.push({ label: t, value: t, meta: "Popular", icon: "trending_up" });
+          });
+          return items;
+        },
+        onSelect: (item) => {
+          state.filters.mabsQuery = item.value;
+          document.getElementById("clearMabsSearch")?.classList.toggle("hidden", !item.value.trim());
+          renderMabs();
+        },
+      });
+    }
 
     document.getElementById("mabsCategoryFilter")?.addEventListener("change", (e) => {
       state.filters.mabsCategory = e.target.value;

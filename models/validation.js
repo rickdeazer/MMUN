@@ -76,9 +76,14 @@ const validateUser = async (req, res) => {
   if (!passwordConfirm) errors.push("You must confirm your password");
   else if (password !== passwordConfirm) errors.push("Passwords do not match");
 
-  if (errors.length) return res.render("index", { errors });
-
   const reqFile = req.file;
+  if (errors.length) {
+    if (reqFile?.path) {
+      await fs.promises.unlink(reqFile.path).catch(() => {});
+    }
+    return res.render("index", { errors });
+  }
+
   let profileLink = "/mediafiles/defaultProfile.png";
 
   try {
@@ -87,6 +92,9 @@ const validateUser = async (req, res) => {
       $or: [{ username }, { email }],
     });
     if (existingUser) {
+      if (reqFile?.path) {
+        await fs.promises.unlink(reqFile.path).catch(() => {});
+      }
       const dupMsg =
         existingUser.email === email
           ? "An account with this email already exists"
@@ -94,20 +102,23 @@ const validateUser = async (req, res) => {
       return res.render("index", { errors: [dupMsg] });
     }
     if (reqFile) {
+      let fileStream = null;
       try {
-        const buffer = await fs.promises.readFile(reqFile.path);
-
+        fileStream = fs.createReadStream(reqFile.path);
         const uploadRes = await imagekit.upload({
-          file: buffer,
+          file: fileStream,
           fileName: reqFile.filename,
           folder: "/uploads/profile",
         });
 
         profileLink = uploadRes.url;
-        fs.unlinkSync(reqFile.path);
       } catch (uploadErr) {
-        fs.unlinkSync(reqFile.path);
         return res.render("index", { errors: ["Profile photo upload failed. Please try again."] });
+      } finally {
+        fileStream?.destroy();
+        if (reqFile.path) {
+          await fs.promises.unlink(reqFile.path).catch(() => {});
+        }
       }
     }
     await userModel.create({

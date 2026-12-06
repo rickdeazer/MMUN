@@ -14,6 +14,21 @@ const userSchema = new mongoose.Schema(
       type: String,
       default: null,
     },
+    webFcmTokens: {
+      type: [String],
+      default: [],
+    },
+    pushDevices: {
+      type: [
+        {
+          token: { type: String, required: true },
+          platform: { type: String, default: "web" },
+          standalone: { type: Boolean, default: false },
+          updatedAt: { type: Date, default: Date.now },
+        },
+      ],
+      default: [],
+    },
     password: {
       type: String,
       required: true,
@@ -43,6 +58,10 @@ const userSchema = new mongoose.Schema(
     },
     gallaryLinks: {
       type: String,
+    },
+    profileImages: {
+      type: [String],
+      default: [],
     },
     profileLink: {
       type: String,
@@ -132,6 +151,13 @@ userSchema.index(
   {
     name: "fcm_marketing_eligible",
     partialFilterExpression: { fcmToken: { $type: "string" } },
+  }
+);
+userSchema.index(
+  { webFcmTokens: 1 },
+  {
+    name: "web_fcm_tokens_idx",
+    partialFilterExpression: { "webFcmTokens.0": { $exists: true } },
   }
 );
 const applicationSchema = new mongoose.Schema(
@@ -226,7 +252,7 @@ const noticsSchema = new mongoose.Schema(
     mediaImage: { type: String, default: "" },
     targetType: {
       type: String,
-      enum: ["arena", "nounce", "timetable", "post", "profile", "chat", "notics", "interest"],
+      enum: ["arena", "nounce", "timetable", "post", "profile", "chat", "notics", "interest", "tmt"],
       default: "notics",
     },
     targetId: { type: String, default: "" },
@@ -744,6 +770,104 @@ const mabsListingSchema = new mongoose.Schema(
 mabsListingSchema.index({ closed: 1, createdAt: -1 }, { name: "mabs_closed_created" });
 const MabsListing = mongoose.model("MabsListing", mabsListingSchema);
 
+const tmtRequestSubSchema = new mongoose.Schema(
+  {
+    requester: { type: String, required: true, trim: true },
+    requesterAvatar: { type: String, default: "/mediafiles/defaultProfile.png" },
+    message: { type: String, trim: true, maxlength: 400, default: "" },
+    status: {
+      type: String,
+      enum: ["pending", "accepted", "declined"],
+      default: "pending",
+    },
+    createdAt: { type: Date, default: Date.now },
+  },
+  { _id: true },
+);
+
+const tmtPostSchema = new mongoose.Schema(
+  {
+    mode: {
+      type: String,
+      enum: ["tmt", "tyt"],
+      default: "tmt",
+      index: true,
+    },
+    destination: {
+      type: String,
+      trim: true,
+      required: true,
+      maxlength: 60,
+    },
+    customDestination: {
+      type: String,
+      trim: true,
+      default: "",
+      maxlength: 120,
+    },
+    roleOption: {
+      type: String,
+      enum: ["Only take me", "Take me and sit with me", "Other"],
+      default: "Only take me",
+    },
+    customRole: {
+      type: String,
+      trim: true,
+      default: "",
+      maxlength: 140,
+    },
+    meetupSpot: {
+      type: String,
+      trim: true,
+      default: "",
+      maxlength: 120,
+    },
+    meetupTime: {
+      type: String,
+      required: true,
+      trim: true,
+      maxlength: 16,
+    },
+    meetupAt: {
+      type: Date,
+      required: true,
+      index: true,
+    },
+    note: {
+      type: String,
+      trim: true,
+      default: "",
+      maxlength: 300,
+    },
+    postImage: {
+      type: String,
+      default: "/mediafiles/defaultProfile.png",
+    },
+    owner: {
+      type: String,
+      required: true,
+      trim: true,
+      index: true,
+    },
+    ownerAvatar: {
+      type: String,
+      default: "/mediafiles/defaultProfile.png",
+    },
+    cancelled: {
+      type: Boolean,
+      default: false,
+      index: true,
+    },
+    requests: {
+      type: [tmtRequestSubSchema],
+      default: [],
+    },
+  },
+  { timestamps: true },
+);
+tmtPostSchema.index({ mode: 1, cancelled: 1, meetupAt: 1 }, { name: "tmt_active_feed" });
+const TmtPost = mongoose.model("TmtPost", tmtPostSchema);
+
 export {
   userModel,
   Messages,
@@ -767,5 +891,6 @@ export {
   feedback,
   Application,
   JobListing,
-  MabsListing
+  MabsListing,
+  TmtPost
 };

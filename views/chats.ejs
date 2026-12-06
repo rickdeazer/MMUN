@@ -4,7 +4,13 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="theme-color" content="rgb(7, 14, 14)">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="MMUN">
     <title><%= user.username%>'s Chats</title>
+    <link rel="manifest" href="/manifest.json">
+    <link rel="apple-touch-icon" sizes="180x180" href="/icons/mmun-180.png">
     <link rel="stylesheet" href="chats.css">
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined"/>
 </head>
@@ -28,8 +34,8 @@
                     <button type="button" onclick="setAndroidHeaderColor('#FF5722'); window.location.href='/tmt'" class="HEADER-BTNS" title="Take Me To" aria-label="Take Me To"><span class="material-symbols-outlined">emoji_people</span></button>
                 </div>
 
-                <div id="USER-DETAILS">
-                    <div id="HEADER-USERNAME"><h3><%=user.username %></h3></div><a href="/userProfile">
+                <div id="USER-DETAILS" onclick="window.location.href='/userProfile'" style="cursor:pointer;">
+                    <div id="HEADER-USERNAME"><h3><%=user.username %></h3></div><a href="/userProfile" onclick="event.stopPropagation();">
                     <div id="HEADER-PROFILEPIC"  <% if (user.profileLink) {%>style="background: url(<%=user.profileLink%>); background-size: cover;"<%
                       
                     }%>></div></a>
@@ -161,7 +167,7 @@
               <button id="CHAT-BACK-BTN" class="chat-icon-btn" type="button">
                 <span class="material-symbols-outlined">arrow_back</span>
               </button>
-              <div id="CHAT-VIEW-IDENTITY">
+              <div id="CHAT-VIEW-IDENTITY" style="cursor:pointer;" title="View profile">
                 <div id="CHAT-VIEW-PROFILEPIC"></div>
                 <div id="CHAT-VIEW-TEXTS">
                   <h3 id="CHAT-VIEW-USERNAME"></h3>
@@ -260,8 +266,10 @@
           
     </div>
     <script src="/socket.io/socket.io.js"></script>
-    <script  src="/dist/chats.js"></script>
+    <script src="/dist/searchSuggestions.js"></script>
+    <script src="/dist/chats.js"></script>
     <script src="/dist/androidNotification.js"></script>
     <script src="/dist/androidHeader.js"></script>
+    <script src="/dist/webPushClient.js"></script>
 </body>
 </html>

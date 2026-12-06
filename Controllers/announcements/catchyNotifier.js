@@ -9,6 +9,7 @@ import {
 import {
   sendPushNotification,
   sendBatchPushNotification,
+  getUserPushTokens,
 } from "../pushNotificationService.js";
 
 let ioInstance = null;
@@ -286,7 +287,7 @@ export async function dispatchNotic({
     userModel
       .find(
         { username: { $in: cleanRecipients } },
-        { username: 1, fcmToken: 1 },
+        { username: 1, fcmToken: 1, webFcmTokens: 1 },
       )
       .lean(),
   ]);
@@ -294,9 +295,9 @@ export async function dispatchNotic({
   const prefMap = new Map(prefsDocs.map((p) => [p.username, p]));
   const tokenMap = new Map();
   for (const u of usersDocs) {
-    const t = typeof u.fcmToken === "string" ? u.fcmToken.trim() : "";
-    if (t && t !== "null" && t !== "undefined") {
-      tokenMap.set(u.username, t);
+    const userTokens = getUserPushTokens(u);
+    if (userTokens.length) {
+      tokenMap.set(u.username, userTokens);
     }
   }
 
@@ -367,8 +368,8 @@ export async function dispatchNotic({
   const redactedTokens = [];
 
   for (const uname of finalRecipients) {
-    const token = tokenMap.get(uname);
-    if (!token) continue;
+    const userTokens = tokenMap.get(uname);
+    if (!userTokens || !userTokens.length) continue;
 
     const pref = { ...DEFAULT_NOTIC_SETTINGS, ...(prefMap.get(uname) || {}) };
     if (!pref.master) continue;
@@ -377,9 +378,9 @@ export async function dispatchNotic({
     if (pref.quiet && quietNow && !isHeadsUp) continue;
 
     if (pref.preview === false) {
-      redactedTokens.push(token);
+      redactedTokens.push(...userTokens);
     } else {
-      fullPreviewTokens.push(token);
+      fullPreviewTokens.push(...userTokens);
     }
   }
 
@@ -833,7 +834,7 @@ export async function sendPreferenceTestPush(username, requestedSample = null) {
   const cleanUser = String(username || "").trim();
   const [pref, user] = await Promise.all([
     NoticPreference.findOne({ username: cleanUser }).lean(),
-    userModel.findOne({ username: cleanUser }, { fcmToken: 1, profileLink: 1 }).lean(),
+    userModel.findOne({ username: cleanUser }, { fcmToken: 1, webFcmTokens: 1, profileLink: 1 }).lean(),
   ]);
 
   const s = { ...DEFAULT_NOTIC_SETTINGS, ...(pref || {}) };
@@ -877,10 +878,11 @@ export async function sendPreferenceTestPush(username, requestedSample = null) {
   const bodyOut = s.preview ? chosen.body : "New alert waiting inside MMUN Notics.";
 
   let fcmDelivered = false;
-  if (user?.fcmToken) {
+  const userTokens = getUserPushTokens(user);
+  if (userTokens.length) {
     fcmDelivered = await sendPushNotification(
       "msg",
-      user.fcmToken,
+      userTokens,
       chosen.title,
       bodyOut,
       buildTargetUrl("/notics"),

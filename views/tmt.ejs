@@ -1,203 +1,243 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" class="tmt-dark">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="theme-color" content="#FF5722">
-  <title>Take Me To - MMUN</title>
-  <link rel="stylesheet" href="homepage.css">
-  <link rel="stylesheet" href="tmt.css">
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined">
-  <style>
-    #TMT-PAGE #HEADER-TOP-DIV {
-      gap: 6px;
-      padding: 0 8px;
-    }
-    #TMT-PAGE #APP-DETAILS,
-    #TMT-PAGE #USER-DETAILS {
-      flex-shrink: 0;
-    }
-    #TMT-PAGE #HEADER-BTNS {
-      flex: 1 1 auto;
-      min-width: 0;
-      width: auto;
-      height: 40px;
-      margin-right: 0;
-      display: flex;
-      align-items: center;
-      justify-content: flex-start;
-      gap: 8px;
-      padding: 4px 12px;
-      overflow-x: auto;
-      overflow-y: hidden;
-      scroll-behavior: smooth;
-      -webkit-overflow-scrolling: touch;
-      scrollbar-width: none;
-      -ms-overflow-style: none;
-      border-radius: 999px;
-      background: rgba(0, 0, 0, 0.28);
-      box-shadow:
-        inset 16px 0 14px -8px rgba(0, 0, 0, 0.85),
-        inset -16px 0 14px -8px rgba(0, 0, 0, 0.85),
-        inset 0 1px 3px rgba(255, 255, 255, 0.08);
-      -webkit-mask-image: linear-gradient(to right, rgba(0, 0, 0, 0.28) 0%, #000 13px, #000 calc(100% - 13px), rgba(0, 0, 0, 0.28) 100%);
-      mask-image: linear-gradient(to right, rgba(0, 0, 0, 0.28) 0%, #000 13px, #000 calc(100% - 13px), rgba(0, 0, 0, 0.28) 100%);
-    }
-    #TMT-PAGE #HEADER-BTNS::-webkit-scrollbar {
-      display: none;
-      width: 0;
-      height: 0;
-    }
-    #TMT-PAGE .HEADER-BTNS {
-      flex: 0 0 auto;
-      width: 40px;
-      height: 30px;
-      border-radius: 30px;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      border: 1px solid rgb(147, 146, 146);
-      background: linear-gradient(30deg, #4b1d75, #9333ea);
-      color: #ffffff;
-      padding: 0;
-    }
-    #TMT-PAGE .HEADER-BTNS .imgSvg {
-      width: 20px;
-      height: 20px;
-      object-fit: contain;
-      padding-right: 0;
-      scale: 1;
-    }
-    @media (min-width: 768px) {
-      #TMT-PAGE #HEADER-BTNS {
-        flex: 0 1 auto;
-        justify-content: center;
-        overflow: visible;
-        padding: 0;
-        margin-right: 0;
-        background: transparent;
-        border-radius: 0;
-        box-shadow: none;
-        -webkit-mask-image: none;
-        mask-image: none;
-      }
-    }
-  </style>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#0b0d12" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="MMUN" />
+  <title>Take Me To (TMT &amp; TYT) · MMUN</title>
+
+  <link rel="manifest" href="/manifest.json" />
+  <link rel="apple-touch-icon" sizes="180x180" href="/icons/mmun-180.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,400..600,0..1,0" />
+  <link rel="stylesheet" href="/tmt.css" />
 </head>
-<body class="body">
+<body>
   <div id="TMT-PAGE">
-    <!-- ══ HEADER (Copied from home.ejs) ══ -->
-    <section id="HEADER">
+    <!-- TOP HEADER -->
+    <header id="HEADER">
       <div id="HEADER-TOP-DIV">
         <div id="APP-DETAILS">
-          <div id="HEADER-LOGO" onclick="window.location.href='/home'"></div>
+          <div id="HEADER-LOGO" onclick="window.location.href='/home'" aria-label="Go Home"></div>
+          <div id="HEADER-APPNAME"><h2>MMUN</h2></div>
         </div>
-        <div id="HEADER-MENU-ICONS">
-            <button class="menu-icon" id="addTmtBtn" title="Post TMT">
-                <span class="material-symbols-outlined" style="color:white; font-size: 2rem;">add_circle</span>
-            </button>
-        </div>
+
         <div id="HEADER-BTNS">
-            <button type="button" onclick="if(typeof setAndroidHeaderColor==='function')setAndroidHeaderColor('#1B5A1B'); window.location.href='/home'" class="HEADER-BTNS" title="Home" aria-label="Home">
-                <img class="imgSvg" src="/Assets/home_24GREEN.svg" alt="Home">
-            </button>
-            <button type="button" onclick="if(typeof setAndroidHeaderColor==='function')setAndroidHeaderColor('#651E5E'); window.location.href='/chats'" class="HEADER-BTNS" title="Chats" aria-label="Chats">
-                <img class="imgSvg" src="/Assets/chat_24dpGREEN.svg" alt="Chats">
-            </button>
-            <button type="button" onclick="if(typeof setAndroidHeaderColor==='function')setAndroidHeaderColor('#5B2A90'); window.location.href='/notics'" class="HEADER-BTNS" title="Notics &amp; Arenas" aria-label="Notics">
-                <img class="imgSvg" src="/Assets/notifications_24dp_75FB4C_FILL0_wght400_GRAD0_opsz24.svg" alt="Notics">
-            </button>
-            <button type="button" onclick="if(typeof setAndroidHeaderColor==='function')setAndroidHeaderColor('#7D1404'); window.location.href='/interests'" class="HEADER-BTNS" title="Interests" aria-label="Interests">
-                <img class="imgSvg" src="/Assets/heart_smile_24dp_75FB4C_FILL0_wght400_GRAD0_opsz24.svg" alt="Interests">
-            </button>
-            <button type="button" onclick="if(typeof setAndroidHeaderColor==='function')setAndroidHeaderColor('#6B3A9B'); window.location.href='/jobs'" class="HEADER-BTNS" title="Jobs &amp; MABS" aria-label="Jobs">
-                <img class="imgSvg" src="/Assets/business_center_24dp_75FB4C_FILL0_wght400_GRAD0_opsz24.svg" alt="Jobs">
-            </button>
+          <button
+            type="button"
+            class="HEADER-BTNS"
+            aria-label="Home"
+            title="Home"
+            onclick="if(typeof setAndroidHeaderColor==='function')setAndroidHeaderColor('#1B5A1B'); window.location.href='/home'"
+          >
+            <img class="imgSvg" src="/Assets/home_24GREEN.svg" alt="Home" />
+          </button>
+          <button
+            type="button"
+            class="HEADER-BTNS"
+            aria-label="Chats"
+            title="Chats"
+            onclick="if(typeof setAndroidHeaderColor==='function')setAndroidHeaderColor('#651E5E'); window.location.href='/chats'"
+          >
+            <img class="imgSvg" src="/Assets/chat_24dpGREEN.svg" alt="Chats" />
+          </button>
+          <button
+            type="button"
+            class="HEADER-BTNS"
+            aria-label="Notics"
+            title="Notics &amp; Arenas"
+            onclick="if(typeof setAndroidHeaderColor==='function')setAndroidHeaderColor('#5B2A90'); window.location.href='/notics'"
+          >
+            <img class="imgSvg" src="/Assets/notifications_24dp_75FB4C_FILL0_wght400_GRAD0_opsz24.svg" alt="Notics" />
+          </button>
+          <button
+            type="button"
+            class="HEADER-BTNS"
+            aria-label="Interests"
+            title="Interests"
+            onclick="if(typeof setAndroidHeaderColor==='function')setAndroidHeaderColor('#7D1404'); window.location.href='/interests'"
+          >
+            <img class="imgSvg" src="/Assets/heart_smile_24dp_75FB4C_FILL0_wght400_GRAD0_opsz24.svg" alt="Interests" />
+          </button>
+          <button
+            type="button"
+            class="HEADER-BTNS"
+            aria-label="Jobs &amp; MABS"
+            title="Jobs &amp; MABS"
+            onclick="if(typeof setAndroidHeaderColor==='function')setAndroidHeaderColor('#6B3A9B'); window.location.href='/jobs'"
+          >
+            <img class="imgSvg" src="/Assets/business_center_24dp_75FB4C_FILL0_wght400_GRAD0_opsz24.svg" alt="Jobs" />
+          </button>
         </div>
-        <div id="USER-DETAILS" onclick="window.location.href = '/userProfile'">
+
+        <div id="USER-DETAILS" onclick="window.location.href='/userProfile'">
           <div id="HEADER-USERNAME"><h3 id="username"><%= user.username %></h3></div>
-          <div id="HEADER-PROFILEPIC" <% if (user.profileLink) {%> style="background: url(<%=user.profileLink%>); background-size: cover;"<%}%>></div>
+          <div
+            id="HEADER-PROFILEPIC"
+            <% if (user.profileLink) { %>
+              style="background-image: url('<%= user.profileLink %>');"
+            <% } else { %>
+              style="background-image: url('/mediafiles/defaultProfile.png');"
+            <% } %>
+          ></div>
         </div>
       </div>
-      <div id="HEADER-BOTTOM-DIV">
-        <div id="HEADER-APPNAME"><h2>Take Me To</h2></div>
-        <div id="bottomSubdiv">
-          <input type="text" placeholder="Search venues..." id="TMT-SEARCH" oninput="TMT.search(this.value)" />
-          <span class="material-symbols-outlined">search</span>
+    </header>
+
+    <main class="tmt-workspace">
+      <!-- Two Main Sections at Top: TMT & TYT + Quick Post Button -->
+      <section class="tmt-subbar" aria-label="TMT and TYT modes">
+        <div class="tmt-mode-tabs" role="tablist" aria-label="TMT or TYT">
+          <button type="button" id="tabTmtBtn" class="tmt-mode-tab is-active" data-mode="tmt" role="tab" aria-selected="true">
+            <span>TMT</span>
+            <span class="tmt-tab-sub">Take Me To</span>
+          </button>
+          <button type="button" id="tabTytBtn" class="tmt-mode-tab" data-mode="tyt" role="tab" aria-selected="false">
+            <span>TYT</span>
+            <span class="tmt-tab-sub">Take You To</span>
+          </button>
         </div>
-      </div>
-    </section>
 
-    <!-- ══ CATEGORY TABS ══ -->
-    <nav class="tmt-tabs">
-      <button class="tab-item active" data-category="all">All</button>
-      <button class="tab-item" data-category="Supper">Supper</button>
-      <button class="tab-item" data-category="Lunch">Lunch</button>
-      <button class="tab-item" data-category="Shopping">Shopping</button>
-      <button class="tab-item" data-category="Study">Study</button>
-      <button class="tab-item" data-category="Others">Others</button>
-    </nav>
+        <button type="button" id="addTmtBtn" class="tmt-post-cta">
+          <span class="material-symbols-outlined" aria-hidden="true">add</span>
+          <span>Post</span>
+        </button>
+      </section>
 
-    <!-- ══ FEED SECTION ══ -->
-    <section id="mainSection">
-      <div id="tmt-feed" class="tmt-container">
-        <!-- Dynamically loaded posts go here -->
-        <div class="loader-placeholder">Loading events...</div>
-      </div>
-    </section>
-
-    <!-- ══ POST MODAL ══ -->
-    <div id="TMT-MODAL" class="modal">
-      <div class="modal-content">
-        <div class="modal-header">
-          <h3>Post a Request</h3>
-          <button class="close-modal">&times;</button>
+      <!-- Search Bar + 1-Click Templates + Quick Filters -->
+      <section class="tmt-tools-row" aria-label="Search and templates">
+        <div class="tmt-search-wrap">
+          <span class="material-symbols-outlined tmt-search-icon" aria-hidden="true">search</span>
+          <input type="text" id="TMT-SEARCH" placeholder="Search Dinner, Lunch, Class, Mabs..." autocomplete="off" />
+          <button type="button" id="clearTmtSearch" class="tmt-clear-btn hidden" aria-label="Clear search">✕</button>
         </div>
-        <form id="tmt-form">
-          <div class="input-group">
-            <label>Where are you going?</label>
-            <input type="text" id="tmt-venue" placeholder="e.g. Stage, Supermarket, Library" required>
+
+        <div class="tmt-templates-strip" aria-label="One-click templates">
+          <span class="tmt-templates-label">1-Click Post:</span>
+          <button type="button" class="tmt-template-btn" data-quick-template="Dinner">Dinner</button>
+          <button type="button" class="tmt-template-btn" data-quick-template="Lunch">Lunch</button>
+          <button type="button" class="tmt-template-btn" data-quick-template="Breakfast">Breakfast</button>
+          <button type="button" class="tmt-template-btn" data-quick-template="Mabs">Mabs</button>
+          <button type="button" class="tmt-template-btn" data-quick-template="Class">Class</button>
+          <button type="button" class="tmt-template-btn" data-quick-template="CAT">CAT</button>
+          <button type="button" class="tmt-template-btn" data-quick-template="EXAM">EXAM</button>
+        </div>
+
+        <div class="tmt-filter-row" aria-label="Filter feed">
+          <button type="button" class="tmt-filter-btn is-active" data-dest-filter="all">All</button>
+          <button type="button" class="tmt-filter-btn" data-dest-filter="Dinner">Dinner</button>
+          <button type="button" class="tmt-filter-btn" data-dest-filter="Lunch">Lunch</button>
+          <button type="button" class="tmt-filter-btn" data-dest-filter="Breakfast">Breakfast</button>
+          <button type="button" class="tmt-filter-btn" data-dest-filter="Mabs">Mabs</button>
+          <button type="button" class="tmt-filter-btn" data-dest-filter="Class">Class</button>
+          <button type="button" class="tmt-filter-btn" data-dest-filter="CAT">CAT</button>
+          <button type="button" class="tmt-filter-btn" data-dest-filter="EXAM">EXAM</button>
+          <button type="button" class="tmt-filter-btn" data-dest-filter="Other">Other</button>
+        </div>
+      </section>
+
+      <!-- Step-by-Step Inline Post Composer -->
+      <section id="tmtComposerPanel" class="tmt-composer hidden" aria-label="Create TMT or TYT post">
+        <div class="tmt-composer-head">
+          <div class="tmt-composer-switch">
+            <button type="button" class="tmt-c-mode-btn is-active" data-composer-mode="tmt">TMT · Take Me To</button>
+            <button type="button" class="tmt-c-mode-btn" data-composer-mode="tyt">TYT · Take You To</button>
           </div>
-          <div class="input-row">
-            <div class="input-group">
-              <label>Time</label>
-              <input type="time" id="tmt-time" required>
+          <button type="button" id="closeComposerBtn" class="tmt-close-btn" aria-label="Close">
+            <span class="material-symbols-outlined">close</span>
+          </button>
+        </div>
+
+        <!-- STEP 1: Destination + Time -->
+        <div id="tmtStep1">
+          <h3 id="tmtStep1Prompt" class="tmt-step-title">Where do you want to be taken to?</h3>
+          <div class="tmt-dest-grid" id="tmtDestGrid" style="margin-top:10px;">
+            <button type="button" class="tmt-dest-btn" data-dest="Dinner">Dinner</button>
+            <button type="button" class="tmt-dest-btn" data-dest="Lunch">Lunch</button>
+            <button type="button" class="tmt-dest-btn" data-dest="Breakfast">Breakfast</button>
+            <button type="button" class="tmt-dest-btn" data-dest="Mabs">Mabs</button>
+            <button type="button" class="tmt-dest-btn" data-dest="Class">Class</button>
+            <button type="button" class="tmt-dest-btn" data-dest="CAT">CAT</button>
+            <button type="button" class="tmt-dest-btn" data-dest="EXAM">EXAM</button>
+            <button type="button" class="tmt-dest-btn" data-dest="Other">Other</button>
+          </div>
+
+          <div class="tmt-field-row is-two" style="margin-top:12px;">
+            <div id="tmtOtherDestWrap" class="tmt-field hidden">
+              <label for="tmtOtherDestInput" class="tmt-label">Where?</label>
+              <input type="text" id="tmtOtherDestInput" class="tmt-input" placeholder="Type place..." />
             </div>
-            <div class="input-group">
-              <label>Category</label>
-              <select id="tmt-category">
-                <option value="Supper">Supper</option>
-                <option value="Lunch">Lunch</option>
-                <option value="Shopping">Shopping</option>
-                <option value="Study">Study</option>
-                <option value="Others">Others</option>
+
+            <div class="tmt-field">
+              <label for="tmtTimeInput" class="tmt-label">Meetup Time</label>
+              <input type="time" id="tmtTimeInput" class="tmt-input" />
+            </div>
+          </div>
+
+          <div id="tmtStep1Choice" class="tmt-step-nudge hidden" style="margin-top:12px;">
+            <span class="tmt-nudge-text">Post now or add more details.</span>
+            <div class="tmt-actions-inline">
+              <button type="button" id="tmtAddDetailsBtn" class="tmt-ghost-btn">Add details</button>
+              <button type="button" id="tmtPostNowBtn" class="tmt-primary-btn">Post now</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- STEP 2: Optional Details -->
+        <div id="tmtStep2" class="hidden">
+          <div class="tmt-field-row is-two">
+            <div class="tmt-field">
+              <label id="tmtRoleQuestion" for="tmtRoleSelect" class="tmt-label">What should the person do?</label>
+              <select id="tmtRoleSelect" class="tmt-select">
+                <option value="Only take me">Only take me</option>
+                <option value="Take me and sit with me">Take me and sit with me</option>
+                <option value="Other">Other</option>
               </select>
             </div>
-          </div>
-          <div class="input-group">
-            <label>Any Conditions? (Optional)</label>
-            <textarea id="tmt-conditions" placeholder="e.g. Must have a mask, strictly girls, etc."></textarea>
-          </div>
-          <button type="submit" class="submit-btn">Announce Request</button>
-        </form>
-      </div>
-    </div>
 
-    <!-- ══ CONDITIONS MODAL ══ -->
-    <div id="CONDITIONS-MODAL" class="modal">
-        <div class="modal-content">
-            <div class="modal-header">
-                <h3>Conditions</h3>
-                <button class="close-modal">&times;</button>
+            <div class="tmt-field">
+              <label for="tmtSpotInput" class="tmt-label">Meetup spot (optional)</label>
+              <input type="text" id="tmtSpotInput" class="tmt-input" placeholder="e.g. Hostel K gate" />
             </div>
-            <div id="conditions-text" class="modal-body"></div>
-        </div>
-    </div>
+          </div>
 
+          <div id="tmtCustomRoleWrap" class="tmt-field hidden" style="margin-top:10px;">
+            <label for="tmtCustomRoleInput" class="tmt-label">Specify what they should do</label>
+            <input type="text" id="tmtCustomRoleInput" class="tmt-input" placeholder="e.g. Walk back together after" />
+          </div>
+
+          <div id="tmtImageChooserGroup" class="tmt-field hidden" style="margin-top:10px;">
+            <span class="tmt-label">Choose post photo</span>
+            <div id="tmtImageChoices" class="tmt-image-grid"></div>
+          </div>
+
+          <div class="tmt-step-nudge" style="margin-top:12px;">
+            <button type="button" id="tmtBackToStep1Btn" class="tmt-ghost-btn">Back</button>
+            <button type="button" id="tmtPublishStep2Btn" class="tmt-primary-btn">Post</button>
+          </div>
+        </div>
+
+        <div id="tmtComposerError" class="tmt-error-text hidden" role="status"></div>
+      </section>
+
+      <!-- Active Feed -->
+      <section id="tmt-feed" class="tmt-feed-grid" aria-live="polite"></section>
+    </main>
+
+    <button type="button" id="themeToggleBtn" aria-label="Switch theme" title="Switch theme">🌙</button>
   </div>
 
   <script src="/socket.io/socket.io.js"></script>
   <script src="/dist/scrollDateTime.js"></script>
+  <script src="/dist/searchSuggestions.js"></script>
+  <script src="/dist/androidHeader.js"></script>
+  <script src="/dist/webPushClient.js"></script>
   <script src="/dist/tmt.js"></script>
 </body>
 </html>

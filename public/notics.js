@@ -254,6 +254,8 @@ const Notics = (() => {
     hasServerItems: false,
     settings: { ...DEFAULT_SETTINGS },
     detailId: null,
+    expandedIds: new Map(),
+    autoCollapseTimer: null,
     initialized: false,
     isLoading: false,
     socketConnected: false,
@@ -445,13 +447,16 @@ const Notics = (() => {
       return;
     }
 
+    const actorAttr = item.actor ? ` data-profile-user="${_esc(item.actor)}"` : "";
+    const actorLinkCls = item.actor ? " mmun-profile-link" : "";
+
     el.classList.remove("hidden");
     el.innerHTML = `
       <div class="notic-inline-detail-top">
         <div class="notic-author-row">
-          <img class="notic-avatar" src="${_esc(item.avatar)}" alt="${_esc(item.actor)}">
+          <img class="notic-avatar${actorLinkCls}"${actorAttr} src="${_esc(item.avatar)}" alt="${_esc(item.actor)}" onerror="this.onerror=null;this.src='/mediafiles/defaultProfile.png';">
           <div>
-            <strong style="color:var(--n-ink);font-size:0.95rem;">${_esc(item.detail.title)}</strong>
+            <strong class="${actorLinkCls.trim()}"${actorAttr} style="color:var(--n-ink);font-size:0.95rem;">${_esc(item.detail.title)}</strong>
             <div class="notic-time-text">${_esc(item.detail.meta)}</div>
           </div>
         </div>
@@ -498,6 +503,93 @@ const Notics = (() => {
     return `<button type="button" class="notic-action-btn ${cls}" data-notic-action="${_esc(btnDef.action)}" data-notic-id="${_esc(item.id)}">${_esc(label)}</button>`;
   }
 
+  function _collapseNoticCard(cardEl) {
+    if (!cardEl) return;
+    const id = cardEl.dataset.noticId;
+    if (id) state.expandedIds.delete(id);
+    cardEl.classList.remove("is-expanded");
+    const btn = cardEl.querySelector("[data-toggle-notic-expand]");
+    if (btn) {
+      btn.setAttribute("aria-expanded", "false");
+      btn.setAttribute("aria-label", "Expand details");
+    }
+  }
+
+  function _toggleNoticExpand(id, cardEl) {
+    if (!id || !cardEl) return;
+    const isOpen = !state.expandedIds.has(id);
+    if (isOpen) {
+      state.expandedIds.set(id, Date.now());
+      cardEl.classList.add("is-expanded");
+    } else {
+      state.expandedIds.delete(id);
+      cardEl.classList.remove("is-expanded");
+    }
+    const btn = cardEl.querySelector("[data-toggle-notic-expand]");
+    if (btn) {
+      btn.setAttribute("aria-expanded", isOpen ? "true" : "false");
+      btn.setAttribute("aria-label", isOpen ? "Collapse details" : "Expand details");
+    }
+  }
+
+  let _autoCollapseObserver = null;
+  function _checkScrolledOutNotics() {
+    const scroller = document.getElementById("BODIES");
+    const cards = document.querySelectorAll("#noticsFeedList .notic-card.is-expanded");
+    if (!cards.length) return;
+    const bounds = scroller ? scroller.getBoundingClientRect() : { top: 0, bottom: window.innerHeight };
+    const now = Date.now();
+    cards.forEach((card) => {
+      const id = card.dataset.noticId;
+      const openedAt = id ? Number(state.expandedIds.get(id) || 0) : 0;
+      if (now - openedAt < 250) return;
+      const r = card.getBoundingClientRect();
+      if (r.bottom <= bounds.top + 8 || r.top >= bounds.bottom - 8) {
+        _collapseNoticCard(card);
+      }
+    });
+  }
+
+  function _setupAutoCollapse() {
+    const scroller = document.getElementById("BODIES");
+    if (scroller && !scroller.dataset.noticsCollapseWired) {
+      let rafPending = false;
+      scroller.addEventListener("scroll", () => {
+        if (rafPending) return;
+        rafPending = true;
+        requestAnimationFrame(() => {
+          rafPending = false;
+          _checkScrolledOutNotics();
+        });
+      }, { passive: true });
+      scroller.dataset.noticsCollapseWired = "true";
+    }
+
+    if (_autoCollapseObserver) {
+      _autoCollapseObserver.disconnect();
+    }
+    if (typeof IntersectionObserver !== "function") return;
+    _autoCollapseObserver = new IntersectionObserver(
+      (entries) => {
+        const now = Date.now();
+        entries.forEach((entry) => {
+          const card = entry.target;
+          if (!card.classList.contains("is-expanded")) return;
+          const id = card.dataset.noticId;
+          const openedAt = id ? Number(state.expandedIds.get(id) || 0) : 0;
+          if (!entry.isIntersecting && now - openedAt > 250) {
+            _collapseNoticCard(card);
+          }
+        });
+      },
+      { root: scroller || null, threshold: 0.04 }
+    );
+
+    document.querySelectorAll("#noticsFeedList .notic-card").forEach((card) => {
+      _autoCollapseObserver.observe(card);
+    });
+  }
+
   function _renderFeed() {
     const listEl = document.getElementById("noticsFeedList");
     if (!listEl) return;
@@ -524,25 +616,27 @@ const Notics = (() => {
 
     listEl.innerHTML = pool
       .map((item) => {
+        const isExpanded = state.expandedIds.has(item.id);
+        const actorName = String(item.actor || "").trim();
+        const profileAttr = actorName ? ` data-profile-user="${_esc(actorName)}"` : "";
+        const profileCls = actorName ? " mmun-profile-link" : "";
+
         const footerBtns = item.requestStatus
           ? `<span class="nounce-footer-status">${item.requestStatus === "accepted" ? `Connected with ${_esc(item.actor)} ✓` : "Request dismissed"}</span>`
           : (item.buttons || []).map((b) => _renderButtonMarkup(item, b)).join("");
 
         return `
-          <article class="notic-card ${item.unread ? "is-unread" : ""}" data-notic-id="${_esc(item.id)}">
+          <article class="notic-card ${item.unread ? "is-unread" : ""} ${isExpanded ? "is-expanded" : ""}" data-notic-id="${_esc(item.id)}">
             <div class="notic-card-header">
               <div class="notic-author-row">
                 <div class="notic-avatar-wrap">
-                  <img class="notic-avatar" src="${_esc(item.avatar)}" alt="${_esc(item.actor)}" onerror="this.onerror=null;this.src='/mediafiles/defaultProfile.png';">
+                  <img class="notic-avatar${profileCls}"${profileAttr} src="${_esc(item.avatar)}" alt="${_esc(item.actor)}" onerror="this.onerror=null;this.src='/mediafiles/defaultProfile.png';">
                   ${item.unread ? `<span class="notic-unread-dot" aria-label="Unread"></span>` : ""}
                 </div>
                 <div class="notic-meta-col">
                   <div class="notic-title-line">
-                    <strong>${_esc(item.actor)}</strong>
+                    <strong class="${profileCls.trim()}"${profileAttr}>${_esc(item.actor)}</strong>
                     <span class="notic-action-text">${_esc(item.headline)}</span>
-                  </div>
-                  <div class="notic-time-text">
-                    <span class="notic-kind-label ${_esc(item.kindMod || "")}">${_esc(item.kindLabel)}</span>
                   </div>
                 </div>
               </div>
@@ -550,26 +644,42 @@ const Notics = (() => {
                 <span class="notic-time-compact">${_esc(item.timeLabel)}</span>
                 <button
                   type="button"
+                  class="notic-expand-btn"
+                  data-toggle-notic-expand="${_esc(item.id)}"
+                  aria-expanded="${isExpanded ? "true" : "false"}"
+                  aria-label="${isExpanded ? "Collapse details" : "Expand details"}"
+                  title="${isExpanded ? "Hide details" : "Show more"}"
+                >▾</button>
+              </div>
+            </div>
+
+            <div class="notic-card-extra">
+              <div class="notic-extra-meta">
+                <span class="notic-kind-label ${_esc(item.kindMod || "")}">${_esc(item.kindLabel)}</span>
+                <button
+                  type="button"
                   class="notic-read-toggle"
                   data-toggle-notic-read="${_esc(item.id)}"
                   title="${item.unread ? "Mark as read" : "Mark as unread"}"
                   aria-label="${item.unread ? "Mark as read" : "Mark as unread"}"
-                >${item.unread ? "●" : "✓"}</button>
+                >${item.unread ? "Mark read" : "Read ✓"}</button>
               </div>
+
+              ${item.body ? `<div class="notic-card-body">${_esc(item.body)}</div>` : ""}
+
+              ${
+                item.mediaImage
+                  ? `<div class="notic-media-preview"><img src="${_esc(item.mediaImage)}" alt="${_esc(item.actor)} preview" loading="lazy"></div>`
+                  : ""
+              }
+
+              ${footerBtns ? `<div class="notic-card-footer">${footerBtns}</div>` : ""}
             </div>
-
-            <div class="notic-card-body">${_esc(item.body)}</div>
-
-            ${
-              item.mediaImage
-                ? `<div class="notic-media-preview"><img src="${_esc(item.mediaImage)}" alt="${_esc(item.actor)} preview" loading="lazy"></div>`
-                : ""
-            }
-
-            <div class="notic-card-footer">${footerBtns}</div>
           </article>`;
       })
       .join("");
+
+    _setupAutoCollapse();
   }
 
   /* ── Settings & Phone Pop Notification Preview ── */
@@ -608,6 +718,85 @@ const Notics = (() => {
       if (input) input.disabled = !s.master;
       if (row) row.classList.toggle("is-disabled", !s.master);
     });
+
+    _refreshDevicePushUI();
+  }
+
+  async function _refreshDevicePushUI() {
+    const badge = document.getElementById("noticDevicePushBadge");
+    const hint = document.getElementById("noticDevicePushHint");
+    const btn = document.getElementById("noticEnableWebPushBtn");
+    if (!badge || !hint || !btn) return;
+
+    const api = window.MMUNWebPush;
+    if (!api || typeof api.getEnvironment !== "function") {
+      badge.textContent = "Standard";
+      badge.className = "notics-device-badge is-muted";
+      btn.style.display = "none";
+      return;
+    }
+
+    const env = api.getEnvironment();
+    if (env.isAndroidWebView) {
+      badge.textContent = "Android App Active";
+      badge.className = "notics-device-badge is-active";
+      hint.textContent = "Native MMUN Android push delivery is active on this phone.";
+      btn.style.display = "none";
+      return;
+    }
+
+    btn.style.display = "";
+    if (env.needsHomeScreenForIOS) {
+      badge.textContent = "Add to Home Screen";
+      badge.className = "notics-device-badge is-warn";
+      hint.textContent =
+        "In Safari, tap Share → Add to Home Screen, then launch MMUN from your Home Screen icon to enable iPhone lock-screen alerts.";
+      btn.textContent = "How to Enable";
+      return;
+    }
+
+    if (!env.supported) {
+      badge.textContent = "Unsupported Browser";
+      badge.className = "notics-device-badge is-muted";
+      hint.textContent = "Use Safari (Home Screen app on iPhone), Chrome, or Edge to receive Web Push alerts.";
+      btn.disabled = true;
+      btn.textContent = "Unavailable";
+      return;
+    }
+
+    btn.disabled = false;
+    if (env.permission === "denied") {
+      badge.textContent = "Blocked";
+      badge.className = "notics-device-badge is-warn";
+      hint.textContent = "Notifications are blocked in your device or browser settings. Allow notifications for MMUN and tap Refresh.";
+      btn.textContent = "Check Permission";
+      return;
+    }
+
+    if (env.permission === "granted") {
+      const cfg = await api.fetchConfig().catch(() => ({ configured: false }));
+      if (cfg && cfg.configured) {
+        badge.textContent = env.isIOS ? "iPhone Push Active" : "Push Active";
+        badge.className = "notics-device-badge is-active";
+        hint.textContent = env.savedToken
+          ? "Device linked. Alerts arrive on your Lock Screen even when MMUN is closed or after restart."
+          : "Permission granted. Tap Sync Device to link this device token.";
+        btn.textContent = env.savedToken ? "Sync Device" : "Link Device";
+      } else {
+        badge.textContent = "Permission Granted";
+        badge.className = "notics-device-badge is-warn";
+        hint.textContent = "Browser permission is allowed; waiting on server Web Push VAPID keys.";
+        btn.textContent = "Retry Link";
+      }
+      return;
+    }
+
+    badge.textContent = "Off on This Device";
+    badge.className = "notics-device-badge is-muted";
+    hint.textContent = env.isIOS
+      ? "Tap Enable Notifications once to get iPhone Lock Screen alerts even when MMUN is closed."
+      : "Tap Enable Notifications to receive real-time push alerts on this device.";
+    btn.textContent = "Enable Notifications";
   }
 
   async function _persistSettingsToServer(statusEl) {
@@ -868,11 +1057,41 @@ const Notics = (() => {
         return;
       }
 
+      if (e.target.closest("#noticEnableWebPushBtn")) {
+        const pushBtn = document.getElementById("noticEnableWebPushBtn");
+        if (!window.MMUNWebPush) {
+          _toast("Push module unavailable on this page.", "error");
+          return;
+        }
+        if (pushBtn) pushBtn.disabled = true;
+        try {
+          const result = await window.MMUNWebPush.enablePush();
+          if (result.ok) {
+            _toast("Device push alerts enabled and linked!", "success");
+          } else {
+            _toast(result.message || "Could not enable device notifications.", result.code === "ios-requires-homescreen" ? "info" : "error");
+          }
+        } catch (err) {
+          _toast(err.message || "Could not enable push notifications.", "error");
+        } finally {
+          if (pushBtn) pushBtn.disabled = false;
+          _refreshDevicePushUI();
+        }
+        return;
+      }
+
       if (e.target.closest("#noticsResetSettingsBtn")) {
         state.settings = { ...DEFAULT_SETTINGS };
         _syncSettingsForm();
         await _persistSettingsToServer(document.getElementById("noticsSettingsStatus"));
         _toast("Notification settings reset to defaults.", "info");
+        return;
+      }
+
+      const expandBtn = e.target.closest("[data-toggle-notic-expand]");
+      if (expandBtn) {
+        const cardEl = expandBtn.closest(".notic-card");
+        _toggleNoticExpand(expandBtn.dataset.toggleNoticExpand, cardEl);
         return;
       }
 
@@ -898,6 +1117,14 @@ const Notics = (() => {
       const actionBtn = e.target.closest("[data-notic-action]");
       if (actionBtn) {
         _handleAction(actionBtn);
+        return;
+      }
+
+      const headerClick = e.target.closest(".notic-card-header");
+      if (headerClick && !e.target.closest("[data-profile-user]") && !e.target.closest("button")) {
+        const cardEl = headerClick.closest(".notic-card");
+        const id = cardEl?.dataset?.noticId;
+        if (id) _toggleNoticExpand(id, cardEl);
       }
     });
 
@@ -935,6 +1162,21 @@ const Notics = (() => {
         _persistSettingsToServer(statusEl);
       });
     }
+    const masterEl = document.getElementById("noticSetMaster");
+    if (masterEl) {
+      masterEl.addEventListener("click", () => {
+        if (masterEl.checked && window.MMUNWebPush) {
+          const env = window.MMUNWebPush.getEnvironment();
+          if (env.supported && !env.needsHomeScreenForIOS && env.permission === "default") {
+            window.MMUNWebPush.enablePush()
+              .then(() => _refreshDevicePushUI())
+              .catch(() => {});
+          }
+        }
+      });
+    }
+
+    window.addEventListener("mmun:webpush-updated", _refreshDevicePushUI);
   }
 
   function onTabActivated() {
@@ -1067,17 +1309,17 @@ const Arenas = (() => {
     if (savedBtn) {
       const active = activeFilter === "saved";
       savedBtn.classList.toggle("active", active);
-      savedBtn.style.background = active ? "var(--accent-green)" : "";
-      savedBtn.style.color = active ? "#ffffff" : "";
-      savedBtn.style.borderColor = active ? "var(--accent-green-darker)" : "";
+      savedBtn.style.background = "";
+      savedBtn.style.color = "";
+      savedBtn.style.borderColor = "";
     }
 
     if (attendingBtn) {
       const active = activeFilter === "attending";
       attendingBtn.classList.toggle("active", active);
-      attendingBtn.style.background = active ? "var(--accent-green)" : "";
-      attendingBtn.style.color = active ? "#ffffff" : "";
-      attendingBtn.style.borderColor = active ? "var(--accent-green-darker)" : "";
+      attendingBtn.style.background = "";
+      attendingBtn.style.color = "";
+      attendingBtn.style.borderColor = "";
     }
   }
 
@@ -1156,9 +1398,13 @@ const Arenas = (() => {
         `<div style="font-size: 0.85rem; opacity: 0.9;">${_esc(arena.venue || "Venue TBD")} • ${_esc(_formatDate(arena.date))}</div>` +
         `</div>`;
 
+    const hostName = String(arena.host || "").trim();
+    const hostAttr = hostName ? ` data-profile-user="${_esc(hostName)}"` : "";
+    const hostCls = hostName ? " mmun-profile-link" : "";
+
     card.innerHTML = `
       <div class="block1">
-        <img class="userPic" src="${_esc(hostPic)}" alt="${_esc(arena.host)}" loading="lazy"
+        <img class="userPic${hostCls}"${hostAttr} src="${_esc(hostPic)}" alt="${_esc(arena.host)}" loading="lazy"
              style="object-fit: cover; flex-shrink: 0;"
              onerror="this.onerror=null;this.src='/mediafiles/defaultProfile.png';">
         <h3 class="arenaTitle">${_esc(arena.title)}</h3>
@@ -1166,7 +1412,7 @@ const Arenas = (() => {
       <div class="block2">
         <div class="block21">
           <h2 class="arenaLabel">Host</h2>
-          <h4 class="arenaDetail">${_esc(arena.host || "MMUN Host")}</h4>
+          <h4 class="arenaDetail${hostCls}"${hostAttr}>${_esc(hostName || "MMUN Host")}</h4>
           <h2 class="arenaLabel">Date</h2>
           <h4 class="arenaDetail">${_esc(_formatDate(arena.date))}</h4>
           <h2 class="arenaLabel">Time</h2>
@@ -1653,7 +1899,7 @@ const Arenas = (() => {
             </div>
             <div class="modal-body">
               <p>${_esc(arena.desc || arena.description || "")}</p>
-              <p><strong>Host:</strong> ${_esc(arena.host || "MMUN Host")}</p>
+              <p><strong>Host:</strong> <span${arena.host ? ` class="mmun-profile-link" data-profile-user="${_esc(arena.host)}"` : ""}>${_esc(arena.host || "MMUN Host")}</span></p>
               <p><strong>Date:</strong> ${_esc(_formatDate(arena.date))} • ${_esc(_formatTimeRange(arena.timeFrom, arena.timeTo))}</p>
               <p><strong>Venue:</strong> ${_esc(arena.venue || "TBD")}</p>
               <p><strong>Attendees:</strong> <span class="attendee-count">${Number(arena.joinedCount ?? arena.attendees ?? 0)}</span></p>
@@ -1801,6 +2047,25 @@ const Arenas = (() => {
           loadArenas();
         }, 300);
       });
+      if (window.MMUNSearchSuggest) {
+        window.MMUNSearchSuggest.attach({
+          input: searchInput,
+          getSuggestions: () => {
+            const suggestions = [];
+            arenasList.forEach((a) => {
+              if (a.title) suggestions.push({ label: a.title, value: a.title, meta: a.venue || "Arena", icon: "celebration" });
+              if (a.venue) suggestions.push({ label: a.venue, value: a.venue, meta: "Venue", icon: "location_on" });
+              if (a.host) suggestions.push({ label: a.host, value: a.host, meta: "Host", icon: "person" });
+            });
+            return suggestions;
+          },
+          onSelect: (item) => {
+            clearTimeout(searchTimer);
+            searchQuery = item.value.trim();
+            loadArenas();
+          },
+        });
+      }
       searchInput.dataset.wired = "true";
     }
 
@@ -2151,6 +2416,7 @@ const Nounces = (() => {
     hasServerItems: false,
     savedIds: new Set(),
     keptIds: new Set(),
+    expandedDetailIds: new Set(),
     draftImageDataUrl: "",
     selectedFile: null,
     zoomedTimetableId: null,
@@ -2535,12 +2801,15 @@ const Nounces = (() => {
     container.innerHTML = filtered
       .map((a) => {
         const isSub = state.subscriptions.includes(a.announcerId) || a.subscribed;
+        const uname = String(a.username || "").trim();
+        const uAttr = uname ? ` data-profile-user="${_esc(uname)}"` : "";
+        const uCls = uname ? " mmun-profile-link" : "";
         return `
           <div class="nounce-dir-row">
             <div class="nounce-dir-left">
-              <img class="nounce-avatar" src="${_esc(a.avatar)}" alt="${_esc(a.username)}" onerror="this.onerror=null;this.src='/mediafiles/defaultProfile.png';">
+              <img class="nounce-avatar${uCls}"${uAttr} src="${_esc(a.avatar)}" alt="${_esc(a.username)}" onerror="this.onerror=null;this.src='/mediafiles/defaultProfile.png';">
               <div style="min-width:0;">
-                <div class="nounce-dir-name">@${_esc(a.username)} · <code class="nounce-id-code" style="font-size:0.75rem;">${_esc(a.announcerId)}</code></div>
+                <div class="nounce-dir-name"><span class="${uCls.trim()}"${uAttr}>@${_esc(a.username)}</span> · <code class="nounce-id-code" style="font-size:0.75rem;">${_esc(a.announcerId)}</code></div>
                 <div class="nounce-dir-meta">${_esc(a.role)} · ${_esc(a.dept)}</div>
               </div>
             </div>
@@ -2609,52 +2878,46 @@ const Nounces = (() => {
   /* ── Dynamic Adaptive Composer ── */
   const TYPE_CONFIG = {
     class: {
-      helper: "Include the unit title, hall, date, and start/end times for students.",
-      titleLabel: "Title / Unit Name *",
-      titlePlaceholder: "e.g. COM 312 — Operating Systems Lecture",
-      imageLabel: "Attach Class Poster / Slide (optional)",
-      imageHint: "Optional PNG, JPG, or WEBP attachment",
-      publishLabel: "Publish Class Notice",
+      titleLabel: "Title *",
+      titlePlaceholder: "Unit & class title...",
+      imageLabel: "Image (optional)",
+      imageHint: "Optional attachment",
+      publishLabel: "Post",
     },
     cat: {
-      helper: "Triggers urgent CAT: push alerts — specify date, start time, exam room, and duration.",
-      titleLabel: "CAT Course / Title *",
-      titlePlaceholder: "e.g. COM 312 — CAT II Assessment",
-      imageLabel: "Attach Seating Plan / Notice Image (optional)",
-      imageHint: "Optional seating layout or instructions photo",
-      publishLabel: "Publish CAT Notice",
+      titleLabel: "CAT Title *",
+      titlePlaceholder: "Unit & CAT title...",
+      imageLabel: "Image (optional)",
+      imageHint: "Optional attachment",
+      publishLabel: "Post CAT",
     },
     exam: {
-      helper: "Triggers urgent EXAM: dispatch alerts — specify exam date, start time, hall, and rules.",
-      titleLabel: "EXAM Course / Title *",
-      titlePlaceholder: "e.g. COM 312 — Final Semester Examination",
-      imageLabel: "Attach Exam Card / Room Plan (optional)",
-      imageHint: "Optional room chart or clearance guide",
-      publishLabel: "Publish EXAM Notice",
+      titleLabel: "EXAM Title *",
+      titlePlaceholder: "Unit & exam title...",
+      imageLabel: "Image (optional)",
+      imageHint: "Optional attachment",
+      publishLabel: "Post EXAM",
     },
     assignment: {
-      helper: "Triggers Assignment_Classrep: alerts — set due date/time, target class, and submission details.",
-      titleLabel: "Assignment / Task Title *",
-      titlePlaceholder: "e.g. COM 314 — Distributed Systems Lab 4 Submission",
-      imageLabel: "Attach Rubric / Task Sheet (optional)",
-      imageHint: "Optional PNG, JPG, or WEBP instructions sheet",
-      publishLabel: "Publish Assignment Notice",
+      titleLabel: "Assignment Title *",
+      titlePlaceholder: "Task or unit title...",
+      imageLabel: "Image (optional)",
+      imageHint: "Optional attachment",
+      publishLabel: "Post Assignment",
     },
     reminder: {
-      helper: "Share clear deadlines, priority level, and who needs to take action.",
-      titleLabel: "Reminder Headline *",
-      titlePlaceholder: "e.g. Portal Unit Registration Deadline",
-      imageLabel: "Attach Notice Image (optional)",
-      imageHint: "Optional PNG, JPG, or WEBP flyer",
-      publishLabel: "Publish Reminder",
+      titleLabel: "Reminder *",
+      titlePlaceholder: "Short headline...",
+      imageLabel: "Image (optional)",
+      imageHint: "Optional attachment",
+      publishLabel: "Post Reminder",
     },
     timetable: {
-      helper: "Timetable mode: simply provide a clear Timetable Title and upload the timetable image.",
       titleLabel: "Timetable Title *",
-      titlePlaceholder: "e.g. BSc Computer Science — Week 9 Timetable",
+      titlePlaceholder: "e.g. CS Week 9 Timetable",
       imageLabel: "Timetable Image *",
-      imageHint: "Required: upload your timetable PNG, JPG, or WEBP image",
-      publishLabel: "Publish Timetable",
+      imageHint: "Required image",
+      publishLabel: "Post Timetable",
     },
   };
 
@@ -2998,14 +3261,19 @@ const Nounces = (() => {
             ? "is-reminder"
             : "";
 
+        const isDetailsOpen = state.expandedDetailIds.has(item.id);
+        const authorName = String(item.authorUsername || "").trim();
+        const authorAttr = authorName ? ` data-profile-user="${_esc(authorName)}"` : "";
+        const authorCls = authorName ? " mmun-profile-link" : "";
+
         return `
-          <article class="nounce-card" data-nounce-id="${_esc(item.id)}">
+          <article class="nounce-card ${isDetailsOpen ? "is-details-open" : ""}" data-nounce-id="${_esc(item.id)}">
             <header class="nounce-card-head">
               <div class="nounce-author-wrap">
-                <img class="nounce-avatar" src="${_esc(item.authorAvatar)}" alt="${_esc(item.authorUsername)}" onerror="this.onerror=null;this.src='/mediafiles/defaultProfile.png';">
+                <img class="nounce-avatar${authorCls}"${authorAttr} src="${_esc(item.authorAvatar)}" alt="${_esc(item.authorUsername)}" onerror="this.onerror=null;this.src='/mediafiles/defaultProfile.png';">
                 <div class="nounce-author-info">
                   <div class="nounce-author-line">
-                    <span class="nounce-author-name">${_esc(item.authorUsername)}</span>
+                    <span class="nounce-author-name${authorCls}"${authorAttr}>${_esc(item.authorUsername)}</span>
                     <span class="nounce-author-id">${_esc(item.announcerId)}</span>
                   </div>
                   <div class="nounce-meta-line">
@@ -3022,6 +3290,11 @@ const Nounces = (() => {
                     </button>`
               }
             </header>
+
+            <button type="button" class="nounce-details-expand-btn" data-toggle-nounce-details="${_esc(item.id)}" aria-expanded="${isDetailsOpen ? "true" : "false"}">
+              <span>${isDetailsOpen ? "Hide details" : "Details"}</span>
+              <span class="nounce-expand-chevron" aria-hidden="true">▾</span>
+            </button>
 
             <div class="nounce-card-split">
               <aside class="nounce-fact-rail">${_buildFactRail(item)}</aside>
@@ -3083,12 +3356,15 @@ const Nounces = (() => {
       : null;
 
     if (zoomedItem) {
+      const zAuthor = String(zoomedItem.authorUsername || "").trim();
+      const zAttr = zAuthor ? ` data-profile-user="${_esc(zAuthor)}"` : "";
+      const zCls = zAuthor ? " mmun-profile-link" : "";
       zoomEl.classList.remove("hidden");
       zoomEl.innerHTML = `
         <div class="nounce-zoom-bar">
           <div>
             <strong style="font-size:0.95rem;color:var(--n-ink);">${_esc(zoomedItem.title)}</strong>
-            <div style="font-size:0.76rem;color:var(--n-muted);">Published by ${_esc(zoomedItem.authorUsername)} (${_esc(zoomedItem.announcerId)}) · ${_esc(zoomedItem.createdLabel)}</div>
+            <div style="font-size:0.76rem;color:var(--n-muted);">Published by <span class="${zCls.trim()}"${zAttr}>${_esc(zoomedItem.authorUsername)}</span> (${_esc(zoomedItem.announcerId)}) · ${_esc(zoomedItem.createdLabel)}</div>
           </div>
           <button type="button" class="nounce-inline-close" data-close-tt-zoom aria-label="Close expanded timetable">✕</button>
         </div>
@@ -3119,7 +3395,11 @@ const Nounces = (() => {
 
     listEl.innerHTML = listTimetables
       .map(
-        (t) => `
+        (t) => {
+          const tAuthor = String(t.authorUsername || "").trim();
+          const tAttr = tAuthor ? ` data-profile-user="${_esc(tAuthor)}"` : "";
+          const tCls = tAuthor ? " mmun-profile-link" : "";
+          return `
         <article class="nounce-timetable-card" data-tt-id="${_esc(t.id)}">
           <div class="nounce-timetable-media" data-zoom-tt="${_esc(t.id)}" title="Expand timetable">
             <img src="${_esc(t.image)}" alt="${_esc(t.title)}" loading="lazy">
@@ -3127,13 +3407,14 @@ const Nounces = (() => {
           <div class="nounce-timetable-info">
             <div style="min-width:0;">
               <h4 class="nounce-timetable-title">${_esc(t.title)}</h4>
-              <div class="nounce-meta-line">${_esc(t.authorUsername)} · <span class="nounce-author-id">${_esc(t.announcerId)}</span> · ${_esc(t.createdLabel)}</div>
+              <div class="nounce-meta-line"><span class="${tCls.trim()}"${tAttr}>${_esc(t.authorUsername)}</span> · <span class="nounce-author-id">${_esc(t.announcerId)}</span> · ${_esc(t.createdLabel)}</div>
             </div>
             <button type="button" class="nounce-ghost-btn" data-zoom-tt="${_esc(t.id)}">
               Expand
             </button>
           </div>
-        </article>`
+        </article>`;
+        }
       )
       .join("");
   }
@@ -3305,6 +3586,22 @@ const Nounces = (() => {
         return;
       }
 
+      const detailsBtn = e.target.closest("[data-toggle-nounce-details]");
+      if (detailsBtn) {
+        const id = detailsBtn.dataset.toggleNounceDetails;
+        const card = detailsBtn.closest(".nounce-card");
+        if (id && card) {
+          const willOpen = !state.expandedDetailIds.has(id);
+          if (willOpen) state.expandedDetailIds.add(id);
+          else state.expandedDetailIds.delete(id);
+          card.classList.toggle("is-details-open", willOpen);
+          detailsBtn.setAttribute("aria-expanded", willOpen ? "true" : "false");
+          const lbl = detailsBtn.querySelector("span:first-child");
+          if (lbl) lbl.textContent = willOpen ? "Hide details" : "Details";
+        }
+        return;
+      }
+
       const subBtn = e.target.closest("[data-toggle-sub]");
       if (subBtn) {
         toggleSubscription(subBtn.dataset.toggleSub, subBtn.dataset.subName);
@@ -3355,6 +3652,29 @@ const Nounces = (() => {
           _renderFeed();
         }
       });
+      if (window.MMUNSearchSuggest) {
+        window.MMUNSearchSuggest.attach({
+          input: searchInput,
+          getSuggestions: () => {
+            const list = [];
+            state.items.forEach((i) => {
+              if (i.title) list.push({ label: i.title, value: i.title, meta: _typeLabel(i.type), icon: "campaign" });
+              if (i.meta?.venue) list.push({ label: i.meta.venue, value: i.meta.venue, meta: "Venue", icon: "location_on" });
+              if (i.authorUsername) list.push({ label: i.authorUsername, value: i.authorUsername, meta: i.announcerId || "Announcer", icon: "person" });
+            });
+            ["CAT", "EXAM", "Lecture Hall", "Timetable"].forEach((kw) => {
+              list.push({ label: kw, value: kw, meta: "Filter", icon: "tag" });
+            });
+            return list;
+          },
+          onSelect: (item) => {
+            state.searchQuery = item.value;
+            if (clearBtn) clearBtn.classList.toggle("hidden", !item.value.trim());
+            if (state.activeSection === "timetables") _renderTimetables();
+            else _renderFeed();
+          },
+        });
+      }
     }
 
     const dirInput1 = document.getElementById("announcerDirSearchInput");
@@ -3363,6 +3683,19 @@ const Nounces = (() => {
         _renderAnnouncerDirectory("announcerDirResults", dirInput1.value);
         _scheduleRemoteAnnouncerSearch("announcerDirResults", dirInput1.value);
       });
+      if (window.MMUNSearchSuggest) {
+        window.MMUNSearchSuggest.attach({
+          input: dirInput1,
+          getSuggestions: () =>
+            _getAllAnnouncers().map((a) => ({
+              label: `@${a.username} · ${a.announcerId}`,
+              value: a.announcerId,
+              meta: a.role,
+              icon: "verified",
+            })),
+          onSelect: (item) => _renderAnnouncerDirectory("announcerDirResults", item.value),
+        });
+      }
     }
 
     const dirInput2 = document.getElementById("announcerDirSearchInput2");
@@ -3371,6 +3704,19 @@ const Nounces = (() => {
         _renderAnnouncerDirectory("announcerDirResults2", dirInput2.value);
         _scheduleRemoteAnnouncerSearch("announcerDirResults2", dirInput2.value);
       });
+      if (window.MMUNSearchSuggest) {
+        window.MMUNSearchSuggest.attach({
+          input: dirInput2,
+          getSuggestions: () =>
+            _getAllAnnouncers().map((a) => ({
+              label: `@${a.username} · ${a.announcerId}`,
+              value: a.announcerId,
+              meta: a.role,
+              icon: "verified",
+            })),
+          onSelect: (item) => _renderAnnouncerDirectory("announcerDirResults2", item.value),
+        });
+      }
     }
 
     const typeSelect = document.getElementById("nounceTypeSelect");
