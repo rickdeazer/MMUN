@@ -162,7 +162,25 @@
             </div>
           </section>
 
+          <button
+            id="SIDEBAR-TOGGLE-BTN"
+            type="button"
+            class="sidebar-toggle-btn"
+            title="Hide contacts"
+            aria-label="Hide contacts"
+            aria-expanded="true"
+          >
+            <span class="material-symbols-outlined">chevron_left</span>
+          </button>
+
           <section id="CHAT-VIEW">
+            <div id="CHAT-EMPTY-STATE" class="chat-empty-state">
+              <div class="chat-empty-icon">
+                <span class="material-symbols-outlined">forum</span>
+              </div>
+              <h3>Select a conversation</h3>
+              <p>Pick a contact from the left to read messages, send photos, or start a voice or video call.</p>
+            </div>
             <div id="CHAT-VIEW-HEADER">
               <button id="CHAT-BACK-BTN" class="chat-icon-btn" type="button">
                 <span class="material-symbols-outlined">arrow_back</span>
@@ -188,10 +206,27 @@
               <div id="chatBody" class="CHAT-BODY"></div>
             </div>
 
+            <div id="REPLY-PREVIEW-BAR" class="reply-preview-bar hidden">
+              <div class="reply-preview-content">
+                <span id="REPLY-PREVIEW-AUTHOR" class="reply-preview-author"></span>
+                <span id="REPLY-PREVIEW-SNIPPET" class="reply-preview-snippet"></span>
+              </div>
+              <button id="CANCEL-REPLY-BTN" type="button" class="reply-preview-close" title="Cancel reply" aria-label="Cancel reply">
+                <span class="material-symbols-outlined">close</span>
+              </button>
+            </div>
+
             <div id="BOTTOMBAR">
               <button id="FILE-ICON" type="button">+</button>
               <div id="mediaPopup" class="media-popup">
-                <button class="media-btn" id="PIC-BTN" type="button">Pic</button>
+                <button class="media-btn" id="FORM-BTN" type="button">
+                  <span class="material-symbols-outlined">assignment</span>
+                  <span>Form</span>
+                </button>
+                <button class="media-btn" id="PIC-BTN" type="button">
+                  <span class="material-symbols-outlined">image</span>
+                  <span>Pic</span>
+                </button>
                 <input type="file" id="imageInput" accept="image/*" hidden />
               </div>
 
@@ -287,7 +322,79 @@
               <span class="nav-label">Calls</span>
             </button>
           </nav>
-          
+
+          <div id="imagePreviewModal" class="chat-modal hidden" role="dialog" aria-modal="true" aria-label="Image preview">
+            <div class="image-preview-shell">
+              <img id="previewModalImg" src="" alt="Preview" />
+              <div class="image-preview-actions">
+                <button id="sendImageConfirmBtn" class="preview-send-btn" type="button">Send Image</button>
+                <button id="cancelImagePreviewBtn" class="preview-cancel-btn" type="button">Cancel</button>
+              </div>
+            </div>
+          </div>
+
+          <div id="formBuilderModal" class="chat-modal hidden" role="dialog" aria-modal="true" aria-label="Question Form Builder">
+            <div class="form-builder-shell">
+              <div class="form-builder-header">
+                <div class="form-builder-title-wrap">
+                  <span class="material-symbols-outlined">assignment</span>
+                  <h3 id="formBuilderHeading">Send Questions Form</h3>
+                </div>
+                <button id="closeFormBuilderBtn" class="form-builder-close" type="button" aria-label="Close">
+                  <span class="material-symbols-outlined">close</span>
+                </button>
+              </div>
+              <div class="form-builder-meta">
+                <input id="formTitleInput" type="text" maxlength="80" placeholder="Form title (e.g. Get to Know You)" />
+              </div>
+              <div id="formBuilderQuestions" class="form-builder-questions"></div>
+              <div class="form-builder-add-row">
+                <input id="newQuestionTextInput" type="text" placeholder="Type a new question..." />
+                <select id="newQuestionTypeSelect" aria-label="Question type">
+                  <option value="text">Text</option>
+                  <option value="number">Number</option>
+                  <option value="select">Yes / No</option>
+                </select>
+                <button id="addQuestionBtn" type="button">+ Add</button>
+              </div>
+              <div class="form-builder-footer">
+                <button id="cancelFormBuilderBtn" class="form-builder-cancel" type="button">Cancel</button>
+                <button id="submitFormBuilderBtn" class="form-builder-submit" type="button">Send Form</button>
+              </div>
+            </div>
+          </div>
+
+          <div id="msgOptionsModal" class="chat-modal hidden" role="dialog" aria-modal="true" aria-label="Message options">
+            <div class="msg-options-sheet">
+              <div id="msgOptionsPreview" class="msg-options-preview"></div>
+              <div id="msgOptionsButtons" class="msg-options-list">
+                <button id="msgOptReplyBtn" type="button" class="msg-opt-btn">
+                  <span class="material-symbols-outlined">reply</span>
+                  <span>Reply</span>
+                </button>
+                <button id="msgOptCopyBtn" type="button" class="msg-opt-btn">
+                  <span class="material-symbols-outlined">content_copy</span>
+                  <span>Copy text</span>
+                </button>
+                <button id="msgOptEditBtn" type="button" class="msg-opt-btn">
+                  <span class="material-symbols-outlined">edit</span>
+                  <span>Edit</span>
+                </button>
+                <button id="msgOptDeleteBtn" type="button" class="msg-opt-btn danger">
+                  <span class="material-symbols-outlined">delete</span>
+                  <span>Delete</span>
+                </button>
+              </div>
+              <div id="msgOptDeleteConfirm" class="msg-opt-confirm hidden">
+                <span>Delete this message for everyone?</span>
+                <div class="msg-opt-confirm-btns">
+                  <button id="msgOptConfirmNoBtn" type="button" class="msg-confirm-btn no">Cancel</button>
+                  <button id="msgOptConfirmYesBtn" type="button" class="msg-confirm-btn yes">Delete</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
     </div>
     <script src="/socket.io/socket.io.js"></script>
     <script src="/dist/searchSuggestions.js"></script>

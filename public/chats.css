@@ -277,83 +277,85 @@ body {
   #CONTACTS-SEARCH:focus::placeholder {
     font-size: 0px;
   }
-  #CONTACTS-BODY {
-    background-attachment: fixed;
-    width: 100%;
-    background: transparent;
-    justify-self: flex-end;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 8px;
-    padding-top: 4px;
-    scroll-behavior: smooth;
-    overflow-y: scroll;
-    border: none;
-    height: min-content;
-    min-height: 100%;
-  }
-  .CONTACTS {
-    width: 95%;
-    height: 70px;
-    background: rgb(7, 14, 14);
-    border-top-left-radius: 31px;
-    border-bottom-left-radius: 10px;
-    border-top-right-radius: 10px;
-    border-bottom-right-radius: 10px;
-    display: flex;
-    flex-direction: row;
-    align-items: center;
-    gap: 10px;
-    padding-left: 6px;
-    place-content: space-between;
-    border-left: 1px solid rgb(100, 18, 65);
-    border: solid 1px rgba(0, 255, 255, 0.238);
-  }
+}
+#CONTACTS-BODY {
+  background-attachment: fixed;
+  width: 100%;
+  background: transparent;
+  justify-self: flex-end;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding-top: 4px;
+  scroll-behavior: smooth;
+  overflow-y: scroll;
+  border: none;
+  height: min-content;
+  min-height: 100%;
+}
+.CONTACTS {
+  width: 95%;
+  height: 70px;
+  background: rgb(7, 14, 14);
+  border-top-left-radius: 31px;
+  border-bottom-left-radius: 10px;
+  border-top-right-radius: 10px;
+  border-bottom-right-radius: 10px;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+  padding-left: 6px;
+  place-content: space-between;
+  border-left: 1px solid rgb(100, 18, 65);
+  border: solid 1px rgba(0, 255, 255, 0.238);
+}
 
-  .CONTACTS-PROFILEPIC {
-    min-width: 60px;
-    min-height: 60px;
-    border-radius: 60%;
-    border: solid 1px rgb(116, 191, 196);
-    background-size: cover;
-  }
-  .CONTACTS-NOTE {
-    max-width: 100px;
-    max-height: 80%;
-    justify-content: center;
-    border-radius: 5px;
-    text-align: center;
-    color: rgb(244, 229, 229);
-    font-size: 0.6rem;
-    font-weight: lighter;
-    line-height: 18px;
-    padding: 1px 10px;
-    border: solid 1px rgba(0, 179, 255, 0.203);
-    margin-right: 15px;
-    overflow: hidden;
-    letter-spacing: 0.5px;
-    font-family: "Lora";
-    align-self: center;
-    background: linear-gradient(
-      60deg,
-      rgba(0, 0, 0, 0),
-      rgba(0, 0, 0, 0),
-      rgba(41, 4, 25, 0.832),
-      rgba(0, 0, 0, 0),
-      rgba(0, 0, 0, 0)
-    );
-    border-right: solid 1px rgba(128, 128, 128, 0.292);
-  }
+.CONTACTS-PROFILEPIC {
+  min-width: 60px;
+  min-height: 60px;
+  border-radius: 60%;
+  border: solid 1px rgb(116, 191, 196);
+  background-size: cover;
+  flex-shrink: 0;
+}
+.CONTACTS-NOTE {
+  max-width: 100px;
+  max-height: 80%;
+  justify-content: center;
+  border-radius: 5px;
+  text-align: center;
+  color: rgb(244, 229, 229);
+  font-size: 0.6rem;
+  font-weight: lighter;
+  line-height: 18px;
+  padding: 1px 10px;
+  border: solid 1px rgba(0, 179, 255, 0.203);
+  margin-right: 15px;
+  overflow: hidden;
+  letter-spacing: 0.5px;
+  font-family: "Lora";
+  align-self: center;
+  flex-shrink: 0;
+  background: linear-gradient(
+    60deg,
+    rgba(0, 0, 0, 0),
+    rgba(0, 0, 0, 0),
+    rgba(41, 4, 25, 0.832),
+    rgba(0, 0, 0, 0),
+    rgba(0, 0, 0, 0)
+  );
+  border-right: solid 1px rgba(128, 128, 128, 0.292);
 }
 @media (min-width: 1000px) {
   #CHATS-PAGE {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    justify-content: flex-start;
+    display: block;
     height: 100vh;
     width: 100vw;
+    overflow: hidden;
+    background: linear-gradient(180deg, rgb(4, 16, 18), rgb(65, 1, 53));
+    background-attachment: fixed;
   }
   #HEADER {
     background: linear-gradient(45deg, rgb(0, 0, 0), rgb(74, 9, 61));
@@ -361,63 +363,72 @@ body {
     display: flex;
     flex-direction: column;
     width: 100%;
+    height: 102px;
+    box-sizing: border-box;
     position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
     z-index: 100;
-    border-bottom: solid 1px rgb(71, 35, 31);
+    border-bottom: 1px solid rgba(230, 139, 206, 0.2);
   }
   #HEADER-TOP-DIV {
     display: flex;
-    place-content: space-between;
     align-items: center;
-    justify-content: start;
-    gap: 5px;
+    justify-content: space-between;
+    gap: 16px;
     height: 3.5rem;
-    place-content: space-between;
+    padding: 0 24px;
+    box-sizing: border-box;
   }
   #APP-DETAILS {
     display: flex;
     flex-direction: row;
-    gap: 8px;
-    height: inherit;
-    justify-content: start;
-    width: 12em;
+    align-items: center;
+    gap: 10px;
+    height: 100%;
+    justify-content: flex-start;
+    width: auto;
+    flex-shrink: 0;
   }
   #HEADER-LOGO {
     background: url("/mediafiles/MMUNlogo_production.png");
-    width: 50px;
-    height: auto;
+    width: 40px;
+    height: 40px;
+    border-radius: 10px;
     background-size: cover;
+    background-position: center;
+    flex-shrink: 0;
   }
   #HEADER-APPNAME {
-    font-size: 0.65rem;
+    font-size: 0.72rem;
     align-self: center;
     color: rgb(230, 139, 206);
     font-family: "Trade Winds";
-    padding-right: 5px;
+    padding-right: 4px;
   }
   #HEADER-APPNAME h2 {
     text-align: center;
-    margin: 0px;
-    padding-top: 10px;
+    margin: 0;
+    padding-top: 4px;
   }
   #HEADER-MIDDLE-DIV {
     align-self: center;
-    justify-self: start;
     height: 20px;
   }
   #HEADER-MIDDLE-DIV H3 {
     text-align: center;
-    margin-top: 0px;
+    margin: 0;
     font-family: "Oleo script";
     font-weight: 100;
     letter-spacing: 1px;
     font-size: small;
   }
   #HEADER-BTNS {
-    height: inherit;
+    height: 42px;
     width: auto;
     display: flex;
-    gap: 10px;
+    gap: 12px;
     align-items: center;
     justify-content: center;
     overflow: visible;
@@ -430,9 +441,9 @@ body {
   }
   .HEADER-BTNS {
     flex: 0 0 auto;
-    width: 40px;
-    height: 30px;
-    border-radius: 30px;
+    width: 42px;
+    height: 34px;
+    border-radius: 999px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -442,6 +453,12 @@ body {
     font-size: 1.2rem;
     background: radial-gradient(rgb(12, 12, 46), rgb(162, 16, 121));
     cursor: pointer;
+    transition: transform 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+  }
+  .HEADER-BTNS:hover {
+    transform: translateY(-1px);
+    border-color: white;
+    box-shadow: 0 0 6px rgba(255, 255, 255, 0.7);
   }
   .HEADER-BTNS a {
     text-decoration: none;
@@ -450,28 +467,31 @@ body {
   #USER-DETAILS {
     display: flex;
     flex-direction: row;
-    width: 200px;
+    width: auto;
+    min-width: 150px;
     gap: 10px;
-    justify-content: end;
+    align-items: center;
+    justify-content: flex-end;
+    flex-shrink: 0;
   }
   #HEADER-USERNAME {
-    font-family: "lora";
-    font-size: 0.8em;
+    font-family: "Lora", serif;
+    font-size: 0.85rem;
     font-style: italic;
+    color: #f1f5f9;
   }
   #HEADER-PROFILEPIC {
     background: radial-gradient(rgb(2, 1, 39), rgb(222, 127, 192));
-    width: 50px;
-    height: inherit;
+    width: 42px;
+    height: 42px;
     border-radius: 50%;
-    margin-top: 2px;
-    justify-self: center;
     border: 1px solid rgb(23, 29, 4);
-    margin-right: 5px;
+    background-size: cover;
+    background-position: center;
+    flex-shrink: 0;
   }
   #HEADER-BOTTOM-DIV {
     align-self: center;
-    justify-self: center;
     display: flex;
     margin-bottom: 5px;
     width: 100%;
@@ -482,53 +502,70 @@ body {
   #HEADER-BOTTOM-DIV h4 {
     font-size: 0.8rem;
     font-weight: lighter;
+    color: rgba(255, 255, 255, 0.88);
+    margin: 0;
   }
 
-  /*Main Section Starts here*/
+  /* Desktop Left Sidebar using MMUN mobile palette */
   #mainSection {
-    width: 98%;
-    height: 100%;
+    position: fixed;
+    top: 102px;
+    left: 0;
+    bottom: 0;
+    width: clamp(320px, 28vw, 420px);
+    height: auto;
+    margin: 0;
+    padding: 0 0 60px 0;
+    box-sizing: border-box;
+    border-radius: 0;
+    border-top: solid 1px rgb(78, 41, 37);
+    border-right: 1px solid rgba(0, 255, 255, 0.22);
     display: flex;
     flex-direction: column;
-    margin-left: 2px;
-    margin-right: 5px;
-    margin-top: 105px;
-    border-top-left-radius: 20px;
-    border-top-right-radius: 20px;
-    align-items: center;
-    background: linear-gradient(45deg, rgb(0, 0, 0), rgb(74, 9, 61));
+    align-items: stretch;
+    background: url("/mediafiles/autumn-7517221_1920.jpg");
+    background-size: cover;
+    background-position: center;
+    background-blend-mode: darken;
+    background-color: rgb(5, 16, 16);
+    backdrop-filter: blur(20px);
+    overflow: hidden;
+    z-index: 20;
+    transform: translateX(0);
+    transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
   }
   #mainSection-HEADER {
     width: 100%;
-    height: 35px;
+    height: auto;
     display: flex;
-    border-top-left-radius: 20px;
-    border-top-right-radius: 20px;
+    align-items: center;
     justify-content: center;
-    padding-top: 3px;
+    gap: 8px;
+    padding: 12px 14px;
+    box-sizing: border-box;
     border: none;
-    border-top: solid 1px rgb(78, 41, 37);
-    padding-bottom: 4px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+    background: rgba(7, 14, 14, 0.55);
+    flex-shrink: 0;
   }
   #CONTACTS-SEARCH {
-    width: 60%;
-    height: 25px;
+    width: 100%;
+    flex: 1;
+    height: 36px;
     outline: none;
-    border-top-left-radius: 50%;
-    border-top-right-radius: 50%;
-    border-bottom-left-radius: 25px;
-    border-bottom-right-radius: 25px;
+    border-radius: 22px;
     text-align: center;
-    color: rgb(217, 217, 234);
-    letter-spacing: 1px;
-    font-weight: bold;
-    font-family: "Oleo Script";
-    text-decoration: none;
-    padding: 0 5px;
+    color: rgb(235, 238, 255);
+    letter-spacing: 0.6px;
+    font-weight: 600;
+    font-family: "Oleo Script", sans-serif;
+    font-size: 0.92rem;
+    padding: 0 14px;
     border: none;
-    background: linear-gradient(30deg, rgb(5, 96, 15), rgb(108, 24, 92));
-    border-bottom: solid 3px rgb(19, 15, 12);
     border-top: solid 1px rgb(14, 14, 14);
+    border-bottom: solid 2px rgb(19, 15, 12);
+    background: linear-gradient(30deg, rgb(5, 40, 96), rgb(108, 24, 92));
+    transition: transform 0.2s ease, border-color 0.2s ease, background 0.2s ease;
   }
   #CONTACTS-SEARCH::placeholder {
     font-style: italic;
@@ -536,70 +573,19 @@ body {
     color: rgb(213, 213, 231);
   }
   #CONTACTS-SEARCH:hover {
-    transition: 1s ease-out;
-    transform: scale(1.04);
-    background: pink;
+    transform: scale(1.015);
+    box-shadow: 0 0 10px rgba(162, 16, 121, 0.45);
   }
   #CONTACTS-SEARCH:focus {
-    background: linear-gradient(90deg, rgb(193, 191, 191), rgb(61, 172, 89));
-    font-family: "Lora";
-    letter-spacing: 2px;
+    background: linear-gradient(90deg, white, rgb(172, 61, 168));
+    border: solid 2px black;
     color: rgb(13, 13, 46);
+    font-family: "Lora", serif;
     font-style: italic;
-    border: solid 3px black;
+    letter-spacing: 1px;
   }
   #CONTACTS-SEARCH:focus::placeholder {
-    font-size: 0px;
-  }
-  .CONTACTS-PROFILEPIC {
-    width: 100%;
-    height: 100%;
-    background-color: red;
-    background-size: cover;
-  }
-  #CONTACTS-BODY {
-    background-color: rgb(34, 3, 33);
-    width: 100%;
-    height: 100%;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 8px;
-    padding-top: 4px;
-  }
-  .CONTACTS {
-    width: 98%;
-    min-height: 90px;
-    background: linear-gradient(45deg, rgb(20, 1, 50), rgb(123, 66, 60));
-    border-top-left-radius: 31px;
-    border-bottom-left-radius: 10px;
-    border-top-right-radius: 10px;
-    border-bottom-right-radius: 10px;
-    display: flex;
-    border-bottom: solid 1px rgb(157, 84, 76);
-    flex-direction: row;
-    border-right: solid 1px rgb(127, 63, 56);
-    align-items: center;
-    gap: 10px;
-    padding-left: 6px;
-    place-content: space-between;
-    border-left: 1px solid rgb(78, 30, 25);
-  }
-  .CONTACTS-NOTE {
-    width: 100px;
-    height: 80%;
-    border-radius: 10px;
-    text-align: center;
-    color: rgb(244, 229, 229);
-    font-size: 0.6rem;
-    font-weight: lighter;
-    line-height: 18px;
-    padding: 1px 5px;
-    overflow: hidden;
-    letter-spacing: 0.5px;
-    font-family: "Lora";
-    align-self: center;
-    background: linear-gradient(90deg, rgb(57, 10, 37), black);
+    color: rgba(13, 13, 46, 0.55);
   }
 }
 .material-symbols-outlined {
@@ -623,7 +609,8 @@ body {
   overflow: hidden;
   gap: 3px;
   align-items: stretch;
-  width: 100%;
+  flex: 1;
+  min-width: 0;
 }
 .pageTexts h4 {
   padding: 0px;
@@ -641,7 +628,10 @@ body {
   font-weight: normal;
   text-align: start;
   text-wrap: nowrap;
-  width: 100px;
+  width: auto;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .CONTACTS-USERNAME {
   width: 65%;
@@ -887,10 +877,27 @@ body {
 
 @media (min-width: 1000px) {
   #BOTTOM-NAV {
-    display: none;
+    display: flex;
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    right: auto;
+    width: clamp(320px, 28vw, 420px);
+    height: 58px;
+    box-sizing: border-box;
+    background: radial-gradient(circle at center right, rgba(69, 2, 57, 0.86), rgb(11, 11, 11), rgb(11, 11, 11));
+    border-top: 1px solid rgba(192, 3, 167, 0.28);
+    border-right: 1px solid rgba(0, 255, 255, 0.22);
+    z-index: 30;
+    transform: translateX(0);
+    transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  #BOTTOM-NAV .nav-item .material-symbols-outlined {
+    font-size: 22px;
+    margin-bottom: 2px;
   }
   #mainSection {
-    padding-bottom: 0;
+    padding-bottom: 58px;
   }
 }
 
@@ -1130,6 +1137,19 @@ body {
 
 .hidden {
   display: none !important;
+}
+
+.chat-empty-state {
+  display: none;
+}
+
+.chat-img {
+  max-width: min(260px, 100%);
+  max-height: 280px;
+  border-radius: 12px;
+  object-fit: cover;
+  display: block;
+  margin-bottom: 4px;
 }
 
 body.chat-open {
@@ -1478,7 +1498,7 @@ body.chat-open {
   position: absolute;
   bottom: 60px;
   left: 10px;
-  background: rgba(0, 0, 0, 0.9);
+  background: rgba(0, 0, 0, 0.92);
   padding: 10px;
   border-radius: 12px;
   display: none;
@@ -1488,23 +1508,35 @@ body.chat-open {
   box-shadow: 0 0 20px #0ff, 0 0 40px #0ff inset;
 }
 
+.media-popup.active {
+  display: flex;
+}
+
 .media-btn {
   background: black;
   border: 2px solid #0ff;
   color: #0ff;
-  padding: 10px 15px;
+  padding: 8px 14px;
   border-radius: 8px;
   cursor: pointer;
   font-weight: bold;
   text-shadow: 0 0 5px #0ff;
   transition: all 0.2s ease;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.media-btn .material-symbols-outlined {
+  font-size: 18px;
+  color: inherit;
 }
 
 .media-btn:hover {
   background: #0ff;
   color: black;
   box-shadow: 0 0 10px #0ff, 0 0 20px #0ff inset;
-  transform: scale(1.1);
+  transform: scale(1.06);
 }
 
 .editable-form {
@@ -1830,10 +1862,321 @@ body.chat-open {
 
 @media (min-width: 1000px) {
   #CHAT-VIEW {
-    inset: 105px 0 0 0;
-    max-width: 720px;
-    margin-left: auto;
-    border-left: 1px solid rgba(255, 255, 255, 0.08);
+    position: fixed;
+    top: 102px;
+    left: clamp(320px, 28vw, 420px);
+    right: 0;
+    bottom: 0;
+    width: auto;
+    max-width: none;
+    margin: 0;
+    z-index: 15;
+    display: flex;
+    flex-direction: column;
+    background:
+      linear-gradient(180deg, rgba(7, 14, 14, 0.94), rgba(31, 5, 32, 0.95)),
+      url("/mediafiles/berries-8577873_1920.jpg");
+    background-size: cover;
+    background-position: center;
+    overflow: hidden;
+    transition: left 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  #CHAT-VIEW:not(.active) > :not(#CHAT-EMPTY-STATE) {
+    display: none !important;
+  }
+
+  #CHAT-VIEW.active #CHAT-EMPTY-STATE {
+    display: none;
+  }
+
+  .chat-empty-state {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding: 40px 28px;
+    color: #f4e5e5;
+    background:
+      linear-gradient(180deg, rgba(7, 14, 14, 0.86), rgba(65, 1, 53, 0.84)),
+      url("/mediafiles/berries-8577873_1920.jpg");
+    background-size: cover;
+    background-position: center;
+  }
+
+  .chat-empty-icon {
+    width: 76px;
+    height: 76px;
+    border-radius: 24px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin-bottom: 18px;
+    background: radial-gradient(rgb(12, 12, 46), rgb(162, 16, 121));
+    border: 1px solid rgba(12, 198, 222, 0.55);
+    box-shadow: 0 0 18px rgba(12, 198, 222, 0.25);
+  }
+
+  .chat-empty-icon .material-symbols-outlined {
+    font-size: 36px;
+    color: rgb(12, 198, 222);
+  }
+
+  .chat-empty-state h3 {
+    margin: 0 0 8px;
+    font-family: "Lora", serif;
+    font-size: 1.4rem;
+    font-weight: 600;
+    color: #f8fafc;
+  }
+
+  .chat-empty-state p {
+    margin: 0;
+    max-width: 390px;
+    font-family: "Work Sans", sans-serif;
+    font-size: 0.94rem;
+    line-height: 1.55;
+    color: rgb(227, 207, 217);
+  }
+
+  #CHAT-VIEW-HEADER {
+    position: relative;
+    top: auto;
+    left: auto;
+    right: auto;
+    width: 100%;
+    max-width: 100%;
+    box-sizing: border-box;
+    padding: 12px 24px;
+    gap: 14px;
+    flex-shrink: 0;
+    z-index: 5;
+    background: linear-gradient(90deg, rgb(0, 0, 0), rgb(70, 7, 58));
+    border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+  }
+
+  #CHAT-BACK-BTN {
+    margin-left: 0;
+    flex-shrink: 0;
+    width: 38px;
+    height: 38px;
+    border-radius: 40%;
+    border: dotted 1px rgba(255, 255, 255, 0.25);
+    background: rgba(0, 0, 0, 0.25);
+    box-shadow: 0 0 6px rgb(0, 128, 15);
+    cursor: pointer;
+    transition: background 0.16s ease, border-color 0.16s ease;
+  }
+
+  #CHAT-BACK-BTN:hover {
+    background: #00bfff;
+    border-color: white;
+  }
+
+  #CHAT-VIEW-TEXTS h3 {
+    font-family: "Work Sans", sans-serif;
+    font-size: 1rem;
+    font-weight: 600;
+    color: #ffffff;
+  }
+
+  #CHAT-VIEW-TEXTS p {
+    font-size: 0.82rem;
+    color: #00bfff;
+  }
+
+  #CHAT-VIEW-ACTIONS {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-right: 0;
+    flex-shrink: 0;
+  }
+
+  #CHAT-VIEW-ACTIONS .chat-icon-btn {
+    margin-left: 0;
+    width: 40px;
+    height: 40px;
+    border-radius: 40%;
+    border: dotted 1px rgba(255, 255, 255, 0.25);
+    background: rgba(0, 0, 0, 0.28);
+    box-shadow: 0 0 6px rgb(0, 128, 15);
+    cursor: pointer;
+    transition: background 0.16s ease, transform 0.16s ease, border-color 0.16s ease;
+  }
+
+  #CHAT-VIEW-ACTIONS .chat-icon-btn:hover {
+    background: #00bfff;
+    border-color: white;
+    transform: translateY(-1px);
+  }
+
+  #CHAT-SCROLL-REGION {
+    flex: 1;
+    min-height: 0;
+    width: 100%;
+    overflow-y: auto;
+    background:
+      linear-gradient(180deg, rgba(7, 14, 14, 0.45), rgba(31, 5, 32, 0.5)),
+      url("/mediafiles/berries-8577873_1920.jpg");
+    background-size: cover;
+    background-position: center;
+  }
+
+  .CHAT-BODY {
+    width: 100%;
+    max-width: 960px;
+    margin: 0 auto;
+    min-height: 100%;
+    padding: 24px 28px 28px;
+    box-sizing: border-box;
+    background: transparent;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .SENDER-TEXT,
+  .RECEPIENT-TEXT {
+    max-width: min(70%, 540px);
+    min-width: 120px;
+    padding: 10px 14px;
+    margin: 0;
+    font-family: Arial, Helvetica, sans-serif;
+    font-size: 0.92rem;
+    line-height: 1.45;
+    text-align: left;
+    box-sizing: border-box;
+  }
+
+  .SENDER-TEXT {
+    align-self: flex-end;
+    border-radius: 14px 4px 14px 20px;
+  }
+
+  .RECEPIENT-TEXT {
+    align-self: flex-start;
+    border-radius: 4px 18px 14px 14px;
+  }
+
+  .chat-img {
+    max-width: min(320px, 100%);
+    max-height: 320px;
+  }
+
+  #BOTTOMBAR {
+    position: relative;
+    bottom: auto;
+    left: auto;
+    right: auto;
+    width: 100%;
+    box-sizing: border-box;
+    flex-shrink: 0;
+    padding: 10px 24px;
+    gap: 12px;
+    align-items: center;
+    background: linear-gradient(45deg, rgb(8, 8, 82), rgb(107, 13, 13));
+    border-top: 1px solid rgba(255, 255, 255, 0.14);
+  }
+
+  #FILE-ICON {
+    margin: 0;
+    width: 38px;
+    height: 38px;
+    flex-shrink: 0;
+  }
+
+  #MESSAGE-DIV {
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+    gap: 12px;
+  }
+
+  #MESSAGE-INPUT {
+    flex: 1;
+    width: auto;
+    min-width: 0;
+    min-height: 40px;
+    max-height: 110px;
+    padding: 10px 14px;
+    border-radius: 12px;
+    background-color: rgb(176, 120, 15);
+    border: solid 1px rgb(18, 6, 6);
+    color: rgb(232, 230, 230);
+    font-family: Arial, Helvetica, sans-serif;
+    font-size: 0.94rem;
+    line-height: 1.4;
+    resize: none;
+    box-sizing: border-box;
+  }
+
+  #MESSAGE-INPUT::placeholder {
+    color: rgb(21, 9, 52);
+    font-style: italic;
+    font-size: small;
+    font-family: "Lora", serif;
+    font-weight: bold;
+    letter-spacing: 2px;
+  }
+
+  #MESSAGE-INPUT:focus {
+    background: url("/mediafiles/autumn-7517221_1920.jpg");
+    background-size: cover;
+    background-color: rgb(8, 108, 10);
+    background-blend-mode: color-burn;
+    text-shadow: 0 0 12px black;
+    border: 1px solid rgb(22, 21, 21);
+    color: white;
+    outline: none;
+  }
+
+  #MESSAGE-INPUT:focus::placeholder {
+    font-size: 0;
+  }
+
+  #SEND-BTN {
+    flex-shrink: 0;
+    width: 44px;
+    height: 42px;
+    border-radius: 50%;
+    background: transparent;
+    border: none;
+    color: rgb(14, 238, 14);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    padding: 0;
+  }
+
+  #SEND-BTN .material-symbols-outlined {
+    color: rgb(14, 238, 14);
+    font-size: 26px;
+  }
+
+  .media-popup {
+    bottom: 68px;
+    left: 24px;
+  }
+
+  .admin-lock {
+    flex: 1;
+    text-align: center;
+    font-family: "Lora", serif;
+    font-style: italic;
+    font-size: 0.92rem;
+    color: yellow;
+  }
+
+  .call-shell {
+    width: min(92vw, 520px);
+  }
+
+  #remoteVideo {
+    height: 320px;
   }
 }
 
@@ -2022,4 +2365,795 @@ body.chat-open {
     -webkit-mask-image: none;
     mask-image: none;
   }
+}
+
+@media (min-width: 1000px) {
+  #tab-contents {
+    flex: 1;
+    min-height: 0;
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-start;
+  }
+  .tab-content.active {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+  }
+  #CONTACTS-BODY {
+    flex: 1;
+    min-height: 0;
+    height: auto;
+    padding: 8px 0 16px;
+    overflow-y: auto;
+  }
+  .CONTACTS {
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: border-color 0.16s ease, box-shadow 0.16s ease;
+  }
+  .CONTACTS:hover {
+    border-color: rgba(12, 198, 222, 0.72);
+  }
+  .CONTACTS.active-chat-card {
+    border-color: rgb(12, 198, 222);
+    box-shadow: 0 0 12px rgba(12, 198, 222, 0.28);
+  }
+  .CONTACTS-INFO {
+    min-width: 0;
+  }
+  .fab {
+    left: calc(clamp(320px, 28vw, 420px) - 72px);
+    right: auto;
+    bottom: 74px;
+  }
+  .sidebar-toggle-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    position: fixed;
+    top: 50%;
+    left: clamp(320px, 28vw, 420px);
+    transform: translateY(-50%);
+    width: 24px;
+    height: 60px;
+    padding: 0;
+    border: 1px solid rgba(12, 198, 222, 0.45);
+    border-left: none;
+    border-radius: 0 12px 12px 0;
+    background: linear-gradient(180deg, rgb(74, 9, 61), rgb(7, 14, 14));
+    color: rgb(12, 198, 222);
+    cursor: pointer;
+    z-index: 35;
+    box-shadow: 4px 0 14px rgba(0, 0, 0, 0.45);
+    transition: left 0.28s cubic-bezier(0.22, 1, 0.36, 1), background 0.16s ease;
+  }
+  .sidebar-toggle-btn:hover {
+    background: linear-gradient(180deg, rgb(162, 16, 121), rgb(5, 40, 96));
+    color: white;
+  }
+  #CHATS-PAGE.sidebar-collapsed #mainSection,
+  #CHATS-PAGE.sidebar-collapsed #BOTTOM-NAV {
+    transform: translateX(-100%);
+    pointer-events: none;
+  }
+  #CHATS-PAGE.sidebar-collapsed .fab {
+    opacity: 0;
+    pointer-events: none;
+  }
+  #CHATS-PAGE.sidebar-collapsed #CHAT-VIEW {
+    left: 0;
+  }
+  #CHATS-PAGE.sidebar-collapsed .sidebar-toggle-btn {
+    left: 0;
+  }
+}
+
+/* Shared desktop & mobile styles for sidebar toggle, message edit/delete, image preview, and scrollable forms */
+@media (max-width: 999px) {
+  .sidebar-toggle-btn {
+    display: none;
+  }
+}
+
+.chat-img {
+  cursor: pointer;
+}
+
+.msg-meta-row {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  margin-top: 3px;
+}
+
+.RECEPIENT-TEXT .msg-meta-row {
+  justify-content: flex-start;
+}
+
+.msg-edited-tag {
+  font-size: 0.65rem;
+  color: rgba(255, 255, 255, 0.65);
+  font-style: italic;
+}
+
+.msg-menu-dot {
+  border: none;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.45);
+  width: 20px;
+  height: 18px;
+  padding: 0;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: color 0.15s ease, background 0.15s ease;
+}
+
+.msg-menu-dot .material-symbols-outlined {
+  font-size: 15px;
+  color: inherit;
+}
+
+.SENDER-TEXT:hover .msg-menu-dot,
+.RECEPIENT-TEXT:hover .msg-menu-dot,
+.msg-menu-dot:focus-visible {
+  color: rgba(255, 255, 255, 0.92);
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.SENDER-TEXT.msg-highlight,
+.RECEPIENT-TEXT.msg-highlight {
+  box-shadow: 0 0 0 2px rgb(12, 198, 222), 0 0 18px rgba(12, 198, 222, 0.45);
+  transition: box-shadow 0.25s ease;
+}
+
+.msg-reply-quote {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 5px 8px;
+  margin-bottom: 5px;
+  border-radius: 8px;
+  border-left: 3px solid rgb(12, 198, 222);
+  background: rgba(0, 0, 0, 0.38);
+  text-align: left;
+  cursor: pointer;
+}
+
+.msg-reply-quote-author {
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: rgb(12, 198, 222);
+}
+
+.msg-reply-quote-text {
+  font-size: 0.75rem;
+  color: rgba(255, 255, 255, 0.8);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 240px;
+}
+
+.reply-preview-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 14px;
+  background: linear-gradient(90deg, rgba(7, 14, 14, 0.96), rgba(51, 9, 33, 0.96));
+  border-top: 1px solid rgba(12, 198, 222, 0.4);
+  border-left: 4px solid rgb(12, 198, 222);
+  color: white;
+  z-index: 1205;
+}
+
+@media (max-width: 999px) {
+  .reply-preview-bar {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 50px;
+  }
+}
+
+@media (min-width: 1000px) {
+  .reply-preview-bar {
+    position: relative;
+    bottom: auto;
+    flex-shrink: 0;
+    padding: 8px 24px;
+  }
+}
+
+.reply-preview-content {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+
+.reply-preview-author {
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: rgb(12, 198, 222);
+}
+
+.reply-preview-snippet {
+  font-size: 0.8rem;
+  color: #e2e8f0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.reply-preview-close {
+  border: none;
+  background: rgba(255, 255, 255, 0.1);
+  color: #e2e8f0;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.msg-options-sheet {
+  width: min(88vw, 310px);
+  background: linear-gradient(165deg, rgb(7, 14, 14), rgb(51, 9, 33));
+  border: 1px solid rgba(12, 198, 222, 0.5);
+  border-radius: 16px;
+  overflow: hidden;
+  box-shadow: 0 18px 46px rgba(0, 0, 0, 0.78);
+  color: white;
+}
+
+.msg-options-preview {
+  padding: 10px 14px;
+  font-size: 0.78rem;
+  color: rgb(227, 207, 217);
+  background: rgba(0, 0, 0, 0.45);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.msg-options-list {
+  display: flex;
+  flex-direction: column;
+  padding: 6px;
+  gap: 4px;
+}
+
+.msg-opt-btn {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 10px 12px;
+  border: none;
+  border-radius: 10px;
+  background: transparent;
+  color: #f8fafc;
+  font-size: 0.9rem;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.msg-opt-btn .material-symbols-outlined {
+  font-size: 19px;
+  color: rgb(12, 198, 222);
+}
+
+.msg-opt-btn:hover {
+  background: rgba(12, 198, 222, 0.16);
+}
+
+.msg-opt-btn.danger {
+  color: #fca5a5;
+}
+
+.msg-opt-btn.danger .material-symbols-outlined {
+  color: #f87171;
+}
+
+.msg-opt-btn.danger:hover {
+  background: rgba(220, 38, 38, 0.22);
+}
+
+.msg-opt-confirm {
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  background: rgba(127, 29, 29, 0.28);
+  font-size: 0.84rem;
+  color: #fee2e2;
+}
+
+.msg-opt-confirm-btns {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.msg-confirm-btn {
+  border: none;
+  border-radius: 8px;
+  padding: 6px 14px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.msg-confirm-btn.yes {
+  background: #dc2626;
+  color: white;
+}
+
+.msg-confirm-btn.no {
+  background: rgba(255, 255, 255, 0.18);
+  color: white;
+}
+
+.msg-inline-edit {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+  min-width: 200px;
+}
+
+.msg-inline-textarea {
+  width: 100%;
+  min-height: 54px;
+  max-height: 140px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(12, 198, 222, 0.6);
+  background: rgba(0, 0, 0, 0.65);
+  color: white;
+  font-family: inherit;
+  font-size: 0.88rem;
+  resize: vertical;
+  box-sizing: border-box;
+  outline: none;
+}
+
+.msg-inline-edit-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+/* Compact fixed-height scrollable Question & Answer Forms in chat */
+.chat-form-card {
+  width: min(320px, 76vw);
+  max-width: 100%;
+  background: linear-gradient(160deg, rgba(7, 14, 14, 0.96), rgba(51, 9, 33, 0.96));
+  border: 1px solid rgba(12, 198, 222, 0.45);
+  border-radius: 12px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  text-align: left;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.4);
+}
+
+.chat-form-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 12px;
+  background: linear-gradient(90deg, rgba(0, 0, 0, 0.7), rgba(74, 9, 61, 0.78));
+  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.chat-form-card-title {
+  margin: 0;
+  font-size: 0.86rem;
+  font-weight: 700;
+  color: #f8fafc;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.chat-form-card-title .material-symbols-outlined {
+  font-size: 16px;
+  color: rgb(12, 198, 222);
+}
+
+.chat-form-badge {
+  font-size: 0.68rem;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(12, 198, 222, 0.18);
+  border: 1px solid rgba(12, 198, 222, 0.45);
+  color: rgb(12, 198, 222);
+  white-space: nowrap;
+}
+
+.chat-form-badge.answered {
+  background: rgba(34, 197, 94, 0.18);
+  border-color: rgba(34, 197, 94, 0.45);
+  color: #4ade80;
+}
+
+.chat-form-scroll-body {
+  max-height: 250px;
+  overflow-y: auto;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(12, 198, 222, 0.5) transparent;
+}
+
+.chat-form-scroll-body::-webkit-scrollbar {
+  display: block;
+  width: 5px;
+}
+
+.chat-form-scroll-body::-webkit-scrollbar-thumb {
+  background: rgba(12, 198, 222, 0.5);
+  border-radius: 4px;
+}
+
+.chat-form-q-item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.chat-form-q-item:last-child {
+  border-bottom: none;
+  padding-bottom: 0;
+}
+
+.chat-form-q-label {
+  font-size: 0.79rem;
+  font-weight: 600;
+  color: rgb(227, 207, 217);
+  line-height: 1.35;
+}
+
+.chat-form-answer-input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 7px 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(12, 198, 222, 0.38);
+  background: rgba(0, 0, 0, 0.55);
+  color: #f8fafc;
+  font-size: 0.82rem;
+  outline: none;
+}
+
+.chat-form-answer-input:focus {
+  border-color: rgb(12, 198, 222);
+  box-shadow: 0 0 0 2px rgba(12, 198, 222, 0.2);
+}
+
+.chat-form-answer-read {
+  font-size: 0.82rem;
+  color: #e2e8f0;
+  background: rgba(255, 255, 255, 0.05);
+  padding: 5px 9px;
+  border-radius: 6px;
+  line-height: 1.35;
+}
+
+.chat-form-card-footer {
+  padding: 8px 12px;
+  background: rgba(0, 0, 0, 0.42);
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.chat-form-submit-btn {
+  width: 100%;
+  padding: 8px 12px;
+  border: none;
+  border-radius: 8px;
+  background: linear-gradient(90deg, #00a884, rgb(12, 198, 222));
+  color: #031518;
+  font-weight: 700;
+  font-size: 0.82rem;
+  cursor: pointer;
+  transition: filter 0.16s ease, transform 0.16s ease;
+}
+
+.chat-form-submit-btn:hover {
+  filter: brightness(1.08);
+}
+
+.chat-form-submit-btn:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+/* Image Preview & Question Form Builder Modals */
+.chat-modal {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.84);
+  backdrop-filter: blur(8px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  z-index: 2000;
+}
+
+.image-preview-shell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 18px;
+  max-width: min(92vw, 560px);
+}
+
+.image-preview-shell img {
+  max-width: 100%;
+  max-height: 68vh;
+  border-radius: 14px;
+  border: 1px solid rgba(12, 198, 222, 0.4);
+  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.75);
+  object-fit: contain;
+}
+
+.image-preview-actions {
+  display: flex;
+  gap: 16px;
+}
+
+.preview-send-btn {
+  padding: 10px 28px;
+  background: #00a884;
+  color: white;
+  border: none;
+  border-radius: 999px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.preview-cancel-btn {
+  padding: 10px 28px;
+  background: transparent;
+  color: white;
+  border: 1.5px solid rgba(255, 255, 255, 0.65);
+  border-radius: 999px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.form-builder-shell {
+  width: min(94vw, 500px);
+  max-height: 82vh;
+  background: linear-gradient(165deg, rgb(7, 14, 14), rgb(51, 9, 33));
+  border: 1px solid rgba(12, 198, 222, 0.5);
+  border-radius: 18px;
+  box-shadow: 0 20px 54px rgba(0, 0, 0, 0.75);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  color: white;
+  font-family: "Work Sans", sans-serif;
+}
+
+.form-builder-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 16px;
+  background: linear-gradient(90deg, rgb(0, 0, 0), rgb(74, 9, 61));
+  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.form-builder-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.form-builder-title-wrap h3 {
+  margin: 0;
+  font-size: 1rem;
+  color: #f8fafc;
+}
+
+.form-builder-close {
+  background: rgba(255, 255, 255, 0.08);
+  border: none;
+  border-radius: 8px;
+  width: 32px;
+  height: 32px;
+  color: #e2e8f0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.form-builder-meta {
+  padding: 10px 14px 6px;
+}
+
+.form-builder-meta input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 9px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(12, 198, 222, 0.4);
+  background: rgba(0, 0, 0, 0.45);
+  color: white;
+  font-size: 0.9rem;
+  outline: none;
+}
+
+.form-builder-questions {
+  flex: 1;
+  min-height: 150px;
+  max-height: 290px;
+  overflow-y: auto;
+  padding: 8px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(12, 198, 222, 0.5) transparent;
+}
+
+.form-builder-questions::-webkit-scrollbar {
+  display: block;
+  width: 6px;
+}
+
+.form-builder-questions::-webkit-scrollbar-thumb {
+  background: rgba(12, 198, 222, 0.5);
+  border-radius: 4px;
+}
+
+.builder-q-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.38);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.builder-q-num {
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: rgb(12, 198, 222);
+  min-width: 20px;
+}
+
+.builder-q-input {
+  flex: 1;
+  min-width: 0;
+  background: transparent;
+  border: none;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.16);
+  color: #f8fafc;
+  font-size: 0.86rem;
+  padding: 4px 2px;
+  outline: none;
+}
+
+.builder-q-input:focus {
+  border-bottom-color: rgb(12, 198, 222);
+}
+
+.builder-q-type {
+  background: rgba(255, 255, 255, 0.08);
+  color: #e2e8f0;
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  border-radius: 6px;
+  padding: 3px 6px;
+  font-size: 0.74rem;
+}
+
+.builder-q-remove {
+  background: rgba(220, 38, 38, 0.25);
+  border: 1px solid rgba(248, 113, 113, 0.4);
+  color: #fecaca;
+  border-radius: 6px;
+  width: 26px;
+  height: 26px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.form-builder-add-row {
+  display: flex;
+  gap: 8px;
+  padding: 10px 14px;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(0, 0, 0, 0.35);
+}
+
+.form-builder-add-row input {
+  flex: 1;
+  min-width: 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: rgba(255, 255, 255, 0.07);
+  color: white;
+  font-size: 0.85rem;
+  outline: none;
+}
+
+.form-builder-add-row select {
+  padding: 8px 6px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: #121824;
+  color: white;
+  font-size: 0.8rem;
+}
+
+.form-builder-add-row button {
+  padding: 8px 12px;
+  border-radius: 8px;
+  border: none;
+  background: rgb(12, 198, 222);
+  color: #031518;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.form-builder-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  padding: 12px 14px;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(0, 0, 0, 0.55);
+}
+
+.form-builder-cancel {
+  padding: 9px 18px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  background: transparent;
+  color: #e2e8f0;
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.form-builder-submit {
+  padding: 9px 20px;
+  border-radius: 10px;
+  border: none;
+  background: linear-gradient(90deg, #00a884, rgb(12, 198, 222));
+  color: #031518;
+  cursor: pointer;
+  font-weight: 700;
 }

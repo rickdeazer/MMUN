@@ -145,10 +145,10 @@ async function openChat() {
             .join("<br>")}
           <span class="TIME">${formatTime(msg.time)}</span>
         `;
-      } else if (msg.text && msg.text.startsWith("image-")) {
-        const url = msg.text.slice(6);
+      } else if (msg.type === "image" || msg.msgType === "image" || (msg.text && msg.text.startsWith("image-"))) {
+        const url = String(msg.text || "").trim().replace(/^image-/, "");
         bubble.innerHTML = `
-          <img src="${url}" class="chat-img" />
+          <img src="${escapeHtml(url)}" class="chat-img" />
           <span class="TIME">${formatTime(msg.time)}</span>
         `;
       } else {
@@ -290,12 +290,13 @@ page.on("serverReply", (data) => {
         <span class="TIME">${time}</span>
       `;
     } else if (
+      data.type === "image" ||
       data.msgType === "image" ||
       (data.text && data.text.startsWith("image-"))
     ) {
-      const url = data.msgType === "image" ? data.text : data.text.slice(6);
+      const url = String(data.text || "").trim().replace(/^image-/, "");
       bubble.innerHTML = `
-        <img src="${url}" class="chat-img" />
+        <img src="${escapeHtml(url)}" class="chat-img" />
         <span class="TIME">${time}</span>
       `;
     } else {

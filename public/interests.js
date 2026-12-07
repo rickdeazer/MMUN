@@ -8,14 +8,14 @@ let page= io()
 sentBtn.addEventListener('click',()=>{
     container1.classList.remove('HIDE-BODY')
     container2.classList.add('HIDE-BODY')
-    sentBtn.classList.toggle('sentBtnSelected')
-    receivedBtn.classList.toggle('receivedBtnSelected')
+    sentBtn.classList.add('sentBtnSelected')
+    receivedBtn.classList.remove('receivedBtnSelected')
 })
 receivedBtn.addEventListener('click',()=>{
     container1.classList.add('HIDE-BODY')
     container2.classList.remove('HIDE-BODY')
-    receivedBtn.classList.toggle('receivedBtnSelected')
-    sentBtn.classList.toggle('sentBtnSelected')
+    receivedBtn.classList.add('receivedBtnSelected')
+    sentBtn.classList.remove('sentBtnSelected')
 })
 
 let received = {};

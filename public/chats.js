@@ -18,8 +18,38 @@ const els = {
   send: document.getElementById("SEND-BTN"),
   fileIcon: document.getElementById("FILE-ICON"),
   mediaPopup: document.getElementById("mediaPopup"),
+  formBtn: document.getElementById("FORM-BTN"),
   picBtn: document.getElementById("PIC-BTN"),
   imageInput: document.getElementById("imageInput"),
+  sidebarToggle: document.getElementById("SIDEBAR-TOGGLE-BTN"),
+  imagePreviewModal: document.getElementById("imagePreviewModal"),
+  previewModalImg: document.getElementById("previewModalImg"),
+  sendImageConfirmBtn: document.getElementById("sendImageConfirmBtn"),
+  cancelImagePreviewBtn: document.getElementById("cancelImagePreviewBtn"),
+  formBuilderModal: document.getElementById("formBuilderModal"),
+  formBuilderHeading: document.getElementById("formBuilderHeading"),
+  formTitleInput: document.getElementById("formTitleInput"),
+  formBuilderQuestions: document.getElementById("formBuilderQuestions"),
+  newQuestionTextInput: document.getElementById("newQuestionTextInput"),
+  newQuestionTypeSelect: document.getElementById("newQuestionTypeSelect"),
+  addQuestionBtn: document.getElementById("addQuestionBtn"),
+  cancelFormBuilderBtn: document.getElementById("cancelFormBuilderBtn"),
+  submitFormBuilderBtn: document.getElementById("submitFormBuilderBtn"),
+  closeFormBuilderBtn: document.getElementById("closeFormBuilderBtn"),
+  replyPreviewBar: document.getElementById("REPLY-PREVIEW-BAR"),
+  replyPreviewAuthor: document.getElementById("REPLY-PREVIEW-AUTHOR"),
+  replyPreviewSnippet: document.getElementById("REPLY-PREVIEW-SNIPPET"),
+  cancelReplyBtn: document.getElementById("CANCEL-REPLY-BTN"),
+  msgOptionsModal: document.getElementById("msgOptionsModal"),
+  msgOptionsPreview: document.getElementById("msgOptionsPreview"),
+  msgOptionsButtons: document.getElementById("msgOptionsButtons"),
+  msgOptReplyBtn: document.getElementById("msgOptReplyBtn"),
+  msgOptCopyBtn: document.getElementById("msgOptCopyBtn"),
+  msgOptEditBtn: document.getElementById("msgOptEditBtn"),
+  msgOptDeleteBtn: document.getElementById("msgOptDeleteBtn"),
+  msgOptDeleteConfirm: document.getElementById("msgOptDeleteConfirm"),
+  msgOptConfirmYesBtn: document.getElementById("msgOptConfirmYesBtn"),
+  msgOptConfirmNoBtn: document.getElementById("msgOptConfirmNoBtn"),
   voiceCall: document.getElementById("VOICE-CALL"),
   videoCall: document.getElementById("VIDEO-CALL"),
   adminLock: document.querySelector(".admin-lock"),
@@ -104,6 +134,24 @@ let callConnectedAt = null;
 let toneCtx = null;
 let toneLoopTimer = null;
 const CALL_TIMEOUT_MS = 45000;
+let pendingImageSelection = null; // { file, replaceMessageId, targetBubble }
+let formBuilderDraft = [];
+let editingFormTarget = null; // { messageId, bubble, formStatus }
+let replyingTo = null; // { messageId, from, text, type }
+let activeOptionsTarget = null; // { box, data, origin }
+
+const DEFAULT_FORM_QUESTIONS = [
+  { question: "What is your name?", type: "text", placeholder: "Your name..." },
+  { question: "What is your age?", type: "number", placeholder: "Your age..." },
+  { question: "Where do you live?", type: "text", placeholder: "Your location..." },
+  { question: "Institution / Occupation?", type: "text", placeholder: "School or job..." },
+  { question: "Are you single?", type: "select", options: ["Select...", "Yes", "No", "It's complicated"] },
+  { question: "What are you looking for in a partner?", type: "text", placeholder: "Your answer..." },
+  { question: "Your hobbies?", type: "text", placeholder: "List your hobbies..." },
+  { question: "Your love language?", type: "text", placeholder: "Affection? Gifts? Time?" },
+  { question: "Your religion?", type: "text", placeholder: "Religion..." },
+  { question: "Anything else?", type: "text", placeholder: "Optional message..." },
+];
 
 function registerSocketSession() {
   if (!currentUser) return;
@@ -146,19 +194,665 @@ function scrollBottom(behavior = "smooth") {
   els.scroll?.scrollTo({ top: els.scroll.scrollHeight, behavior });
 }
 
-function renderBubble(data, origin) {
-  const box = document.createElement("div");
-  box.className = bubbleClass(origin);
-  const type = data.msgType || data.type || "text";
+function getMessageTimestamp(msg) {
+  if (msg?.createdAt) {
+    const ts = Date.parse(msg.createdAt);
+    if (!Number.isNaN(ts)) return ts;
+  }
+  const id = String(msg?._id || "");
+  if (/^[a-f\d]{24}$/i.test(id)) {
+    return parseInt(id.slice(0, 8), 16) * 1000;
+  }
+  const parts = String(msg?.time || "").split(":");
+  if (parts.length === 2) {
+    return Number(parts[0]) * 60 + Number(parts[1]);
+  }
+  return 0;
+}
 
-  if (type === "image" || String(data.text || "").startsWith("image-")) {
-    const url = type === "image" ? data.text : String(data.text).slice(6);
-    box.innerHTML = `<img src="${url}" class="chat-img" alt="Shared image"><span class="TIME">${data.time || clock()}</span>`;
+function findBubbleById(id) {
+  if (!id || !els.body) return null;
+  const target = String(id);
+  return Array.from(els.body.children).find((el) => el.dataset?.msgId === target) || null;
+}
+
+function applySidebarCollapsed(collapsed) {
+  if (!root || !els.sidebarToggle) return;
+  root.classList.toggle("sidebar-collapsed", Boolean(collapsed));
+  const icon = els.sidebarToggle.querySelector(".material-symbols-outlined");
+  if (icon) icon.textContent = collapsed ? "chevron_right" : "chevron_left";
+  const label = collapsed ? "Show contacts" : "Hide contacts";
+  els.sidebarToggle.title = label;
+  els.sidebarToggle.setAttribute("aria-label", label);
+  els.sidebarToggle.setAttribute("aria-expanded", String(!collapsed));
+  try {
+    localStorage.setItem("mmunChatsSidebarCollapsed", collapsed ? "1" : "0");
+  } catch {
+    // ignore storage errors
+  }
+}
+
+function getMessageSnippet(data) {
+  const type = data?.msgType || data?.type || "text";
+  const rawText = String(data?.text || "").trim();
+  if (type === "image" || rawText.startsWith("image-")) return "📷 Photo";
+  if (type === "form") return data?.formTitle ? `📋 ${data.formTitle}` : (rawText || "📋 Question Form");
+  return rawText;
+}
+
+function setReplyTarget(data, origin) {
+  if (!data) return;
+  const senderName =
+    String(data.from || "").trim() ||
+    (origin === "sent" ? currentUser : activeChat?.username || "User");
+  replyingTo = {
+    messageId: data._id ? String(data._id) : "",
+    from: senderName,
+    text: getMessageSnippet(data),
+    type: data.msgType || data.type || (String(data.text || "").startsWith("image-") ? "image" : "text"),
+  };
+  if (els.replyPreviewAuthor) els.replyPreviewAuthor.textContent = `Replying to ${senderName}`;
+  if (els.replyPreviewSnippet) els.replyPreviewSnippet.textContent = replyingTo.text || "Message";
+  els.replyPreviewBar?.classList.remove("hidden");
+  els.message?.focus();
+}
+
+function clearReplyTarget() {
+  replyingTo = null;
+  els.replyPreviewBar?.classList.add("hidden");
+  if (els.replyPreviewAuthor) els.replyPreviewAuthor.textContent = "";
+  if (els.replyPreviewSnippet) els.replyPreviewSnippet.textContent = "";
+}
+
+function scrollToMessageId(id) {
+  const target = findBubbleById(id);
+  if (!target) return;
+  target.scrollIntoView({ behavior: "smooth", block: "center" });
+  target.classList.add("msg-highlight");
+  setTimeout(() => target.classList.remove("msg-highlight"), 1400);
+}
+
+function buildReplyQuoteHtml(data) {
+  const reply = data?.replyTo;
+  if (!reply || (!reply.text && !reply.from)) return "";
+  return `
+    <div class="msg-reply-quote" data-reply-id="${esc(reply.messageId || "")}" title="Jump to replied message">
+      <span class="msg-reply-quote-author">${esc(reply.from || "Message")}</span>
+      <span class="msg-reply-quote-text">${esc(reply.text || "")}</span>
+    </div>
+  `;
+}
+
+function buildMetaRowHtml(data, _origin) {
+  const editedTag = data?.edited ? `<span class="msg-edited-tag">edited</span>` : "";
+  const timeHtml = `<span class="TIME">${esc(data?.time || clock())}</span>`;
+  const dotBtn = `<button type="button" class="msg-menu-dot" title="Message options" aria-label="Message options"><span class="material-symbols-outlined">more_horiz</span></button>`;
+  return `<div class="msg-meta-row">${editedTag}${timeHtml}${dotBtn}</div>`;
+}
+
+function closeMessageOptionsMenu() {
+  els.msgOptionsModal?.classList.add("hidden");
+  els.msgOptDeleteConfirm?.classList.add("hidden");
+  els.msgOptionsButtons?.classList.remove("hidden");
+  if (els.msgOptConfirmYesBtn) {
+    els.msgOptConfirmYesBtn.disabled = false;
+    els.msgOptConfirmYesBtn.textContent = "Delete";
+  }
+  activeOptionsTarget = null;
+}
+
+function openMessageOptionsMenu(box, data, origin) {
+  if (!els.msgOptionsModal || !data) return;
+  activeOptionsTarget = { box, data, origin };
+  const type = data.msgType || data.type || "text";
+  const rawText = String(data.text || "").trim();
+  const canModify = origin === "sent" && Boolean(data._id || box.dataset?.msgId);
+  const canCopy = type === "text" && !rawText.startsWith("image-") && Boolean(rawText);
+
+  if (els.msgOptionsPreview) {
+    els.msgOptionsPreview.textContent = getMessageSnippet(data) || "Message";
+  }
+  els.msgOptCopyBtn?.classList.toggle("hidden", !canCopy);
+  els.msgOptEditBtn?.classList.toggle("hidden", !canModify);
+  els.msgOptDeleteBtn?.classList.toggle("hidden", !canModify);
+  els.msgOptDeleteConfirm?.classList.add("hidden");
+  els.msgOptionsButtons?.classList.remove("hidden");
+  els.msgOptionsModal.classList.remove("hidden");
+}
+
+function bindMessageInteractions(box, data, origin) {
+  const quoteEl = box.querySelector(".msg-reply-quote");
+  if (quoteEl) {
+    quoteEl.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const targetId = quoteEl.dataset.replyId;
+      if (targetId) scrollToMessageId(targetId);
+    });
+  }
+
+  const dotBtn = box.querySelector(".msg-menu-dot");
+  dotBtn?.addEventListener("click", (e) => {
+    e.stopPropagation();
+    openMessageOptionsMenu(box, box._msgData || data, origin);
+  });
+
+  if (box.dataset.longPressBound === "1") return;
+  box.dataset.longPressBound = "1";
+
+  let pressTimer = null;
+  let startX = 0;
+  let startY = 0;
+
+  const cancelPress = () => {
+    if (pressTimer) {
+      clearTimeout(pressTimer);
+      pressTimer = null;
+    }
+  };
+
+  box.addEventListener("pointerdown", (e) => {
+    if (e.button === 2) return;
+    if (e.target.closest("input, textarea, select, button, a")) return;
+    startX = e.clientX;
+    startY = e.clientY;
+    cancelPress();
+    pressTimer = setTimeout(() => {
+      pressTimer = null;
+      openMessageOptionsMenu(box, box._msgData || data, origin);
+    }, 420);
+  });
+
+  box.addEventListener("pointermove", (e) => {
+    if (!pressTimer) return;
+    if (Math.hypot(e.clientX - startX, e.clientY - startY) > 8) {
+      cancelPress();
+    }
+  });
+
+  box.addEventListener("pointerup", cancelPress);
+  box.addEventListener("pointercancel", cancelPress);
+  box.addEventListener("pointerleave", cancelPress);
+
+  box.addEventListener("contextmenu", (e) => {
+    if (e.target.closest("input, textarea")) return;
+    e.preventDefault();
+    cancelPress();
+    openMessageOptionsMenu(box, box._msgData || data, origin);
+  });
+}
+
+function beginEditMessage(box) {
+  const data = box._msgData;
+  const msgId = box.dataset?.msgId;
+  if (!data || !msgId) return;
+  const type = data.msgType || data.type || "text";
+  const rawText = String(data.text || "").trim();
+
+  if (type === "form") {
+    openFormBuilderForEdit(box, data);
+    return;
+  }
+
+  if (type === "image" || rawText.startsWith("image-")) {
+    pendingImageSelection = { file: null, replaceMessageId: msgId, targetBubble: box };
+    els.imageInput?.click();
+    return;
+  }
+
+  if (box.querySelector(".msg-inline-edit")) return;
+  const msgTextEl = box.querySelector(".msgText");
+  if (!msgTextEl) return;
+
+  const editor = document.createElement("div");
+  editor.className = "msg-inline-edit";
+  editor.innerHTML = `
+    <textarea class="msg-inline-textarea" rows="2"></textarea>
+    <div class="msg-inline-edit-actions">
+      <button type="button" class="msg-confirm-btn no">Cancel</button>
+      <button type="button" class="msg-confirm-btn yes" style="background:#00a884;">Save</button>
+    </div>
+  `;
+  const textarea = editor.querySelector(".msg-inline-textarea");
+  textarea.value = rawText;
+  msgTextEl.replaceWith(editor);
+  textarea.focus();
+  textarea.setSelectionRange(textarea.value.length, textarea.value.length);
+
+  editor.querySelector(".msg-confirm-btn.no").addEventListener("click", () => {
+    replaceBubbleContent(box, data, "sent");
+  });
+
+  editor.querySelector(".msg-confirm-btn.yes").addEventListener("click", async (e) => {
+    const saveBtn = e.currentTarget;
+    const nextText = textarea.value.trim();
+    if (!nextText) return;
+    if (nextText === rawText) {
+      replaceBubbleContent(box, data, "sent");
+      return;
+    }
+    saveBtn.disabled = true;
+    saveBtn.textContent = "Saving...";
+    try {
+      const res = await fetch(`/api/messages/${encodeURIComponent(msgId)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({ text: nextText }),
+      });
+      const result = await res.json();
+      if (!res.ok || !result.success) {
+        throw new Error(result.message || "Failed to update message");
+      }
+      replaceBubbleContent(box, result.message, "sent");
+      loadContacts();
+    } catch (err) {
+      saveBtn.disabled = false;
+      saveBtn.textContent = "Save";
+      console.error("Edit message failed:", err);
+    }
+  });
+}
+
+function populateFormBubble(box, data, origin) {
+  const questions = Array.isArray(data.questions) ? data.questions : [];
+  const isAnswers = data.formStatus === "answers";
+  const isReceivedQuestions = origin === "received" && !isAnswers;
+  const title =
+    data.formTitle ||
+    (isAnswers ? "Form Answers" : "Questions for You");
+  const badgeText = isAnswers
+    ? `${questions.length} ${questions.length === 1 ? "Answer" : "Answers"}`
+    : `${questions.length} ${questions.length === 1 ? "Question" : "Questions"}`;
+
+  const card = document.createElement("div");
+  card.className = "chat-form-card";
+
+  const itemsHtml = questions
+    .map((q, idx) => {
+      const qText = esc(q.question || `Question ${idx + 1}`);
+      if (isReceivedQuestions) {
+        const qType = q.type || "text";
+        const opts = Array.isArray(q.options) && q.options.length
+          ? q.options
+          : ["Select...", "Yes", "No", "Maybe"];
+        const inputHtml =
+          qType === "select"
+            ? `<select class="chat-form-answer-input" data-q-idx="${idx}">
+                ${opts.map((opt) => `<option value="${esc(opt)}" ${q.answer === opt ? "selected" : ""}>${esc(opt)}</option>`).join("")}
+              </select>`
+            : `<input type="${qType === "number" ? "number" : "text"}" class="chat-form-answer-input" data-q-idx="${idx}" placeholder="${esc(q.placeholder || "Type your answer...")}" value="${esc(q.answer || "")}" />`;
+        return `
+          <div class="chat-form-q-item">
+            <label class="chat-form-q-label">${idx + 1}. ${qText}</label>
+            ${inputHtml}
+          </div>
+        `;
+      }
+
+      const answerDisplay = q.answer
+        ? esc(q.answer)
+        : isAnswers
+          ? "No answer"
+          : "Awaiting answer";
+      return `
+        <div class="chat-form-q-item">
+          <div class="chat-form-q-label">${idx + 1}. ${qText}</div>
+          ${q.answer || isAnswers ? `<div class="chat-form-answer-read">${answerDisplay}</div>` : ""}
+        </div>
+      `;
+    })
+    .join("");
+
+  card.innerHTML = `
+    <div class="chat-form-card-header">
+      <h4 class="chat-form-card-title">
+        <span class="material-symbols-outlined">assignment</span>
+        <span>${esc(title)}</span>
+      </h4>
+      <span class="chat-form-badge ${isAnswers ? "answered" : ""}">${esc(badgeText)}</span>
+    </div>
+    <div class="chat-form-scroll-body">${itemsHtml}</div>
+    ${
+      isReceivedQuestions
+        ? `<div class="chat-form-card-footer">
+            <button type="button" class="chat-form-submit-btn">Send Answers Back</button>
+          </div>`
+        : ""
+    }
+  `;
+
+  if (isReceivedQuestions) {
+    const submitBtn = card.querySelector(".chat-form-submit-btn");
+    submitBtn?.addEventListener("click", async () => {
+      if (!activeChat?.username) return;
+      const inputs = card.querySelectorAll(".chat-form-answer-input");
+      const answeredQuestions = questions.map((q, idx) => {
+        const val = String(inputs[idx]?.value || "").trim();
+        return {
+          question: q.question,
+          type: q.type || "text",
+          options: Array.isArray(q.options) ? q.options : [],
+          placeholder: q.placeholder || "",
+          answer: val && val !== "Select..." ? val : "No answer",
+        };
+      });
+
+      submitBtn.disabled = true;
+      submitBtn.textContent = "Sending Answers...";
+      const time = clock();
+
+      try {
+        const res = await fetch("/saveFormMessage", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          credentials: "include",
+          body: JSON.stringify({
+            to: activeChat.username,
+            formId: String(Date.now()),
+            replyToFormId: data.formId || null,
+            formTitle: title,
+            formStatus: "answers",
+            questions: answeredQuestions,
+            time,
+          }),
+        });
+        const result = await res.json();
+        if (!res.ok || !result.success) {
+          throw new Error(result.message || "Failed to send answers");
+        }
+        const savedMsg = result.message;
+        if (savedMsg && !findBubbleById(savedMsg._id)) {
+          els.body.appendChild(renderBubble(savedMsg, "sent"));
+          scrollBottom();
+        }
+        loadContacts();
+        submitBtn.textContent = "Answers Sent ✓ (Send Update)";
+      } catch (err) {
+        console.error("Send form answers failed:", err);
+        submitBtn.textContent = "Retry Send Answers";
+      } finally {
+        submitBtn.disabled = false;
+      }
+    });
+  }
+
+  box.innerHTML = "";
+  const quoteHtml = buildReplyQuoteHtml(data);
+  if (quoteHtml) box.insertAdjacentHTML("beforeend", quoteHtml);
+  box.appendChild(card);
+  box.insertAdjacentHTML("beforeend", buildMetaRowHtml(data, origin));
+  bindMessageInteractions(box, data, origin);
+}
+
+function replaceBubbleContent(box, data, origin) {
+  box.className = bubbleClass(origin);
+  box._msgData = data;
+  if (data?._id) {
+    box.dataset.msgId = String(data._id);
+  }
+  const type = data?.msgType || data?.type || "text";
+  const rawText = String(data?.text || "").trim();
+
+  if (type === "form") {
+    populateFormBubble(box, data, origin);
     return box;
   }
 
-  box.innerHTML = `<span class="msgText">${esc(data.text || "")}</span><span class="TIME">${data.time || clock()}</span>`;
+  const quoteHtml = buildReplyQuoteHtml(data);
+
+  if (type === "image" || rawText.startsWith("image-")) {
+    const url = rawText.replace(/^image-/, "");
+    box.innerHTML = `${quoteHtml}<img src="${esc(url)}" class="chat-img" alt="Shared image">${buildMetaRowHtml(data, origin)}`;
+    box.querySelector(".chat-img")?.addEventListener("click", () => {
+      openImageLightbox(url);
+    });
+    bindMessageInteractions(box, data, origin);
+    return box;
+  }
+
+  box.innerHTML = `${quoteHtml}<span class="msgText">${esc(data?.text || "")}</span>${buildMetaRowHtml(data, origin)}`;
+  bindMessageInteractions(box, data, origin);
   return box;
+}
+
+function renderBubble(data, origin) {
+  const box = document.createElement("div");
+  return replaceBubbleContent(box, data, origin);
+}
+
+function openImageLightbox(url) {
+  if (!els.imagePreviewModal || !els.previewModalImg) return;
+  pendingImageSelection = null;
+  els.previewModalImg.src = url;
+  els.sendImageConfirmBtn?.classList.add("hidden");
+  if (els.cancelImagePreviewBtn) els.cancelImagePreviewBtn.textContent = "Close";
+  els.imagePreviewModal.classList.remove("hidden");
+}
+
+function closeImagePreviewModal() {
+  els.imagePreviewModal?.classList.add("hidden");
+  if (els.previewModalImg) els.previewModalImg.src = "";
+  pendingImageSelection = null;
+  if (els.sendImageConfirmBtn) {
+    els.sendImageConfirmBtn.classList.remove("hidden");
+    els.sendImageConfirmBtn.disabled = false;
+    els.sendImageConfirmBtn.textContent = "Send Image";
+  }
+  if (els.cancelImagePreviewBtn) els.cancelImagePreviewBtn.textContent = "Cancel";
+}
+
+function openImageSendPreview(file, replaceState = null) {
+  if (!file || !els.imagePreviewModal || !els.previewModalImg) return;
+  pendingImageSelection = {
+    file,
+    replaceMessageId: replaceState?.replaceMessageId || null,
+    targetBubble: replaceState?.targetBubble || null,
+  };
+  const reader = new FileReader();
+  reader.onload = (ev) => {
+    els.previewModalImg.src = ev.target?.result || "";
+    if (els.sendImageConfirmBtn) {
+      els.sendImageConfirmBtn.classList.remove("hidden");
+      els.sendImageConfirmBtn.disabled = false;
+      els.sendImageConfirmBtn.textContent = pendingImageSelection?.replaceMessageId
+        ? "Update Image"
+        : "Send Image";
+    }
+    if (els.cancelImagePreviewBtn) els.cancelImagePreviewBtn.textContent = "Cancel";
+    els.imagePreviewModal.classList.remove("hidden");
+  };
+  reader.readAsDataURL(file);
+}
+
+function renderFormBuilderList() {
+  if (!els.formBuilderQuestions) return;
+  const isEditingAnswers = editingFormTarget?.formStatus === "answers";
+  els.formBuilderQuestions.innerHTML = "";
+
+  formBuilderDraft.forEach((q, idx) => {
+    const row = document.createElement("div");
+    row.className = "builder-q-row";
+    row.style.flexWrap = isEditingAnswers ? "wrap" : "nowrap";
+    row.innerHTML = `
+      <span class="builder-q-num">${idx + 1}.</span>
+      <input type="text" class="builder-q-input" value="${esc(q.question)}" placeholder="Question..." ${isEditingAnswers ? "readonly" : ""} />
+      ${
+        isEditingAnswers
+          ? `<input type="text" class="builder-q-input builder-a-input" style="flex-basis:100%;margin-left:28px;" value="${esc(q.answer || "")}" placeholder="Your answer..." />`
+          : `<select class="builder-q-type" aria-label="Question type">
+              <option value="text" ${q.type === "text" ? "selected" : ""}>Text</option>
+              <option value="number" ${q.type === "number" ? "selected" : ""}>Number</option>
+              <option value="select" ${q.type === "select" ? "selected" : ""}>Yes / No</option>
+            </select>
+            <button type="button" class="builder-q-remove" title="Remove question" aria-label="Remove question">
+              <span class="material-symbols-outlined" style="font-size:16px;">close</span>
+            </button>`
+      }
+    `;
+
+    const qInput = row.querySelector(".builder-q-input");
+    qInput?.addEventListener("input", () => {
+      formBuilderDraft[idx].question = qInput.value;
+    });
+
+    if (isEditingAnswers) {
+      const aInput = row.querySelector(".builder-a-input");
+      aInput?.addEventListener("input", () => {
+        formBuilderDraft[idx].answer = aInput.value;
+      });
+    } else {
+      const typeSelect = row.querySelector(".builder-q-type");
+      typeSelect?.addEventListener("change", () => {
+        formBuilderDraft[idx].type = typeSelect.value;
+        formBuilderDraft[idx].options =
+          typeSelect.value === "select" ? ["Select...", "Yes", "No", "It's complicated"] : [];
+      });
+      row.querySelector(".builder-q-remove")?.addEventListener("click", () => {
+        formBuilderDraft.splice(idx, 1);
+        renderFormBuilderList();
+      });
+    }
+
+    els.formBuilderQuestions.appendChild(row);
+  });
+}
+
+function openFormBuilderForNew() {
+  if (!activeChat?.username || !els.formBuilderModal) return;
+  editingFormTarget = null;
+  formBuilderDraft = DEFAULT_FORM_QUESTIONS.map((q) => ({
+    ...q,
+    options: Array.isArray(q.options) ? [...q.options] : [],
+    answer: "",
+  }));
+  if (els.formBuilderHeading) els.formBuilderHeading.textContent = "Send Questions Form";
+  if (els.formTitleInput) els.formTitleInput.value = "Get to Know You";
+  if (els.submitFormBuilderBtn) {
+    els.submitFormBuilderBtn.disabled = false;
+    els.submitFormBuilderBtn.textContent = "Send Form";
+  }
+  const addRow = els.formBuilderModal.querySelector(".form-builder-add-row");
+  if (addRow) addRow.style.display = "flex";
+  renderFormBuilderList();
+  els.formBuilderModal.classList.remove("hidden");
+}
+
+function openFormBuilderForEdit(box, data) {
+  if (!els.formBuilderModal) return;
+  editingFormTarget = {
+    messageId: box.dataset.msgId,
+    bubble: box,
+    formStatus: data.formStatus || "questions",
+  };
+  formBuilderDraft = (Array.isArray(data.questions) ? data.questions : []).map((q) => ({
+    question: q.question || "",
+    type: q.type || "text",
+    options: Array.isArray(q.options) ? [...q.options] : [],
+    placeholder: q.placeholder || "",
+    answer: q.answer || "",
+  }));
+  const isAnswers = editingFormTarget.formStatus === "answers";
+  if (els.formBuilderHeading) {
+    els.formBuilderHeading.textContent = isAnswers ? "Edit Your Answers" : "Edit Questions Form";
+  }
+  if (els.formTitleInput) {
+    els.formTitleInput.value = data.formTitle || (isAnswers ? "Form Answers" : "Questions for You");
+  }
+  if (els.submitFormBuilderBtn) {
+    els.submitFormBuilderBtn.disabled = false;
+    els.submitFormBuilderBtn.textContent = "Save Changes";
+  }
+  const addRow = els.formBuilderModal.querySelector(".form-builder-add-row");
+  if (addRow) addRow.style.display = isAnswers ? "none" : "flex";
+  renderFormBuilderList();
+  els.formBuilderModal.classList.remove("hidden");
+}
+
+function closeFormBuilderModal() {
+  els.formBuilderModal?.classList.add("hidden");
+  editingFormTarget = null;
+  if (els.newQuestionTextInput) els.newQuestionTextInput.value = "";
+}
+
+async function submitFormBuilder() {
+  if (!activeChat?.username) return;
+  const cleaned = formBuilderDraft
+    .map((q) => ({
+      question: String(q.question || "").trim(),
+      type: ["text", "number", "select"].includes(q.type) ? q.type : "text",
+      options:
+        q.type === "select"
+          ? (Array.isArray(q.options) && q.options.length ? q.options : ["Select...", "Yes", "No", "It's complicated"])
+          : [],
+      placeholder: q.placeholder || "",
+      answer: String(q.answer || "").trim(),
+    }))
+    .filter((q) => q.question);
+
+  if (!cleaned.length) return;
+  const formTitle = String(els.formTitleInput?.value || "").trim() || "Questions for You";
+  const btn = els.submitFormBuilderBtn;
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = editingFormTarget ? "Saving..." : "Sending...";
+  }
+
+  try {
+    if (editingFormTarget?.messageId) {
+      const res = await fetch(`/api/messages/${encodeURIComponent(editingFormTarget.messageId)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({ formTitle, questions: cleaned }),
+      });
+      const result = await res.json();
+      if (!res.ok || !result.success) {
+        throw new Error(result.message || "Failed to update form");
+      }
+      if (editingFormTarget.bubble) {
+        replaceBubbleContent(editingFormTarget.bubble, result.message, "sent");
+      }
+      closeFormBuilderModal();
+      loadContacts();
+      return;
+    }
+
+    const time = clock();
+    const activeReply = replyingTo ? { ...replyingTo } : null;
+    clearReplyTarget();
+    const res = await fetch("/saveFormMessage", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      credentials: "include",
+      body: JSON.stringify({
+        to: activeChat.username,
+        formId: String(Date.now()),
+        formTitle,
+        formStatus: "questions",
+        questions: cleaned,
+        ...(activeReply ? { replyTo: activeReply } : {}),
+        time,
+      }),
+    });
+    const result = await res.json();
+    if (!res.ok || !result.success) {
+      throw new Error(result.message || "Failed to send form");
+    }
+    const savedMsg = result.message;
+    if (savedMsg && !findBubbleById(savedMsg._id)) {
+      els.body.appendChild(renderBubble(savedMsg, "sent"));
+      scrollBottom();
+    }
+    closeFormBuilderModal();
+    loadContacts();
+  } catch (err) {
+    console.error("Submit form error:", err);
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = editingFormTarget ? "Save Changes" : "Send Form";
+    }
+  }
 }
 
 async function markAsRead() {
@@ -227,8 +921,11 @@ function paintContacts() {
   els.contactsBody.innerHTML = "";
   list.forEach((contact) => {
     let mark = contact.read? (contact.lastMessageFrom == currentUser? "🔵" : "") : (contact.lastMessageFrom == currentUser? "🟢" : "🟡");
+    const rawLast = String(contact.lastMessage || "").trim();
+    const previewLast = rawLast.startsWith("image-") ? "📷 Photo" : rawLast;
+    const isActiveContact = activeChat?.username && String(activeChat.username).toLowerCase() === String(contact.username || "").toLowerCase();
     const card = document.createElement("div");
-    card.className = "CONTACTS";
+    card.className = `CONTACTS${isActiveContact ? " active-chat-card" : ""}`;
     card.innerHTML = `
       <div class="CONTACTS-PROFILEPIC" style="background-image:url('${contact.profileLink || ""}'); background-size:cover; background-position:center;"></div>
       <div class="CONTACTS-INFO">
@@ -237,7 +934,7 @@ function paintContacts() {
             <h3 class="CONTACTS-USERNAME">${esc(contact.username)}</h3>
             <span class="BADGE" style="${contact.unreadCount ? "" : "display:none;"}">${contact.unreadCount ? `${contact.unreadCount} New` : ""}</span>
           </div>
-          <h4 class="${contact.unreadCount ? "newMessage" : ""}">${esc(mark + " " + contact.lastMessage || "Start your conversation")}</h4>
+          <h4 class="${contact.unreadCount ? "newMessage" : ""}">${esc(previewLast ? `${mark} ${previewLast}`.trim() : "Start your conversation")}</h4>
         </div>
         <div class="CONTACTS-NOTE" style="${contact.slogan ? "" : "opacity:0;"}">${esc(contact.slogan || "")}</div>
       </div>
@@ -278,6 +975,8 @@ async function openChat(contact) {
 
   els.chatView.classList.add("active");
   document.body.classList.add("chat-open");
+  clearReplyTarget();
+  paintContacts();
   els.username.textContent = activeChat.username;
   els.slogan.textContent = activeChat.slogan || "Start talking";
   els.profile.style.backgroundImage = activeChat.profileLink
@@ -298,9 +997,7 @@ async function openChat(contact) {
     });
     const data = await res.json();
     const all = [...(data.msgReceivedH || []), ...(data.msgSentH || [])].sort(
-      (a, b) =>
-        Number(String(a.time || "").replace(":", "")) -
-        Number(String(b.time || "").replace(":", "")),
+      (a, b) => getMessageTimestamp(a) - getMessageTimestamp(b),
     );
     els.body.innerHTML = "";
     all.forEach((msg) => {
@@ -317,37 +1014,60 @@ async function openChat(contact) {
 
 function closeChat() {
   if (callPhase !== "idle" || pc) endCall(true);
+  clearReplyTarget();
   activeChat = null;
   room = "";
   els.chatView.classList.remove("active");
   document.body.classList.remove("chat-open");
   els.body.innerHTML = "";
+  paintContacts();
 }
 
 function sendMessage() {
   const text = els.message.value.trim();
   if (!text || !activeChat?.username) return;
   const time = clock();
-  els.body.appendChild(renderBubble({ text, time, msgType: "text" }, "sent"));
+  const activeReply = replyingTo ? { ...replyingTo } : null;
+  clearReplyTarget();
+  const bubble = renderBubble(
+    { text, time, msgType: "text", ...(activeReply ? { replyTo: activeReply } : {}) },
+    "sent",
+  );
+  els.body.appendChild(bubble);
   scrollBottom();
   els.message.value = "";
   els.message.style.height = "38px";
-  socket.emit("message", {
-    from: currentUser,
-    to: activeChat.username,
-    text,
-    time,
-    msgType: "text",
-  });
+  socket.emit(
+    "message",
+    {
+      from: currentUser,
+      to: activeChat.username,
+      text,
+      time,
+      msgType: "text",
+      ...(activeReply ? { replyTo: activeReply } : {}),
+    },
+    (res) => {
+      if (res?.ok && res.message?._id) {
+        replaceBubbleContent(bubble, res.message, "sent");
+      }
+      loadContacts();
+    },
+  );
 }
 
-async function uploadImage(file) {
-  if (!activeChat?.username) return;
-  const status = document.createElement("div");
-  status.className = "SENDER-TEXT";
-  status.innerHTML = `<div class="uploading-chip">Uploading image...</div>`;
-  els.body.appendChild(status);
-  scrollBottom();
+async function uploadImage(file, replaceState = null) {
+  if (!activeChat?.username || !file) return;
+  const targetBubble = replaceState?.targetBubble || document.createElement("div");
+  const activeReply = !replaceState?.replaceMessageId && replyingTo ? { ...replyingTo } : null;
+  if (activeReply) clearReplyTarget();
+
+  if (!replaceState?.targetBubble) {
+    targetBubble.className = "SENDER-TEXT";
+    targetBubble.innerHTML = `<div class="uploading-chip">Uploading image...</div>`;
+    els.body.appendChild(targetBubble);
+    scrollBottom();
+  }
 
   const formData = new FormData();
   formData.append("image", file);
@@ -361,17 +1081,52 @@ async function uploadImage(file) {
     });
     const data = await res.json();
     if (!data.success) throw new Error(data.message || "Upload failed");
+
+    if (replaceState?.replaceMessageId) {
+      const editRes = await fetch(`/api/messages/${encodeURIComponent(replaceState.replaceMessageId)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({ text: `image-${data.url}` }),
+      });
+      const editJson = await editRes.json();
+      if (!editRes.ok || !editJson.success) {
+        throw new Error(editJson.message || "Failed to update image");
+      }
+      replaceBubbleContent(targetBubble, editJson.message, "sent");
+      loadContacts();
+      return;
+    }
+
     const time = clock();
-    status.innerHTML = `<img src="${data.url}" class="chat-img" alt="Uploaded image"><span class="TIME">${time}</span>`;
-    socket.emit("message", {
-      from: currentUser,
-      to: activeChat.username,
-      text: `image-${data.url}`,
-      time,
-      msgType: "image",
-    });
+    replaceBubbleContent(
+      targetBubble,
+      { text: `image-${data.url}`, time, msgType: "image", ...(activeReply ? { replyTo: activeReply } : {}) },
+      "sent",
+    );
+    socket.emit(
+      "message",
+      {
+        from: currentUser,
+        to: activeChat.username,
+        text: `image-${data.url}`,
+        time,
+        msgType: "image",
+        ...(activeReply ? { replyTo: activeReply } : {}),
+      },
+      (ackRes) => {
+        if (ackRes?.ok && ackRes.message?._id) {
+          replaceBubbleContent(targetBubble, ackRes.message, "sent");
+        }
+        loadContacts();
+      },
+    );
   } catch (err) {
-    status.innerHTML = `<div class="upload-error">${esc(err.message || "Upload failed")}</div>`;
+    if (!replaceState?.targetBubble) {
+      targetBubble.innerHTML = `<div class="upload-error">${esc(err.message || "Upload failed")}</div>`;
+    } else {
+      console.error("Image replace error:", err);
+    }
   }
 }
 
@@ -1260,9 +2015,39 @@ socket.on("serverReply", (data) => {
     )
   )
     return;
+  if (data._id && findBubbleById(data._id)) return;
   els.body.appendChild(renderBubble(data, "received"));
   scrollBottom();
   markAsRead();
+});
+
+socket.on("form-message", (data) => {
+  loadContacts();
+  if (!activeChat?.username || !data) return;
+  const from = String(data.from || "").trim();
+  const to = String(data.to || "").trim();
+  if (from === currentUser) return;
+  if (!(from === activeChat.username && to === currentUser)) return;
+  if (data._id && findBubbleById(data._id)) return;
+  els.body.appendChild(renderBubble(data, "received"));
+  scrollBottom();
+  markAsRead();
+});
+
+socket.on("message-edited", (updated) => {
+  loadContacts();
+  if (!updated?._id) return;
+  const existing = findBubbleById(updated._id);
+  if (!existing) return;
+  const origin = String(updated.from || "").trim() === currentUser ? "sent" : "received";
+  replaceBubbleContent(existing, updated, origin);
+});
+
+socket.on("message-deleted", (payload) => {
+  loadContacts();
+  if (!payload?._id) return;
+  const existing = findBubbleById(payload._id);
+  if (existing) existing.remove();
 });
 
 socket.on("call-ringing", ({ room: ringingRoom }) => {
@@ -1500,11 +2285,146 @@ els.videoCall?.addEventListener("click", () => startCall("video"));
 els.fileIcon?.addEventListener("click", () =>
   els.mediaPopup.classList.toggle("active"),
 );
-els.picBtn?.addEventListener("click", () => els.imageInput.click());
+els.formBtn?.addEventListener("click", () => {
+  els.mediaPopup?.classList.remove("active");
+  openFormBuilderForNew();
+});
+els.picBtn?.addEventListener("click", () => {
+  els.mediaPopup?.classList.remove("active");
+  pendingImageSelection = null;
+  els.imageInput?.click();
+});
 els.imageInput?.addEventListener("change", (e) => {
   const file = e.target.files?.[0];
   e.target.value = "";
-  if (file) uploadImage(file);
+  if (!file) {
+    pendingImageSelection = null;
+    return;
+  }
+  const replaceState =
+    pendingImageSelection?.replaceMessageId ? { ...pendingImageSelection } : null;
+  openImageSendPreview(file, replaceState);
+});
+els.sendImageConfirmBtn?.addEventListener("click", async () => {
+  if (!pendingImageSelection?.file) return;
+  const { file, replaceMessageId, targetBubble } = pendingImageSelection;
+  closeImagePreviewModal();
+  await uploadImage(
+    file,
+    replaceMessageId ? { replaceMessageId, targetBubble } : null,
+  );
+});
+els.cancelImagePreviewBtn?.addEventListener("click", closeImagePreviewModal);
+els.imagePreviewModal?.addEventListener("click", (e) => {
+  if (e.target === els.imagePreviewModal) closeImagePreviewModal();
+});
+els.addQuestionBtn?.addEventListener("click", () => {
+  const qText = String(els.newQuestionTextInput?.value || "").trim();
+  if (!qText) return;
+  const qType = els.newQuestionTypeSelect?.value || "text";
+  formBuilderDraft.push({
+    question: qText,
+    type: qType,
+    options: qType === "select" ? ["Select...", "Yes", "No", "It's complicated"] : [],
+    placeholder: "Your answer...",
+    answer: "",
+  });
+  els.newQuestionTextInput.value = "";
+  renderFormBuilderList();
+  if (els.formBuilderQuestions) {
+    els.formBuilderQuestions.scrollTop = els.formBuilderQuestions.scrollHeight;
+  }
+});
+els.newQuestionTextInput?.addEventListener("keydown", (e) => {
+  if (e.key === "Enter") {
+    e.preventDefault();
+    els.addQuestionBtn?.click();
+  }
+});
+els.submitFormBuilderBtn?.addEventListener("click", submitFormBuilder);
+els.cancelFormBuilderBtn?.addEventListener("click", closeFormBuilderModal);
+els.closeFormBuilderBtn?.addEventListener("click", closeFormBuilderModal);
+els.formBuilderModal?.addEventListener("click", (e) => {
+  if (e.target === els.formBuilderModal) closeFormBuilderModal();
+});
+els.sidebarToggle?.addEventListener("click", () => {
+  const nextCollapsed = !root?.classList.contains("sidebar-collapsed");
+  applySidebarCollapsed(nextCollapsed);
+});
+els.cancelReplyBtn?.addEventListener("click", clearReplyTarget);
+els.msgOptionsModal?.addEventListener("click", (e) => {
+  if (e.target === els.msgOptionsModal) closeMessageOptionsMenu();
+});
+els.msgOptReplyBtn?.addEventListener("click", () => {
+  if (!activeOptionsTarget) return;
+  const { data, origin } = activeOptionsTarget;
+  closeMessageOptionsMenu();
+  setReplyTarget(data, origin);
+});
+els.msgOptCopyBtn?.addEventListener("click", async () => {
+  const txt = String(activeOptionsTarget?.data?.text || "").trim();
+  closeMessageOptionsMenu();
+  if (txt && navigator.clipboard?.writeText) {
+    try {
+      await navigator.clipboard.writeText(txt);
+    } catch {
+      // ignore clipboard errors
+    }
+  }
+});
+els.msgOptEditBtn?.addEventListener("click", () => {
+  const box = activeOptionsTarget?.box;
+  closeMessageOptionsMenu();
+  if (box) beginEditMessage(box);
+});
+els.msgOptDeleteBtn?.addEventListener("click", () => {
+  els.msgOptionsButtons?.classList.add("hidden");
+  els.msgOptDeleteConfirm?.classList.remove("hidden");
+});
+els.msgOptConfirmNoBtn?.addEventListener("click", () => {
+  els.msgOptDeleteConfirm?.classList.add("hidden");
+  els.msgOptionsButtons?.classList.remove("hidden");
+});
+els.msgOptConfirmYesBtn?.addEventListener("click", async () => {
+  const target = activeOptionsTarget;
+  const msgId = target?.box?.dataset?.msgId || target?.data?._id;
+  if (!msgId) return;
+  if (els.msgOptConfirmYesBtn) {
+    els.msgOptConfirmYesBtn.disabled = true;
+    els.msgOptConfirmYesBtn.textContent = "Deleting...";
+  }
+  try {
+    const res = await fetch(`/api/messages/${encodeURIComponent(msgId)}`, {
+      method: "DELETE",
+      credentials: "include",
+    });
+    const result = await res.json();
+    if (!res.ok || !result.success) {
+      throw new Error(result.message || "Failed to delete");
+    }
+    target.box?.remove();
+    closeMessageOptionsMenu();
+    loadContacts();
+  } catch (err) {
+    console.error("Delete message failed:", err);
+    if (els.msgOptConfirmYesBtn) {
+      els.msgOptConfirmYesBtn.disabled = false;
+      els.msgOptConfirmYesBtn.textContent = "Delete";
+    }
+  }
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") {
+    if (els.msgOptionsModal && !els.msgOptionsModal.classList.contains("hidden")) {
+      closeMessageOptionsMenu();
+    }
+    if (els.imagePreviewModal && !els.imagePreviewModal.classList.contains("hidden")) {
+      closeImagePreviewModal();
+    }
+    if (els.formBuilderModal && !els.formBuilderModal.classList.contains("hidden")) {
+      closeFormBuilderModal();
+    }
+  }
 });
 els.message?.addEventListener("keydown", (e) => {
   if (e.key === "Enter" && !e.shiftKey) {
@@ -1611,6 +2531,14 @@ document.addEventListener("DOMContentLoaded", () => {
     };
     reader.readAsDataURL(file);
   });
+
+  try {
+    if (localStorage.getItem("mmunChatsSidebarCollapsed") === "1") {
+      applySidebarCollapsed(true);
+    }
+  } catch {
+    // ignore storage errors
+  }
 
   handleDeepLinkCall();
 });

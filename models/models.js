@@ -193,6 +193,16 @@ const applicationSchema = new mongoose.Schema(
 
 applicationSchema.index({ userId: 1, role: 1 }, { unique: true });
 const Application = mongoose.model("Application", applicationSchema);
+const replyToSchema = new mongoose.Schema(
+  {
+    messageId: { type: String, default: "" },
+    from: { type: String, default: "" },
+    text: { type: String, default: "" },
+    type: { type: String, default: "text" },
+  },
+  { _id: false },
+);
+
 const messageL = new mongoose.Schema(
   {
     from: {type: String, index: true},
@@ -209,6 +219,25 @@ const messageL = new mongoose.Schema(
       enum: ["text", "image", "form"],
       default: "text"
     },
+    formId: { type: String, default: null },
+    formTitle: { type: String, default: "" },
+    formStatus: { type: String, enum: ["questions", "answers", null], default: null },
+    replyToFormId: { type: String, default: null },
+    questions: {
+      type: [
+        {
+          question: { type: String, default: "" },
+          type: { type: String, default: "text" },
+          options: { type: [String], default: [] },
+          placeholder: { type: String, default: "" },
+          answer: { type: String, default: "" },
+        },
+      ],
+      default: [],
+    },
+    edited: { type: Boolean, default: false },
+    editedAt: { type: Date, default: null },
+    replyTo: { type: replyToSchema, default: null },
     read: {
       type: Boolean,
       default: false,

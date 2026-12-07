@@ -173,10 +173,11 @@ io.on("connection", async (socket) => {
     }
   });
 
-  socket.on("message", async (data) => {
+  socket.on("message", async (data, ack) => {
 
     if (!data?.from || !data?.to) {
       socket.emit("error", { message: "Missing from or to field" });
+      if (typeof ack === "function") ack({ ok: false, error: "Missing from or to field" });
       console.warn("Invalid message - missing from/to:", data);
       return;
     }
@@ -189,6 +190,7 @@ io.on("connection", async (socket) => {
       `${newDate.getHours().toString().padStart(2, "0")}:${newDate.getMinutes().toString().padStart(2, "0")}`;
     const msgType = data.msgType || "text";
     const text = data.text || "";
+    const replyTo = sanitizeReplyTo(data.replyTo);
 
     const messageData = {
       from,
@@ -196,6 +198,7 @@ io.on("connection", async (socket) => {
       text,
       type: msgType,
       time,
+      ...(replyTo ? { replyTo } : {}),
     };
 
     try {
@@ -203,12 +206,18 @@ io.on("connection", async (socket) => {
 
       const response = {
         ...messageData,
+        _id: savedMessage._id.toString(),
         userid: savedMessage._id.toString(),
+        createdAt: savedMessage.createdAt,
       };
 
       io.to(getUserRoom(from))
         .to(getUserRoom(to))
         .emit("serverReply", response);
+
+      if (typeof ack === "function") {
+        ack({ ok: true, message: response });
+      }
 
       // Send notification to receiver
       try {
@@ -225,9 +234,13 @@ io.on("connection", async (socket) => {
         notifyDirectMessageNotic(cleanFrom, cleanTo, msgType, text, sender?.profileLink);
         const receiverTokens = getUserPushTokens(receiver);
         if (receiverTokens.length) {
-          const msgImages =
+          const cleanImageUrl =
             msgType === "image" && text
-              ? [text]
+              ? String(text).trim().replace(/^image-/, "")
+              : "";
+          const msgImages =
+            cleanImageUrl
+              ? [cleanImageUrl]
               : sender?.profileLink
                 ? [sender.profileLink]
                 : [];
@@ -249,6 +262,9 @@ io.on("connection", async (socket) => {
 
     } catch (err) {
       console.error("Failed to save message:", err.message, err.stack);
+      if (typeof ack === "function") {
+        ack({ ok: false, error: err.message });
+      }
       socket.emit("error", {
         message: "Failed to send message",
         error: err.message,
@@ -694,6 +710,36 @@ socket.on("video-offer", async ({ room, offer, to, from, mediaType, isRenegotiat
     socket.to(normalizedRoom).emit("user-left", { room: normalizedRoom });
   });
 
+  socket.on("form-message", async (data, ack) => {
+    try {
+      const from = normalizeUsername(data?.from || socket.username);
+      const to = normalizeUsername(data?.to);
+      if (!from || !to || !Array.isArray(data?.questions) || !data.questions.length) {
+        if (typeof ack === "function") ack({ ok: false, error: "Invalid form payload" });
+        return;
+      }
+      const formId = String(data.formId || Date.now());
+      const formStatus = data.formStatus === "answers" ? "answers" : "questions";
+      // Prevent duplicate DB save if /saveFormMessage already persisted this form recently
+      const existing = await Messages.findOne({
+        from,
+        to,
+        type: "form",
+        formId,
+        formStatus,
+      }).lean();
+      if (existing) {
+        if (typeof ack === "function") ack({ ok: true, message: existing });
+        return;
+      }
+      const saved = await saveAndNotifyFormMessage({ ...data, from, to, formId, formStatus });
+      if (typeof ack === "function") ack({ ok: true, message: saved });
+    } catch (err) {
+      console.error("Socket form-message error:", err);
+      if (typeof ack === "function") ack({ ok: false, error: err.message });
+    }
+  });
+
   socket.on("disconnect", async () => {
     if (socket.username) {
     
@@ -710,6 +756,125 @@ socket.on("video-offer", async ({ room, offer, to, from, mediaType, isRenegotiat
     }
   });
 });
+
+function sanitizeReplyTo(raw) {
+  if (!raw || typeof raw !== "object") return null;
+  const messageId = String(raw.messageId || raw._id || "").trim();
+  const from = normalizeUsername(raw.from);
+  const type = ["text", "image", "form"].includes(raw.type) ? raw.type : "text";
+  const text = String(raw.text || "").trim().slice(0, 220);
+  if (!messageId && !text) return null;
+  return { messageId, from, text, type };
+}
+
+function sanitizeFormQuestions(rawQuestions = []) {
+  if (!Array.isArray(rawQuestions)) return [];
+  return rawQuestions
+    .map((q) => {
+      const question = String(q?.question || "").trim();
+      if (!question) return null;
+      const type = ["text", "number", "select"].includes(q?.type) ? q.type : "text";
+      const options = Array.isArray(q?.options)
+        ? q.options.map((o) => String(o || "").trim()).filter(Boolean)
+        : [];
+      const placeholder = String(q?.placeholder || "").trim();
+      const answer = String(q?.answer || "").trim();
+      return { question, type, options, placeholder, answer };
+    })
+    .filter(Boolean);
+}
+
+function buildFormSummaryText(formTitle, questions, formStatus) {
+  const title = String(formTitle || "Question Form").trim();
+  const count = Array.isArray(questions) ? questions.length : 0;
+  if (formStatus === "answers") {
+    return `✅ Form Answers: ${title} (${count} ${count === 1 ? "answer" : "answers"})`;
+  }
+  return `📋 ${title} (${count} ${count === 1 ? "question" : "questions"})`;
+}
+
+async function saveAndNotifyFormMessage(payload) {
+  const from = normalizeUsername(payload.from);
+  const to = normalizeUsername(payload.to);
+  const cleanQuestions = sanitizeFormQuestions(payload.questions);
+  if (!from || !to || !cleanQuestions.length) {
+    throw new Error("Form must include a recipient and at least one question");
+  }
+
+  const now = new Date();
+  const time =
+    String(payload.time || "").trim() ||
+    `${now.getHours().toString().padStart(2, "0")}:${now.getMinutes().toString().padStart(2, "0")}`;
+  const formId = String(payload.formId || Date.now());
+  const formStatus = payload.formStatus === "answers" ? "answers" : "questions";
+  const formTitle = String(payload.formTitle || (formStatus === "answers" ? "Form Answers" : "Questions for You")).trim();
+  const replyToFormId = payload.replyToFormId ? String(payload.replyToFormId).trim() : null;
+  const replyTo = sanitizeReplyTo(payload.replyTo);
+  const summaryText = buildFormSummaryText(formTitle, cleanQuestions, formStatus);
+
+  const savedDoc = await Messages.create({
+    from,
+    to,
+    text: summaryText,
+    type: "form",
+    formId,
+    formTitle,
+    formStatus,
+    replyToFormId,
+    questions: cleanQuestions,
+    time,
+    ...(replyTo ? { replyTo } : {}),
+  });
+
+  const response = {
+    _id: savedDoc._id.toString(),
+    userid: savedDoc._id.toString(),
+    from,
+    to,
+    text: summaryText,
+    type: "form",
+    msgType: "form",
+    formId,
+    formTitle,
+    formStatus,
+    replyToFormId,
+    questions: cleanQuestions,
+    replyTo: savedDoc.replyTo || null,
+    time,
+    createdAt: savedDoc.createdAt,
+  };
+
+  io.to(getUserRoom(from)).to(getUserRoom(to)).emit("serverReply", response);
+  io.to(getUserRoom(from)).to(getUserRoom(to)).emit("form-message", response);
+
+  try {
+    const participants = await userModel
+      .find(
+        { username: { $in: [to, from] } },
+        { username: 1, fcmToken: 1, webFcmTokens: 1, profileLink: 1 },
+      )
+      .lean();
+    const receiver = participants.find((u) => u.username === to);
+    const sender = participants.find((u) => u.username === from);
+    notifyDirectMessageNotic(from, to, "text", summaryText, sender?.profileLink);
+    const receiverTokens = getUserPushTokens(receiver);
+    if (receiverTokens.length) {
+      await sendPushNotification(
+        "msg",
+        receiverTokens,
+        "New Form Message",
+        `${from}: ${summaryText}`,
+        `https://${APP_URL}/chats?user=${from}`,
+        true,
+        sender?.profileLink ? [sender.profileLink] : [],
+      );
+    }
+  } catch (notifErr) {
+    console.warn("Failed to send form notification:", notifErr.message);
+  }
+
+  return response;
+}
 
 app.post(
   "/profile/update/pics",
@@ -1894,6 +2059,130 @@ app.post("/upload-image", upload.single("image"), async (req, res) => {
     if (req.file?.path) {
       await fs.promises.unlink(req.file.path).catch(() => {});
     }
+  }
+});
+
+app.post("/saveFormMessage", authenticate, async (req, res) => {
+  try {
+    const from = normalizeUsername(req.user.username);
+    const to = normalizeUsername(req.body?.to);
+    if (!from || !to) {
+      return res.status(400).json({ success: false, message: "Missing recipient" });
+    }
+    const response = await saveAndNotifyFormMessage({
+      ...req.body,
+      from,
+      to,
+    });
+    return res.json({ success: true, message: response });
+  } catch (err) {
+    console.error("saveFormMessage error:", err);
+    return res.status(400).json({ success: false, message: err.message || "Failed to save form" });
+  }
+});
+
+app.patch("/api/messages/:id", authenticate, async (req, res) => {
+  try {
+    const id = String(req.params.id || "").trim();
+    if (!mongoose.isValidObjectId(id)) {
+      return res.status(400).json({ success: false, message: "Invalid message id" });
+    }
+
+    const msg = await Messages.findById(id);
+    if (!msg) {
+      return res.status(404).json({ success: false, message: "Message not found" });
+    }
+
+    const actor = normalizeUsername(req.user.username);
+    if (normalizeUsername(msg.from) !== actor) {
+      return res.status(403).json({ success: false, message: "You can only edit your own messages" });
+    }
+
+    if (msg.type === "form") {
+      const nextQuestions = sanitizeFormQuestions(req.body?.questions);
+      if (!nextQuestions.length) {
+        return res.status(400).json({ success: false, message: "Form must contain at least one question" });
+      }
+      const nextTitle =
+        typeof req.body?.formTitle === "string" && req.body.formTitle.trim()
+          ? req.body.formTitle.trim()
+          : msg.formTitle || "Question Form";
+      msg.formTitle = nextTitle;
+      msg.questions = nextQuestions;
+      msg.text = buildFormSummaryText(nextTitle, nextQuestions, msg.formStatus);
+    } else if (msg.type === "image") {
+      const rawText = String(req.body?.text || req.body?.imageUrl || "").trim();
+      if (!rawText) {
+        return res.status(400).json({ success: false, message: "Image URL is required" });
+      }
+      msg.text = rawText.startsWith("image-") ? rawText : `image-${rawText}`;
+    } else {
+      const nextText = String(req.body?.text || "").trim();
+      if (!nextText) {
+        return res.status(400).json({ success: false, message: "Message text cannot be empty" });
+      }
+      msg.text = nextText;
+    }
+
+    msg.edited = true;
+    msg.editedAt = new Date();
+    await msg.save();
+
+    const formatted = {
+      _id: msg._id.toString(),
+      from: msg.from,
+      to: msg.to,
+      text: msg.text,
+      type: msg.type,
+      msgType: msg.type,
+      formId: msg.formId || null,
+      formTitle: msg.formTitle || "",
+      formStatus: msg.formStatus || null,
+      replyToFormId: msg.replyToFormId || null,
+      questions: msg.questions || [],
+      replyTo: msg.replyTo || null,
+      edited: true,
+      editedAt: msg.editedAt,
+      time: msg.time,
+      createdAt: msg.createdAt,
+    };
+
+    io.to(getUserRoom(msg.from)).to(getUserRoom(msg.to)).emit("message-edited", formatted);
+    return res.json({ success: true, message: formatted });
+  } catch (err) {
+    console.error("Edit message error:", err);
+    return res.status(500).json({ success: false, message: "Failed to edit message" });
+  }
+});
+
+app.delete("/api/messages/:id", authenticate, async (req, res) => {
+  try {
+    const id = String(req.params.id || "").trim();
+    if (!mongoose.isValidObjectId(id)) {
+      return res.status(400).json({ success: false, message: "Invalid message id" });
+    }
+
+    const msg = await Messages.findById(id);
+    if (!msg) {
+      return res.status(404).json({ success: false, message: "Message not found" });
+    }
+
+    const actor = normalizeUsername(req.user.username);
+    if (normalizeUsername(msg.from) !== actor) {
+      return res.status(403).json({ success: false, message: "You can only delete your own messages" });
+    }
+
+    await Messages.deleteOne({ _id: msg._id });
+    const payload = {
+      _id: msg._id.toString(),
+      from: msg.from,
+      to: msg.to,
+    };
+    io.to(getUserRoom(msg.from)).to(getUserRoom(msg.to)).emit("message-deleted", payload);
+    return res.json({ success: true, ...payload });
+  } catch (err) {
+    console.error("Delete message error:", err);
+    return res.status(500).json({ success: false, message: "Failed to delete message" });
   }
 });
 

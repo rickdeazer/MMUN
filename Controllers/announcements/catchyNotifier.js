@@ -779,7 +779,7 @@ export async function notifyDirectMessageNotic(fromUsername, toUsername, msgType
       actorAvatar: fromAvatar || "/mediafiles/defaultProfile.png",
       headline: "slid into your messages",
       body: snippet,
-      mediaImage: msgType === "image" && text ? text : "",
+      mediaImage: msgType === "image" && text ? String(text).trim().replace(/^image-/, "") : "",
       targetType: "chat",
       targetId: fromUsername,
       targetUrl: `/chats?user=${encodeURIComponent(fromUsername)}`,
