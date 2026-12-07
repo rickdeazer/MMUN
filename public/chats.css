@@ -2368,6 +2368,9 @@ body.chat-open {
 }
 
 @media (min-width: 1000px) {
+  .chat-empty-state {
+  display: none;
+}
   #tab-contents {
     flex: 1;
     min-height: 0;
