@@ -1776,6 +1776,22 @@ body.chat-open {
   background: #d32f2f;
 }
 
+.call-permission-hint {
+  margin: 2px 0 4px;
+  font-size: 0.82rem;
+  line-height: 1.4;
+  color: #cbd5e1;
+  max-width: 290px;
+}
+
+#CALL-ENABLE-MEDIA-BTN {
+  flex: none;
+  max-width: none;
+  width: auto;
+  padding: 11px 22px;
+  margin-top: 2px;
+}
+
 .accept-btn,
 .decline-btn {
   flex: 1;

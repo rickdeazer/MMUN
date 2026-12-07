@@ -30,6 +30,7 @@ const els = {
   callStatus: document.getElementById("CALL-STATUS"),
   callTimer: document.getElementById("CALL-TIMER"),
   callVideoStage: document.getElementById("CALL-VIDEO-STAGE"),
+  permissionHint: document.getElementById("CALL-PERMISSION-HINT"),
   enableMediaBtn: document.getElementById("CALL-ENABLE-MEDIA-BTN"),
   remoteAudio: document.getElementById("remoteAudio"),
   remoteVideo: document.getElementById("remoteVideo"),
@@ -94,6 +95,7 @@ let pendingCall = null;
 let callMode = "audio";
 let callPhase = "idle"; // idle | calling | ringing | incoming | accepting | connecting | connected | ending
 let autoAcceptPendingRoom = "";
+let pendingPermissionAction = null;
 let offerWaiters = [];
 let pendingIceCandidates = [];
 let callTimeout = null;
@@ -547,12 +549,128 @@ function syncMediaControlsUI(mode) {
   }
 }
 
+function requestAndroidMediaPermissions(mode) {
+  const bridge = window.AndroidInterface;
+  if (!bridge) return false;
+  try {
+    if (typeof bridge.requestMediaPermissions === "function") {
+      bridge.requestMediaPermissions(mode === "video" ? "video" : "audio");
+      return true;
+    }
+    if (typeof bridge.requestCallPermissions === "function") {
+      bridge.requestCallPermissions(mode === "video" ? "video" : "audio");
+      return true;
+    }
+    if (typeof bridge.requestAudioAndCameraPermission === "function") {
+      bridge.requestAudioAndCameraPermission();
+      return true;
+    }
+    if (typeof bridge.requestPermissions === "function") {
+      bridge.requestPermissions(mode === "video" ? "camera,microphone" : "microphone");
+      return true;
+    }
+  } catch (err) {
+    console.warn("Android permission bridge call failed:", err);
+  }
+  return false;
+}
+
+async function getMediaPermissionStates(mode) {
+  const states = { mic: "prompt", cam: mode === "video" ? "prompt" : "granted" };
+  if (!navigator.permissions?.query) return states;
+  try {
+    const micPerm = await navigator.permissions.query({ name: "microphone" });
+    states.mic = micPerm.state;
+  } catch {
+    // Safari / WebView may not support querying microphone permission
+  }
+  if (mode === "video") {
+    try {
+      const camPerm = await navigator.permissions.query({ name: "camera" });
+      states.cam = camPerm.state;
+    } catch {
+      // ignore unsupported camera permission query
+    }
+  }
+  return states;
+}
+
+function hideCallPermissionPrompt() {
+  pendingPermissionAction = null;
+  if (els.permissionHint) {
+    els.permissionHint.textContent = "";
+    els.permissionHint.classList.add("hidden");
+  }
+  els.enableMediaBtn?.classList.add("hidden");
+}
+
+async function showCallPermissionPrompt(actionType, mode, err) {
+  pendingPermissionAction = { type: actionType, mode };
+  els.callAvatar?.classList.remove("pulsing");
+  els.callOverlay.classList.add("active");
+
+  const needText = mode === "video" ? "Camera & microphone" : "Microphone";
+  const states = await getMediaPermissionStates(mode);
+  const isBlocked = states.mic === "denied" || (mode === "video" && states.cam === "denied");
+  const isUnsupported = err?.code === "INSECURE_OR_UNSUPPORTED";
+
+  if (isUnsupported) {
+    els.callStatus.textContent = "Media access unavailable here";
+    if (els.permissionHint) {
+      els.permissionHint.textContent =
+        "Calls require HTTPS and camera/microphone support in your browser or app.";
+      els.permissionHint.classList.remove("hidden");
+    }
+    if (els.enableMediaBtn) {
+      els.enableMediaBtn.textContent = "Try Again";
+      els.enableMediaBtn.classList.remove("hidden");
+    }
+    return;
+  }
+
+  if (isBlocked) {
+    els.callStatus.textContent = `${needText} blocked`;
+    if (els.permissionHint) {
+      els.permissionHint.textContent = window.AndroidInterface
+        ? `Allow ${needText.toLowerCase()} in Android App Settings > MMUN > Permissions, then tap Request & Retry.`
+        : `Allow ${needText.toLowerCase()} in your browser/site permissions, then tap Request & Retry.`;
+      els.permissionHint.classList.remove("hidden");
+    }
+    if (els.enableMediaBtn) {
+      els.enableMediaBtn.textContent = "Request & Retry";
+      els.enableMediaBtn.classList.remove("hidden");
+    }
+    return;
+  }
+
+  els.callStatus.textContent = `${needText} permission needed`;
+  if (els.permissionHint) {
+    els.permissionHint.textContent = `Tap below to allow ${needText.toLowerCase()} access for this call.`;
+    els.permissionHint.classList.remove("hidden");
+  }
+  if (els.enableMediaBtn) {
+    els.enableMediaBtn.textContent =
+      actionType === "accept"
+        ? `Allow ${mode === "video" ? "Camera & Mic" : "Mic"} & Join`
+        : `Allow ${mode === "video" ? "Camera & Mic" : "Mic"} & Call`;
+    els.enableMediaBtn.classList.remove("hidden");
+  }
+}
+
 async function ensureLocalStream(mode) {
+  if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== "function") {
+    const unsupportedErr = new Error("getUserMedia unavailable");
+    unsupportedErr.code = "INSECURE_OR_UNSUPPORTED";
+    unsupportedErr.name = "NotAllowedError";
+    throw unsupportedErr;
+  }
+  requestAndroidMediaPermissions(mode);
   if (localStream) localStream.getTracks().forEach((t) => t.stop());
   localStream = await navigator.mediaDevices.getUserMedia({
     audio: true,
     video: mode === "video",
   });
+  hideCallPermissionPrompt();
   els.localVideo.srcObject = mode === "video" ? localStream : null;
   els.callVideoStage?.classList.toggle("hidden", mode !== "video");
   els.localVideo.classList.toggle("hidden", mode !== "video");
@@ -685,7 +803,7 @@ async function attemptCall(mode) {
   callPhase = "calling";
   callMode = mode;
   pendingIceCandidates = [];
-  els.enableMediaBtn?.classList.add("hidden");
+  hideCallPermissionPrompt();
   els.callAvatar?.classList.add("pulsing");
   setAvatarBackground(els.callAvatar, activeChat?.profileLink);
   els.callTitle.textContent = `${mode === "video" ? "Video" : "Voice"} call with ${activeChat.username}`;
@@ -721,9 +839,15 @@ async function attemptCall(mode) {
   } catch (err) {
     console.error("Call start error:", err);
     stopToneLoop();
-    if (err.name === "NotAllowedError") {
-      els.callStatus.textContent = "Camera/Microphone permission denied";
-    } else if (err.name === "NotFoundError") {
+    if (
+      err.name === "NotAllowedError" ||
+      err.name === "PermissionDeniedError" ||
+      err.code === "INSECURE_OR_UNSUPPORTED"
+    ) {
+      await showCallPermissionPrompt("outgoing", mode, err);
+      return;
+    }
+    if (err.name === "NotFoundError") {
       els.callStatus.textContent = "No camera/microphone found";
     } else if (err.name === "NotReadableError") {
       els.callStatus.textContent = "Device already in use";
@@ -739,7 +863,7 @@ async function acceptPendingCall() {
 
   stopIncomingRingtone();
   els.incoming.classList.remove("active");
-  els.enableMediaBtn?.classList.add("hidden");
+  hideCallPermissionPrompt();
 
   const targetCall = { ...pendingCall };
   room = targetCall.room;
@@ -757,15 +881,18 @@ async function acceptPendingCall() {
     await ensureLocalStream(callMode);
   } catch (err) {
     console.error("Media permission error on accept:", err);
-    if (err.name === "NotAllowedError" && els.enableMediaBtn) {
-      els.callStatus.textContent = "Tap below to allow microphone/camera";
-      els.enableMediaBtn.classList.remove("hidden");
+    if (
+      err.name === "NotAllowedError" ||
+      err.name === "PermissionDeniedError" ||
+      err.code === "INSECURE_OR_UNSUPPORTED"
+    ) {
+      await showCallPermissionPrompt("accept", callMode, err);
       return;
     }
     els.callStatus.textContent =
       err.name === "NotFoundError"
         ? "No camera/microphone found"
-        : "Microphone/Camera permission denied";
+        : "Device unavailable for call";
     setTimeout(() => endCall(true), 1800);
     return;
   }
@@ -822,8 +949,8 @@ function endCall(emitLeave = true) {
   stopCallTimer();
   stopIncomingRingtone();
   resolveOfferWaiters(null);
+  hideCallPermissionPrompt();
 
-  els.enableMediaBtn?.classList.add("hidden");
   els.callAvatar?.classList.remove("pulsing");
   els.incoming.classList.remove("active");
   els.callOverlay.classList.remove("active");
@@ -1393,7 +1520,16 @@ els.acceptCall?.addEventListener("click", () => {
   acceptPendingCall();
 });
 els.enableMediaBtn?.addEventListener("click", () => {
-  acceptPendingCall();
+  const action = pendingPermissionAction;
+  const mode = action?.mode || callMode || "audio";
+  if (els.permissionHint) els.permissionHint.classList.add("hidden");
+  els.enableMediaBtn?.classList.add("hidden");
+  els.callStatus.textContent = "Requesting permission...";
+  if (action?.type === "outgoing") {
+    attemptCall(mode);
+  } else {
+    acceptPendingCall();
+  }
 });
 els.declineCall?.addEventListener("click", () => {
   const declineRoom = pendingCall?.room || room;

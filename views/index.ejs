@@ -79,12 +79,20 @@
       .searchable-select-option:hover { background: #1e151c; color: rgb(236,249,237); }
       .searchable-select-option.no-result { color: #888; font-style: italic; font-weight: 400; cursor: default; }
       .searchable-select-option.no-result:hover { background: none; color: #888; }
-      /* DOB typed inputs */
-      .dob-row { display: flex; place-content: space-between; align-items: end; gap: 5px; }
-      .dob-field > small { display: flex; justify-self: center; align-self: start; font-size: 12px; color: #6d5cfe; font-weight: 600; margin-bottom: 4px; }
-      .dob-typed-input { width: 100%; padding: 12px 14px; border: 1.5px solid #bdbdbd; border-radius: 8px; font-size: 15px; font-weight: 600; color: #1a1a1a; caret-color: rgb(2,91,11); outline: none; box-sizing: border-box; text-align: center; transition: border-color 0.2s; }
-      .dob-typed-input:focus { border-color: rgb(2,91,11); }
-      .dob-typed-input.invalid { border-color: #e53935; }
+      /* Scrollable DOB wheel picker */
+      .dob-selected-readout { width: 100%; text-align: center; font-size: 14px; font-weight: 700; color: #00e5ff; background: rgba(0, 0, 0, 0.35); border: 1px solid rgba(0, 229, 255, 0.35); border-radius: 10px; padding: 8px 12px; margin: 8px 0 10px; letter-spacing: 0.4px; }
+      .dob-wheel-shell { width: 100%; background: rgba(12, 16, 22, 0.78); border: 1.5px solid rgba(255, 255, 255, 0.22); border-radius: 14px; overflow: hidden; box-shadow: inset 0 12px 18px rgba(0, 0, 0, 0.5), inset 0 -12px 18px rgba(0, 0, 0, 0.5); }
+      .dob-wheel-labels { display: grid; grid-template-columns: 0.85fr 1.3fr 1fr; gap: 6px; padding: 0 8px; border-bottom: 1px solid rgba(255, 255, 255, 0.08); }
+      .dob-wheel-grid { position: relative; display: grid; grid-template-columns: 0.85fr 1.3fr 1fr; gap: 6px; width: 100%; padding: 0 8px; }
+      .dob-wheel-highlight { position: absolute; left: 8px; right: 8px; top: 50%; height: 44px; transform: translateY(-50%); border-top: 1.5px solid rgba(0, 229, 255, 0.55); border-bottom: 1.5px solid rgba(0, 229, 255, 0.55); background: rgba(0, 229, 255, 0.09); border-radius: 8px; pointer-events: none; z-index: 1; }
+      .dob-wheel-wrap { position: relative; display: flex; flex-direction: column; align-items: stretch; z-index: 2; }
+      .dob-wheel-label { text-align: center; font-size: 11px; text-transform: uppercase; letter-spacing: 0.8px; color: #9ec5ff; font-weight: 700; padding: 6px 0 4px; }
+      .dob-wheel-col { height: 168px; overflow-y: auto; scroll-snap-type: y mandatory; scrollbar-width: none; -ms-overflow-style: none; overscroll-behavior: contain; outline: none; -webkit-overflow-scrolling: touch; }
+      .dob-wheel-col::-webkit-scrollbar { display: none; }
+      .dob-wheel-spacer { height: 62px; flex-shrink: 0; }
+      .dob-wheel-item { height: 44px; line-height: 44px; scroll-snap-align: center; text-align: center; font-size: 14px; font-weight: 600; color: rgba(240, 240, 255, 0.52); cursor: pointer; user-select: none; transition: color 0.15s ease, transform 0.15s ease; white-space: nowrap; }
+      .dob-wheel-item.active { color: #00e5ff; font-size: 16px; font-weight: 700; transform: scale(1.06); }
+      .dob-wheel-item.disabled-day { opacity: 0.22; pointer-events: none; }
       .step-divider { border: none; border-top: 1.5px solid #e0e0e0; margin: 24px 0; }
       /* resume banner */
       #resume-banner { display:none; background:#680202; border:1px groove rgb(143, 149, 144); padding:10px 14px; margin-bottom:14px; font-size:13px; color:#bfc2bf; align-items:center; justify-content:space-between; gap:10px; }
@@ -345,45 +353,33 @@
                 <small id="campusError" class="field-error"></small>
               </div>
 
-              <!-- STEP 9: Date of Birth (typed day + dropdown month + typed year) -->
+              <!-- STEP 9: Date of Birth (scrollable Day, Month, Year wheels) -->
               <div class="SIGNUP-INPUTS-DIVS step-9 hidden">
                 <label class="SIGNUP-INPUTS-LABELS">When were you born?</label>
-                <small>You must be at least 16 years old to join MMUN</small>
-                <div class="dob-row">
-                  <div class="dob-field">
-                    <small>Day (1–31)</small>
-                    <input type="number" class="dob-typed-input" id="dobDayInput" min="1" max="31" placeholder="..18" />
-                    <input type="hidden" name="birthDay" id="birthDay" />
+                <small>Scroll or tap each column to set your birth date (must be at least 16 years old)</small>
+                <div class="dob-selected-readout" id="dobReadout">15 Jun 2004</div>
+                <div class="dob-wheel-shell">
+                  <div class="dob-wheel-labels">
+                    <div class="dob-wheel-label">Day</div>
+                    <div class="dob-wheel-label">Month</div>
+                    <div class="dob-wheel-label">Year</div>
                   </div>
-                  <div class="dob-field">
-                    <small>Month</small>
-                    <div class="searchable-select-wrap">
-                      <div class="searchable-select-display placeholder-style" id="monthDisplay" tabindex="0" style="font-size:14px;">-- Month --</div>
-                      <div class="searchable-select-dropdown" id="monthDropdown">
-                        <div class="searchable-select-list">
-                          <div class="searchable-select-option" data-value="01">1. January</div>
-                          <div class="searchable-select-option" data-value="02">2. February</div>
-                          <div class="searchable-select-option" data-value="03">3. March</div>
-                          <div class="searchable-select-option" data-value="04">4. April</div>
-                          <div class="searchable-select-option" data-value="05">5. May</div>
-                          <div class="searchable-select-option" data-value="06">6. June</div>
-                          <div class="searchable-select-option" data-value="07">7. July</div>
-                          <div class="searchable-select-option" data-value="08">8. August</div>
-                          <div class="searchable-select-option" data-value="09">9. September</div>
-                          <div class="searchable-select-option" data-value="10">10. October</div>
-                          <div class="searchable-select-option" data-value="11">11. November</div>
-                          <div class="searchable-select-option" data-value="12">12. December</div>
-                        </div>
-                      </div>
-                      <input type="hidden" name="birthMonth" id="birthMonth" />
+                  <div class="dob-wheel-grid">
+                    <div class="dob-wheel-highlight"></div>
+                    <div class="dob-wheel-wrap">
+                      <div class="dob-wheel-col" id="dobDayWheel" tabindex="0" aria-label="Birth day"></div>
+                    </div>
+                    <div class="dob-wheel-wrap">
+                      <div class="dob-wheel-col" id="dobMonthWheel" tabindex="0" aria-label="Birth month"></div>
+                    </div>
+                    <div class="dob-wheel-wrap">
+                      <div class="dob-wheel-col" id="dobYearWheel" tabindex="0" aria-label="Birth year"></div>
                     </div>
                   </div>
-                  <div class="dob-field">
-                    <small>Year 1968-2015</small>
-                    <input type="number" class="dob-typed-input" id="dobYearInput" min="1900" max="2015" placeholder="..2006" />
-                    <input type="hidden" name="birthYear" id="birthYear" />
-                  </div>
                 </div>
+                <input type="hidden" name="birthDay" id="birthDay" />
+                <input type="hidden" name="birthMonth" id="birthMonth" />
+                <input type="hidden" name="birthYear" id="birthYear" />
                 <small id="dobError" class="field-error"></small>
               </div>
 
@@ -452,6 +448,7 @@
       </div>
     </div>
 
+    <script src="/dist/uploadWithProgress.js"></script>
     <script>
       // ════════════════════════════════════════
       // DATA — comprehensive Kenyan courses & campuses
@@ -598,9 +595,9 @@
           year: document.getElementById('Year').value,
           expHidden: document.getElementById('expHiddenValue').value,
           campus: document.getElementById('Campus').value,
-          dobDay: document.getElementById('dobDayInput').value,
+          dobDay: document.getElementById('birthDay').value,
           dobMonth: document.getElementById('birthMonth').value,
-          dobYear: document.getElementById('dobYearInput').value,
+          dobYear: document.getElementById('birthYear').value,
           gender: document.getElementById('genderValue').value,
           // chip sets
           deptChips: [...deptWorkerSelected],
@@ -611,7 +608,6 @@
           campusLabel: document.getElementById('campusDisplay').textContent,
           yearLabel: document.getElementById('yearDisplay').textContent,
           expLabel: document.getElementById('expDisplay').textContent,
-          monthLabel: document.getElementById('monthDisplay').textContent,
         };
         localStorage.setItem(LS_KEY, JSON.stringify(draft));
       }
@@ -689,12 +685,9 @@
         }
 
         // Restore DOB
-        if (d.dobDay) document.getElementById('dobDayInput').value = d.dobDay;
-        if (d.dobMonth) {
-          document.getElementById('birthMonth').value = d.dobMonth;
-          if (d.monthLabel) { const el = document.getElementById('monthDisplay'); el.textContent = d.monthLabel; el.classList.remove('placeholder-style'); }
+        if (d.dobDay || d.dobMonth || d.dobYear) {
+          setDobValues(d.dobDay || '15', d.dobMonth || '06', d.dobYear || '2004');
         }
-        if (d.dobYear) document.getElementById('dobYearInput').value = d.dobYear;
 
         // Restore gender
         if (d.gender) { selectGender(d.gender); }
@@ -836,51 +829,194 @@
       // ── Campus ──
       makeSearchableSelect({ displayId:'campusDisplay', dropdownId:'campusDropdown', searchId:'campusSearch', listId:'campusList', items:CAMPUS_OPTIONS, hiddenId:'Campus' });
 
-      // ── DOB Month ──
-      makeSimpleSelect({ displayId:'monthDisplay', dropdownId:'monthDropdown', hiddenId:'birthMonth' });
+      // ── Scrollable DOB Wheel Picker ──
+      const DOB_MONTHS = [
+        { value: '01', label: 'January', short: 'Jan' },
+        { value: '02', label: 'February', short: 'Feb' },
+        { value: '03', label: 'March', short: 'Mar' },
+        { value: '04', label: 'April', short: 'Apr' },
+        { value: '05', label: 'May', short: 'May' },
+        { value: '06', label: 'June', short: 'Jun' },
+        { value: '07', label: 'July', short: 'Jul' },
+        { value: '08', label: 'August', short: 'Aug' },
+        { value: '09', label: 'September', short: 'Sep' },
+        { value: '10', label: 'October', short: 'Oct' },
+        { value: '11', label: 'November', short: 'Nov' },
+        { value: '12', label: 'December', short: 'Dec' }
+      ];
+      const DOB_ITEM_HEIGHT = 44;
+      const DOB_CURRENT_YEAR = new Date().getFullYear();
+      const DOB_MAX_YEAR = DOB_CURRENT_YEAR - 16;
+      const DOB_MIN_YEAR = 1945;
+      const dobState = { day: '15', month: '06', year: String(Math.min(2004, DOB_MAX_YEAR)) };
+      let dobScrollSyncing = false;
 
-      // ── DOB Day typed input ──
-      document.getElementById('dobDayInput').addEventListener('input', function() {
-        let v = parseInt(this.value);
-        if (this.value && (isNaN(v) || v < 1 || v > 31)) {
-          this.classList.add('invalid');
-        } else {
-          this.classList.remove('invalid');
-          if (!isNaN(v) && v >= 1 && v <= 31) document.getElementById('birthDay').value = String(v).padStart(2,'0');
-          else document.getElementById('birthDay').value = '';
-        }
-        validateDOB();
-        checkIfStepIsValid();
-      });
+      function getDaysInMonth(monthStr, yearStr) {
+        const m = parseInt(monthStr, 10) || 1;
+        const y = parseInt(yearStr, 10) || 2000;
+        return new Date(y, m, 0).getDate();
+      }
 
-      // ── DOB Year typed input ──
-      document.getElementById('dobYearInput').addEventListener('input', function() {
-        let v = parseInt(this.value);
-        const currentYear = new Date().getFullYear();
-        if (this.value.length === 4 && (isNaN(v) || v < 1900 || v > currentYear)) {
-          this.classList.add('invalid');
-        } else {
-          this.classList.remove('invalid');
-          if (!isNaN(v)) document.getElementById('birthYear').value = v;
-          else document.getElementById('birthYear').value = '';
+      function updateDobReadoutAndHidden(shouldCheckStep = true) {
+        const maxDay = getDaysInMonth(dobState.month, dobState.year);
+        if (parseInt(dobState.day, 10) > maxDay) {
+          dobState.day = String(maxDay).padStart(2, '0');
+          scrollWheelToValue('dobDayWheel', dobState.day, false);
         }
+
+        document.getElementById('birthDay').value = dobState.day;
+        document.getElementById('birthMonth').value = dobState.month;
+        document.getElementById('birthYear').value = dobState.year;
+
+        const mObj = DOB_MONTHS.find(m => m.value === dobState.month);
+        const readout = document.getElementById('dobReadout');
+        if (readout) {
+          readout.textContent = `${parseInt(dobState.day, 10)} ${mObj ? mObj.label : dobState.month} ${dobState.year}`;
+        }
+
+        const dayWheel = document.getElementById('dobDayWheel');
+        if (dayWheel) {
+          dayWheel.querySelectorAll('.dob-wheel-item').forEach(el => {
+            const val = parseInt(el.dataset.value, 10);
+            el.classList.toggle('disabled-day', val > maxDay);
+            el.classList.toggle('active', el.dataset.value === dobState.day);
+          });
+        }
+        ['dobMonthWheel', 'dobYearWheel'].forEach(id => {
+          const wheel = document.getElementById(id);
+          const targetVal = id === 'dobMonthWheel' ? dobState.month : dobState.year;
+          if (!wheel) return;
+          wheel.querySelectorAll('.dob-wheel-item').forEach(el => {
+            el.classList.toggle('active', el.dataset.value === targetVal);
+          });
+        });
+
         validateDOB();
-        checkIfStepIsValid();
-      });
+        if (shouldCheckStep && typeof nextBtn !== 'undefined') {
+          checkIfStepIsValid();
+        }
+      }
+
+      function scrollWheelToValue(wheelId, val, smooth = true) {
+        const wheel = document.getElementById(wheelId);
+        if (!wheel) return;
+        const items = [...wheel.querySelectorAll('.dob-wheel-item')];
+        const idx = items.findIndex(el => el.dataset.value === String(val));
+        if (idx < 0) return;
+        const targetTop = idx * DOB_ITEM_HEIGHT;
+        if (Math.abs(wheel.scrollTop - targetTop) < 1) return;
+        dobScrollSyncing = true;
+        wheel.scrollTo({ top: targetTop, behavior: smooth ? 'smooth' : 'auto' });
+        setTimeout(() => { dobScrollSyncing = false; }, smooth ? 260 : 40);
+      }
+
+      function setDobValues(day, month, year) {
+        dobState.day = String(Math.min(31, Math.max(1, parseInt(day, 10) || 15))).padStart(2, '0');
+        dobState.month = String(Math.min(12, Math.max(1, parseInt(month, 10) || 6))).padStart(2, '0');
+        const yrNum = Math.min(DOB_MAX_YEAR, Math.max(DOB_MIN_YEAR, parseInt(year, 10) || 2004));
+        dobState.year = String(yrNum);
+        updateDobReadoutAndHidden();
+        syncDobWheelPositions(false);
+      }
+
+      function syncDobWheelPositions(smooth = false) {
+        scrollWheelToValue('dobDayWheel', dobState.day, smooth);
+        scrollWheelToValue('dobMonthWheel', dobState.month, smooth);
+        scrollWheelToValue('dobYearWheel', dobState.year, smooth);
+      }
+
+      function buildDobWheel(wheelId, entries, stateKey) {
+        const wheel = document.getElementById(wheelId);
+        if (!wheel) return;
+        wheel.innerHTML = '';
+
+        const topSpacer = document.createElement('div');
+        topSpacer.className = 'dob-wheel-spacer';
+        wheel.appendChild(topSpacer);
+
+        entries.forEach(entry => {
+          const item = document.createElement('div');
+          item.className = 'dob-wheel-item';
+          item.dataset.value = entry.value;
+          item.textContent = entry.label;
+          item.addEventListener('click', () => {
+            if (item.classList.contains('disabled-day')) return;
+            dobState[stateKey] = entry.value;
+            updateDobReadoutAndHidden();
+            scrollWheelToValue(wheelId, entry.value, true);
+          });
+          wheel.appendChild(item);
+        });
+
+        const bottomSpacer = document.createElement('div');
+        bottomSpacer.className = 'dob-wheel-spacer';
+        wheel.appendChild(bottomSpacer);
+
+        let settleTimer = null;
+        wheel.addEventListener('scroll', () => {
+          if (dobScrollSyncing) return;
+          const items = [...wheel.querySelectorAll('.dob-wheel-item:not(.disabled-day)')];
+          if (!items.length) return;
+          const rawIdx = Math.round(wheel.scrollTop / DOB_ITEM_HEIGHT);
+          const clampedIdx = Math.max(0, Math.min(items.length - 1, rawIdx));
+          const chosen = items[clampedIdx];
+          if (chosen && dobState[stateKey] !== chosen.dataset.value) {
+            dobState[stateKey] = chosen.dataset.value;
+            updateDobReadoutAndHidden();
+          }
+          clearTimeout(settleTimer);
+          settleTimer = setTimeout(() => {
+            scrollWheelToValue(wheelId, dobState[stateKey], true);
+          }, 120);
+        }, { passive: true });
+
+        wheel.addEventListener('keydown', (e) => {
+          if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
+          e.preventDefault();
+          const items = [...wheel.querySelectorAll('.dob-wheel-item:not(.disabled-day)')];
+          const curIdx = items.findIndex(el => el.dataset.value === dobState[stateKey]);
+          const nextIdx = Math.max(0, Math.min(items.length - 1, curIdx + (e.key === 'ArrowDown' ? 1 : -1)));
+          if (items[nextIdx]) {
+            dobState[stateKey] = items[nextIdx].dataset.value;
+            updateDobReadoutAndHidden();
+            scrollWheelToValue(wheelId, dobState[stateKey], true);
+          }
+        });
+      }
+
+      (function initDobWheels() {
+        const dayEntries = Array.from({ length: 31 }, (_, i) => {
+          const val = String(i + 1).padStart(2, '0');
+          return { value: val, label: val };
+        });
+        const yearEntries = [];
+        for (let y = DOB_MAX_YEAR; y >= DOB_MIN_YEAR; y--) {
+          yearEntries.push({ value: String(y), label: String(y) });
+        }
+        buildDobWheel('dobDayWheel', dayEntries, 'day');
+        buildDobWheel('dobMonthWheel', DOB_MONTHS, 'month');
+        buildDobWheel('dobYearWheel', yearEntries, 'year');
+        updateDobReadoutAndHidden(false);
+      })();
 
       function validateDOB() {
-        const day = parseInt(document.getElementById('dobDayInput').value);
+        const day = parseInt(document.getElementById('birthDay').value, 10);
         const month = document.getElementById('birthMonth').value;
-        const year = parseInt(document.getElementById('dobYearInput').value);
+        const year = parseInt(document.getElementById('birthYear').value, 10);
         const errEl = document.getElementById('dobError');
 
-        if (!day || !month || !year || String(document.getElementById('dobYearInput').value).length < 4) {
+        if (!day || !month || !year) {
           errEl.style.display = 'none'; return false;
         }
 
-        // Check age >= 16
+        const maxDay = getDaysInMonth(month, year);
+        if (day < 1 || day > maxDay) {
+          errEl.textContent = 'Please select a valid day for the chosen month';
+          errEl.style.display = 'block'; return false;
+        }
+
         const today = new Date();
-        const dob = new Date(year, parseInt(month) - 1, day);
+        const dob = new Date(year, parseInt(month, 10) - 1, day);
         const age = today.getFullYear() - dob.getFullYear() - (today < new Date(today.getFullYear(), dob.getMonth(), dob.getDate()) ? 1 : 0);
 
         if (age < 16) {
@@ -888,7 +1024,7 @@
           errEl.style.display = 'block'; return false;
         }
         if (age > 110) {
-          errEl.textContent = 'Please enter a valid birth year';
+          errEl.textContent = 'Please select a valid birth year';
           errEl.style.display = 'block'; return false;
         }
         errEl.style.display = 'none'; return true;
@@ -940,6 +1076,9 @@
         if (step === 7) {
           document.getElementById('student-year-wrap').classList.toggle('hidden', currentRole !== 'Student');
           document.getElementById('experience-wrap').classList.toggle('hidden', currentRole === 'Student');
+        }
+        if (step === 9) {
+          requestAnimationFrame(() => syncDobWheelPositions(false));
         }
 
         nextBtn.textContent = step === TOTAL_STEPS ? 'Create Account' : 'Next';
@@ -1228,11 +1367,10 @@
         if (s === 7) { if (currentRole === 'Student') return !!document.getElementById('Year').value; return document.getElementById('expHiddenValue').value.trim().length > 0; }
         if (s === 8) return !!document.getElementById("Campus").value;
         if (s === 9) {
-          const day = parseInt(document.getElementById('dobDayInput').value);
+          const day = parseInt(document.getElementById('birthDay').value, 10);
           const month = document.getElementById('birthMonth').value;
-          const year = parseInt(document.getElementById('dobYearInput').value);
-          const yearStr = document.getElementById('dobYearInput').value;
-          if (!day || day < 1 || day > 31 || !month || !year || yearStr.length < 4) return false;
+          const year = parseInt(document.getElementById('birthYear').value, 10);
+          if (!day || day < 1 || day > 31 || !month || !year) return false;
           return validateDOB();
         }
         if (s === 10) return !!document.getElementById("genderValue").value;
@@ -1322,13 +1460,78 @@
         const a = document.getElementById('consent-about').checked;
         document.getElementById('consent-submit-btn').classList.toggle('ready', p && a);
       }
-      function submitForm() {
+      let isSubmittingSignup = false;
+      async function submitForm() {
+        if (isSubmittingSignup) return;
+        const p = document.getElementById('consent-privacy').checked;
+        const a = document.getElementById('consent-about').checked;
+        if (!p || !a) return;
+
+        isSubmittingSignup = true;
+        const consentBtn = document.getElementById('consent-submit-btn');
+        consentBtn.disabled = true;
+        consentBtn.classList.remove('ready');
+        consentBtn.textContent = 'Creating account...';
+
         document.getElementById('consent-overlay').classList.remove('open');
-        if (currentRole !== 'Student') { const expVal = document.getElementById('expHiddenValue').value; document.getElementById('Year').value = expVal || 'N/A'; }
+        if (currentRole !== 'Student') {
+          const expVal = document.getElementById('expHiddenValue').value;
+          document.getElementById('Year').value = expVal || 'N/A';
+        }
         document.getElementById("loadA").classList.remove("unload");
         document.getElementById("loadB").classList.remove("unload");
-        clearSaved(); // clear draft on successful submit
-        form.submit();
+
+        const formData = new FormData(form);
+        if (typeof window.uploadWithProgress !== "function") {
+          clearSaved();
+          form.submit();
+          return;
+        }
+
+        try {
+          const result = await window.uploadWithProgress({
+            url: form.getAttribute("action") || "/signup",
+            method: "POST",
+            body: formData,
+            label: "Creating your MMUN account...",
+            processingLabel: "Finalizing account...",
+          });
+
+          const html = result?.rawText || "";
+          const isLoginResponse =
+            html.includes('action="/login"') ||
+            html.includes("Your Account has been created");
+
+          if (isLoginResponse) {
+            clearSaved();
+            try {
+              window.history.replaceState({}, "", "/login");
+            } catch (_) {}
+            document.open();
+            document.write(html);
+            document.close();
+            return;
+          }
+
+          const doc = new DOMParser().parseFromString(html, "text/html");
+          const serverErrors = doc.getElementById("ERROR-TEXT")?.innerHTML?.trim() || "";
+          if (serverErrors) {
+            errorDisplay.innerHTML = serverErrors;
+          } else {
+            errorDisplay.textContent = "Could not complete signup. Please check your details and try again.";
+          }
+          errorDisplay.scrollIntoView({ behavior: "smooth", block: "center" });
+        } catch (err) {
+          errorDisplay.textContent = err?.message || "Network error while creating account. Please try again.";
+          errorDisplay.scrollIntoView({ behavior: "smooth", block: "center" });
+        } finally {
+          isSubmittingSignup = false;
+          consentBtn.disabled = false;
+          consentBtn.textContent = "Create My Account";
+          checkConsent();
+          document.getElementById("loadA").classList.add("unload");
+          document.getElementById("loadB").classList.add("unload");
+        }
       }
 
       fetch("/sysInfo").then(t=>t.json()).then(d=>{ if(!d[0].appState) document.getElementById("blocked").style.display="flex"; }).catch(()=>{});

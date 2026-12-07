@@ -527,18 +527,29 @@ select {
   display: none;
 }
 
+@keyframes nextBtnScalePulse {
+  0%, 100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.045);
+  }
+}
+
 /* Disabled / invalid state for Next button */
 .submitBtn.unchanged {
   opacity: 0.5;
   cursor: not-allowed;
   background: #444;
   pointer-events: none;
+  animation: none;
 }
 
-/* Active state glow */
+/* Active state scale attention pulse */
 .submitBtn:not(.unchanged) {
   opacity: 1;
   cursor: pointer;
+  animation: nextBtnScalePulse 1.35s ease-in-out infinite;
 }
 
 /* Input validation feedback */
