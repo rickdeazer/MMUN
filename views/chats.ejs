@@ -214,25 +214,48 @@
 
           <div id="CALL-OVERLAY">
             <div class="call-shell">
+              <div id="CALL-AVATAR" class="call-avatar-ring"></div>
               <p id="CALL-TITLE">Voice call</p>
-              <p id="CALL-STATUS">Connecting...</p>
-              <audio id="remoteAudio" autoplay></audio>
-              <video id="remoteVideo" autoplay playsinline class="hidden"></video>
-              <video id="localVideo" autoplay playsinline muted class="hidden"></video>
+              <div class="call-status-row">
+                <span id="CALL-STATUS">Calling...</span>
+                <span id="CALL-TIMER" class="hidden">00:00</span>
+              </div>
+              <audio id="remoteAudio" autoplay playsinline></audio>
+              <div id="CALL-VIDEO-STAGE" class="call-video-stage hidden">
+                <video id="remoteVideo" autoplay playsinline class="hidden"></video>
+                <video id="localVideo" autoplay playsinline muted class="hidden"></video>
+              </div>
+              <button id="CALL-ENABLE-MEDIA-BTN" class="accept-btn hidden" type="button">
+                Tap to Enable Mic &amp; Join
+              </button>
               <div id="CALL-CONTROLS">
-                <button id="toggleCam" class="call-control hidden" type="button">Cam</button>
-                <button id="toggleMic" class="call-control" type="button">Mic</button>
-                <button id="hangup" class="call-control hangup" type="button">End</button>
+                <button id="toggleCam" class="call-control hidden" type="button" title="Toggle camera" aria-label="Toggle camera">
+                  <span class="material-symbols-outlined">videocam</span>
+                </button>
+                <button id="toggleMic" class="call-control" type="button" title="Toggle microphone" aria-label="Toggle microphone">
+                  <span class="material-symbols-outlined">mic</span>
+                </button>
+                <button id="hangup" class="call-control hangup" type="button" title="End call" aria-label="End call">
+                  <span class="material-symbols-outlined">call_end</span>
+                </button>
               </div>
             </div>
           </div>
 
           <div id="incomingCallPopup">
             <div class="popup-box">
+              <div id="incomingCallAvatar" class="call-avatar-ring pulsing"></div>
+              <p id="incomingCallBadge" class="incoming-call-badge">Incoming Call</p>
               <p id="incomingCallText">Incoming call</p>
               <div class="popup-buttons">
-                <button id="acceptCallBtn" class="accept-btn" type="button">Accept</button>
-                <button id="declineCallBtn" class="decline-btn" type="button">Decline</button>
+                <button id="declineCallBtn" class="decline-btn" type="button">
+                  <span class="material-symbols-outlined">call_end</span>
+                  <span>Decline</span>
+                </button>
+                <button id="acceptCallBtn" class="accept-btn" type="button">
+                  <span class="material-symbols-outlined">call</span>
+                  <span>Accept</span>
+                </button>
               </div>
             </div>
           </div>

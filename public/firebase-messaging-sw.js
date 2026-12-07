@@ -57,6 +57,8 @@ function buildNotificationDisplay(payload) {
       (payload && payload.fcmOptions && payload.fcmOptions.link) ||
       data.url
   );
+  const declineUrl = data.declineUrl ? resolveTargetUrl(data.declineUrl) : "";
+  const messageUrl = data.messageUrl ? resolveTargetUrl(data.messageUrl) : "";
 
   const imageUrl = String(data.imageUrl || notif.image || "").trim();
   const isCall = String(data.type || "").toLowerCase() === "call";
@@ -71,9 +73,19 @@ function buildNotificationDisplay(payload) {
     requireInteraction: isCall || isHigh,
     data: {
       url: targetUrl,
+      declineUrl,
+      messageUrl,
       type: String(data.type || "msg"),
     },
   };
+
+  if (isCall) {
+    options.vibrate = [400, 200, 400, 200, 400];
+    options.actions = [
+      { action: "accept", title: "Accept" },
+      { action: "decline", title: "Decline" },
+    ];
+  }
 
   if (imageUrl && /^https?:\/\//i.test(imageUrl)) {
     options.image = imageUrl;
@@ -124,9 +136,21 @@ if (!firebaseMessagingInitialized) {
 
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
-  const targetUrl = resolveTargetUrl(
-    event.notification && event.notification.data && event.notification.data.url
-  );
+  const notifData = (event.notification && event.notification.data) || {};
+
+  if (event.action === "decline" && notifData.declineUrl) {
+    const declineEndpoint = new URL(resolveTargetUrl(notifData.declineUrl), self.location.origin).href;
+    event.waitUntil(
+      fetch(declineEndpoint, {
+        method: "POST",
+        headers: { Accept: "application/json" },
+        credentials: "include",
+      }).catch(() => undefined)
+    );
+    return;
+  }
+
+  const targetUrl = resolveTargetUrl(notifData.url);
   const fullTargetUrl = new URL(targetUrl, self.location.origin).href;
 
   event.waitUntil(

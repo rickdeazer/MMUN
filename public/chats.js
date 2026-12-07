@@ -1,7 +1,7 @@
 const root = document.getElementById("CHATS-PAGE");
 const currentUser = root?.dataset?.currentUser?.trim() || "";
 const socket = io();
-const ringtone = new Audio("/mediafiles/sounds/ring1.mp3");
+const ringtone = new Audio("/mediafiles/sounds/ring1.MP3");
 ringtone.loop = true;
 
 const els = {
@@ -25,8 +25,12 @@ const els = {
   adminLock: document.querySelector(".admin-lock"),
   messageDiv: document.getElementById("MESSAGE-DIV"),
   callOverlay: document.getElementById("CALL-OVERLAY"),
+  callAvatar: document.getElementById("CALL-AVATAR"),
   callTitle: document.getElementById("CALL-TITLE"),
   callStatus: document.getElementById("CALL-STATUS"),
+  callTimer: document.getElementById("CALL-TIMER"),
+  callVideoStage: document.getElementById("CALL-VIDEO-STAGE"),
+  enableMediaBtn: document.getElementById("CALL-ENABLE-MEDIA-BTN"),
   remoteAudio: document.getElementById("remoteAudio"),
   remoteVideo: document.getElementById("remoteVideo"),
   localVideo: document.getElementById("localVideo"),
@@ -34,6 +38,8 @@ const els = {
   toggleMic: document.getElementById("toggleMic"),
   hangup: document.getElementById("hangup"),
   incoming: document.getElementById("incomingCallPopup"),
+  incomingAvatar: document.getElementById("incomingCallAvatar"),
+  incomingBadge: document.getElementById("incomingCallBadge"),
   incomingText: document.getElementById("incomingCallText"),
   acceptCall: document.getElementById("acceptCallBtn"),
   declineCall: document.getElementById("declineCallBtn"),
@@ -86,19 +92,31 @@ let localStream = null;
 let remoteStream = null;
 let pendingCall = null;
 let callMode = "audio";
+let callPhase = "idle"; // idle | calling | ringing | incoming | accepting | connecting | connected | ending
+let autoAcceptPendingRoom = "";
+let offerWaiters = [];
 let pendingIceCandidates = [];
 let callTimeout = null;
-let iceCandidateTimeout = null;
-let callRetryCount = 0;
-let connectionQuality = "good";
-const MAX_CALL_RETRIES = 2;
+let callTimerInterval = null;
+let callConnectedAt = null;
+let toneCtx = null;
+let toneLoopTimer = null;
 const CALL_TIMEOUT_MS = 45000;
-const ICE_TIMEOUT_MS = 10000;
+
+function registerSocketSession() {
+  if (!currentUser) return;
+  socket.emit("register", currentUser);
+  if (room) socket.emit("join-room", room);
+  if (autoAcceptPendingRoom) {
+    socket.emit("request-call-offer", { room: autoAcceptPendingRoom, action: "accept" });
+  }
+}
 
 if (currentUser) {
   localStorage.setItem("mainUser", JSON.stringify(currentUser));
-  socket.emit("register", currentUser);
+  registerSocketSession();
 }
+socket.on("connect", registerSocketSession);
 
 const esc = (v) =>
   String(v || "")
@@ -162,6 +180,25 @@ async function loadContacts() {
     const res = await fetch("/chats/contacts");
     contacts = await res.json();
     paintContacts();
+    if (activeChat?.username && !activeChat.profileLink) {
+      const matched = contacts.find(
+        (c) => String(c.username || "").toLowerCase() === activeChat.username.toLowerCase(),
+      );
+      if (matched) {
+        activeChat.profileLink = matched.profileLink || "";
+        activeChat.slogan = matched.slogan || activeChat.slogan;
+        if (matched.profileLink && els.profile) {
+          els.profile.style.backgroundImage = `url(${matched.profileLink})`;
+          els.profile.style.backgroundSize = "cover";
+          els.profile.style.backgroundPosition = "center";
+        }
+        if (matched.slogan && els.slogan) {
+          els.slogan.textContent = matched.slogan;
+        }
+        setAvatarBackground(els.callAvatar, matched.profileLink);
+        setAvatarBackground(els.incomingAvatar, matched.profileLink);
+      }
+    }
   } catch (err) {
     console.error(err);
   }
@@ -277,7 +314,7 @@ async function openChat(contact) {
 }
 
 function closeChat() {
-  if (pc) endCall(false);
+  if (callPhase !== "idle" || pc) endCall(true);
   activeChat = null;
   room = "";
   els.chatView.classList.remove("active");
@@ -336,6 +373,180 @@ async function uploadImage(file) {
   }
 }
 
+function setAvatarBackground(el, url) {
+  if (!el) return;
+  const clean = String(url || "").trim();
+  if (clean) {
+    el.style.backgroundImage = `url('${clean.replace(/'/g, "\\'")}')`;
+    el.style.backgroundSize = "cover";
+    el.style.backgroundPosition = "center";
+  } else {
+    el.style.backgroundImage = "";
+  }
+}
+
+function stopToneLoop() {
+  if (toneLoopTimer) {
+    clearInterval(toneLoopTimer);
+    toneLoopTimer = null;
+  }
+}
+
+function playSingleToneBurst(freqs, durationSec, gainValue) {
+  try {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return;
+    if (!toneCtx) toneCtx = new AudioCtx();
+    if (toneCtx.state === "suspended") {
+      toneCtx.resume().catch(() => {});
+    }
+    const now = toneCtx.currentTime;
+    const gain = toneCtx.createGain();
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.exponentialRampToValueAtTime(gainValue, now + 0.04);
+    gain.gain.setValueAtTime(gainValue, now + Math.max(0.08, durationSec - 0.06));
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + durationSec);
+    gain.connect(toneCtx.destination);
+
+    freqs.forEach((hz) => {
+      const osc = toneCtx.createOscillator();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(hz, now);
+      osc.connect(gain);
+      osc.start(now);
+      osc.stop(now + durationSec);
+    });
+  } catch {
+    // Ignore autoplay-blocked audio context errors
+  }
+}
+
+function startToneLoop(kind) {
+  stopToneLoop();
+  if (kind === "ringback") {
+    playSingleToneBurst([440, 480], 1.1, 0.04);
+    toneLoopTimer = setInterval(() => {
+      if (callPhase === "calling" || callPhase === "ringing") {
+        playSingleToneBurst([440, 480], 1.1, 0.04);
+      } else {
+        stopToneLoop();
+      }
+    }, 3400);
+  } else if (kind === "incoming-fallback") {
+    playSingleToneBurst([523.25, 659.25], 0.55, 0.07);
+    toneLoopTimer = setInterval(() => {
+      if (callPhase === "incoming") {
+        playSingleToneBurst([523.25, 659.25], 0.55, 0.07);
+      } else {
+        stopToneLoop();
+      }
+    }, 2000);
+  }
+}
+
+function startIncomingRingtone() {
+  stopIncomingRingtone();
+  ringtone.currentTime = 0;
+  ringtone.play().catch(() => {
+    startToneLoop("incoming-fallback");
+  });
+}
+
+function stopIncomingRingtone() {
+  try {
+    ringtone.pause();
+    ringtone.currentTime = 0;
+  } catch {
+    // ignore
+  }
+  stopToneLoop();
+}
+
+function startCallTimer() {
+  if (callTimerInterval) return;
+  callConnectedAt = Date.now();
+  els.callAvatar?.classList.remove("pulsing");
+  if (els.callTimer) {
+    els.callTimer.textContent = "00:00";
+    els.callTimer.classList.remove("hidden");
+  }
+  callTimerInterval = setInterval(() => {
+    if (!callConnectedAt || !els.callTimer) return;
+    const elapsed = Math.max(0, Math.floor((Date.now() - callConnectedAt) / 1000));
+    const mins = String(Math.floor(elapsed / 60)).padStart(2, "0");
+    const secs = String(elapsed % 60).padStart(2, "0");
+    els.callTimer.textContent = `${mins}:${secs}`;
+  }, 1000);
+}
+
+function stopCallTimer() {
+  if (callTimerInterval) {
+    clearInterval(callTimerInterval);
+    callTimerInterval = null;
+  }
+  callConnectedAt = null;
+  if (els.callTimer) {
+    els.callTimer.textContent = "00:00";
+    els.callTimer.classList.add("hidden");
+  }
+}
+
+function resolveOfferWaiters(offerObj) {
+  if (!offerWaiters.length) return;
+  const list = [...offerWaiters];
+  offerWaiters = [];
+  list.forEach((fn) => fn(offerObj));
+}
+
+function waitForOffer(targetRoom, timeoutMs = 9000) {
+  if (pendingCall?.offer && pendingCall.room === targetRoom) {
+    return Promise.resolve(pendingCall.offer);
+  }
+  return new Promise((resolve) => {
+    let settled = false;
+    const onOffer = (offerObj) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      clearTimeout(retryTimer);
+      resolve(offerObj);
+    };
+    offerWaiters.push(onOffer);
+
+    const retryTimer = setTimeout(() => {
+      if (!settled && targetRoom) {
+        socket.emit("request-call-offer", { room: targetRoom, action: "accept" });
+        socket.emit("request-fresh-offer", { room: targetRoom });
+      }
+    }, 2200);
+
+    const timer = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      offerWaiters = offerWaiters.filter((fn) => fn !== onOffer);
+      resolve(null);
+    }, timeoutMs);
+  });
+}
+
+function syncMediaControlsUI(mode) {
+  const micTrack = localStream?.getAudioTracks?.()[0];
+  const camTrack = localStream?.getVideoTracks?.()[0];
+  if (els.toggleMic) {
+    const micOn = micTrack ? micTrack.enabled : true;
+    els.toggleMic.classList.toggle("muted", !micOn);
+    const icon = els.toggleMic.querySelector(".material-symbols-outlined");
+    if (icon) icon.textContent = micOn ? "mic" : "mic_off";
+  }
+  if (els.toggleCam) {
+    els.toggleCam.classList.toggle("hidden", mode !== "video");
+    const camOn = camTrack ? camTrack.enabled : true;
+    els.toggleCam.classList.toggle("muted", !camOn);
+    const icon = els.toggleCam.querySelector(".material-symbols-outlined");
+    if (icon) icon.textContent = camOn ? "videocam" : "videocam_off";
+  }
+}
+
 async function ensureLocalStream(mode) {
   if (localStream) localStream.getTracks().forEach((t) => t.stop());
   localStream = await navigator.mediaDevices.getUserMedia({
@@ -343,26 +554,34 @@ async function ensureLocalStream(mode) {
     video: mode === "video",
   });
   els.localVideo.srcObject = mode === "video" ? localStream : null;
+  els.callVideoStage?.classList.toggle("hidden", mode !== "video");
   els.localVideo.classList.toggle("hidden", mode !== "video");
   els.remoteVideo.classList.toggle("hidden", mode !== "video");
-  els.toggleCam.classList.toggle("hidden", mode !== "video");
+  syncMediaControlsUI(mode);
 }
 
 function createPeerConnection(mode) {
   callMode = mode;
+  if (pc) {
+    try {
+      pc.close();
+    } catch {
+      // ignore
+    }
+    pc = null;
+  }
   if (remoteStream) remoteStream.getTracks().forEach((t) => t.stop());
   remoteStream = new MediaStream();
   pc = new RTCPeerConnection(ICE_CONFIG);
 
-  // Monitor ICE connection state and detect poor networks
-  let iceGatheringStartTime = Date.now();
-
   pc.ontrack = (e) => {
     if (callTimeout) clearTimeout(callTimeout);
-
-    e.streams[0].getTracks().forEach((track) => {
-      if (!remoteStream.getTracks().find((t) => t.id === track.id))
+    stopToneLoop();
+    const tracks = e.streams?.[0] ? e.streams[0].getTracks() : (e.track ? [e.track] : []);
+    tracks.forEach((track) => {
+      if (!remoteStream.getTracks().find((t) => t.id === track.id)) {
         remoteStream.addTrack(track);
+      }
     });
     els.remoteAudio.srcObject = remoteStream;
     els.remoteAudio.play().catch(() => {});
@@ -370,39 +589,41 @@ function createPeerConnection(mode) {
       els.remoteVideo.srcObject = remoteStream;
       els.remoteVideo.play().catch(() => {});
     }
-    els.callStatus.textContent = "Connected ";
+    callPhase = "connected";
+    els.callStatus.textContent = "Connected";
+    startCallTimer();
   };
 
   pc.onicecandidate = (e) => {
-    if (e.candidate) {
+    if (e.candidate && room) {
       socket.emit("ice-candidate", { room, candidate: e.candidate });
-    } else {
-      // ICE gathering complete
-      const gatherTime = Date.now() - iceGatheringStartTime;
     }
-  };
-
-  pc.onicecandidate = (e) => {
-    if (e.candidate)
-      socket.emit("ice-candidate", { room, candidate: e.candidate });
   };
 
   pc.onconnectionstatechange = () => {
     if (!pc) return;
-
     switch (pc.connectionState) {
       case "connected":
         if (callTimeout) clearTimeout(callTimeout);
-        els.callStatus.textContent = "Connected ";
+        stopToneLoop();
+        callPhase = "connected";
+        els.callStatus.textContent = "Connected";
+        startCallTimer();
         break;
       case "disconnected":
         els.callStatus.textContent = "Reconnecting...";
         break;
       case "failed":
-        els.callStatus.textContent =
-          "Connection failed - attempting recovery...";
+        els.callStatus.textContent = "Connection lost - reconnecting...";
+        if (typeof pc.restartIce === "function") {
+          try {
+            pc.restartIce();
+          } catch {
+            // ignore
+          }
+        }
         setTimeout(() => {
-          if (pc && pc.connectionState === "failed") endCall(false);
+          if (pc && pc.connectionState === "failed") endCall(true);
         }, 5000);
         break;
       case "closed":
@@ -413,36 +634,36 @@ function createPeerConnection(mode) {
 
   pc.oniceconnectionstatechange = () => {
     if (!pc) return;
-
     switch (pc.iceConnectionState) {
       case "connected":
       case "completed":
         if (callTimeout) clearTimeout(callTimeout);
-        connectionQuality = "good";
+        stopToneLoop();
+        callPhase = "connected";
+        els.callStatus.textContent = "Connected";
+        startCallTimer();
         break;
       case "checking":
-        els.callStatus.textContent = "Connecting...";
+        if (callPhase !== "connected") {
+          els.callStatus.textContent = "Connecting...";
+        }
         break;
       case "disconnected":
         els.callStatus.textContent = "Network unstable";
-        connectionQuality = "poor";
         break;
       case "failed":
         els.callStatus.textContent = "Network connection failed";
-        connectionQuality = "failed";
         break;
     }
   };
 
-  // Handle RTC errors
   pc.onicecandidateerror = (event) => {
     console.warn("ICE candidate error:", event.errorCode, event.errorText);
-    // Continue despite errors - some candidates may fail but others will work
   };
 }
 
 async function flushPendingIceCandidates() {
-  if (!pc || !pendingIceCandidates.length) return;
+  if (!pc || !pc.remoteDescription || !pendingIceCandidates.length) return;
   const queued = [...pendingIceCandidates];
   pendingIceCandidates = [];
 
@@ -456,14 +677,22 @@ async function flushPendingIceCandidates() {
 }
 
 async function startCall(mode) {
-  if (!activeChat?.username || !room) return;
-  callRetryCount = 0;
-  attemptCall(mode);
+  if (!activeChat?.username || !room || callPhase !== "idle") return;
+  await attemptCall(mode);
 }
 
 async function attemptCall(mode) {
+  callPhase = "calling";
+  callMode = mode;
+  pendingIceCandidates = [];
+  els.enableMediaBtn?.classList.add("hidden");
+  els.callAvatar?.classList.add("pulsing");
+  setAvatarBackground(els.callAvatar, activeChat?.profileLink);
+  els.callTitle.textContent = `${mode === "video" ? "Video" : "Voice"} call with ${activeChat.username}`;
+  els.callStatus.textContent = "Calling...";
+  els.callOverlay.classList.add("active");
+
   try {
-    // Clear any existing timeout
     if (callTimeout) clearTimeout(callTimeout);
 
     await ensureLocalStream(mode);
@@ -471,9 +700,8 @@ async function attemptCall(mode) {
     localStream.getTracks().forEach((t) => pc.addTrack(t, localStream));
     const offer = await pc.createOffer();
     await pc.setLocalDescription(offer);
-    els.callTitle.textContent = `${mode === "video" ? "Video" : "Voice"} call with ${activeChat.username}`;
-    els.callStatus.textContent = "Calling...";
-    els.callOverlay.classList.add("active");
+
+    socket.emit("join-room", room);
     socket.emit("video-offer", {
       room,
       offer,
@@ -481,25 +709,18 @@ async function attemptCall(mode) {
       from: currentUser,
       mediaType: mode,
     });
+    startToneLoop("ringback");
 
-    // Set timeout for call response
     callTimeout = setTimeout(() => {
-      if (
-        callRetryCount < MAX_CALL_RETRIES &&
-        pc &&
-        pc.connectionState === "new"
-      ) {
-        callRetryCount++;
-        els.callStatus.textContent = `Retrying... (${callRetryCount}/${MAX_CALL_RETRIES})`;
-        endCall(false);
-        setTimeout(() => attemptCall(mode), 1000);
-      } else {
-        els.callStatus.textContent = "Call timeout - No response";
-        setTimeout(() => endCall(false), 2000);
+      if (callPhase === "calling" || callPhase === "ringing") {
+        stopToneLoop();
+        els.callStatus.textContent = "No answer";
+        setTimeout(() => endCall(true), 1400);
       }
     }, CALL_TIMEOUT_MS);
   } catch (err) {
     console.error("Call start error:", err);
+    stopToneLoop();
     if (err.name === "NotAllowedError") {
       els.callStatus.textContent = "Camera/Microphone permission denied";
     } else if (err.name === "NotFoundError") {
@@ -509,21 +730,111 @@ async function attemptCall(mode) {
     } else {
       els.callStatus.textContent = "Failed to start call";
     }
+    setTimeout(() => endCall(false), 1800);
+  }
+}
+
+async function acceptPendingCall() {
+  if (!pendingCall) return;
+
+  stopIncomingRingtone();
+  els.incoming.classList.remove("active");
+  els.enableMediaBtn?.classList.add("hidden");
+
+  const targetCall = { ...pendingCall };
+  room = targetCall.room;
+  callMode = targetCall.mediaType || "audio";
+  callPhase = "accepting";
+  autoAcceptPendingRoom = "";
+
+  els.callAvatar?.classList.add("pulsing");
+  setAvatarBackground(els.callAvatar, targetCall.callerAvatar || activeChat?.profileLink);
+  els.callTitle.textContent = `${callMode === "video" ? "Video" : "Voice"} call with ${targetCall.from}`;
+  els.callStatus.textContent = "Connecting...";
+  els.callOverlay.classList.add("active");
+
+  try {
+    await ensureLocalStream(callMode);
+  } catch (err) {
+    console.error("Media permission error on accept:", err);
+    if (err.name === "NotAllowedError" && els.enableMediaBtn) {
+      els.callStatus.textContent = "Tap below to allow microphone/camera";
+      els.enableMediaBtn.classList.remove("hidden");
+      return;
+    }
+    els.callStatus.textContent =
+      err.name === "NotFoundError"
+        ? "No camera/microphone found"
+        : "Microphone/Camera permission denied";
+    setTimeout(() => endCall(true), 1800);
+    return;
+  }
+
+  try {
+    createPeerConnection(callMode);
+    localStream.getTracks().forEach((t) => pc.addTrack(t, localStream));
+
+    let offerToUse = pendingCall?.offer || targetCall.offer;
+    if (!offerToUse) {
+      els.callStatus.textContent = "Waiting for caller...";
+      socket.emit("request-call-offer", { room, action: "accept" });
+      offerToUse = await waitForOffer(room, 9000);
+      if (!offerToUse) {
+        els.callStatus.textContent = "Call ended before connecting";
+        setTimeout(() => endCall(false), 1500);
+        return;
+      }
+    }
+
+    await pc.setRemoteDescription(new RTCSessionDescription(offerToUse));
+    await flushPendingIceCandidates();
+
+    const answer = await pc.createAnswer();
+    await pc.setLocalDescription(answer);
+
+    callPhase = "connecting";
+    els.callStatus.textContent = "Connecting...";
+
+    socket.emit("join-room", room);
+    socket.emit("video-answer", {
+      room,
+      answer,
+      mediaType: callMode,
+    });
+
+    pendingCall = null;
+  } catch (err) {
+    console.error("Accept call error:", err);
+    els.callStatus.textContent = "Failed to connect call";
+    setTimeout(() => endCall(true), 1800);
   }
 }
 
 function endCall(emitLeave = true) {
-  // Clear all timeouts
-  if (callTimeout) clearTimeout(callTimeout);
-  if (iceCandidateTimeout) clearTimeout(iceCandidateTimeout);
+  if (callPhase === "ending") return;
+  callPhase = "ending";
+  const roomToLeave = room || pendingCall?.room || "";
 
-  ringtone.pause();
-  ringtone.currentTime = 0;
+  if (callTimeout) {
+    clearTimeout(callTimeout);
+    callTimeout = null;
+  }
+  stopCallTimer();
+  stopIncomingRingtone();
+  resolveOfferWaiters(null);
+
+  els.enableMediaBtn?.classList.add("hidden");
+  els.callAvatar?.classList.remove("pulsing");
   els.incoming.classList.remove("active");
   els.callOverlay.classList.remove("active");
+  els.callVideoStage?.classList.add("hidden");
 
   if (pc) {
-    pc.close();
+    try {
+      pc.close();
+    } catch {
+      // ignore
+    }
     pc = null;
   }
 
@@ -537,55 +848,90 @@ function endCall(emitLeave = true) {
     remoteStream = null;
   }
 
+  pendingCall = null;
+  autoAcceptPendingRoom = "";
   pendingIceCandidates = [];
-  callRetryCount = 0;
   els.localVideo.srcObject = null;
   els.remoteVideo.srcObject = null;
   els.remoteAudio.srcObject = null;
 
-  if (emitLeave && room) socket.emit("user-left", { room });
+  if (emitLeave && roomToLeave) {
+    socket.emit("user-left", { room: roomToLeave });
+  }
+  callPhase = "idle";
 }
+
 async function handleDeepLinkCall() {
   const urlParams = new URLSearchParams(window.location.search);
-  
-  const userFromUrl   = urlParams.get("user");
-  const roomFromUrl   = urlParams.get("room");
-  const mediaTypeFromUrl = urlParams.get("mediaType") || "audio";
-  const action        = urlParams.get("action");
 
-  if (!userFromUrl || !roomFromUrl || action !== "join-call") return;
+  const userFromUrl = urlParams.get("user")?.trim() || "";
+  const roomFromUrl = urlParams.get("room")?.trim() || "";
+  const mediaTypeFromUrl = urlParams.get("mediaType") === "video" ? "video" : "audio";
+  const action = urlParams.get("action")?.trim() || "";
+  const callStatus = urlParams.get("callStatus")?.trim() || "";
 
-  console.log(`📲 Deep link call from: ${userFromUrl}`);
+  if (!userFromUrl && !roomFromUrl && !callStatus) return;
 
-  // Open the chat exactly like clicking a contact
-  const contact = {
-    username: userFromUrl,
-    profileLink: "",
-    slogan: ""
-  };
+  window.history.replaceState({}, document.title, "/chats");
 
-  await openChat(contact);        // This reuses your existing function (best)
+  if (userFromUrl) {
+    const existing = contacts.find(
+      (c) => String(c.username || "").toLowerCase() === userFromUrl.toLowerCase(),
+    );
+    await openChat(
+      existing || {
+        username: userFromUrl,
+        profileLink: "",
+        slogan: "",
+      },
+    );
+  }
 
-  // Set pending call (without offer yet)
+  if (callStatus === "missed" || callStatus === "declined") {
+    const notice = document.createElement("div");
+    notice.className = "chat-state";
+    notice.style.cssText =
+      "text-align:center;color:#ffb4a2;background:rgba(198,40,40,0.18);margin:8px auto;max-width:260px;font-size:0.82rem;";
+    notice.textContent =
+      callStatus === "declined"
+        ? "Call declined"
+        : `Missed call${userFromUrl ? ` from ${userFromUrl}` : ""}`;
+    els.body?.appendChild(notice);
+    scrollBottom();
+    return;
+  }
+
+  if (!roomFromUrl || (action !== "join-call" && action !== "accept")) return;
+
+  room = roomFromUrl;
+  callMode = mediaTypeFromUrl;
+
   pendingCall = {
     offer: null,
-    from: userFromUrl,
+    from: userFromUrl || "Caller",
     room: roomFromUrl,
-    mediaType: mediaTypeFromUrl
+    mediaType: mediaTypeFromUrl,
+    callerAvatar: activeChat?.profileLink || "",
   };
 
-  // Show ringing popup immediately
-  ringtone.currentTime = 0;
-  ringtone.play().catch(() => {});
-
-  els.incomingText.textContent = `${userFromUrl} is calling (${mediaTypeFromUrl})`;
-  els.incoming.classList.add("active");
-
-  // Join room early
   socket.emit("join-room", roomFromUrl);
+  socket.emit("request-call-offer", { room: roomFromUrl, action });
 
-  // Clean URL
-  window.history.replaceState({}, document.title, "/chats");
+  if (action === "accept") {
+    autoAcceptPendingRoom = roomFromUrl;
+    await acceptPendingCall();
+    return;
+  }
+
+  callPhase = "incoming";
+  startIncomingRingtone();
+  setAvatarBackground(els.incomingAvatar, activeChat?.profileLink);
+  if (els.incomingBadge) {
+    els.incomingBadge.textContent =
+      mediaTypeFromUrl === "video" ? "Incoming Video Call" : "Incoming Voice Call";
+  }
+  els.incomingText.textContent = userFromUrl || "Incoming call";
+  els.incoming.classList.add("active");
 }
 
 function openUserProfile(username) {
@@ -792,37 +1138,149 @@ socket.on("serverReply", (data) => {
   markAsRead();
 });
 
-socket.on("video-offer", async ({ offer, to, from, room: incomingRoom, mediaType }) => {
-  if (to !== currentUser) return;
-
-  const roomToUse = incomingRoom || buildRoom(currentUser, from);
-
-  pendingCall = {
-    offer: offer,           // Must have the real offer
-    from: from,
-    room: roomToUse,
-    mediaType: mediaType || "audio"
-  };
-
-  ringtone.currentTime = 0;
-  ringtone.play().catch(() => {});
-
-  els.incomingText.textContent = `${from} is calling (${pendingCall.mediaType})`;
-  els.incoming.classList.add("active");
-
-  // Auto open chat if not already opened
-  if (!activeChat || activeChat.username !== from) {
-    const contact = contacts.find(c => c.username === from) || { username: from };
-    openChat(contact);
+socket.on("call-ringing", ({ room: ringingRoom }) => {
+  if (ringingRoom && room && ringingRoom !== room) return;
+  if (callPhase === "calling") {
+    callPhase = "ringing";
+    els.callStatus.textContent = "Ringing...";
   }
 });
-socket.on("video-answer", async ({ answer }) => {
-  if (pc) {
+
+socket.on("callee-joined", async ({ room: joinedRoom, action }) => {
+  if (!room || joinedRoom !== room) return;
+  if (callPhase === "calling") {
+    callPhase = "ringing";
+    els.callStatus.textContent = action === "accept" ? "Connecting..." : "Ringing...";
+  }
+});
+
+socket.on("request-fresh-offer", async ({ room: reqRoom }) => {
+  if (!pc || !room || reqRoom !== room) return;
+  if (callPhase !== "calling" && callPhase !== "ringing") return;
+  try {
+    const freshOffer = await pc.createOffer({ iceRestart: true });
+    await pc.setLocalDescription(freshOffer);
+    socket.emit("video-offer", {
+      room,
+      offer: freshOffer,
+      to: activeChat?.username || "",
+      from: currentUser,
+      mediaType: callMode,
+      isRenegotiation: true,
+    });
+  } catch (err) {
+    console.warn("Failed to create fresh offer:", err);
+  }
+});
+
+socket.on("call-unavailable", ({ room: unavailRoom, status }) => {
+  if (unavailRoom && room && unavailRoom !== room) return;
+  stopIncomingRingtone();
+  els.incoming.classList.remove("active");
+  if (els.callOverlay.classList.contains("active")) {
+    els.callStatus.textContent =
+      status === "declined" ? "Call declined" : "Call ended";
+    setTimeout(() => endCall(false), 1400);
+  } else {
+    pendingCall = null;
+    autoAcceptPendingRoom = "";
+    callPhase = "idle";
+  }
+});
+
+socket.on("video-offer", async ({ offer, to, from, room: incomingRoom, mediaType, callerAvatar, candidates, isRenegotiation }) => {
+  if (to && currentUser && to.toLowerCase() !== currentUser.toLowerCase()) return;
+
+  const roomToUse = incomingRoom || buildRoom(currentUser, from);
+  const modeToUse = mediaType === "video" ? "video" : "audio";
+
+  if (Array.isArray(candidates) && candidates.length) {
+    pendingIceCandidates.push(...candidates);
+  }
+
+  // If we're already accepting or waiting for a deep-linked offer for this room, hand off immediately
+  if (
+    offer &&
+    (autoAcceptPendingRoom === roomToUse ||
+      (callPhase === "accepting" && room === roomToUse) ||
+      (isRenegotiation && pc && room === roomToUse))
+  ) {
+    if (isRenegotiation && pc && callPhase === "connecting") {
+      try {
+        await pc.setRemoteDescription(new RTCSessionDescription(offer));
+        await flushPendingIceCandidates();
+        const answer = await pc.createAnswer();
+        await pc.setLocalDescription(answer);
+        socket.emit("video-answer", { room: roomToUse, answer, mediaType: modeToUse });
+      } catch (err) {
+        console.warn("Renegotiation answer error:", err);
+      }
+      return;
+    }
+
+    pendingCall = {
+      offer,
+      from,
+      room: roomToUse,
+      mediaType: modeToUse,
+      callerAvatar: callerAvatar || "",
+    };
+    resolveOfferWaiters(offer);
+    if (autoAcceptPendingRoom === roomToUse && callPhase !== "accepting" && callPhase !== "connecting") {
+      await acceptPendingCall();
+    }
+    return;
+  }
+
+  // Ignore duplicate offer for the same active incoming popup
+  if (pendingCall && pendingCall.room === roomToUse && pendingCall.offer?.sdp === offer?.sdp) {
+    return;
+  }
+
+  pendingCall = {
+    offer,
+    from,
+    room: roomToUse,
+    mediaType: modeToUse,
+    callerAvatar: callerAvatar || "",
+  };
+  resolveOfferWaiters(offer);
+
+  if (callPhase === "idle" || callPhase === "incoming") {
+    callPhase = "incoming";
+    socket.emit("join-room", roomToUse);
+    socket.emit("call-ringing", { room: roomToUse });
+
+    startIncomingRingtone();
+    const matchedContact = contacts.find(
+      (c) => String(c.username || "").toLowerCase() === String(from || "").toLowerCase(),
+    );
+    setAvatarBackground(els.incomingAvatar, callerAvatar || matchedContact?.profileLink);
+    if (els.incomingBadge) {
+      els.incomingBadge.textContent =
+        modeToUse === "video" ? "Incoming Video Call" : "Incoming Voice Call";
+    }
+    els.incomingText.textContent = from;
+    els.incoming.classList.add("active");
+
+    if (!activeChat || activeChat.username.toLowerCase() !== String(from || "").toLowerCase()) {
+      openChat(matchedContact || { username: from, profileLink: callerAvatar || "" });
+    }
+  }
+});
+
+socket.on("video-answer", async ({ answer, candidates }) => {
+  if (Array.isArray(candidates) && candidates.length) {
+    pendingIceCandidates.push(...candidates);
+  }
+  if (pc && answer) {
     try {
+      stopToneLoop();
+      if (callTimeout) clearTimeout(callTimeout);
+      callPhase = "connecting";
       await pc.setRemoteDescription(new RTCSessionDescription(answer));
       await flushPendingIceCandidates();
-      els.callStatus.textContent = "Finishing connection...";
-      if (callTimeout) clearTimeout(callTimeout);
+      els.callStatus.textContent = "Connecting...";
     } catch (err) {
       console.error("Failed to set remote description:", err);
       els.callStatus.textContent = "Connection error - retrying...";
@@ -840,7 +1298,6 @@ socket.on("ice-candidate", async ({ candidate }) => {
   try {
     await pc.addIceCandidate(new RTCIceCandidate(candidate));
   } catch (err) {
-    // Ignore duplicate candidate errors
     if (!err.message.includes("Duplicate")) {
       console.warn("Failed to add ICE candidate", err);
       pendingIceCandidates.push(candidate);
@@ -848,15 +1305,35 @@ socket.on("ice-candidate", async ({ candidate }) => {
   }
 });
 
-socket.on("call-declined", () => {
+socket.on("call-declined", ({ room: declinedRoom } = {}) => {
+  if (declinedRoom && room && declinedRoom !== room && pendingCall?.room !== declinedRoom) return;
   if (callTimeout) clearTimeout(callTimeout);
+  stopToneLoop();
+  stopIncomingRingtone();
   els.callStatus.textContent = "Call declined";
-  setTimeout(() => endCall(false), 1500);
+  setTimeout(() => endCall(false), 1200);
 });
-socket.on("user-left", () => {
+
+socket.on("call-cancelled", ({ room: cancelledRoom } = {}) => {
+  if (cancelledRoom && room && cancelledRoom !== room && pendingCall?.room !== cancelledRoom) return;
   if (callTimeout) clearTimeout(callTimeout);
-  els.callStatus.textContent = "Other user ended call";
-  setTimeout(() => endCall(false), 1500);
+  stopToneLoop();
+  stopIncomingRingtone();
+  if (els.callOverlay.classList.contains("active")) {
+    els.callStatus.textContent = "Caller hung up";
+    setTimeout(() => endCall(false), 1200);
+  } else {
+    endCall(false);
+  }
+});
+
+socket.on("user-left", ({ room: leftRoom } = {}) => {
+  if (leftRoom && room && leftRoom !== room && pendingCall?.room !== leftRoom) return;
+  if (callTimeout) clearTimeout(callTimeout);
+  stopToneLoop();
+  stopIncomingRingtone();
+  els.callStatus.textContent = "Call ended";
+  setTimeout(() => endCall(false), 1200);
 });
 
 // Handle network changes
@@ -912,79 +1389,35 @@ els.message?.addEventListener("input", () => {
   els.message.style.height = "auto";
   els.message.style.height = `${Math.min(els.message.scrollHeight, 95)}px`;
 });
-els.acceptCall?.addEventListener("click", async () => {
-  if (!pendingCall) {
-    console.error("No pending call data");
-    return;
-  }
-
-  ringtone.pause();
-  els.incoming.classList.remove("active");
-
-  room = pendingCall.room;
-  callMode = pendingCall.mediaType;
-
-  try {
-    await ensureLocalStream(callMode);
-    createPeerConnection(callMode);
-    localStream.getTracks().forEach((t) => pc.addTrack(t, localStream));
-
-    // CRITICAL: Check if we have the offer
-    if (pendingCall.offer) {
-      await pc.setRemoteDescription(new RTCSessionDescription(pendingCall.offer));
-      await flushPendingIceCandidates();
-    } else {
-      console.warn("No offer received yet - waiting a bit...");
-      await new Promise(resolve => setTimeout(resolve, 800)); // small grace period
-      if (pendingCall.offer) {
-        await pc.setRemoteDescription(new RTCSessionDescription(pendingCall.offer));
-      } else {
-        els.callStatus.textContent = "Call failed - no offer received";
-        setTimeout(() => endCall(false), 1500);
-        return;
-      }
-    }
-
-    const answer = await pc.createAnswer();
-    await pc.setLocalDescription(answer);
-
-    els.callTitle.textContent = `${callMode === "video" ? "Video" : "Voice"} call with ${pendingCall.from}`;
-    els.callStatus.textContent = "Connecting...";
-    els.callOverlay.classList.add("active");
-
-    socket.emit("video-answer", { 
-      room, 
-      answer, 
-      mediaType: callMode 
-    });
-
-    pendingCall = null;
-
-  } catch (err) {
-    console.error("Accept call error:", err);
-    els.callStatus.textContent = "Failed to accept call";
-    setTimeout(() => endCall(false), 2000);
-  }
+els.acceptCall?.addEventListener("click", () => {
+  acceptPendingCall();
+});
+els.enableMediaBtn?.addEventListener("click", () => {
+  acceptPendingCall();
 });
 els.declineCall?.addEventListener("click", () => {
-  ringtone.pause();
+  const declineRoom = pendingCall?.room || room;
+  stopIncomingRingtone();
   els.incoming.classList.remove("active");
-  if (pendingCall?.room)
-    socket.emit("call-declined", { room: pendingCall.room });
+  if (declineRoom) {
+    socket.emit("call-declined", { room: declineRoom });
+  }
   pendingCall = null;
+  autoAcceptPendingRoom = "";
+  callPhase = "idle";
 });
 els.hangup?.addEventListener("click", () => endCall(true));
 els.toggleMic?.addEventListener("click", () => {
   const track = localStream?.getAudioTracks?.()[0];
   if (!track) return;
   track.enabled = !track.enabled;
-  els.toggleMic.style.opacity = track.enabled ? "1" : "0.5";
+  syncMediaControlsUI(callMode);
 });
 els.toggleCam?.addEventListener("click", () => {
   const track = localStream?.getVideoTracks?.()[0];
   if (!track) return;
   track.enabled = !track.enabled;
-  els.toggleCam.style.opacity = track.enabled ? "1" : "0.5";
+  syncMediaControlsUI(callMode);
 });
 
 document.addEventListener("click", (e) => {
@@ -1043,7 +1476,7 @@ document.addEventListener("DOMContentLoaded", () => {
     reader.readAsDataURL(file);
   });
 
-setTimeout(handleDeepLinkCall, 700);
+  handleDeepLinkCall();
 });
 
 loadContacts();

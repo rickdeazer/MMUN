@@ -106,40 +106,56 @@ function getUserPushTokens(userDoc) {
     return out;
 }
 
-function buildNotificationMessage(type, title, message, redirectUrl = "", isHeadsUp = false, images = []) {
+function buildNotificationMessage(
+    type,
+    title,
+    message,
+    redirectUrl = "",
+    isHeadsUp = false,
+    images = [],
+    declineUrl = "",
+    messageUrl = ""
+) {
     const imageList = normalizeImages(images);
     const baseUrl = process.env.PRODUCTION_URL
         ? `https://${String(process.env.PRODUCTION_URL).replace(/^https?:\/\//, "").replace(/\/$/, "")}`
         : "";
-    const resolvedLink = redirectUrl
-        ? (/^https?:\/\//i.test(String(redirectUrl))
-            ? String(redirectUrl)
-            : baseUrl
-                ? `${baseUrl}${String(redirectUrl).startsWith("/") ? "" : "/"}${String(redirectUrl)}`
-                : String(redirectUrl))
-        : (baseUrl ? `${baseUrl}/notics` : "/notics");
+
+    const resolveUrl = (urlStr, fallback = "/notics") => {
+        if (!urlStr) return baseUrl ? `${baseUrl}${fallback}` : fallback;
+        if (/^https?:\/\//i.test(String(urlStr))) return String(urlStr);
+        return baseUrl
+            ? `${baseUrl}${String(urlStr).startsWith("/") ? "" : "/"}${String(urlStr)}`
+            : String(urlStr);
+    };
+
+    const resolvedLink = resolveUrl(redirectUrl, "/notics");
+    const resolvedDeclineUrl = resolveUrl(declineUrl, "/notics");
+    const resolvedMessageUrl = resolveUrl(messageUrl, resolvedDeclineUrl);
+    const isUrgent = Boolean(isHeadsUp || type === "call");
 
     return {
         data: {
-            type: String(type),
-            title: String(title),
-            message: String(message),
-            targetUrl: String(resolvedLink || "/notics"),
-            priority: String(Boolean(isHeadsUp)),
+            type: String(type),                     // "call" or "msg"
+            title: String(title),                   // Title / Caller Name
+            message: String(message),               // Body text
+            targetUrl: String(resolvedLink),        // Accept / Answer URL
+            declineUrl: String(resolvedDeclineUrl), // Decline / Reject URL
+            messageUrl: String(resolvedMessageUrl), // Quick Reply / Message URL
+            priority: String(isUrgent),
             imageUrl: imageList.length > 0 ? imageList[0] : "",
             images: JSON.stringify(imageList)
         },
         android: {
-            priority: isHeadsUp ? "high" : "normal"
+            priority: isUrgent ? "high" : "normal",
+            ttl: type === "call" ? 30000 : 86400000
         },
         webpush: {
             headers: {
-                Urgency: isHeadsUp ? "high" : "normal",
-                TTL: "86400"
+                Urgency: isUrgent ? "high" : "normal",
+                TTL: type === "call" ? "30" : "86400"
             },
-            fcmOptions: {
-                link: resolvedLink || "/notics"
-            }
+            ...(/^https:\/\//i.test(resolvedLink) ? { fcmOptions: { link: resolvedLink } } : {})
         }
     };
 }
@@ -171,15 +187,27 @@ async function pruneStaleTokens(staleTokens) {
  * 🚀 PRODUCTION MMUN NOTIFICATION ENGINE (Data-Only + WebPush APNs-Ready)
  * Wakes Android's background service AND triggers Web/iOS Service Worker showNotification().
  *
- * @param {string} type - "call" (Full-screen/Ringtone) or "msg" (Standard)
+ * @param {string} type - "call" (Full-screen/Ringtone/CallStyle) or "msg" (Standard)
  * @param {string|string[]} deviceToken - Target FCM token or array of tokens
- * @param {string} title - Heading
- * @param {string} message - Body
- * @param {string} [redirectUrl=""] - Target link (Optional)
- * @param {boolean} [isHeadsUp=false] - High priority flag
- * @param {string|string[]} [images=[]] - Single image URL string OR array of image URL strings
+ * @param {string} title - Heading / Caller Name
+ * @param {string} message - Body text
+ * @param {string} [redirectUrl=""] - Accept/Target URL (Optional)
+ * @param {boolean} [isHeadsUp=false] - High priority flag (Automatically true for calls)
+ * @param {string|string[]} [images=[]] - Single image URL string OR array of image URL strings (Caller Avatar)
+ * @param {string} [declineUrl=""] - Reject/Decline URL for incoming calls (Optional)
+ * @param {string} [messageUrl=""] - Quick-Reply / Open Chat URL for incoming calls (Optional)
  */
-async function sendPushNotification(type, deviceToken, title, message, redirectUrl = "", isHeadsUp = false, images = []) {
+async function sendPushNotification(
+    type,
+    deviceToken,
+    title,
+    message,
+    redirectUrl = "",
+    isHeadsUp = false,
+    images = [],
+    declineUrl = "",
+    messageUrl = ""
+) {
     if (!firebaseReady || !title || !message) {
         return false;
     }
@@ -203,12 +231,23 @@ async function sendPushNotification(type, deviceToken, title, message, redirectU
             redirectUrl,
             isHeadsUp,
             images,
+            declineUrl,
+            messageUrl,
         });
         return res.sentCount > 0;
     }
 
     const token = tokenList[0];
-    const basePayload = buildNotificationMessage(type, title, message, redirectUrl, isHeadsUp, images);
+    const basePayload = buildNotificationMessage(
+        type,
+        title,
+        message,
+        redirectUrl,
+        isHeadsUp,
+        images,
+        declineUrl,
+        messageUrl
+    );
     const payload = { token, ...basePayload };
 
     try {
@@ -236,6 +275,8 @@ async function sendBatchPushNotification({
     redirectUrl = "",
     isHeadsUp = false,
     images = [],
+    declineUrl = "",
+    messageUrl = "",
 }) {
     if (!firebaseReady || !title || !message) {
         return { sentCount: 0, failureCount: 0, totalTokens: 0, staleCount: 0, deliveredTokens: [] };
@@ -256,7 +297,16 @@ async function sendBatchPushNotification({
         return { sentCount: 0, failureCount: 0, totalTokens: 0, staleCount: 0, deliveredTokens: [] };
     }
 
-    const basePayload = buildNotificationMessage(type, title, message, redirectUrl, isHeadsUp, images);
+    const basePayload = buildNotificationMessage(
+        type,
+        title,
+        message,
+        redirectUrl,
+        isHeadsUp,
+        images,
+        declineUrl,
+        messageUrl
+    );
     const staleTokens = [];
     const deliveredTokens = [];
     let sentCount = 0;
@@ -305,33 +355,48 @@ export {
     getUserPushTokens,
     getFirebasePublicConfig,
 };
+
 /*
-STRUCTURE:
+================================================================================
+📘 REFERENCE GUIDE & PAYLOAD EXAMPLES
+================================================================================
 
-CALLING WITH A SINGLE IMAGE:
-sendPushNotification(
-    "msg",
-    token3, 
-    `${username} liked your photo`, 
-    `${message}`, 
-    `https://${APP_URL}/modern/${username}`,
-    false, // isHeadsUp
-    "https://mmun.rickdeazer.com/uploads/photo1.jpg" // Single image URL string
-);
+1. INCOMING VOICE/VIDEO CALL (Full-Screen + Ringtone + Accept/Decline/Message):
+   sendPushNotification(
+       "call",
+       receiverTokens,
+       "John Doe",
+       "Incoming video call...",
+       `https://${APP_URL}/call/accept/room123`,     // targetUrl (Accept button)
+       true,                                         // isHeadsUp
+       "https://mmun.rickdeazer.com/uploads/john.jpg", // Caller Avatar
+       `https://${APP_URL}/call/decline/room123`,    // declineUrl (Decline button)
+       `https://${APP_URL}/chats/john`               // messageUrl (Message button)
+   );
 
-CALLING WITH MUTLTIPLE IMAGES:
-sendPushNotification(
-    "msg",
-     token3, 
-    `${username} added 3 new photos`, 
-    `${message}`, 
-    `https://${APP_URL}/post/123`,
-    true, // isHeadsUp
-    [
-        "https://mmun.rickdeazer.com/uploads/photo1.jpg",
-        "https://mmun.rickdeazer.com/uploads/photo2.jpg",
-        "https://mmun.rickdeazer.com/uploads/photo3.jpg"
-    ] // Array of image URLs
-);
+2. STANDARD NOTIFICATION WITH A SINGLE IMAGE:
+   sendPushNotification(
+       "msg",
+       token3,
+       `${username} liked your photo`,
+       `${message}`,
+       `https://${APP_URL}/modern/${username}`,
+       false,
+       "https://mmun.rickdeazer.com/uploads/photo1.jpg"
+   );
 
+3. HEADS-UP NOTIFICATION WITH MULTIPLE IMAGES (Auto-Collage on Android):
+   sendPushNotification(
+       "msg",
+       token3,
+       `${username} added 3 new photos`,
+       `${message}`,
+       `https://${APP_URL}/post/123`,
+       true,
+       [
+           "https://mmun.rickdeazer.com/uploads/photo1.jpg",
+           "https://mmun.rickdeazer.com/uploads/photo2.jpg",
+           "https://mmun.rickdeazer.com/uploads/photo3.jpg"
+       ]
+   );
 */

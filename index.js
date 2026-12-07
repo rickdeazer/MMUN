@@ -11,6 +11,7 @@ import axios from "axios";
 import connectionDb from "./Database/database.js";
 import mongoose from "mongoose";
 import path from "path";
+import crypto from "crypto";
 import { sendPushNotification, getUserPushTokens, getFirebasePublicConfig } from "./Controllers/pushNotificationService.js";
 import {
   interests,
@@ -96,6 +97,40 @@ const getPrivateRoom = (userA = "", userB = "") =>
     .map((name) => name.toLowerCase())
     .sort((a, b) => a.localeCompare(b))
     .join("--");
+
+const activeCalls = new Map();
+const CALL_SESSION_TTL_MS = 3 * 60 * 1000;
+
+function getPublicBaseUrl() {
+  const raw = String(APP_URL || "")
+    .trim()
+    .replace(/^https?:\/\//i, "")
+    .replace(/\/$/, "");
+  return raw ? `https://${raw}` : "";
+}
+
+function getCallHistoryDurationSeconds(answeredAt) {
+  if (!answeredAt) return 0;
+  return Math.max(1, Math.round((Date.now() - Number(answeredAt)) / 1000));
+}
+
+function getTargetTargetsForRoom(normalizedRoom, ...usernames) {
+  let emitter = io.to(normalizedRoom);
+  for (const name of usernames) {
+    const clean = normalizeUsername(name);
+    if (clean) emitter = emitter.to(getUserRoom(clean));
+  }
+  return emitter;
+}
+
+setInterval(() => {
+  const now = Date.now();
+  for (const [roomKey, call] of activeCalls.entries()) {
+    if (!call || now - call.createdAt > CALL_SESSION_TTL_MS) {
+      activeCalls.delete(roomKey);
+    }
+  }
+}, 60 * 1000).unref?.();
 
 let settingsState = "";
 let settingsStateF = async () => {
@@ -333,18 +368,48 @@ io.on("connection", async (socket) => {
     socket.to(normalizedRoom).emit("user-joined", socket.id);
   });
 
-socket.on("video-offer", async ({ room, offer, to, from, mediaType }) => {
+socket.on("video-offer", async ({ room, offer, to, from, mediaType, isRenegotiation }) => {
+  const callerName = normalizeUsername(from || socket.username);
+  const calleeName = normalizeUsername(to);
   const normalizedRoom =
-    String(room || "").trim() || getPrivateRoom(from, to);
- 
-  if (!normalizedRoom) return;
+    String(room || "").trim() || getPrivateRoom(callerName, calleeName);
 
-  // Create call history record for outgoing call
+  if (!normalizedRoom || !offer) return;
+
+  if (!socket.username && callerName) {
+    socket.username = callerName;
+    socket.join(getUserRoom(callerName));
+  }
+  socket.join(normalizedRoom);
+
+  const callTypeNormalized = mediaType === "video" ? "video" : "voice";
+  const mediaMode = mediaType === "video" ? "video" : "audio";
+
+  // Renegotiation / fresh offer when callee joins late: update offer & relay without duplicating push/history
+  const existingCall = activeCalls.get(normalizedRoom);
+  if (isRenegotiation && existingCall && existingCall.status !== "ended" && existingCall.status !== "declined") {
+    existingCall.offer = offer;
+    existingCall.callerCandidates = [];
+    getTargetTargetsForRoom(normalizedRoom, calleeName)
+      .except(socket.id)
+      .emit("video-offer", {
+        offer,
+        from: callerName,
+        to: calleeName,
+        room: normalizedRoom,
+        mediaType: mediaMode,
+        callerAvatar: existingCall.callerAvatar || "",
+        isRenegotiation: true,
+      });
+    return;
+  }
+
+  let historyDoc = null;
   try {
-    await CallHistory.create({
-      caller: normalizeUsername(from),
-      receiver: normalizeUsername(to),
-      callType: mediaType === "video" ? "video" : "voice",
+    historyDoc = await CallHistory.create({
+      caller: callerName,
+      receiver: calleeName,
+      callType: callTypeNormalized,
       direction: "outgoing",
       status: "missed",
       room: normalizedRoom,
@@ -353,40 +418,71 @@ socket.on("video-offer", async ({ room, offer, to, from, mediaType }) => {
     console.error("Failed to create call history record:", err);
   }
 
-  const callUrl = `https://${APP_URL}/chats?user=${normalizeUsername(from)}&room=${normalizedRoom}&mediaType=${mediaType || 'audio'}&action=join-call`;
-
-  // Emit the offer to the other user
-  socket.to(normalizedRoom).emit("video-offer", {
-    offer,
-    from,
-    to,
-    room: normalizedRoom,
-    mediaType: mediaType || "audio",
-  });
-
-  // Send push notification
+  let receiver = null;
+  let caller = null;
   try {
-    const callerName = normalizeUsername(from);
-    const calleeName = normalizeUsername(to);
     const participants = await userModel
       .find(
         { username: { $in: [calleeName, callerName] } },
         { username: 1, fcmToken: 1, webFcmTokens: 1, profileLink: 1 },
       )
       .lean();
-    const receiver = participants.find((u) => u.username === calleeName);
-    const caller = participants.find((u) => u.username === callerName);
+    receiver = participants.find((u) => u.username === calleeName) || null;
+    caller = participants.find((u) => u.username === callerName) || null;
+  } catch (lookupErr) {
+    console.warn("Failed to look up call participants:", lookupErr.message);
+  }
 
+  const actionToken = crypto.randomBytes(16).toString("hex");
+  const callerAvatar = caller?.profileLink || "";
+
+  activeCalls.set(normalizedRoom, {
+    room: normalizedRoom,
+    caller: callerName,
+    callee: calleeName,
+    callerAvatar,
+    mediaType: mediaMode,
+    offer,
+    callerCandidates: [],
+    calleeCandidates: [],
+    status: "calling",
+    actionToken,
+    callHistoryId: historyDoc?._id || null,
+    createdAt: Date.now(),
+    answeredAt: null,
+  });
+
+  // Deliver offer to both the room AND the callee's personal user room (so it rings even from contact list)
+  getTargetTargetsForRoom(normalizedRoom, calleeName)
+    .except(socket.id)
+    .emit("video-offer", {
+      offer,
+      from: callerName,
+      to: calleeName,
+      room: normalizedRoom,
+      mediaType: mediaMode,
+      callerAvatar,
+    });
+
+  // Send FCM CallStyle push notification with Accept, Decline, and Message URLs
+  try {
     const callTokens = getUserPushTokens(receiver);
     if (callTokens.length) {
+      const base = getPublicBaseUrl();
+      const acceptUrl = `${base}/call/accept/${encodeURIComponent(normalizedRoom)}?user=${encodeURIComponent(callerName)}&mediaType=${encodeURIComponent(mediaMode)}`;
+      const declineUrl = `${base}/call/decline/${encodeURIComponent(normalizedRoom)}?t=${encodeURIComponent(actionToken)}&user=${encodeURIComponent(callerName)}`;
+      const messageUrl = `${base}/chats?user=${encodeURIComponent(callerName)}`;
+
       await sendPushNotification(
         "call",
         callTokens,
-        `Incoming ${mediaType === "video" ? "Video" : "Voice"} Call`,
-        `${callerName} is calling...`,
-        callUrl,
+        callerName,
+        `Incoming ${mediaMode === "video" ? "Video" : "Voice"} Call`,
+        acceptUrl,
         true,
-        caller?.profileLink ? [caller.profileLink] : [],
+        callerAvatar ? [callerAvatar] : [],
+        declineUrl,
+        messageUrl,
       );
     }
   } catch (notifErr) {
@@ -394,58 +490,198 @@ socket.on("video-offer", async ({ room, offer, to, from, mediaType }) => {
   }
 });
 
-  socket.on("video-answer", async ({ room, answer, mediaType }) => {
+  socket.on("call-ringing", ({ room }) => {
     const normalizedRoom = String(room || "").trim();
     if (!normalizedRoom) return;
+    const call = activeCalls.get(normalizedRoom);
+    if (call && call.status === "calling") {
+      call.status = "ringing";
+    }
+    if (call) {
+      getTargetTargetsForRoom(normalizedRoom, call.caller)
+        .except(socket.id)
+        .emit("call-ringing", { room: normalizedRoom });
+    }
+  });
 
-    // Update call history record when call is answered
+  socket.on("request-call-offer", async ({ room, action }) => {
+    const normalizedRoom = String(room || "").trim();
+    if (!normalizedRoom) return;
+    socket.join(normalizedRoom);
+
+    const call = activeCalls.get(normalizedRoom);
+    if (
+      call &&
+      Date.now() - call.createdAt < CALL_SESSION_TTL_MS &&
+      (call.status === "calling" || call.status === "ringing")
+    ) {
+      if (action === "join-call" && call.status === "calling") {
+        call.status = "ringing";
+        getTargetTargetsForRoom(normalizedRoom, call.caller)
+          .except(socket.id)
+          .emit("call-ringing", { room: normalizedRoom });
+      }
+
+      if (call.offer) {
+        socket.emit("video-offer", {
+          offer: call.offer,
+          from: call.caller,
+          to: call.callee,
+          room: call.room,
+          mediaType: call.mediaType,
+          callerAvatar: call.callerAvatar || "",
+          candidates: call.callerCandidates || [],
+          replayed: true,
+        });
+      }
+
+      getTargetTargetsForRoom(normalizedRoom, call.caller)
+        .except(socket.id)
+        .emit("callee-joined", { room: normalizedRoom, action: action || "join-call" });
+      return;
+    }
+
+    let fallbackStatus = call?.status || "ended";
+    if (!call) {
+      try {
+        const latest = await CallHistory.findOne({ room: normalizedRoom })
+          .sort({ startTime: -1 })
+          .lean();
+        if (latest?.status) fallbackStatus = latest.status;
+      } catch {
+        // ignore lookup error
+      }
+    }
+    socket.emit("call-unavailable", {
+      room: normalizedRoom,
+      status: fallbackStatus,
+    });
+  });
+
+  socket.on("request-fresh-offer", ({ room }) => {
+    const normalizedRoom = String(room || "").trim();
+    if (!normalizedRoom) return;
+    const call = activeCalls.get(normalizedRoom);
+    if (!call || call.status === "ended" || call.status === "declined") return;
+    getTargetTargetsForRoom(normalizedRoom, call.caller)
+      .except(socket.id)
+      .emit("request-fresh-offer", { room: normalizedRoom });
+  });
+
+  socket.on("video-answer", async ({ room, answer, mediaType }) => {
+    const normalizedRoom = String(room || "").trim();
+    if (!normalizedRoom || !answer) return;
+    socket.join(normalizedRoom);
+
+    const call = activeCalls.get(normalizedRoom);
+    if (call) {
+      call.status = "answered";
+      call.answeredAt = Date.now();
+    }
+
     try {
-      await CallHistory.findOneAndUpdate(
-        { room: normalizedRoom, status: "missed" },
-        { status: "answered" },
-      );
+      const filter = call?.callHistoryId
+        ? { _id: call.callHistoryId }
+        : { room: normalizedRoom, status: "missed" };
+      await CallHistory.findOneAndUpdate(filter, { status: "answered" });
     } catch (err) {
       console.error("Failed to update call history:", err);
     }
 
-    socket.to(normalizedRoom).emit("video-answer", {
-      answer,
-      from: socket.id,
-      mediaType: mediaType || "audio",
-    });
+    getTargetTargetsForRoom(normalizedRoom, call?.caller)
+      .except(socket.id)
+      .emit("video-answer", {
+        answer,
+        from: socket.id,
+        room: normalizedRoom,
+        mediaType: mediaType || call?.mediaType || "audio",
+        candidates: call?.calleeCandidates || [],
+      });
   });
 
   socket.on("ice-candidate", ({ room, candidate }) => {
     const normalizedRoom = String(room || "").trim();
-    if (!normalizedRoom) return;
+    if (!normalizedRoom || !candidate) return;
 
-    socket
-      .to(normalizedRoom)
-      .emit("ice-candidate", { candidate, from: socket.id });
+    const call = activeCalls.get(normalizedRoom);
+    let peerName = "";
+    if (call) {
+      const sender = normalizeUsername(socket.username).toLowerCase();
+      const isCaller = sender && sender === call.caller.toLowerCase();
+      const bucket = isCaller ? call.callerCandidates : call.calleeCandidates;
+      if (Array.isArray(bucket) && bucket.length < 60) {
+        bucket.push(candidate);
+      }
+      peerName = isCaller ? call.callee : call.caller;
+    }
+
+    getTargetTargetsForRoom(normalizedRoom, peerName)
+      .except(socket.id)
+      .emit("ice-candidate", { candidate, from: socket.id, room: normalizedRoom });
   });
 
   socket.on("call-declined", async ({ room }) => {
     const normalizedRoom = String(room || "").trim();
     if (!normalizedRoom) return;
 
-    // Update call history record when call is declined
+    const call = activeCalls.get(normalizedRoom);
+    if (call) {
+      call.status = "declined";
+    }
+
     try {
-      await CallHistory.findOneAndUpdate(
-        { room: normalizedRoom, status: "missed" },
-        { status: "declined" },
-      );
+      const filter = call?.callHistoryId
+        ? { _id: call.callHistoryId }
+        : { room: normalizedRoom, status: "missed" };
+      await CallHistory.findOneAndUpdate(filter, {
+        status: "declined",
+        endTime: new Date(),
+      });
     } catch (err) {
       console.error("Failed to update call history:", err);
     }
 
-    socket.to(normalizedRoom).emit("call-declined");
+    getTargetTargetsForRoom(normalizedRoom, call?.caller, call?.callee)
+      .except(socket.id)
+      .emit("call-declined", { room: normalizedRoom });
   });
 
   socket.on("user-left", async ({ room }) => {
     const normalizedRoom = String(room || "").trim();
     if (!normalizedRoom) return;
 
-    // Update call history record when call ends
+    const call = activeCalls.get(normalizedRoom);
+    const wasUnanswered = call && (call.status === "calling" || call.status === "ringing");
+
+    if (call) {
+      const prevStatus = call.status;
+      call.status = prevStatus === "answered" ? "ended" : "missed";
+      const duration = prevStatus === "answered" ? getCallHistoryDurationSeconds(call.answeredAt) : 0;
+
+      try {
+        const filter = call.callHistoryId
+          ? { _id: call.callHistoryId }
+          : { room: normalizedRoom, status: prevStatus === "answered" ? "answered" : "missed" };
+        await CallHistory.findOneAndUpdate(filter, {
+          status: prevStatus === "answered" ? "ended" : "missed",
+          endTime: new Date(),
+          duration,
+        });
+      } catch (err) {
+        console.error("Failed to update call history:", err);
+      }
+
+      if (wasUnanswered) {
+        getTargetTargetsForRoom(normalizedRoom, call.caller, call.callee)
+          .except(socket.id)
+          .emit("call-cancelled", { room: normalizedRoom });
+      }
+      getTargetTargetsForRoom(normalizedRoom, call.caller, call.callee)
+        .except(socket.id)
+        .emit("user-left", { room: normalizedRoom });
+      return;
+    }
+
     try {
       await CallHistory.findOneAndUpdate(
         { room: normalizedRoom, status: "answered" },
@@ -455,7 +691,7 @@ socket.on("video-offer", async ({ room, offer, to, from, mediaType }) => {
       console.error("Failed to update call history:", err);
     }
 
-    socket.to(normalizedRoom).emit("user-left");
+    socket.to(normalizedRoom).emit("user-left", { room: normalizedRoom });
   });
 
   socket.on("disconnect", async () => {
@@ -1699,6 +1935,123 @@ app.get("/api/call-history", authenticate, async (req, res) => {
     res.status(500).json({ error: "Failed to fetch call history" });
   }
 });
+
+// Direct Android/Web Push Call Accept Route
+app.get("/call/accept/:room", authenticate, async (req, res) => {
+  const normalizedRoom = String(req.params.room || "").trim();
+  const queryUser = normalizeUsername(req.query.user || "");
+  const queryMedia = req.query.mediaType === "video" ? "video" : "audio";
+  const currentUsername = normalizeUsername(req.user?.username || "");
+
+  const call = activeCalls.get(normalizedRoom);
+  let caller = call?.caller || queryUser;
+  let mediaType = call?.mediaType || queryMedia;
+
+  if (!caller && normalizedRoom.includes("--")) {
+    const parts = normalizedRoom.split("--");
+    caller = parts.find((p) => p.toLowerCase() !== currentUsername.toLowerCase()) || parts[0] || "";
+  }
+
+  if (
+    call &&
+    (call.status === "ended" ||
+      call.status === "declined" ||
+      call.status === "missed" ||
+      Date.now() - call.createdAt > CALL_SESSION_TTL_MS)
+  ) {
+    return res.redirect(
+      `/chats?user=${encodeURIComponent(caller)}&callStatus=missed`,
+    );
+  }
+
+  if (!call) {
+    try {
+      const latest = await CallHistory.findOne({ room: normalizedRoom })
+        .sort({ startTime: -1 })
+        .lean();
+      if (latest) {
+        if (!caller) caller = latest.caller;
+        if (!req.query.mediaType) {
+          mediaType = latest.callType === "video" ? "video" : "audio";
+        }
+        const ageMs = Date.now() - new Date(latest.startTime).getTime();
+        if (latest.status !== "missed" || ageMs > CALL_SESSION_TTL_MS) {
+          return res.redirect(
+            `/chats?user=${encodeURIComponent(caller)}&callStatus=missed`,
+          );
+        }
+      }
+    } catch {
+      // ignore lookup error and continue to chats
+    }
+  }
+
+  return res.redirect(
+    `/chats?user=${encodeURIComponent(caller)}&room=${encodeURIComponent(normalizedRoom)}&mediaType=${encodeURIComponent(mediaType)}&action=accept`,
+  );
+});
+
+// Direct Android/Web Push Call Decline Route (supports both background fetch and browser navigation)
+async function handleCallDeclineHttp(req, res) {
+  const normalizedRoom = String(req.params.room || "").trim();
+  const tokenParam = String(req.query.t || req.body?.t || "").trim();
+  const call = activeCalls.get(normalizedRoom);
+  const currentUsername = normalizeUsername(req.user?.username || "").toLowerCase();
+
+  const isParticipantBySession = Boolean(
+    currentUsername &&
+      ((call &&
+        (call.caller.toLowerCase() === currentUsername ||
+          call.callee.toLowerCase() === currentUsername)) ||
+        normalizedRoom.toLowerCase().split("--").includes(currentUsername)),
+  );
+  const isAuthorizedByToken = Boolean(
+    tokenParam && call?.actionToken && tokenParam === call.actionToken,
+  );
+
+  if (!isParticipantBySession && !isAuthorizedByToken) {
+    if (req.headers.accept?.includes("application/json") || req.method === "POST") {
+      return res.status(403).json({ success: false, error: "Unauthorized call action" });
+    }
+    return res.redirect("/chats");
+  }
+
+  if (call) {
+    call.status = "declined";
+  }
+
+  try {
+    const filter = call?.callHistoryId
+      ? { _id: call.callHistoryId }
+      : { room: normalizedRoom, status: "missed" };
+    await CallHistory.findOneAndUpdate(filter, {
+      status: "declined",
+      endTime: new Date(),
+    });
+  } catch (err) {
+    console.error("Failed to update call history on HTTP decline:", err);
+  }
+
+  getTargetTargetsForRoom(normalizedRoom, call?.caller, call?.callee).emit("call-declined", {
+    room: normalizedRoom,
+  });
+
+  if (req.headers.accept?.includes("application/json") || req.method === "POST") {
+    return res.json({ success: true, status: "declined", room: normalizedRoom });
+  }
+
+  if (req.user) {
+    return res.redirect("/chats?callStatus=declined");
+  }
+
+  return res.status(200).send(
+    `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Call Declined</title></head><body style="background:#070e0e;color:#fff;font-family:sans-serif;display:flex;align-items:center;justify-content:center;height:100vh;margin:0;text-align:center;"><div><h2>Call Declined</h2><p><a href="/chats" style="color:#00a884;">Return to Chats</a></p></div><script>try{window.close();}catch(e){}</script></body></html>`,
+  );
+}
+
+app.get("/call/decline/:room", authenticateOptional, handleCallDeclineHttp);
+app.post("/call/decline/:room", authenticateOptional, handleCallDeclineHttp);
+
 app.get('/.well-known/assetlinks.json', (req, res) => {
   const assetLinks = [
     {

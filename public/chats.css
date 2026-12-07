@@ -1621,7 +1621,9 @@ body.chat-open {
   align-items: center;
   justify-content: center;
   z-index: 1400;
-  background: rgba(0, 0, 0, 0.78);
+  padding: 16px;
+  backdrop-filter: blur(12px);
+  background: rgba(4, 10, 14, 0.86);
 }
 
 #CALL-OVERLAY.active,
@@ -1631,51 +1633,183 @@ body.chat-open {
 
 .call-shell,
 .popup-box {
-  width: min(92vw, 360px);
-  padding: 24px;
-  border-radius: 20px;
-  background: #121217;
+  width: min(94vw, 390px);
+  padding: 26px 22px;
+  border-radius: 24px;
+  background: linear-gradient(160deg, #131c21, #0b1014);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
   color: white;
   text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
 }
 
-#remoteVideo,
-#localVideo {
+.call-avatar-ring {
+  width: 84px;
+  height: 84px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 30% 30%, #1b5a4e, #0c1f29);
+  background-size: cover;
+  background-position: center;
+  border: 2px solid rgba(0, 168, 132, 0.65);
+  box-shadow: 0 0 0 0 rgba(0, 168, 132, 0.45);
+  margin-bottom: 4px;
+}
+
+.call-avatar-ring.pulsing {
+  animation: callRingPulse 1.8s ease-out infinite;
+}
+
+@keyframes callRingPulse {
+  0% {
+    box-shadow: 0 0 0 0 rgba(0, 168, 132, 0.55);
+  }
+  70% {
+    box-shadow: 0 0 0 18px rgba(0, 168, 132, 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(0, 168, 132, 0);
+  }
+}
+
+#CALL-TITLE,
+#incomingCallText {
+  margin: 0;
+  font-size: 1.15rem;
+  font-weight: 600;
+  color: #f4f7f9;
+}
+
+.incoming-call-badge {
+  margin: 0;
+  font-size: 0.78rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #25d366;
+  font-weight: 600;
+}
+
+.call-status-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  font-size: 0.9rem;
+  color: #a9bac3;
+  min-height: 22px;
+}
+
+#CALL-TIMER {
+  font-variant-numeric: tabular-nums;
+  color: #25d366;
+  font-weight: 600;
+}
+
+.call-video-stage {
+  position: relative;
   width: 100%;
-  max-height: 180px;
+  border-radius: 16px;
+  overflow: hidden;
+  background: #06080a;
+  margin-top: 6px;
+}
+
+#remoteVideo {
+  width: 100%;
+  height: 240px;
   object-fit: cover;
   border-radius: 16px;
-  margin-top: 12px;
+  display: block;
+}
+
+#localVideo {
+  position: absolute;
+  bottom: 10px;
+  right: 10px;
+  width: 92px;
+  height: 124px;
+  object-fit: cover;
+  border-radius: 12px;
+  border: 2px solid rgba(255, 255, 255, 0.4);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.6);
+  background: #111;
 }
 
 #CALL-CONTROLS,
 .popup-buttons {
   display: flex;
   justify-content: center;
-  gap: 12px;
-  margin-top: 18px;
-}
-
-.call-control,
-.accept-btn,
-.decline-btn {
-  padding: 10px 16px;
-  border: none;
-  border-radius: 999px;
-  color: white;
+  align-items: center;
+  gap: 16px;
+  margin-top: 10px;
+  width: 100%;
 }
 
 .call-control {
-  background: #2e7d32;
+  width: 52px;
+  height: 52px;
+  border: none;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.14);
+  color: white;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: transform 0.15s ease, background 0.2s ease, opacity 0.2s ease;
 }
 
-.call-control.hangup,
+.call-control .material-symbols-outlined {
+  color: white;
+  font-size: 24px;
+}
+
+.call-control.muted {
+  background: rgba(255, 255, 255, 0.08);
+  opacity: 0.6;
+}
+
+.call-control.hangup {
+  background: #d32f2f;
+}
+
+.accept-btn,
 .decline-btn {
-  background: #c62828;
+  flex: 1;
+  max-width: 150px;
+  padding: 12px 16px;
+  border: none;
+  border-radius: 999px;
+  color: white;
+  font-weight: 600;
+  font-size: 0.92rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  cursor: pointer;
+}
+
+.accept-btn .material-symbols-outlined,
+.decline-btn .material-symbols-outlined {
+  color: white;
+  font-size: 20px;
+}
+
+.decline-btn {
+  background: #d32f2f;
 }
 
 .accept-btn {
   background: #25d366;
+  color: #062111;
+}
+
+.accept-btn .material-symbols-outlined {
+  color: #062111;
 }
 
 @media (min-width: 1000px) {
