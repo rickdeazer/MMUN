@@ -2481,6 +2481,6 @@ app.use((err, req, res, next) => {
   next(err);
 });
 
-server.listen(PORT, () => {
+server.listen(PORT,"0.0.0.0", () => {
   console.log(`Server Started on http://localhost:${PORT}`);
 });
