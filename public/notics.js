@@ -1335,8 +1335,10 @@ const Arenas = (() => {
     if (joinBtn) {
       joinBtn.textContent = arena.hasJoined ? "Joined" : "Join";
       joinBtn.classList.toggle("active-joined", Boolean(arena.hasJoined));
-      joinBtn.style.backgroundColor = arena.hasJoined ? "#10b981" : "#2563eb";
-      joinBtn.style.borderColor = arena.hasJoined ? "#065f46" : "darkblue";
+      joinBtn.style.backgroundColor = arena.hasJoined ? "#059669" : "#2563eb";
+      joinBtn.style.border = arena.hasJoined
+        ? "1px solid rgba(167, 243, 208, 0.55)"
+        : "1px solid rgba(191, 219, 254, 0.45)";
       joinBtn.style.color = "#ffffff";
     }
 
@@ -1344,7 +1346,9 @@ const Arenas = (() => {
       likeBtn.textContent = arena.hasLiked ? "Liked" : "Like";
       likeBtn.classList.toggle("active-liked", Boolean(arena.hasLiked));
       likeBtn.style.backgroundColor = arena.hasLiked ? "#dc2626" : "#2563eb";
-      likeBtn.style.borderColor = arena.hasLiked ? "#7f1d1d" : "darkblue";
+      likeBtn.style.border = arena.hasLiked
+        ? "1px solid rgba(254, 202, 202, 0.55)"
+        : "1px solid rgba(191, 219, 254, 0.45)";
       likeBtn.style.color = "#ffffff";
     }
   }
@@ -1461,8 +1465,9 @@ const Arenas = (() => {
       }
 
       const emptyEl = document.createElement("div");
+      emptyEl.className = "arenas-empty-state";
       emptyEl.style.cssText =
-        "padding: 40px 20px; text-align: center; color: var(--text-accent); " +
+        "grid-column:1 / -1;padding: 40px 20px; text-align: center; color: var(--text-accent); " +
         "font-family: Lora, serif; font-weight: 600; width: 100%;";
       emptyEl.textContent = emptyMsg;
       feed.appendChild(emptyEl);
@@ -1483,8 +1488,8 @@ const Arenas = (() => {
       if (!loader) {
         loader = document.createElement("div");
         loader.id = "arenasBottomLoader";
-        loader.className = "loads";
-        loader.style.cssText = "width:100%;height:56px;margin:12px 0;display:flex;justify-content:center;align-items:center;";
+        loader.className = "loads arenas-loader-wrap";
+        loader.style.cssText = "grid-column:1 / -1;width:100%;height:56px;margin:12px 0;display:flex;justify-content:center;align-items:center;";
         loader.innerHTML = `<div class="loadB"></div>`;
       }
       loader.style.display = "flex";
@@ -1518,7 +1523,7 @@ const Arenas = (() => {
     isLoadingMoreArenas = true;
 
     feed.innerHTML =
-      `<div class="loads" style="width:100%;padding:36px 16px;display:flex;justify-content:center;align-items:center;">` +
+      `<div class="loads arenas-loader-wrap" style="grid-column:1 / -1;width:100%;padding:36px 16px;display:flex;justify-content:center;align-items:center;">` +
       `<div class="loadB"></div></div>`;
 
     try {
@@ -3576,8 +3581,7 @@ const Nounces = (() => {
       if (posterImg) {
         const expanded = posterImg.dataset.expanded === "true";
         posterImg.dataset.expanded = expanded ? "false" : "true";
-        posterImg.style.maxHeight = expanded ? "190px" : "none";
-        posterImg.style.objectFit = expanded ? "cover" : "contain";
+        posterImg.classList.toggle("is-poster-expanded", !expanded);
         return;
       }
 

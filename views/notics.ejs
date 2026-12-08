@@ -62,8 +62,8 @@
     <section id="mainSection">
       <div id="mainSection-HEADER">
         <div class="mainsection-Header-top tab-bar">
-          <button type="button" class="tab tab-active" id="Arenas-left" onclick="showTab('Arenas-BODY')">Arenas</button>
-          <button type="button" class="tab" id="Nounces-center" onclick="showTab('Announcements')">Nounces</button>
+          <button type="button" class="tab" id="Arenas-left" onclick="showTab('Arenas-BODY')">Arenas</button>
+          <button type="button" class="tab tab-active" id="Nounces-center" onclick="showTab('Announcements')">Nounces</button>
           <button type="button" class="tab" id="Notics-right" onclick="showTab('Notics-BODY')">Notics</button>
         </div>
       </div>
@@ -143,7 +143,7 @@
         </div>
 
         <!-- ================= NOUNCES (ANNOUNCEMENTS) SECTION ================= -->
-        <div id="Announcements" class="CONTAINER">
+        <div id="Announcements" class="CONTAINER active">
           <div class="nounces-shell">
             <!-- Section Navigation Toolbar (mirrors Arenas #arenaMajor1, Announce at right end) -->
             <div id="nounceMajor1" class="nounce-toolbar" role="toolbar" aria-label="Nounces sections">
@@ -849,7 +849,7 @@
       }
     }
 
-    showTab('Arenas-BODY');
+    showTab('Announcements');
 
     function sendfeedback(vote, page) {
       fetch('/feedback/page/vote', {
