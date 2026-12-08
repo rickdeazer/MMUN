@@ -1,0 +1,97 @@
+import express from "express";
+import upload from "../multer.js";
+import {
+  authenticate,
+  authenticateOptional,
+} from "../middlewares/validations.js";
+import { globalLimiter, writeLimiter } from "../middlewares/rateLimiter.js";
+import {
+  acceptCall,
+  declineCall,
+  deleteMessage,
+  editMessage,
+  getCallHistory,
+  getChatContacts,
+  getChatHistory,
+  getMainChatUser,
+  markMessagesAsRead,
+  renderChatsPage,
+  renderChatspage,
+  saveFormMessage,
+  uploadChatImage,
+} from "../Controllers/chats/chatsController.js";
+import {
+  addGroupMember,
+  createGroup,
+  getMyGroups,
+  joinGroupViaLink,
+  leaveGroup,
+  renderGroupChatsPage,
+  updateGroupDescription,
+} from "../Controllers/chats/groupsController.js";
+
+const chatsRouter = express.Router();
+
+chatsRouter.use(globalLimiter);
+
+/* ── Chats & Messages ─────────────────────────────────────────── */
+chatsRouter.get("/chats", authenticate, renderChatsPage);
+chatsRouter.get("/chatspage", authenticate, renderChatspage);
+chatsRouter.get("/chats/contacts", authenticate, getChatContacts);
+chatsRouter.get("/chats/main", authenticate, getMainChatUser);
+chatsRouter.post("/markAsRead", writeLimiter, authenticate, markMessagesAsRead);
+chatsRouter.post("/chat/path4", authenticate, getChatHistory);
+
+chatsRouter.post(
+  "/upload-image",
+  writeLimiter,
+  authenticate,
+  upload.single("image"),
+  uploadChatImage,
+);
+chatsRouter.post("/saveFormMessage", writeLimiter, authenticate, saveFormMessage);
+chatsRouter.patch("/api/messages/:id", writeLimiter, authenticate, editMessage);
+chatsRouter.delete("/api/messages/:id", writeLimiter, authenticate, deleteMessage);
+
+/* ── Calls ────────────────────────────────────────────────────── */
+chatsRouter.get("/api/call-history", authenticate, getCallHistory);
+chatsRouter.get("/call/accept/:room", authenticate, acceptCall);
+chatsRouter.get("/call/decline/:room", authenticateOptional, declineCall);
+chatsRouter.post(
+  "/call/decline/:room",
+  writeLimiter,
+  authenticateOptional,
+  declineCall,
+);
+
+/* ── Groups / Conference ──────────────────────────────────────── */
+chatsRouter.get("/api/groups/my-groups", authenticate, getMyGroups);
+chatsRouter.post(
+  "/api/groups/join/:groupId",
+  writeLimiter,
+  authenticate,
+  addGroupMember,
+);
+chatsRouter.get("/groupChats/:groupId", authenticate, renderGroupChatsPage);
+chatsRouter.post(
+  "/groups/create",
+  writeLimiter,
+  authenticate,
+  upload.single("icon"),
+  createGroup,
+);
+chatsRouter.put(
+  "/api/groups/:groupId/description",
+  writeLimiter,
+  authenticate,
+  updateGroupDescription,
+);
+chatsRouter.post("/api/groups/:id/leave", writeLimiter, authenticate, leaveGroup);
+chatsRouter.get(
+  "/groups/join/:groupId/:groupName",
+  authenticateOptional,
+  joinGroupViaLink,
+);
+
+export { chatsRouter };
+export default chatsRouter;

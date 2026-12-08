@@ -1,11 +1,10 @@
 import mongoose from "mongoose";
-import { JobListing, MabsListing, Notic, userModel } from "../../models/models.js";
+import { JobListing, MabsListing, userModel } from "../../models/models.js";
 import { uploadFilesToImageKit } from "../postingController.js";
 import {
-  formatNoticDoc,
   formatRelativeTime,
-  getNotifierIo,
-} from "../announcements/catchyNotifier.js";
+  notifyJobsOrMabsEvent,
+} from "../noticspagecontroller.js";
 
 const VALID_JOB_TYPES = new Set([
   "Internship",
@@ -187,33 +186,44 @@ function formatMabsDoc(doc, currentUsername = "") {
   };
 }
 
-async function emitJobsNotic({ recipient, actor, actorAvatar, kindLabel, headline, body, targetId }) {
-  if (!recipient || !actor || recipient === actor) return;
-  try {
-    const doc = await Notic.create({
-      recipientUsername: recipient,
-      group: "activity",
-      channel: "notics",
-      catchyTag: "JOBS/MABS:",
-      kindLabel,
-      kindMod: "",
-      actor,
-      actorAvatar: actorAvatar || "/mediafiles/defaultProfile.png",
-      headline,
-      body,
-      targetType: "notics",
-      targetId: String(targetId || ""),
-      targetUrl: "/jobs",
-      unread: true,
-      buttons: [{ action: "visit", label: "Open in Jobs/MABS", style: "primary" }],
-    });
-    const io = getNotifierIo();
-    if (io) {
-      io.to(`user:${recipient.toLowerCase()}`).emit("new_notic", formatNoticDoc(doc));
-    }
-  } catch (err) {
-    console.warn("[jobsController] notic emit warning:", err.message);
-  }
+function emitJobsNotic({
+  recipient = "",
+  recipients = [],
+  broadcast = false,
+  actor,
+  actorAvatar,
+  catchyTag = "JOBS/MABS:",
+  kindLabel,
+  headline,
+  body,
+  mediaImage = "",
+  targetType = "job",
+  targetId,
+  targetUrl = "/jobs",
+  isHeadsUp = false,
+  dedupeKey = null,
+}) {
+  if (!actor) return;
+  const list = recipient ? [recipient] : recipients;
+  if (!broadcast && (!list.length || (list.length === 1 && list[0] === actor))) return;
+
+  notifyJobsOrMabsEvent({
+    recipients: list,
+    broadcast,
+    async: true,
+    actor,
+    actorAvatar,
+    catchyTag,
+    kindLabel,
+    headline,
+    body,
+    mediaImage,
+    targetType,
+    targetId: String(targetId || ""),
+    targetUrl,
+    isHeadsUp,
+    dedupeKey,
+  });
 }
 
 export async function getJobsState(req, res) {
@@ -331,6 +341,21 @@ export async function createJob(req, res) {
       applications: [],
     });
 
+    emitJobsNotic({
+      broadcast: true,
+      actor: username,
+      actorAvatar: doc.avatar,
+      catchyTag: "JOB_DROP:",
+      kindLabel: `New ${type}`,
+      headline: `posted "${title}" at ${company}`,
+      body: `${location} (${workMode}) · ${pay}. Tap to view & apply!`,
+      mediaImage: imageUrl,
+      targetType: "job",
+      targetId: doc._id,
+      targetUrl: `/jobs?tab=jobs&job=${encodeURIComponent(String(doc._id))}`,
+      dedupeKey: `job-drop:${String(doc._id)}`,
+    });
+
     return res.status(201).json({
       success: true,
       job: formatJobDoc(doc, username),
@@ -401,10 +426,15 @@ export async function applyToJob(req, res) {
       recipient: job.owner,
       actor: username,
       actorAvatar: avatar,
+      catchyTag: "JOB_APP:",
       kindLabel: "Job Application",
       headline: `applied for "${job.title}"`,
       body: `Contact: ${contact} — ${note.slice(0, 120)}`,
+      targetType: "job",
       targetId: job._id,
+      targetUrl: `/jobs?tab=jobs&job=${encodeURIComponent(String(job._id))}`,
+      isHeadsUp: true,
+      dedupeKey: `job-apply:${String(job._id)}:${username}`,
     });
 
     return res.status(201).json({
@@ -538,10 +568,15 @@ export async function updateJobApplicationStatus(req, res) {
       recipient: app.applicant,
       actor: username,
       actorAvatar: job.avatar,
+      catchyTag: "JOB_UPDATE:",
       kindLabel: "Application Update",
       headline: `marked your application "${status}" for "${job.title}"`,
       body: `${job.company} updated your application status to ${status}.`,
+      targetType: "job",
       targetId: job._id,
+      targetUrl: `/jobs?tab=jobs&job=${encodeURIComponent(String(job._id))}`,
+      isHeadsUp: status === "Accepted" || status === "Shortlisted",
+      dedupeKey: `job-status:${String(job._id)}:${String(app._id)}:${status}`,
     });
 
     return res.json({
@@ -636,6 +671,21 @@ export async function createMabsItem(req, res) {
       offers: [],
     });
 
+    emitJobsNotic({
+      broadcast: true,
+      actor: username,
+      actorAvatar: doc.avatar,
+      catchyTag: "MABS:",
+      kindLabel: `MABS · ${intent}`,
+      headline: `listed "${title}" (${intent})`,
+      body: `${price > 0 ? `KSh ${price.toLocaleString("en-KE")} · ` : ""}${location} — tap to inspect or make an offer.`,
+      mediaImage: imageUrl,
+      targetType: "mabs",
+      targetId: doc._id,
+      targetUrl: `/jobs?tab=mabs&mabs=${encodeURIComponent(String(doc._id))}`,
+      dedupeKey: `mabs-drop:${String(doc._id)}`,
+    });
+
     return res.status(201).json({
       success: true,
       item: formatMabsDoc(doc, username),
@@ -663,6 +713,24 @@ export async function toggleMabsInterest(req, res) {
       { new: true },
     ).lean();
     if (!updated) return res.status(404).json({ success: false, error: "Listing not found" });
+
+    if (shouldAdd && updated.seller && updated.seller !== username) {
+      const actorDoc = await userModel.findOne({ username }, { profileLink: 1 }).lean();
+      emitJobsNotic({
+        recipient: updated.seller,
+        actor: username,
+        actorAvatar: actorDoc?.profileLink || req.user.profileLink || "/mediafiles/defaultProfile.png",
+        catchyTag: "MABS_INTEREST:",
+        kindLabel: "MABS Interest",
+        headline: `is interested in "${updated.title}"`,
+        body: `@${username} saved your MABS listing (${updated.location || "Campus"}).`,
+        mediaImage: updated.image || "",
+        targetType: "mabs",
+        targetId: updated._id,
+        targetUrl: `/jobs?tab=mabs&mabs=${encodeURIComponent(String(updated._id))}`,
+        dedupeKey: `mabs-int:${String(updated._id)}:${username}`,
+      });
+    }
 
     return res.json({
       success: true,
@@ -730,10 +798,15 @@ export async function submitMabsOffer(req, res) {
       recipient: item.seller,
       actor: username,
       actorAvatar: avatar,
+      catchyTag: "MABS_OFFER:",
       kindLabel: "MABS Offer",
       headline: `sent an offer on "${item.title}"`,
       body: `${amount > 0 ? `KSh ${amount.toLocaleString("en-KE")} · ` : ""}${meetupSpot ? `${meetupSpot} · ` : ""}${message.slice(0, 120)}`,
+      mediaImage: item.image || "",
+      targetType: "mabs",
       targetId: item._id,
+      targetUrl: `/jobs?tab=mabs&mabs=${encodeURIComponent(String(item._id))}`,
+      isHeadsUp: true,
     });
 
     return res.status(201).json({
@@ -828,6 +901,7 @@ export async function updateMabsOfferStatus(req, res) {
         recipient: offer.buyer,
         actor: username,
         actorAvatar: item.avatar,
+        catchyTag: "MABS_EXCHANGE:",
         kindLabel: "MABS Exchange",
         headline: `updated your offer to "${nextStatus}" on "${item.title}"`,
         body: [
@@ -837,7 +911,10 @@ export async function updateMabsOfferStatus(req, res) {
         ]
           .filter(Boolean)
           .join(" · ") || `Status is now ${nextStatus}.`,
+        targetType: "mabs",
         targetId: item._id,
+        targetUrl: `/jobs?tab=mabs&mabs=${encodeURIComponent(String(item._id))}`,
+        isHeadsUp: nextStatus === "Accepted" || nextStatus === "Meetup Scheduled",
       });
     } else {
       // Buyer action: cancel own pending/accepted offer or confirm receipt after meetup
@@ -879,13 +956,16 @@ export async function updateMabsOfferStatus(req, res) {
         recipient: item.seller,
         actor: username,
         actorAvatar: offer.buyerAvatar,
+        catchyTag: "MABS_EXCHANGE:",
         kindLabel: "MABS Exchange",
         headline:
           nextStatus === "Completed"
             ? `confirmed exchange completed for "${item.title}"`
             : `cancelled their offer on "${item.title}"`,
         body: `Offer status is now ${nextStatus}.`,
+        targetType: "mabs",
         targetId: item._id,
+        targetUrl: `/jobs?tab=mabs&mabs=${encodeURIComponent(String(item._id))}`,
       });
     }
 

@@ -1,6 +1,6 @@
 import express from "express";
 import upload from "../multer.js";
-import { authenticateOptional } from "../middlewares/validations.js";
+import { authenticate } from "../middlewares/validations.js";
 import { globalLimiter, writeLimiter } from "../middlewares/rateLimiter.js";
 import {
   applyToJob,
@@ -21,19 +21,6 @@ import {
 
 const jobsRouter = express.Router();
 
-function authenticateJobsApi(req, res, next) {
-  authenticateOptional(req, res, () => {
-    if (!req.user || !req.user.username) {
-      return res.status(401).json({
-        success: false,
-        error: "Session expired. Please log in again.",
-      });
-    }
-    req.user.username = req.user.username.trim();
-    next();
-  });
-}
-
 function handleOptionalImageUpload(req, res, next) {
   const contentType = String(req.headers["content-type"] || "").toLowerCase();
   if (!contentType.includes("multipart/form-data")) {
@@ -52,99 +39,99 @@ function handleOptionalImageUpload(req, res, next) {
 
 jobsRouter.use(globalLimiter);
 
-jobsRouter.get("/api/jobs/state", authenticateJobsApi, getJobsState);
+jobsRouter.get("/api/jobs/state", authenticate, getJobsState);
 
 jobsRouter.post(
   "/api/jobs",
   writeLimiter,
-  authenticateJobsApi,
+  authenticate,
   handleOptionalImageUpload,
   createJob,
 );
 jobsRouter.post(
   "/api/jobs/:id/apply",
   writeLimiter,
-  authenticateJobsApi,
+  authenticate,
   applyToJob,
 );
 jobsRouter.delete(
   "/api/jobs/:id/apply",
   writeLimiter,
-  authenticateJobsApi,
+  authenticate,
   withdrawJobApplication,
 );
 jobsRouter.patch(
   "/api/jobs/:id/applications/:appId",
   writeLimiter,
-  authenticateJobsApi,
+  authenticate,
   updateJobApplicationStatus,
 );
 jobsRouter.post(
   "/api/jobs/:id/save",
   writeLimiter,
-  authenticateJobsApi,
+  authenticate,
   toggleSaveJob,
 );
 jobsRouter.delete(
   "/api/jobs/:id/save",
   writeLimiter,
-  authenticateJobsApi,
+  authenticate,
   toggleSaveJob,
 );
 jobsRouter.patch(
   "/api/jobs/:id/status",
   writeLimiter,
-  authenticateJobsApi,
+  authenticate,
   toggleJobStatus,
 );
 jobsRouter.delete(
   "/api/jobs/:id",
   writeLimiter,
-  authenticateJobsApi,
+  authenticate,
   deleteJob,
 );
 
 jobsRouter.post(
   "/api/mabs",
   writeLimiter,
-  authenticateJobsApi,
+  authenticate,
   handleOptionalImageUpload,
   createMabsItem,
 );
 jobsRouter.post(
   "/api/mabs/:id/interest",
   writeLimiter,
-  authenticateJobsApi,
+  authenticate,
   toggleMabsInterest,
 );
 jobsRouter.delete(
   "/api/mabs/:id/interest",
   writeLimiter,
-  authenticateJobsApi,
+  authenticate,
   toggleMabsInterest,
 );
 jobsRouter.post(
   "/api/mabs/:id/offer",
   writeLimiter,
-  authenticateJobsApi,
+  authenticate,
   submitMabsOffer,
 );
 jobsRouter.patch(
   "/api/mabs/:id/offers/:offerId",
   writeLimiter,
-  authenticateJobsApi,
+  authenticate,
   updateMabsOfferStatus,
 );
 jobsRouter.patch(
   "/api/mabs/:id/status",
   writeLimiter,
-  authenticateJobsApi,
+  authenticate,
   toggleMabsStatus,
 );
 jobsRouter.delete(
   "/api/mabs/:id",
   writeLimiter,
-  authenticateJobsApi,
+  authenticate,
   deleteMabsItem,
 );
 

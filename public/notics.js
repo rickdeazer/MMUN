@@ -284,10 +284,10 @@ const Notics = (() => {
     state.settings = storedSettings ? { ...DEFAULT_SETTINGS, ...storedSettings } : { ...DEFAULT_SETTINGS };
 
     const storedItems = _readJson(keys.items, null);
-    if (Array.isArray(storedItems) && storedItems.length) {
-      state.items = storedItems;
+    if (Array.isArray(storedItems)) {
+      state.items = storedItems.filter((x) => _isObjectId(x?.id));
     } else {
-      state.items = SEED_NOTICS.map((x) => ({ ...x, buttons: [...x.buttons] }));
+      state.items = [];
     }
   }
 
@@ -309,13 +309,9 @@ const Notics = (() => {
         _saveSettingsLocal();
       }
       if (Array.isArray(data?.items)) {
-        if (data.items.length > 0) {
-          state.hasServerItems = true;
-          state.items = data.items;
-          _saveItems();
-        } else if (!state.hasServerItems && !state.items.length) {
-          state.items = SEED_NOTICS.map((x) => ({ ...x, buttons: [...x.buttons] }));
-        }
+        state.hasServerItems = true;
+        state.items = data.items;
+        _saveItems();
       }
       _syncNavAndViews();
     } catch (err) {
@@ -413,27 +409,21 @@ const Notics = (() => {
   }
 
   function _syncNavAndViews() {
+    if (state.activeSection !== "all" && state.activeSection !== "unread") {
+      state.activeSection = "all";
+    }
+
     document.querySelectorAll("[data-notics-section]").forEach((btn) => {
       btn.classList.toggle("is-active", btn.dataset.noticsSection === state.activeSection);
     });
 
-    const markBtn = document.getElementById("noticsMarkReadBtn");
-    if (markBtn) {
-      markBtn.style.display = state.activeSection === "settings" ? "none" : "";
-    }
-
     const feedView = document.getElementById("noticsFeedView");
     const settingsView = document.getElementById("noticsSettingsView");
-    if (feedView) feedView.classList.toggle("is-visible", state.activeSection !== "settings");
-    if (settingsView) settingsView.classList.toggle("is-visible", state.activeSection === "settings");
+    if (feedView) feedView.classList.add("is-visible");
+    if (settingsView) settingsView.classList.remove("is-visible");
 
     _syncUnreadCount();
-
-    if (state.activeSection === "settings") {
-      _syncSettingsForm();
-    } else {
-      _renderFeed();
-    }
+    _renderFeed();
   }
 
   function _renderInlineDetail() {
@@ -599,10 +589,6 @@ const Notics = (() => {
     let pool = state.items;
     if (state.activeSection === "unread") {
       pool = state.items.filter((i) => i.unread);
-    } else if (state.activeSection === "social") {
-      pool = state.items.filter((i) => i.group === "social");
-    } else if (state.activeSection === "activity") {
-      pool = state.items.filter((i) => i.group === "activity");
     }
 
     if (!pool.length) {
@@ -649,7 +635,7 @@ const Notics = (() => {
                   aria-expanded="${isExpanded ? "true" : "false"}"
                   aria-label="${isExpanded ? "Collapse details" : "Expand details"}"
                   title="${isExpanded ? "Hide details" : "Show more"}"
-                >▾</button>
+                ><span class="notic-expand-chevron" aria-hidden="true">▾</span></button>
               </div>
             </div>
 
@@ -913,6 +899,28 @@ const Notics = (() => {
       return;
     }
 
+    if (action === "open-tmt" || action === "visit") {
+      if (_isObjectId(id)) {
+        _apiJson(`/api/notics/${encodeURIComponent(id)}/action`, {
+          method: "POST",
+          body: { action },
+        }).catch(() => {});
+      }
+      _saveItems();
+      _syncUnreadCount();
+      const rawUrl = String(item.targetUrl || "").trim();
+      const safePath =
+        rawUrl.startsWith("/") && !rawUrl.startsWith("//")
+          ? rawUrl
+          : action === "open-tmt"
+            ? item.targetId
+              ? `/tmt/${encodeURIComponent(item.targetId)}`
+              : "/tmt"
+            : "/jobs";
+      window.location.href = safePath;
+      return;
+    }
+
     if (action === "visit-arena" && _isObjectId(item.targetId)) {
       if (_isObjectId(id)) {
         _apiJson(`/api/notics/${encodeURIComponent(id)}/action`, {
@@ -1029,7 +1037,7 @@ const Notics = (() => {
     root.addEventListener("click", async (e) => {
       const navBtn = e.target.closest("[data-notics-section]");
       if (navBtn) {
-        state.activeSection = navBtn.dataset.noticsSection;
+        state.activeSection = navBtn.dataset.noticsSection === "unread" ? "unread" : "all";
         _syncNavAndViews();
         return;
       }
@@ -2424,6 +2432,9 @@ const Nounces = (() => {
     expandedDetailIds: new Set(),
     draftImageDataUrl: "",
     selectedFile: null,
+    composerPriority: "Normal",
+    moreDetailsOpen: false,
+    imagePanelOpen: false,
     zoomedTimetableId: null,
     isPublishing: false,
     initialized: false,
@@ -2883,54 +2894,96 @@ const Nounces = (() => {
   /* ── Dynamic Adaptive Composer ── */
   const TYPE_CONFIG = {
     class: {
-      titleLabel: "Title *",
-      titlePlaceholder: "Unit & class title...",
+      titlePlaceholder: "Title (optional) — e.g. COM 312...",
       imageLabel: "Image (optional)",
       imageHint: "Optional attachment",
       publishLabel: "Post",
     },
     cat: {
-      titleLabel: "CAT Title *",
-      titlePlaceholder: "Unit & CAT title...",
+      titlePlaceholder: "Title (optional) — e.g. CAT II...",
       imageLabel: "Image (optional)",
       imageHint: "Optional attachment",
       publishLabel: "Post CAT",
     },
     exam: {
-      titleLabel: "EXAM Title *",
-      titlePlaceholder: "Unit & exam title...",
+      titlePlaceholder: "Title (optional) — e.g. Final Exam...",
       imageLabel: "Image (optional)",
       imageHint: "Optional attachment",
       publishLabel: "Post EXAM",
     },
     assignment: {
-      titleLabel: "Assignment Title *",
-      titlePlaceholder: "Task or unit title...",
+      titlePlaceholder: "Title (optional) — e.g. Lab 4...",
       imageLabel: "Image (optional)",
       imageHint: "Optional attachment",
-      publishLabel: "Post Assignment",
+      publishLabel: "Post",
     },
     reminder: {
-      titleLabel: "Reminder *",
-      titlePlaceholder: "Short headline...",
+      titlePlaceholder: "Title (optional)...",
       imageLabel: "Image (optional)",
       imageHint: "Optional attachment",
-      publishLabel: "Post Reminder",
+      publishLabel: "Post",
     },
     timetable: {
-      titleLabel: "Timetable Title *",
-      titlePlaceholder: "e.g. CS Week 9 Timetable",
+      titlePlaceholder: "Timetable title (optional)...",
       imageLabel: "Timetable Image *",
       imageHint: "Required image",
       publishLabel: "Post Timetable",
     },
   };
 
+  function _syncPriorityButtons(priorityVal = state.composerPriority) {
+    const clean = ["Normal", "Important", "Urgent"].includes(priorityVal) ? priorityVal : "Normal";
+    state.composerPriority = clean;
+    const hiddenInput = document.getElementById("nouncePriorityInput");
+    if (hiddenInput) hiddenInput.value = clean;
+    document.querySelectorAll("#nouncePriorityGroup .nounce-priority-btn").forEach((btn) => {
+      btn.classList.toggle("is-active", btn.dataset.priorityVal === clean);
+    });
+  }
+
+  function _syncComposerExtrasVisibility(type = document.getElementById("nounceTypeSelect")?.value || "class") {
+    const isTimetable = type === "timetable";
+    const toolsRow = document.querySelector("#nounceDynamicFields .nounce-composer-tools");
+    const morePanel = document.getElementById("nounceMoreDetailsPanel");
+    const moreBtn = document.getElementById("nounceMoreDetailsBtn");
+    const moreLabel = document.getElementById("nounceMoreDetailsLabel");
+    const uploadSec = document.getElementById("nounceUploadSection");
+    const imgBtn = document.getElementById("nounceQuickImageBtn");
+    const hasImage = Boolean(state.selectedFile || state.draftImageDataUrl);
+
+    if (toolsRow) toolsRow.classList.toggle("hidden", isTimetable);
+
+    if (morePanel) {
+      morePanel.classList.toggle("hidden", isTimetable || !state.moreDetailsOpen);
+    }
+    if (moreBtn) {
+      moreBtn.classList.toggle("is-open", !isTimetable && state.moreDetailsOpen);
+      moreBtn.setAttribute("aria-expanded", !isTimetable && state.moreDetailsOpen ? "true" : "false");
+    }
+    if (moreLabel) {
+      moreLabel.textContent = state.moreDetailsOpen ? "Hide details" : "+ More details";
+    }
+
+    const showUpload = isTimetable || state.imagePanelOpen || hasImage;
+    if (uploadSec) uploadSec.classList.toggle("hidden", !showUpload);
+    if (imgBtn) {
+      imgBtn.classList.toggle("is-open", !isTimetable && showUpload);
+      imgBtn.setAttribute("aria-expanded", !isTimetable && showUpload ? "true" : "false");
+    }
+
+    if (!isTimetable && state.moreDetailsOpen && window.SmartDateTime) {
+      if (typeof window.SmartDateTime.applyDefaults === "function") {
+        window.SmartDateTime.applyDefaults(morePanel);
+      }
+      if (typeof window.SmartDateTime.syncAll === "function") {
+        window.SmartDateTime.syncAll(morePanel);
+      }
+    }
+  }
+
   function _applyComposerType(type) {
     const cfg = TYPE_CONFIG[type] || TYPE_CONFIG.class;
     const dynamicWrap = document.getElementById("nounceDynamicFields");
-    const helperEl = document.getElementById("nounceTypeHelper");
-    const titleLabelEl = document.getElementById("nounceTitleLabel");
     const titleInputEl = document.getElementById("nounceTitleInput");
     const imgLabelEl = document.getElementById("nounceImageLabel");
     const uploadHintEl = document.getElementById("nounceUploadHint");
@@ -2938,8 +2991,6 @@ const Nounces = (() => {
     const feedbackEl = document.getElementById("nounceComposerFeedback");
 
     if (dynamicWrap) dynamicWrap.dataset.postType = type;
-    if (helperEl) helperEl.textContent = cfg.helper;
-    if (titleLabelEl) titleLabelEl.textContent = cfg.titleLabel;
     if (titleInputEl) titleInputEl.placeholder = cfg.titlePlaceholder;
     if (imgLabelEl) imgLabelEl.textContent = cfg.imageLabel;
     if (uploadHintEl) uploadHintEl.textContent = cfg.imageHint;
@@ -2950,6 +3001,9 @@ const Nounces = (() => {
       const types = (sec.dataset.forTypes || "").split(/\s+/).filter(Boolean);
       sec.classList.toggle("hidden", !types.includes(type));
     });
+
+    _syncPriorityButtons(state.composerPriority);
+    _syncComposerExtrasVisibility(type);
 
     if (window.SmartDateTime && typeof window.SmartDateTime.applyDefaults === "function") {
       window.SmartDateTime.applyDefaults(document.getElementById("nounceDynamicFields"));
@@ -2983,6 +3037,8 @@ const Nounces = (() => {
     }
 
     state.selectedFile = file;
+    state.imagePanelOpen = true;
+    _syncComposerExtrasVisibility();
 
     const reader = new FileReader();
     reader.onload = (ev) => {
@@ -3019,6 +3075,9 @@ const Nounces = (() => {
   function _resetComposerForm() {
     const form = document.getElementById("nounceComposerForm");
     if (form) form.reset();
+    state.composerPriority = "Normal";
+    state.moreDetailsOpen = false;
+    state.imagePanelOpen = false;
     _clearComposerImage();
     const feedbackEl = document.getElementById("nounceComposerFeedback");
     if (feedbackEl) feedbackEl.classList.add("hidden");
@@ -3033,51 +3092,42 @@ const Nounces = (() => {
     const type = document.getElementById("nounceTypeSelect")?.value || "class";
     const title = (document.getElementById("nounceTitleInput")?.value || "").trim();
     const body = (document.getElementById("nounceBodyInput")?.value || "").trim();
+    const priority = state.composerPriority || document.getElementById("nouncePriorityInput")?.value || "Normal";
+    const hasImage = Boolean(state.selectedFile || state.draftImageDataUrl);
 
-    if (!title) {
-      _showComposerError(type === "timetable" ? "Please provide a timetable title." : "Please enter a title.");
-      return;
-    }
-
-    let meta = {};
+    let meta = { priority };
 
     if (type === "timetable") {
-      if (!state.selectedFile && !state.draftImageDataUrl) {
+      if (!hasImage) {
         _showComposerError("Please upload the timetable image.");
         return;
       }
     } else {
-      if (!body) {
-        _showComposerError("Please add details and instructions for your readers.");
+      if (!body && !title && !hasImage) {
+        _showComposerError("Please write a description or title to post.");
         return;
       }
-      if (type === "class") {
-        const date = document.getElementById("nounceClassDate")?.value || "";
-        const venue = (document.getElementById("nounceClassVenue")?.value || "").trim();
-        const from = document.getElementById("nounceClassFrom")?.value || "";
-        const to = document.getElementById("nounceClassTo")?.value || "";
-        const lecturer = (document.getElementById("nounceClassLecturer")?.value || "").trim();
-        const cohort = (document.getElementById("nounceClassCohort")?.value || "").trim();
-        if (!date || !venue || !from) {
-          _showComposerError("Class announcements require Date, Venue, and Start Time.");
-          return;
+
+      if (state.moreDetailsOpen) {
+        if (type === "class") {
+          const date = document.getElementById("nounceClassDate")?.value || "";
+          const venue = (document.getElementById("nounceClassVenue")?.value || "").trim();
+          const from = document.getElementById("nounceClassFrom")?.value || "";
+          const to = document.getElementById("nounceClassTo")?.value || "";
+          const lecturer = (document.getElementById("nounceClassLecturer")?.value || "").trim();
+          const cohort = (document.getElementById("nounceClassCohort")?.value || "").trim();
+          meta = { priority, date, venue, from, to, lecturer, cohort };
+        } else if (type === "cat" || type === "exam") {
+          const date = document.getElementById("nounceCatDate")?.value || "";
+          const time = document.getElementById("nounceCatTime")?.value || "";
+          const venue = (document.getElementById("nounceCatVenue")?.value || "").trim();
+          const duration = (document.getElementById("nounceCatDuration")?.value || "").trim();
+          meta = { priority, date, time, venue, duration };
+        } else if (type === "reminder" || type === "assignment") {
+          const deadline = document.getElementById("nounceRemDeadline")?.value || "";
+          const target = (document.getElementById("nounceRemTarget")?.value || "").trim();
+          meta = { priority, deadline, target };
         }
-        meta = { date, venue, from, to, lecturer, cohort };
-      } else if (type === "cat" || type === "exam") {
-        const date = document.getElementById("nounceCatDate")?.value || "";
-        const time = document.getElementById("nounceCatTime")?.value || "";
-        const venue = (document.getElementById("nounceCatVenue")?.value || "").trim();
-        const duration = (document.getElementById("nounceCatDuration")?.value || "").trim();
-        if (!date || !time || !venue) {
-          _showComposerError(`${type.toUpperCase()} notices require Date, Start Time, and Exam Venue.`);
-          return;
-        }
-        meta = { date, time, venue, duration };
-      } else if (type === "reminder" || type === "assignment") {
-        const deadline = document.getElementById("nounceRemDeadline")?.value || "";
-        const priority = document.getElementById("nounceRemPriority")?.value || "Normal";
-        const target = (document.getElementById("nounceRemTarget")?.value || "").trim();
-        meta = { deadline, priority, target };
       }
     }
 
@@ -3155,29 +3205,36 @@ const Nounces = (() => {
   /* ── Rendering Cards & Timetables ── */
   function _buildFactRail(item) {
     const facts = [];
+    const priority = String(item.meta?.priority || "").trim();
+    const hasHighPriority = priority === "Urgent" || priority === "Important";
+
     if (item.type === "class") {
-      facts.push({ label: "DATE", val: _formatDateShort(item.meta?.date) });
+      if (item.meta?.date) facts.push({ label: "DATE", val: _formatDateShort(item.meta.date) });
       const span = [
-        _formatTime12(item.meta?.from),
+        item.meta?.from ? _formatTime12(item.meta.from) : "",
         item.meta?.to ? _formatTime12(item.meta.to) : "",
       ]
         .filter(Boolean)
         .join(" – ");
-      facts.push({ label: "TIME", val: span || "TBD" });
-      facts.push({ label: "VENUE", val: item.meta?.venue || "TBD" });
+      if (span) facts.push({ label: "TIME", val: span });
+      if (item.meta?.venue) facts.push({ label: "VENUE", val: item.meta.venue });
       if (item.meta?.lecturer) facts.push({ label: "BY", val: item.meta.lecturer });
       if (item.meta?.cohort) facts.push({ label: "GROUP", val: item.meta.cohort });
     } else if (item.type === "cat" || item.type === "exam") {
-      facts.push({ label: "ASSESSMENT", val: item.type === "exam" ? "EXAM Notice" : "CAT Notice" });
-      facts.push({ label: "DATE", val: _formatDateShort(item.meta?.date) });
-      facts.push({ label: "STARTS", val: _formatTime12(item.meta?.time) || "TBD" });
-      facts.push({ label: "ROOM", val: item.meta?.venue || "TBD" });
+      if (item.meta?.date) facts.push({ label: "DATE", val: _formatDateShort(item.meta.date) });
+      if (item.meta?.time) facts.push({ label: "STARTS", val: _formatTime12(item.meta.time) });
+      if (item.meta?.venue) facts.push({ label: "ROOM", val: item.meta.venue });
       if (item.meta?.duration) facts.push({ label: "DURATION", val: item.meta.duration });
     } else {
-      facts.push({ label: "PRIORITY", val: item.meta?.priority || "Normal" });
-      facts.push({ label: "DEADLINE", val: _formatDeadline(item.meta?.deadline) });
+      if (item.meta?.deadline) facts.push({ label: "DEADLINE", val: _formatDeadline(item.meta.deadline) });
       if (item.meta?.target) facts.push({ label: "FOR", val: item.meta.target });
     }
+
+    if (hasHighPriority && (facts.length > 0 || priority === "Urgent" || priority === "Important")) {
+      facts.unshift({ label: "PRIORITY", val: priority });
+    }
+
+    if (!facts.length) return "";
 
     return facts
       .map(
@@ -3202,51 +3259,66 @@ const Nounces = (() => {
   function _renderFeed() {
     const bannerEl = document.getElementById("nounceFeedBanner");
     const listEl = document.getElementById("nouncesFeedList");
-    if (!bannerEl || !listEl) return;
+    if (!listEl) return;
 
     const nonTimetables = state.items.filter((item) => item.type !== "timetable");
-    let pool = nonTimetables;
+    let basePool = nonTimetables;
 
     if (state.activeSection === "saved") {
-      pool = nonTimetables.filter((i) => state.savedIds.has(i.id));
+      basePool = nonTimetables.filter((i) => state.savedIds.has(i.id));
     } else if (state.activeSection === "kept") {
-      pool = nonTimetables.filter((i) => state.keptIds.has(i.id));
-    }
-
-    if (state.categoryFilter !== "all") {
-      pool = pool.filter((i) => i.type === state.categoryFilter);
+      basePool = nonTimetables.filter((i) => state.keptIds.has(i.id));
     }
 
     const q = state.searchQuery.trim().toLowerCase();
     if (q) {
-      pool = pool.filter((i) => {
-        const hay = `${i.title} ${i.body} ${i.authorUsername} ${i.announcerId} ${JSON.stringify(i.meta || {})}`.toLowerCase();
+      basePool = basePool.filter((i) => {
+        const hay = `${i.title} ${i.body} ${i.authorUsername} ${JSON.stringify(i.meta || {})}`.toLowerCase();
         return hay.includes(q);
       });
     }
 
-    const titles = {
-      announcements: "Campus Announcements",
-      saved: "Saved Announcements",
-      kept: "Kept Reference Notices",
+    const catCounts = {
+      all: basePool.length,
+      class: 0,
+      cat: 0,
+      exam: 0,
+      assignment: 0,
+      reminder: 0,
     };
+    for (const item of basePool) {
+      if (Object.prototype.hasOwnProperty.call(catCounts, item.type)) {
+        catCounts[item.type] += 1;
+      }
+    }
+    document.querySelectorAll("#nounceCategoryChips [data-cat-count]").forEach((el) => {
+      const key = el.dataset.catCount;
+      const n = catCounts[key] || 0;
+      el.textContent = n > 0 ? String(n) : "";
+      el.classList.toggle("is-zero", n === 0);
+    });
 
-    bannerEl.innerHTML = `
-      <h3 class="nounce-banner-title">${titles[state.activeSection] || "Announcements"}</h3>
-      <span class="nounce-banner-meta">${pool.length} ${pool.length === 1 ? "notice" : "notices"} · ${state.subscriptions.length} subscribed</span>
-    `;
+    const pool =
+      state.categoryFilter === "all"
+        ? basePool
+        : basePool.filter((i) => i.type === state.categoryFilter);
+
+    if (bannerEl) {
+      bannerEl.classList.add("hidden");
+      bannerEl.innerHTML = "";
+    }
 
     if (!pool.length) {
       const emptyCopy =
         state.activeSection === "saved"
-          ? "You have not saved any announcements yet. Tap Save on any notice to bookmark it here."
+          ? "You have not saved any announcements yet."
           : state.activeSection === "kept"
-          ? "You have not kept any announcements yet. Tap Keep on important classes, CATs, or deadlines."
-          : "No announcements matched your current search or category filter.";
+          ? "You have not kept any announcements yet."
+          : "No announcements matched your filter.";
       listEl.innerHTML = `
         <div class="nounce-empty-state">
           <div style="font-weight:700;color:var(--n-ink);">Nothing here yet</div>
-          <div style="font-size:0.86rem;max-width:360px;">${_esc(emptyCopy)}</div>
+          <div style="font-size:0.84rem;max-width:340px;">${_esc(emptyCopy)}</div>
         </div>`;
       return;
     }
@@ -3266,10 +3338,34 @@ const Nounces = (() => {
             ? "is-reminder"
             : "";
 
-        const isDetailsOpen = state.expandedDetailIds.has(item.id);
+        const factsHtml = _buildFactRail(item);
+        const hasFacts = Boolean(factsHtml);
+        const isDetailsOpen = hasFacts && state.expandedDetailIds.has(item.id);
         const authorName = String(item.authorUsername || "").trim();
         const authorAttr = authorName ? ` data-profile-user="${_esc(authorName)}"` : "";
         const authorCls = authorName ? " mmun-profile-link" : "";
+        const priority = String(item.meta?.priority || "").trim();
+        const priorityTagHtml =
+          priority === "Urgent"
+            ? `<span class="nounce-priority-tag is-urgent">Urgent</span>`
+            : priority === "Important"
+            ? `<span class="nounce-priority-tag is-important">Important</span>`
+            : "";
+
+        const detailsBtnHtml = hasFacts
+          ? `<button type="button" class="nounce-details-expand-btn" data-toggle-nounce-details="${_esc(item.id)}" aria-expanded="${isDetailsOpen ? "true" : "false"}">
+               <span>${isDetailsOpen ? "Hide" : "Details"}</span>
+               <span class="nounce-expand-chevron" aria-hidden="true">▾</span>
+             </button>`
+          : "";
+
+        const subBtnHtml =
+          !isSelf && !isSub
+            ? `<button type="button" class="nounce-sub-mini-btn" data-toggle-sub="${_esc(item.announcerId)}" data-sub-name="${_esc(item.authorUsername)}">Subscribe</button>`
+            : "";
+
+        const titleText = String(item.title || "").trim();
+        const bodyText = String(item.body || "").trim();
 
         return `
           <article class="nounce-card ${isDetailsOpen ? "is-details-open" : ""}" data-nounce-id="${_esc(item.id)}">
@@ -3279,7 +3375,7 @@ const Nounces = (() => {
                 <div class="nounce-author-info">
                   <div class="nounce-author-line">
                     <span class="nounce-author-name${authorCls}"${authorAttr}>${_esc(item.authorUsername)}</span>
-                    <span class="nounce-author-id">${_esc(item.announcerId)}</span>
+                    ${priorityTagHtml}
                   </div>
                   <div class="nounce-meta-line">
                     <span class="nounce-type-text ${typeMod}">${_esc(_typeLabel(item.type))}</span>
@@ -3287,35 +3383,26 @@ const Nounces = (() => {
                   </div>
                 </div>
               </div>
-              ${
-                isSelf
-                  ? `<span class="nounce-footer-status">Your post</span>`
-                  : `<button type="button" class="nounce-sub-mini-btn ${isSub ? "is-subscribed" : ""}" data-toggle-sub="${_esc(item.announcerId)}" data-sub-name="${_esc(item.authorUsername)}">
-                      ${isSub ? "Subscribed ✓" : "Subscribe"}
-                    </button>`
-              }
+              <div class="nounce-head-actions">
+                ${detailsBtnHtml}
+                ${subBtnHtml}
+              </div>
             </header>
 
-            <button type="button" class="nounce-details-expand-btn" data-toggle-nounce-details="${_esc(item.id)}" aria-expanded="${isDetailsOpen ? "true" : "false"}">
-              <span>${isDetailsOpen ? "Hide details" : "Details"}</span>
-              <span class="nounce-expand-chevron" aria-hidden="true">▾</span>
-            </button>
-
             <div class="nounce-card-split">
-              <aside class="nounce-fact-rail">${_buildFactRail(item)}</aside>
+              ${hasFacts ? `<aside class="nounce-fact-rail">${factsHtml}</aside>` : ""}
               <div class="nounce-card-main">
-                <h4 class="nounce-card-title">${_esc(item.title)}</h4>
-                <p class="nounce-card-body">${_esc(item.body)}</p>
+                ${titleText ? `<h4 class="nounce-card-title">${_esc(titleText)}</h4>` : ""}
+                ${bodyText ? `<p class="nounce-card-body">${_esc(bodyText)}</p>` : ""}
                 ${
                   item.image
-                    ? `<img class="nounce-card-poster" src="${_esc(item.image)}" alt="${_esc(item.title)}" loading="lazy">`
+                    ? `<img class="nounce-card-poster" src="${_esc(item.image)}" alt="${_esc(titleText || "Announcement image")}" loading="lazy">`
                     : ""
                 }
               </div>
             </div>
 
             <footer class="nounce-card-footer">
-              <span class="nounce-footer-status">${isKept ? "Kept for quick access" : isSaved ? "Bookmarked" : item.categoryTag || "Live notice"}</span>
               <div class="nounce-footer-actions">
                 <button type="button" class="nounce-action-btn ${isSaved ? "is-saved" : ""}" data-toggle-save="${_esc(item.id)}">
                   ${isSaved ? "Saved ✓" : "Save"}
@@ -3339,7 +3426,7 @@ const Nounces = (() => {
     const headerEl = document.getElementById("nounceTimetablesHeader");
     const zoomEl = document.getElementById("nounceTimetableZoomStage");
     const listEl = document.getElementById("nouncesTimetablesList");
-    if (!headerEl || !zoomEl || !listEl) return;
+    if (!zoomEl || !listEl) return;
 
     const q = state.searchQuery.trim().toLowerCase();
     const seenTtIds = new Set();
@@ -3348,13 +3435,13 @@ const Nounces = (() => {
       if (!item.id || seenTtIds.has(item.id)) return false;
       seenTtIds.add(item.id);
       if (!q) return true;
-      return `${item.title} ${item.authorUsername} ${item.announcerId}`.toLowerCase().includes(q);
+      return `${item.title} ${item.authorUsername}`.toLowerCase().includes(q);
     });
 
-    headerEl.innerHTML = `
-      <h3 class="nounce-banner-title">Academic &amp; Exam Timetables</h3>
-      <span class="nounce-banner-meta">${timetables.length} ${timetables.length === 1 ? "schedule" : "schedules"} · Tap any timetable to expand</span>
-    `;
+    if (headerEl) {
+      headerEl.classList.add("hidden");
+      headerEl.innerHTML = "";
+    }
 
     const zoomedItem = state.zoomedTimetableId
       ? timetables.find((t) => t.id === state.zoomedTimetableId)
@@ -3369,7 +3456,7 @@ const Nounces = (() => {
         <div class="nounce-zoom-bar">
           <div>
             <strong style="font-size:0.95rem;color:var(--n-ink);">${_esc(zoomedItem.title)}</strong>
-            <div style="font-size:0.76rem;color:var(--n-muted);">Published by <span class="${zCls.trim()}"${zAttr}>${_esc(zoomedItem.authorUsername)}</span> (${_esc(zoomedItem.announcerId)}) · ${_esc(zoomedItem.createdLabel)}</div>
+            <div style="font-size:0.76rem;color:var(--n-muted);"><span class="${zCls.trim()}"${zAttr}>${_esc(zoomedItem.authorUsername)}</span> · ${_esc(zoomedItem.createdLabel)}</div>
           </div>
           <button type="button" class="nounce-inline-close" data-close-tt-zoom aria-label="Close expanded timetable">✕</button>
         </div>
@@ -3412,7 +3499,7 @@ const Nounces = (() => {
           <div class="nounce-timetable-info">
             <div style="min-width:0;">
               <h4 class="nounce-timetable-title">${_esc(t.title)}</h4>
-              <div class="nounce-meta-line"><span class="${tCls.trim()}"${tAttr}>${_esc(t.authorUsername)}</span> · <span class="nounce-author-id">${_esc(t.announcerId)}</span> · ${_esc(t.createdLabel)}</div>
+              <div class="nounce-meta-line"><span class="${tCls.trim()}"${tAttr}>${_esc(t.authorUsername)}</span> · ${_esc(t.createdLabel)}</div>
             </div>
             <button type="button" class="nounce-ghost-btn" data-zoom-tt="${_esc(t.id)}">
               Expand
@@ -3523,11 +3610,37 @@ const Nounces = (() => {
         return;
       }
 
-      if (e.target.closest("#nounceClearSearch")) {
+      if (e.target.closest("#nounceSearchToggleBtn")) {
+        const wrap = document.getElementById("nounceSearchWrap");
+        const toggleBtn = document.getElementById("nounceSearchToggleBtn");
         const searchEl = document.getElementById("nounceSearchInput");
+        const clearEl = document.getElementById("nounceClearSearch");
+        if (wrap && searchEl) {
+          const isOpen = wrap.classList.contains("is-expanded");
+          if (isOpen && !searchEl.value.trim()) {
+            wrap.classList.remove("is-expanded");
+            if (toggleBtn) toggleBtn.setAttribute("aria-expanded", "false");
+            if (clearEl) clearEl.classList.add("hidden");
+          } else {
+            wrap.classList.add("is-expanded");
+            if (toggleBtn) toggleBtn.setAttribute("aria-expanded", "true");
+            if (clearEl) clearEl.classList.remove("hidden");
+            setTimeout(() => searchEl.focus(), 40);
+          }
+        }
+        return;
+      }
+
+      if (e.target.closest("#nounceClearSearch")) {
+        const wrap = document.getElementById("nounceSearchWrap");
+        const toggleBtn = document.getElementById("nounceSearchToggleBtn");
+        const searchEl = document.getElementById("nounceSearchInput");
+        const clearEl = document.getElementById("nounceClearSearch");
         if (searchEl) searchEl.value = "";
         state.searchQuery = "";
-        e.target.closest("#nounceClearSearch").classList.add("hidden");
+        if (wrap) wrap.classList.remove("is-expanded");
+        if (toggleBtn) toggleBtn.setAttribute("aria-expanded", "false");
+        if (clearEl) clearEl.classList.add("hidden");
         _syncToolbarAndViews();
         return;
       }
@@ -3568,6 +3681,29 @@ const Nounces = (() => {
       if (e.target.closest("#nounceRemoveImageBtn")) {
         e.stopPropagation();
         _clearComposerImage();
+        _syncComposerExtrasVisibility();
+        return;
+      }
+
+      if (e.target.closest("#nounceMoreDetailsBtn")) {
+        state.moreDetailsOpen = !state.moreDetailsOpen;
+        _syncComposerExtrasVisibility();
+        return;
+      }
+
+      if (e.target.closest("#nounceQuickImageBtn")) {
+        state.imagePanelOpen = !state.imagePanelOpen;
+        _syncComposerExtrasVisibility();
+        if (state.imagePanelOpen && !state.selectedFile && !state.draftImageDataUrl) {
+          const fileInput = document.getElementById("nounceImageInput");
+          if (fileInput) fileInput.click();
+        }
+        return;
+      }
+
+      const prioBtn = e.target.closest("#nouncePriorityGroup [data-priority-val]");
+      if (prioBtn) {
+        _syncPriorityButtons(prioBtn.dataset.priorityVal);
         return;
       }
 
@@ -3601,7 +3737,7 @@ const Nounces = (() => {
           card.classList.toggle("is-details-open", willOpen);
           detailsBtn.setAttribute("aria-expanded", willOpen ? "true" : "false");
           const lbl = detailsBtn.querySelector("span:first-child");
-          if (lbl) lbl.textContent = willOpen ? "Hide details" : "Details";
+          if (lbl) lbl.textContent = willOpen ? "Hide" : "Details";
         }
         return;
       }
@@ -3644,17 +3780,40 @@ const Nounces = (() => {
       }
     });
 
+    const searchWrap = document.getElementById("nounceSearchWrap");
+    const searchToggle = document.getElementById("nounceSearchToggleBtn");
     const searchInput = document.getElementById("nounceSearchInput");
     const clearBtn = document.getElementById("nounceClearSearch");
     if (searchInput) {
       searchInput.addEventListener("input", () => {
         state.searchQuery = searchInput.value;
-        if (clearBtn) clearBtn.classList.toggle("hidden", !searchInput.value.trim());
+        if (searchWrap) searchWrap.classList.add("is-expanded");
+        if (clearBtn) clearBtn.classList.remove("hidden");
         if (state.activeSection === "timetables") {
           _renderTimetables();
         } else {
           _renderFeed();
         }
+      });
+      searchInput.addEventListener("keydown", (ev) => {
+        if (ev.key === "Escape") {
+          searchInput.value = "";
+          state.searchQuery = "";
+          if (searchWrap) searchWrap.classList.remove("is-expanded");
+          if (searchToggle) searchToggle.setAttribute("aria-expanded", "false");
+          if (clearBtn) clearBtn.classList.add("hidden");
+          searchInput.blur();
+          _syncToolbarAndViews();
+        }
+      });
+      searchInput.addEventListener("blur", () => {
+        setTimeout(() => {
+          if (!searchInput.value.trim() && document.activeElement !== searchInput) {
+            if (searchWrap) searchWrap.classList.remove("is-expanded");
+            if (searchToggle) searchToggle.setAttribute("aria-expanded", "false");
+            if (clearBtn) clearBtn.classList.add("hidden");
+          }
+        }, 160);
       });
       if (window.MMUNSearchSuggest) {
         window.MMUNSearchSuggest.attach({
@@ -3664,7 +3823,7 @@ const Nounces = (() => {
             state.items.forEach((i) => {
               if (i.title) list.push({ label: i.title, value: i.title, meta: _typeLabel(i.type), icon: "campaign" });
               if (i.meta?.venue) list.push({ label: i.meta.venue, value: i.meta.venue, meta: "Venue", icon: "location_on" });
-              if (i.authorUsername) list.push({ label: i.authorUsername, value: i.authorUsername, meta: i.announcerId || "Announcer", icon: "person" });
+              if (i.authorUsername) list.push({ label: i.authorUsername, value: i.authorUsername, meta: "Announcer", icon: "person" });
             });
             ["CAT", "EXAM", "Lecture Hall", "Timetable"].forEach((kw) => {
               list.push({ label: kw, value: kw, meta: "Filter", icon: "tag" });
@@ -3673,7 +3832,8 @@ const Nounces = (() => {
           },
           onSelect: (item) => {
             state.searchQuery = item.value;
-            if (clearBtn) clearBtn.classList.toggle("hidden", !item.value.trim());
+            if (searchWrap) searchWrap.classList.add("is-expanded");
+            if (clearBtn) clearBtn.classList.remove("hidden");
             if (state.activeSection === "timetables") _renderTimetables();
             else _renderFeed();
           },

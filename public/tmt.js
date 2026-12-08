@@ -12,6 +12,7 @@
     selectedPostImage: "",
     expandedReqPostId: null,
     expandedDetailIds: new Set(),
+    deepLinkPostId: "",
     submitting: false,
     user: {
       username: "",
@@ -651,6 +652,50 @@
     els.feed.innerHTML = list.map(renderCard).join("");
   }
 
+  function getInitialDeepLinkPostId() {
+    const pathMatch = String(window.location.pathname || "").match(/^\/tmt\/([a-fA-F0-9]{24})\/?$/);
+    if (pathMatch) return pathMatch[1];
+    try {
+      const param = new URLSearchParams(window.location.search).get("post") || "";
+      if (/^[a-fA-F0-9]{24}$/.test(param.trim())) return param.trim();
+    } catch {
+      // ignore invalid URL
+    }
+    return "";
+  }
+
+  function focusDeepLinkedPost() {
+    const targetId = state.deepLinkPostId;
+    if (!targetId) return;
+    state.deepLinkPostId = "";
+
+    const found = state.posts.find((p) => p.id === targetId);
+    if (!found) {
+      showToast("This trip post has expired or closed.");
+      return;
+    }
+
+    if (found.mode && found.mode !== state.activeMode) {
+      state.activeMode = found.mode;
+      syncModeTabs();
+    }
+    state.expandedDetailIds.add(targetId);
+    renderFeed();
+
+    requestAnimationFrame(() => {
+      const card = els.feed?.querySelector(`[data-post-id="${CSS.escape(targetId)}"]`);
+      if (card) {
+        card.scrollIntoView({ behavior: "smooth", block: "center" });
+        card.style.outline = "2px solid #8b5cf6";
+        card.style.outlineOffset = "3px";
+        setTimeout(() => {
+          card.style.outline = "";
+          card.style.outlineOffset = "";
+        }, 3200);
+      }
+    });
+  }
+
   async function loadState() {
     try {
       const res = await fetch("/api/tmt/state");
@@ -664,6 +709,7 @@
       state.posts = Array.isArray(data.posts) ? data.posts : [];
       renderImageChooser();
       renderFeed();
+      focusDeepLinkedPost();
     } catch (err) {
       console.error("[tmt] load error:", err);
     }
@@ -915,6 +961,7 @@
   }
 
   function init() {
+    state.deepLinkPostId = getInitialDeepLinkPostId();
     initTheme();
     syncModeTabs();
     wireEvents();

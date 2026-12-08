@@ -2335,7 +2335,19 @@
     _loadState();
     _syncItemComposerIntent();
     _wireEvents();
-    switchTab("jobs");
+    let initialTab = "jobs";
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const qTab = String(params.get("tab") || "").trim().toLowerCase();
+      if (qTab === "mabs" || qTab === "marketplace" || params.has("mabs")) {
+        initialTab = "marketplace";
+      } else if (qTab === "applications" || qTab === "my-applications") {
+        initialTab = "my-applications";
+      }
+    } catch {
+      initialTab = "jobs";
+    }
+    switchTab(initialTab);
     switchSubTab("sub-listings");
     _refreshFromServer();
   }

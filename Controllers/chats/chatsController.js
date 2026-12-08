@@ -1,0 +1,616 @@
+import mongoose from "mongoose";
+import fs from "fs";
+import {
+  CallHistory,
+  Messages,
+  interests,
+  userModel,
+} from "../../models/models.js";
+import { imagekit } from "../../multer.js";
+import {
+  getUserPushTokens,
+  sendPushNotification,
+} from "../pushNotificationService.js";
+import {
+  getNotifierIo,
+  notifyDirectMessageNotic,
+} from "../announcements/catchyNotifier.js";
+import {
+  issueData,
+  markAsRead,
+  obtainHistory,
+} from "../../middlewares/giver.js";
+
+export const activeCalls = new Map();
+export const CALL_SESSION_TTL_MS = 3 * 60 * 1000;
+
+setInterval(() => {
+  const now = Date.now();
+  for (const [roomKey, call] of activeCalls.entries()) {
+    if (!call || now - call.createdAt > CALL_SESSION_TTL_MS) {
+      activeCalls.delete(roomKey);
+    }
+  }
+}, 60 * 1000).unref?.();
+
+export const normalizeUsername = (value = "") => String(value).trim();
+
+export const getUserRoom = (username = "") =>
+  `user:${normalizeUsername(username).toLowerCase()}`;
+
+export const getPrivateRoom = (userA = "", userB = "") =>
+  [normalizeUsername(userA), normalizeUsername(userB)]
+    .filter(Boolean)
+    .map((name) => name.toLowerCase())
+    .sort((a, b) => a.localeCompare(b))
+    .join("--");
+
+export function getPublicBaseUrl() {
+  const raw = String(process.env.PRODUCTION_URL || "")
+    .trim()
+    .replace(/^https?:\/\//i, "")
+    .replace(/\/$/, "");
+  return raw ? `https://${raw}` : "";
+}
+
+export function getCallHistoryDurationSeconds(answeredAt) {
+  if (!answeredAt) return 0;
+  return Math.max(1, Math.round((Date.now() - Number(answeredAt)) / 1000));
+}
+
+export function getTargetTargetsForRoom(normalizedRoom, ...usernames) {
+  const io = getNotifierIo();
+  if (!io) return null;
+  let emitter = io.to(normalizedRoom);
+  for (const name of usernames) {
+    const clean = normalizeUsername(name);
+    if (clean) emitter = emitter.to(getUserRoom(clean));
+  }
+  return emitter;
+}
+
+export async function areUsersInterested(userA, userB) {
+  const a = normalizeUsername(userA);
+  const b = normalizeUsername(userB);
+  if (!a || !b || a.toLowerCase() === b.toLowerCase()) return false;
+  const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const rxA = new RegExp(`^${esc(a)}$`, "i");
+  const rxB = new RegExp(`^${esc(b)}$`, "i");
+  const doc = await interests
+    .findOne({
+      status: "interested",
+      $or: [
+        { from: rxA, to: rxB },
+        { from: rxB, to: rxA },
+      ],
+    })
+    .lean();
+  return Boolean(doc);
+}
+
+export function sanitizeReplyTo(raw) {
+  if (!raw || typeof raw !== "object") return null;
+  const messageId = String(raw.messageId || raw._id || "").trim();
+  const from = normalizeUsername(raw.from);
+  const type = ["text", "image", "form"].includes(raw.type) ? raw.type : "text";
+  const text = String(raw.text || "").trim().slice(0, 220);
+  if (!messageId && !text) return null;
+  return { messageId, from, text, type };
+}
+
+export function sanitizeFormQuestions(rawQuestions = []) {
+  if (!Array.isArray(rawQuestions)) return [];
+  return rawQuestions
+    .map((q) => {
+      const question = String(q?.question || "").trim();
+      if (!question) return null;
+      const type = ["text", "number", "select"].includes(q?.type) ? q.type : "text";
+      const options = Array.isArray(q?.options)
+        ? q.options.map((o) => String(o || "").trim()).filter(Boolean)
+        : [];
+      const placeholder = String(q?.placeholder || "").trim();
+      const answer = String(q?.answer || "").trim();
+      return { question, type, options, placeholder, answer };
+    })
+    .filter(Boolean);
+}
+
+export function buildFormSummaryText(formTitle, questions, formStatus) {
+  const title = String(formTitle || "Question Form").trim();
+  const count = Array.isArray(questions) ? questions.length : 0;
+  if (formStatus === "answers") {
+    return `✅ Form Answers: ${title} (${count} ${count === 1 ? "answer" : "answers"})`;
+  }
+  return `📋 ${title} (${count} ${count === 1 ? "question" : "questions"})`;
+}
+
+export async function saveAndNotifyFormMessage(payload) {
+  const from = normalizeUsername(payload.from);
+  const to = normalizeUsername(payload.to);
+  const cleanQuestions = sanitizeFormQuestions(payload.questions);
+  if (!from || !to || !cleanQuestions.length) {
+    throw new Error("Form must include a recipient and at least one question");
+  }
+
+  const now = new Date();
+  const time =
+    String(payload.time || "").trim() ||
+    `${now.getHours().toString().padStart(2, "0")}:${now.getMinutes().toString().padStart(2, "0")}`;
+  const formId = String(payload.formId || Date.now());
+  const formStatus = payload.formStatus === "answers" ? "answers" : "questions";
+  const formTitle = String(
+    payload.formTitle || (formStatus === "answers" ? "Form Answers" : "Quick Question"),
+  ).trim();
+  const replyToFormId = payload.replyToFormId
+    ? String(payload.replyToFormId).trim()
+    : null;
+  const replyTo = sanitizeReplyTo(payload.replyTo);
+  const summaryText = buildFormSummaryText(formTitle, cleanQuestions, formStatus);
+
+  const savedDoc = await Messages.create({
+    from,
+    to,
+    text: summaryText,
+    type: "form",
+    formId,
+    formTitle,
+    formStatus,
+    replyToFormId,
+    questions: cleanQuestions,
+    time,
+    ...(replyTo ? { replyTo } : {}),
+  });
+
+  const response = {
+    _id: savedDoc._id.toString(),
+    userid: savedDoc._id.toString(),
+    from,
+    to,
+    text: summaryText,
+    type: "form",
+    msgType: "form",
+    formId,
+    formTitle,
+    formStatus,
+    replyToFormId,
+    questions: cleanQuestions,
+    replyTo: savedDoc.replyTo || null,
+    time,
+    createdAt: savedDoc.createdAt,
+  };
+
+  const io = getNotifierIo();
+  if (io) {
+    io.to(getUserRoom(from)).to(getUserRoom(to)).emit("serverReply", response);
+    io.to(getUserRoom(from)).to(getUserRoom(to)).emit("form-message", response);
+  }
+
+  try {
+    const participants = await userModel
+      .find(
+        { username: { $in: [to, from] } },
+        { username: 1, fcmToken: 1, webFcmTokens: 1, profileLink: 1 },
+      )
+      .lean();
+    const receiver = participants.find((u) => u.username === to);
+    const sender = participants.find((u) => u.username === from);
+    notifyDirectMessageNotic(from, to, "text", summaryText, sender?.profileLink);
+    const receiverTokens = getUserPushTokens(receiver);
+    if (receiverTokens.length) {
+      const appUrl = process.env.PRODUCTION_URL;
+      await sendPushNotification(
+        "msg",
+        receiverTokens,
+        "New Form Message",
+        `${from}: ${summaryText}`,
+        `https://${appUrl}/chats?user=${from}`,
+        true,
+        sender?.profileLink ? [sender.profileLink] : [],
+      );
+    }
+  } catch (notifErr) {
+    console.warn("Failed to send form notification:", notifErr.message);
+  }
+
+  return response;
+}
+
+export function renderChatsPage(req, res) {
+  return res.render("chats", { user: req.user });
+}
+
+export function renderChatspage(req, res) {
+  return res.render("chatspage", { user: req.user });
+}
+
+export function getChatContacts(req, res) {
+  return issueData(req, res);
+}
+
+export function getMainChatUser(req, res) {
+  return res.status(200).json({ userDetails: req.user });
+}
+
+export function markMessagesAsRead(req, res) {
+  return markAsRead(req, res);
+}
+
+export function getChatHistory(req, res) {
+  return obtainHistory(req, res);
+}
+
+export async function uploadChatImage(req, res) {
+  if (!req.file) {
+    return res
+      .status(400)
+      .json({ success: false, message: "No file uploaded" });
+  }
+
+  let fileStream = null;
+  try {
+    fileStream = fs.createReadStream(req.file.path);
+    const result = await imagekit.upload({
+      file: fileStream,
+      fileName: req.file.filename,
+      folder: "/chat-images",
+      useUniqueFileName: true,
+    });
+
+    return res.json({ success: true, url: result.url });
+  } catch (err) {
+    console.error("ImageKit upload error:", err);
+    return res
+      .status(500)
+      .json({ success: false, message: err.message || "Upload failed" });
+  } finally {
+    fileStream?.destroy();
+    if (req.file?.path) {
+      await fs.promises.unlink(req.file.path).catch(() => {});
+    }
+  }
+}
+
+export async function saveFormMessage(req, res) {
+  try {
+    const from = normalizeUsername(req.user?.username);
+    const to = normalizeUsername(req.body?.to);
+    if (!from || !to) {
+      return res.status(400).json({ success: false, message: "Missing recipient" });
+    }
+    const allowed = await areUsersInterested(from, to);
+    if (!allowed) {
+      return res.status(403).json({
+        success: false,
+        message: "Messaging is only allowed when interest status is interested.",
+      });
+    }
+    const response = await saveAndNotifyFormMessage({
+      ...req.body,
+      from,
+      to,
+    });
+    return res.json({ success: true, message: response });
+  } catch (err) {
+    console.error("saveFormMessage error:", err);
+    return res
+      .status(400)
+      .json({ success: false, message: err.message || "Failed to save form" });
+  }
+}
+
+export async function editMessage(req, res) {
+  try {
+    const id = String(req.params.id || "").trim();
+    if (!mongoose.isValidObjectId(id)) {
+      return res.status(400).json({ success: false, message: "Invalid message id" });
+    }
+
+    const msg = await Messages.findById(id);
+    if (!msg) {
+      return res.status(404).json({ success: false, message: "Message not found" });
+    }
+
+    const actor = normalizeUsername(req.user?.username);
+    if (normalizeUsername(msg.from) !== actor) {
+      return res
+        .status(403)
+        .json({ success: false, message: "You can only edit your own messages" });
+    }
+
+    if (msg.type === "form") {
+      const nextQuestions = sanitizeFormQuestions(req.body?.questions);
+      if (!nextQuestions.length) {
+        return res.status(400).json({
+          success: false,
+          message: "Form must contain at least one question",
+        });
+      }
+      const nextTitle =
+        typeof req.body?.formTitle === "string" && req.body.formTitle.trim()
+          ? req.body.formTitle.trim()
+          : msg.formTitle || "Quick Question";
+      msg.formTitle = nextTitle;
+      msg.questions = nextQuestions;
+      msg.text = buildFormSummaryText(nextTitle, nextQuestions, msg.formStatus);
+    } else if (msg.type === "image") {
+      const rawText = String(req.body?.text || req.body?.imageUrl || "").trim();
+      if (!rawText) {
+        return res
+          .status(400)
+          .json({ success: false, message: "Image URL is required" });
+      }
+      msg.text = rawText.startsWith("image-") ? rawText : `image-${rawText}`;
+    } else {
+      const nextText = String(req.body?.text || "").trim();
+      if (!nextText) {
+        return res
+          .status(400)
+          .json({ success: false, message: "Message text cannot be empty" });
+      }
+      msg.text = nextText;
+    }
+
+    msg.edited = true;
+    msg.editedAt = new Date();
+    await msg.save();
+
+    const formatted = {
+      _id: msg._id.toString(),
+      from: msg.from,
+      to: msg.to,
+      text: msg.text,
+      type: msg.type,
+      msgType: msg.type,
+      formId: msg.formId || null,
+      formTitle: msg.formTitle || "",
+      formStatus: msg.formStatus || null,
+      replyToFormId: msg.replyToFormId || null,
+      questions: msg.questions || [],
+      replyTo: msg.replyTo || null,
+      edited: true,
+      editedAt: msg.editedAt,
+      time: msg.time,
+      createdAt: msg.createdAt,
+    };
+
+    const io = getNotifierIo();
+    if (io) {
+      io.to(getUserRoom(msg.from))
+        .to(getUserRoom(msg.to))
+        .emit("message-edited", formatted);
+    }
+    return res.json({ success: true, message: formatted });
+  } catch (err) {
+    console.error("Edit message error:", err);
+    return res
+      .status(500)
+      .json({ success: false, message: "Failed to edit message" });
+  }
+}
+
+export async function deleteMessage(req, res) {
+  try {
+    const id = String(req.params.id || "").trim();
+    if (!mongoose.isValidObjectId(id)) {
+      return res.status(400).json({ success: false, message: "Invalid message id" });
+    }
+
+    const msg = await Messages.findById(id);
+    if (!msg) {
+      return res.status(404).json({ success: false, message: "Message not found" });
+    }
+
+    const actor = normalizeUsername(req.user?.username);
+    if (normalizeUsername(msg.from) !== actor) {
+      return res
+        .status(403)
+        .json({ success: false, message: "You can only delete your own messages" });
+    }
+
+    await Messages.deleteOne({ _id: msg._id });
+    const payload = {
+      _id: msg._id.toString(),
+      from: msg.from,
+      to: msg.to,
+    };
+    const io = getNotifierIo();
+    if (io) {
+      io.to(getUserRoom(msg.from))
+        .to(getUserRoom(msg.to))
+        .emit("message-deleted", payload);
+    }
+    return res.json({ success: true, ...payload });
+  } catch (err) {
+    console.error("Delete message error:", err);
+    return res
+      .status(500)
+      .json({ success: false, message: "Failed to delete message" });
+  }
+}
+
+export async function getCallHistory(req, res) {
+  try {
+    if (mongoose.connection.readyState !== 1) {
+      return res.json({ calls: [] });
+    }
+    const username = req.user.username;
+    const rawLimit = Number.parseInt(req.query.limit, 10);
+    const limit = Number.isFinite(rawLimit)
+      ? Math.min(100, Math.max(1, rawLimit))
+      : 50;
+
+    const calls = await CallHistory.find({
+      $or: [{ caller: username }, { receiver: username }],
+    })
+      .sort({ startTime: -1 })
+      .limit(limit)
+      .lean();
+
+    const normalizedUser = normalizeUsername(username).toLowerCase();
+    const otherUsers = [
+      ...new Set(
+        calls
+          .map((c) =>
+            normalizeUsername(c.caller).toLowerCase() === normalizedUser
+              ? c.receiver
+              : c.caller,
+          )
+          .filter(Boolean),
+      ),
+    ];
+    const userDocs = otherUsers.length
+      ? await userModel
+          .find({ username: { $in: otherUsers } }, { username: 1, profileLink: 1 })
+          .lean()
+      : [];
+    const avatarMap = new Map(
+      userDocs.map((u) => [
+        String(u.username || "").toLowerCase(),
+        u.profileLink || "",
+      ]),
+    );
+
+    const formattedCalls = calls.map((call) => {
+      const isOutgoing =
+        normalizeUsername(call.caller).toLowerCase() === normalizedUser;
+      const otherUser = isOutgoing ? call.receiver : call.caller;
+
+      return {
+        id: call._id,
+        user: otherUser,
+        avatar: avatarMap.get(String(otherUser || "").toLowerCase()) || "",
+        type: call.callType,
+        direction: call.direction,
+        status: call.status,
+        duration: call.duration,
+        timestamp: call.startTime,
+        isMissed: call.status === "missed" && !isOutgoing,
+        isOutgoing,
+      };
+    });
+
+    return res.json({ calls: formattedCalls });
+  } catch (err) {
+    console.error("Failed to fetch call history:", err);
+    return res.status(500).json({ error: "Failed to fetch call history" });
+  }
+}
+
+export async function acceptCall(req, res) {
+  const normalizedRoom = String(req.params.room || "").trim();
+  const queryUser = normalizeUsername(req.query.user || "");
+  const queryMedia = req.query.mediaType === "video" ? "video" : "audio";
+  const currentUsername = normalizeUsername(req.user?.username || "");
+
+  const call = activeCalls.get(normalizedRoom);
+  let caller = call?.caller || queryUser;
+  let mediaType = call?.mediaType || queryMedia;
+
+  if (!caller && normalizedRoom.includes("--")) {
+    const parts = normalizedRoom.split("--");
+    caller =
+      parts.find((p) => p.toLowerCase() !== currentUsername.toLowerCase()) ||
+      parts[0] ||
+      "";
+  }
+
+  if (
+    call &&
+    (call.status === "ended" ||
+      call.status === "declined" ||
+      call.status === "missed" ||
+      Date.now() - call.createdAt > CALL_SESSION_TTL_MS)
+  ) {
+    return res.redirect(
+      `/chats?user=${encodeURIComponent(caller)}&callStatus=missed`,
+    );
+  }
+
+  if (!call) {
+    try {
+      const latest = await CallHistory.findOne({ room: normalizedRoom })
+        .sort({ startTime: -1 })
+        .lean();
+      if (latest) {
+        if (!caller) caller = latest.caller;
+        if (!req.query.mediaType) {
+          mediaType = latest.callType === "video" ? "video" : "audio";
+        }
+        const ageMs = Date.now() - new Date(latest.startTime).getTime();
+        if (latest.status !== "missed" || ageMs > CALL_SESSION_TTL_MS) {
+          return res.redirect(
+            `/chats?user=${encodeURIComponent(caller)}&callStatus=missed`,
+          );
+        }
+      }
+    } catch {
+      // ignore lookup error and continue to chats
+    }
+  }
+
+  return res.redirect(
+    `/chats?user=${encodeURIComponent(caller)}&room=${encodeURIComponent(normalizedRoom)}&mediaType=${encodeURIComponent(mediaType)}&action=accept`,
+  );
+}
+
+export async function declineCall(req, res) {
+  const normalizedRoom = String(req.params.room || "").trim();
+  const tokenParam = String(req.query.t || req.body?.t || "").trim();
+  const call = activeCalls.get(normalizedRoom);
+  const currentUsername = normalizeUsername(req.user?.username || "").toLowerCase();
+
+  const isParticipantBySession = Boolean(
+    currentUsername &&
+      ((call &&
+        (call.caller.toLowerCase() === currentUsername ||
+          call.callee.toLowerCase() === currentUsername)) ||
+        normalizedRoom.toLowerCase().split("--").includes(currentUsername)),
+  );
+  const isAuthorizedByToken = Boolean(
+    tokenParam && call?.actionToken && tokenParam === call.actionToken,
+  );
+
+  if (!isParticipantBySession && !isAuthorizedByToken) {
+    if (req.headers.accept?.includes("application/json") || req.method === "POST") {
+      return res
+        .status(403)
+        .json({ success: false, error: "Unauthorized call action" });
+    }
+    return res.redirect("/chats");
+  }
+
+  if (call) {
+    call.status = "declined";
+  }
+
+  try {
+    const filter = call?.callHistoryId
+      ? { _id: call.callHistoryId }
+      : { room: normalizedRoom, status: "missed" };
+    await CallHistory.findOneAndUpdate(filter, {
+      status: "declined",
+      endTime: new Date(),
+    });
+  } catch (err) {
+    console.error("Failed to update call history on HTTP decline:", err);
+  }
+
+  getTargetTargetsForRoom(normalizedRoom, call?.caller, call?.callee)?.emit(
+    "call-declined",
+    {
+      room: normalizedRoom,
+    },
+  );
+
+  if (req.headers.accept?.includes("application/json") || req.method === "POST") {
+    return res.json({ success: true, status: "declined", room: normalizedRoom });
+  }
+
+  if (req.user) {
+    return res.redirect("/chats?callStatus=declined");
+  }
+
+  return res.status(200).send(
+    `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Call Declined</title></head><body style="background:#070e0e;color:#fff;font-family:sans-serif;display:flex;align-items:center;justify-content:center;height:100vh;margin:0;text-align:center;"><div><h2>Call Declined</h2><p><a href="/chats" style="color:#00a884;">Return to Chats</a></p></div><script>try{window.close();}catch(e){}</script></body></html>`,
+  );
+}

@@ -281,7 +281,7 @@ const noticsSchema = new mongoose.Schema(
     mediaImage: { type: String, default: "" },
     targetType: {
       type: String,
-      enum: ["arena", "nounce", "timetable", "post", "profile", "chat", "notics", "interest", "tmt"],
+      enum: ["arena", "nounce", "timetable", "post", "profile", "chat", "notics", "interest", "tmt", "job", "mabs", "application"],
       default: "notics",
     },
     targetId: { type: String, default: "" },
@@ -394,7 +394,7 @@ const announcementSchema = new mongoose.Schema(
       default: "class",
       index: true,
     },
-    title: { type: String, required: true, trim: true, maxlength: 160 },
+    title: { type: String, default: "", trim: true, maxlength: 160 },
     body: { type: String, default: "", trim: true, maxlength: 4000 },
     image: { type: String, default: "" },
     author: { type: mongoose.Schema.Types.ObjectId, ref: "Users", default: null },
@@ -442,7 +442,7 @@ arenaSchema.index({ createdAt: -1, _id: -1 }, { name: "arena_created_id" });
 
 const timetableSchema = new mongoose.Schema(
   {
-    title: { type: String, required: true, trim: true },
+    title: { type: String, default: "", trim: true },
     description: { type: String, default: "" },
     image: { type: String, default: "" },
     postedDate: { type: Date, default: Date.now },

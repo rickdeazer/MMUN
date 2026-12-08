@@ -7,18 +7,14 @@ import {
   Arena, 
 } from "../models/models.js";
 import { validateLogin, validateUser } from "../models/validation.js";
-import { authenticate, authenticateOptional, sanity } from "../middlewares/validations.js";
+import { authenticate, sanity } from "../middlewares/validations.js";
 import upload from "../multer.js";
 import {
   giveEditPage,
-  giveMainUser,
   giveUserFromLink,
   giveUserPage,
   giveUserProfile,
   interestGiver,
-  issueData,
-  markAsRead,
-  obtainHistory,
   unreadFinder,
 } from "../middlewares/giver.js";
 import { sendPushNotification, getUserPushTokens } from "../Controllers/pushNotificationService.js";
@@ -32,9 +28,11 @@ import { getArenasFeed } from "../Controllers/algorithms/posts/arenasAlgorithm.j
 import { createPostHandler } from "../Controllers/postingController.js";
 import distributeAnnouncementToAll from "../Controllers/notifications_pushers/notificationsDistributor.js";
 import {
+  notifyArenaApplicant,
   notifyArenaCreated,
+  notifyArenaInspired,
   notifyInterestSent,
-} from "../Controllers/announcements/catchyNotifier.js";
+} from "../Controllers/noticspagecontroller.js";
 import {
   sendVerificationCodeHandler,
   verifyCodeHandler,
@@ -62,7 +60,6 @@ Router.use(["/checkUsername", "/checkEmail"], searchLimiter);
 Router.use(
   [
     "/posts",
-    "/upload-image",
     "/profile/update/text",
     "/toggleFollow",
     "/toggleLike",
@@ -74,7 +71,6 @@ Router.use(
     "/interests/decline",
     "/updateYear",
     "/fcmTokenUpdater",
-    "/api/groups",
   ],
   writeLimiter,
 );
@@ -83,15 +79,6 @@ Router.get("/login", (req, res) => {
   res.render("login", { errors });
 });
 
-Router.get("/chats", authenticate, (req, res) => {
-  res.render("chats", { user: req.user });
-});
-
-Router.get("/chats/contacts", authenticate, issueData);
-Router.get("/chats/main", authenticate, giveMainUser);
-Router.get("/chatspage", authenticate, (req, res) => {
-  res.render("chatspage", { user: req.user });
-});
 Router.get("/interests", authenticate, (req, res) => {
   res.render("interests", { user: req.user });
 });
@@ -208,11 +195,8 @@ Router.post("/getStatus", authenticate, async (req, res) => {
   }
   return res.json({ state: true, valueState: status && status.status });
 });
-Router.post("/markAsRead",authenticate, markAsRead);
-
 Router.post("/interests", authenticate, interestGiver);
 
-Router.post("/chat/path4",authenticate, obtainHistory);
 export { Router };
 Router.get("/blog/edit",authenticate, async(req,res)=>{
   const username = req.user.username;
@@ -328,6 +312,12 @@ Router.get("/notics",authenticate,(req,res)=>{
 Router.get("/tmt", authenticate, (req, res) => {
   res.render("tmt", { user: req.user });
 });
+Router.get("/tmt/:id", authenticate, (req, res) => {
+  if (!/^[a-fA-F0-9]{24}$/.test(String(req.params.id || ""))) {
+    return res.redirect("/tmt");
+  }
+  res.render("tmt", { user: req.user });
+});
 Router.get("/jobs",authenticate,(req,res)=>{
   res.render("jobs", {user: req.user})
 })
@@ -403,19 +393,6 @@ async function buildHostPicMap(arenas) {
   return map;
 }
 
-function authenticateArenaApi(req, res, next) {
-  authenticateOptional(req, res, () => {
-    if (!req.user || !req.user.username) {
-      return res.status(401).json({
-        success: false,
-        error: "Session expired. Please refresh or log in again.",
-      });
-    }
-    req.user.username = req.user.username.trim();
-    next();
-  });
-}
-
 function handleArenaImagesUpload(req, res, next) {
   upload.array("images", 6)(req, res, (err) => {
     if (err) {
@@ -428,15 +405,15 @@ function handleArenaImagesUpload(req, res, next) {
   });
 }
 
-Router.post("/feed/posts", authenticateArenaApi, getPostsFeed);
-Router.post("/feed/posts/seen", authenticateArenaApi, markPostsSeen);
+Router.post("/feed/posts", authenticate, getPostsFeed);
+Router.post("/feed/posts/seen", authenticate, markPostsSeen);
 
-Router.get("/arenas", authenticateArenaApi, getArenasFeed);
+Router.get("/arenas", authenticate, getArenasFeed);
 
 Router.post(
   "/arenas",
   writeLimiter,
-  authenticateArenaApi,
+  authenticate,
   handleArenaImagesUpload,
   createPostHandler({
     model: Arena,
@@ -509,7 +486,7 @@ Router.post(
   }),
 );
 
-Router.get("/arenas/search", searchLimiter, authenticateArenaApi, async (req, res) => {
+Router.get("/arenas/search", searchLimiter, authenticate, async (req, res) => {
   try {
     const username = req.user.username.trim();
     const { q = "" } = req.query;
@@ -535,7 +512,7 @@ Router.get("/arenas/search", searchLimiter, authenticateArenaApi, async (req, re
 
 const isValidObjectId = (id) => /^[a-fA-F0-9]{24}$/.test(String(id || ""));
 
-Router.get("/arenas/:arenaId", authenticateArenaApi, async (req, res) => {
+Router.get("/arenas/:arenaId", authenticate, async (req, res) => {
   try {
     if (!isValidObjectId(req.params.arenaId)) {
       return res.status(400).json({ error: "Invalid arena ID" });
@@ -555,7 +532,7 @@ Router.get("/arenas/:arenaId", authenticateArenaApi, async (req, res) => {
   }
 });
 
-Router.post("/arenas/:arenaId/join", writeLimiter, authenticateArenaApi, async (req, res) => {
+Router.post("/arenas/:arenaId/join", writeLimiter, authenticate, async (req, res) => {
   try {
     if (!isValidObjectId(req.params.arenaId)) {
       return res.status(400).json({ error: "Invalid arena ID" });
@@ -567,6 +544,13 @@ Router.post("/arenas/:arenaId/join", writeLimiter, authenticateArenaApi, async (
       { new: true },
     ).lean();
     if (!updated) return res.status(404).json({ error: "Arena not found" });
+
+    notifyArenaApplicant({
+      arena: updated,
+      applicantUsername: username,
+      applicantAvatar: req.user.profileLink || "",
+    });
+
     res.json({
       message: "Joined",
       joined: true,
@@ -578,7 +562,7 @@ Router.post("/arenas/:arenaId/join", writeLimiter, authenticateArenaApi, async (
   }
 });
 
-Router.delete("/arenas/:arenaId/join", writeLimiter, authenticateArenaApi, async (req, res) => {
+Router.delete("/arenas/:arenaId/join", writeLimiter, authenticate, async (req, res) => {
   try {
     if (!isValidObjectId(req.params.arenaId)) {
       return res.status(400).json({ error: "Invalid arena ID" });
@@ -601,7 +585,7 @@ Router.delete("/arenas/:arenaId/join", writeLimiter, authenticateArenaApi, async
   }
 });
 
-Router.post("/arenas/:arenaId/inspire", writeLimiter, authenticateArenaApi, async (req, res) => {
+Router.post("/arenas/:arenaId/inspire", writeLimiter, authenticate, async (req, res) => {
   try {
     if (!isValidObjectId(req.params.arenaId)) {
       return res.status(400).json({ error: "Invalid arena ID" });
@@ -613,6 +597,13 @@ Router.post("/arenas/:arenaId/inspire", writeLimiter, authenticateArenaApi, asyn
       { new: true },
     ).lean();
     if (!updated) return res.status(404).json({ error: "Arena not found" });
+
+    notifyArenaInspired({
+      arena: updated,
+      actorUsername: username,
+      actorAvatar: req.user.profileLink || "",
+    });
+
     res.json({
       message: "Inspired",
       liked: true,
@@ -624,7 +615,7 @@ Router.post("/arenas/:arenaId/inspire", writeLimiter, authenticateArenaApi, asyn
   }
 });
 
-Router.delete("/arenas/:arenaId/inspire", writeLimiter, authenticateArenaApi, async (req, res) => {
+Router.delete("/arenas/:arenaId/inspire", writeLimiter, authenticate, async (req, res) => {
   try {
     if (!isValidObjectId(req.params.arenaId)) {
       return res.status(400).json({ error: "Invalid arena ID" });

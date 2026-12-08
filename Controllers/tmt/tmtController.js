@@ -1,10 +1,11 @@
 import mongoose from "mongoose";
-import { Notic, TmtPost, userModel } from "../../models/models.js";
+import { TmtPost, userModel } from "../../models/models.js";
 import {
-  formatNoticDoc,
   formatRelativeTime,
-  getNotifierIo,
-} from "../announcements/catchyNotifier.js";
+  notifyTmtPostCreated,
+  notifyTmtRequest,
+  notifyTmtResponse,
+} from "../noticspagecontroller.js";
 
 const QUICK_DESTINATIONS = new Set([
   "Dinner",
@@ -145,37 +146,6 @@ function formatTmtDoc(doc, currentUsername = "") {
   };
 }
 
-async function emitTmtNotic({ recipient, actor, actorAvatar, headline, body, targetId }) {
-  if (!recipient || recipient === actor) return;
-  try {
-    const doc = await Notic.create({
-      recipientUsername: recipient,
-      group: "social",
-      channel: "notics",
-      catchyTag: "TMT:",
-      kindLabel: "Take Me To",
-      kindMod: "is-arena",
-      actor,
-      actorAvatar: actorAvatar || "/mediafiles/defaultProfile.png",
-      headline,
-      body: body || "",
-      targetType: "tmt",
-      targetId: String(targetId || ""),
-      targetUrl: "/tmt",
-      unread: true,
-      buttons: [
-        { action: "open-tmt", label: "View on TMT", style: "is-primary" },
-      ],
-    });
-    const io = getNotifierIo();
-    if (io) {
-      io.to(`user:${recipient.toLowerCase()}`).emit("new_notic", formatNoticDoc(doc));
-    }
-  } catch (err) {
-    console.warn("[tmtController] Notic warning:", err.message);
-  }
-}
-
 export async function getTmtState(req, res) {
   try {
     if (!isDbReady()) {
@@ -310,6 +280,8 @@ export async function createTmtPost(req, res) {
       ownerAvatar: imageMeta.profileLink,
     });
 
+    notifyTmtPostCreated(created);
+
     return res.status(201).json({
       success: true,
       post: formatTmtDoc(created, username),
@@ -369,20 +341,11 @@ export async function requestTmtPost(req, res) {
     });
     await post.save();
 
-    const destLabel = post.destination === "Other" && post.customDestination
-      ? post.customDestination
-      : post.destination;
-
-    emitTmtNotic({
-      recipient: post.owner,
-      actor: username,
-      actorAvatar: avatar,
-      headline:
-        post.mode === "tyt"
-          ? `wants you to take them to ${destLabel}`
-          : `offered to take you to ${destLabel}`,
-      body: message || `Meetup at ${post.meetupTime}${post.meetupSpot ? ` · ${post.meetupSpot}` : ""}`,
-      targetId: post._id,
+    notifyTmtRequest({
+      post,
+      requesterUsername: username,
+      requesterAvatar: avatar,
+      message,
     });
 
     return res.status(201).json({
@@ -428,23 +391,12 @@ export async function respondToTmtRequest(req, res) {
     targetReq.status = status;
     await post.save();
 
-    const destLabel = post.destination === "Other" && post.customDestination
-      ? post.customDestination
-      : post.destination;
-
-    emitTmtNotic({
-      recipient: targetReq.requester,
-      actor: username,
-      actorAvatar: post.ownerAvatar,
-      headline:
-        status === "accepted"
-          ? `accepted your ${destLabel} request`
-          : `declined your ${destLabel} request`,
-      body:
-        status === "accepted"
-          ? `Meet at ${post.meetupTime}${post.meetupSpot ? ` · ${post.meetupSpot}` : ""}`
-          : "",
-      targetId: post._id,
+    notifyTmtResponse({
+      post,
+      requesterUsername: targetReq.requester,
+      responderUsername: username,
+      responderAvatar: post.ownerAvatar,
+      status,
     });
 
     return res.json({

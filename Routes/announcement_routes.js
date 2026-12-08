@@ -1,6 +1,6 @@
 import express from "express";
 import upload from "../multer.js";
-import { authenticateOptional } from "../middlewares/validations.js";
+import { authenticate } from "../middlewares/validations.js";
 import {
   globalLimiter,
   searchLimiter,
@@ -33,19 +33,6 @@ import {
 
 const announcementRouter = express.Router();
 
-function authenticateNoticsApi(req, res, next) {
-  authenticateOptional(req, res, () => {
-    if (!req.user || !req.user.username) {
-      return res.status(401).json({
-        success: false,
-        error: "Session expired. Please log in again.",
-      });
-    }
-    req.user.username = req.user.username.trim();
-    next();
-  });
-}
-
 function handleOptionalImageUpload(req, res, next) {
   const contentType = String(req.headers["content-type"] || "").toLowerCase();
   if (!contentType.includes("multipart/form-data")) {
@@ -69,13 +56,13 @@ announcementRouter.use(globalLimiter);
    ══════════════════════════════════════════════════════════════ */
 
 // GET routes
-announcementRouter.get("/api/nounces/state", authenticateNoticsApi, getNouncesState);
-announcementRouter.get("/api/nounces", authenticateNoticsApi, listNounces);
-announcementRouter.get("/api/nounces/timetables", authenticateNoticsApi, listTimetables);
+announcementRouter.get("/api/nounces/state", authenticate, getNouncesState);
+announcementRouter.get("/api/nounces", authenticate, listNounces);
+announcementRouter.get("/api/nounces/timetables", authenticate, listTimetables);
 announcementRouter.get(
   "/api/nounces/announcers",
   searchLimiter,
-  authenticateNoticsApi,
+  authenticate,
   searchAnnouncers,
 );
 
@@ -83,65 +70,65 @@ announcementRouter.get(
 announcementRouter.post(
   "/api/nounces/announcer",
   writeLimiter,
-  authenticateNoticsApi,
+  authenticate,
   activateAnnouncer,
 );
 announcementRouter.post(
   "/api/nounces/subscribe",
   writeLimiter,
-  authenticateNoticsApi,
+  authenticate,
   subscribeToAnnouncer,
 );
 announcementRouter.delete(
   "/api/nounces/subscribe/:announcerId",
   writeLimiter,
-  authenticateNoticsApi,
+  authenticate,
   unsubscribeFromAnnouncer,
 );
 announcementRouter.post(
   "/api/nounces",
   writeLimiter,
-  authenticateNoticsApi,
+  authenticate,
   handleOptionalImageUpload,
   createNounce,
 );
 announcementRouter.post(
   "/api/nounces/:id/save",
   writeLimiter,
-  authenticateNoticsApi,
+  authenticate,
   toggleSaveNounce,
 );
 announcementRouter.delete(
   "/api/nounces/:id/save",
   writeLimiter,
-  authenticateNoticsApi,
+  authenticate,
   toggleSaveNounce,
 );
 announcementRouter.post(
   "/api/nounces/:id/keep",
   writeLimiter,
-  authenticateNoticsApi,
+  authenticate,
   toggleKeepNounce,
 );
 announcementRouter.delete(
   "/api/nounces/:id/keep",
   writeLimiter,
-  authenticateNoticsApi,
+  authenticate,
   toggleKeepNounce,
 );
 announcementRouter.delete(
   "/api/nounces/:id",
   writeLimiter,
-  authenticateNoticsApi,
+  authenticate,
   deleteNounce,
 );
 
 // Legacy / convenience compatibility endpoints
-announcementRouter.get("/timetables", authenticateNoticsApi, listTimetables);
+announcementRouter.get("/timetables", authenticate, listTimetables);
 announcementRouter.post(
   "/timetables",
   writeLimiter,
-  authenticateNoticsApi,
+  authenticate,
   handleOptionalImageUpload,
   (req, res, next) => {
     req.body = { ...(req.body || {}), type: "timetable" };
@@ -152,26 +139,26 @@ announcementRouter.post(
 announcementRouter.post(
   "/announcements",
   writeLimiter,
-  authenticateNoticsApi,
+  authenticate,
   handleOptionalImageUpload,
   createNounce,
 );
 announcementRouter.post(
   "/announcements/:announcementId/keep",
   writeLimiter,
-  authenticateNoticsApi,
+  authenticate,
   toggleKeepNounce,
 );
 announcementRouter.delete(
   "/announcements/:announcementId/keep",
   writeLimiter,
-  authenticateNoticsApi,
+  authenticate,
   toggleKeepNounce,
 );
 announcementRouter.post(
   "/subscribe/announcer",
   writeLimiter,
-  authenticateNoticsApi,
+  authenticate,
   subscribeToAnnouncer,
 );
 
@@ -180,15 +167,15 @@ announcementRouter.post(
    ══════════════════════════════════════════════════════════════ */
 
 // GET routes
-announcementRouter.get("/api/notics", authenticateNoticsApi, listNotics);
+announcementRouter.get("/api/notics", authenticate, listNotics);
 announcementRouter.get(
   "/api/notics/unread-count",
-  authenticateNoticsApi,
+  authenticate,
   getUnreadCount,
 );
 announcementRouter.get(
   "/api/notics/settings",
-  authenticateNoticsApi,
+  authenticate,
   getNoticSettings,
 );
 
@@ -196,37 +183,37 @@ announcementRouter.get(
 announcementRouter.patch(
   "/api/notics/:id/read",
   writeLimiter,
-  authenticateNoticsApi,
+  authenticate,
   setNoticReadState,
 );
 announcementRouter.post(
   "/api/notics/read-all",
   writeLimiter,
-  authenticateNoticsApi,
+  authenticate,
   markAllNoticsRead,
 );
 announcementRouter.post(
   "/api/notics/:id/action",
   writeLimiter,
-  authenticateNoticsApi,
+  authenticate,
   handleNoticAction,
 );
 announcementRouter.delete(
   "/api/notics/:id",
   writeLimiter,
-  authenticateNoticsApi,
+  authenticate,
   deleteNotic,
 );
 announcementRouter.put(
   "/api/notics/settings",
   writeLimiter,
-  authenticateNoticsApi,
+  authenticate,
   updateNoticSettings,
 );
 announcementRouter.post(
   "/api/notics/test-push",
   writeLimiter,
-  authenticateNoticsApi,
+  authenticate,
   testPushNotification,
 );
 

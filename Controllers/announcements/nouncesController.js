@@ -98,6 +98,13 @@ async function getUserSubscriptionIds(username) {
   return [...new Set(subs.map((s) => s.announcerId).filter(Boolean))];
 }
 
+function normalizePriority(value = "") {
+  const clean = String(value || "").trim().toLowerCase();
+  if (clean === "urgent") return "Urgent";
+  if (clean === "important") return "Important";
+  return "Normal";
+}
+
 function parseMetaInput(rawMeta, type, bodyObj = {}) {
   let meta = {};
   if (rawMeta && typeof rawMeta === "string") {
@@ -114,9 +121,11 @@ function parseMetaInput(rawMeta, type, bodyObj = {}) {
   }
 
   const pick = (k) => String(meta[k] ?? bodyObj[k] ?? "").trim();
+  const priority = normalizePriority(pick("priority"));
 
   if (type === "class") {
     return {
+      priority,
       date: pick("date"),
       venue: pick("venue"),
       from: pick("from"),
@@ -128,6 +137,7 @@ function parseMetaInput(rawMeta, type, bodyObj = {}) {
 
   if (type === "cat" || type === "exam") {
     return {
+      priority,
       date: pick("date"),
       time: pick("time") || pick("from"),
       venue: pick("venue"),
@@ -138,14 +148,14 @@ function parseMetaInput(rawMeta, type, bodyObj = {}) {
 
   if (type === "reminder" || type === "assignment") {
     return {
+      priority,
       deadline: pick("deadline"),
-      priority: pick("priority") || "Normal",
       target: pick("target"),
       venue: pick("venue"),
     };
   }
 
-  return {};
+  return { priority };
 }
 
 /* ── GET HANDLERS ─────────────────────────────────────────── */
@@ -520,38 +530,11 @@ export async function createNounce(req, res) {
     const title = String(b.title || "").trim();
     const body = String(b.body || "").trim();
 
-    if (!title) {
-      return res.status(400).json({
-        success: false,
-        error: type === "timetable" ? "Please provide a timetable title." : "Please enter a title.",
-      });
-    }
     if (title.length > 160) {
       return res.status(400).json({ success: false, error: "Title must be 160 characters or less." });
     }
 
     const meta = parseMetaInput(b.meta, type, b);
-
-    if (type !== "timetable" && !body) {
-      return res.status(400).json({
-        success: false,
-        error: "Please add details and instructions for your readers.",
-      });
-    }
-
-    if (type === "class" && (!meta.date || !meta.venue || !meta.from)) {
-      return res.status(400).json({
-        success: false,
-        error: "Class announcements require Date, Venue, and Start Time.",
-      });
-    }
-
-    if ((type === "cat" || type === "exam") && (!meta.date || !meta.time || !meta.venue)) {
-      return res.status(400).json({
-        success: false,
-        error: `${type.toUpperCase()} notices require Date, Start Time, and Exam Venue.`,
-      });
-    }
 
     let imageUrl = "";
     if (req.file) {
@@ -574,6 +557,13 @@ export async function createNounce(req, res) {
       return res.status(400).json({
         success: false,
         error: "Please upload the timetable image.",
+      });
+    }
+
+    if (type !== "timetable" && !body && !title && !imageUrl) {
+      return res.status(400).json({
+        success: false,
+        error: "Please write a description or title to post.",
       });
     }
 
@@ -622,7 +612,7 @@ export async function createNounce(req, res) {
 
     if (type === "timetable") {
       await Timetable.create({
-        title,
+        title: title || "Campus Timetable",
         description: body || "",
         image: imageUrl,
         runsTill: validEndsAt,

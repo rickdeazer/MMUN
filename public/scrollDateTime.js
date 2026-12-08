@@ -160,18 +160,17 @@
         align-items: stretch;
         width: 100%;
         min-width: 0;
-        border-radius: 12px;
-        border: 1px solid var(--n-border, var(--j-border, rgba(148, 163, 184, 0.34)));
-        background: var(--n-surface-2, var(--j-surface-2, rgba(15, 23, 42, 0.84)));
+        border-radius: 9px 12px 8px 10px;
+        border: none;
+        background: var(--n-input-bg, var(--n-surface-alt, var(--j-surface-2, rgba(15, 23, 42, 0.84))));
         color: var(--n-ink, var(--j-ink, #f8fafc));
         overflow: hidden;
-        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
-        transition: border-color 0.16s ease, box-shadow 0.16s ease;
+        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07);
+        transition: background-color 0.16s ease, box-shadow 0.16s ease;
       }
       .sdt-shell:focus-within,
       .sdt-shell.is-dragging {
-        border-color: var(--n-accent, var(--j-accent, #a855f7));
-        box-shadow: 0 0 0 2px rgba(168, 85, 247, 0.24);
+        box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.28);
       }
       .sdt-tracks {
         display: flex;
@@ -248,13 +247,13 @@
         color: var(--n-ink, var(--j-ink, #f8fafc));
       }
       .sdt-picker-btn {
-        flex: 0 0 32px;
+        flex: 0 0 30px;
         display: inline-flex;
         align-items: center;
         justify-content: center;
         border: 0;
-        border-left: 1px solid var(--n-border, var(--j-border, rgba(148, 163, 184, 0.24)));
-        background: rgba(255, 255, 255, 0.04);
+        border-left: none;
+        background: rgba(148, 163, 184, 0.09);
         color: var(--n-muted, var(--j-muted, #94a3b8));
         cursor: pointer;
         padding: 0;
@@ -262,28 +261,28 @@
         transition: background 0.15s ease, color 0.15s ease;
       }
       .sdt-picker-btn:hover {
-        background: rgba(168, 85, 247, 0.16);
-        color: var(--n-accent, var(--j-accent, #a855f7));
+        background: rgba(16, 185, 129, 0.16);
+        color: var(--n-accent, var(--j-accent, #10b981));
       }
       .sdt-picker-btn .material-symbols-outlined {
-        font-size: 17px;
+        font-size: 16px;
       }
       .sdt-wrap.is-compact .sdt-drum {
-        height: 48px;
-        padding: 1px 3px;
+        height: 44px;
+        padding: 1px 2px;
       }
       .sdt-wrap.is-compact .sdt-item.is-edge {
-        font-size: 0.58rem;
+        font-size: 0.56rem;
       }
       .sdt-wrap.is-compact .sdt-item.is-active {
-        font-size: 0.74rem;
+        font-size: 0.72rem;
         padding: 2px 3px;
       }
       .sdt-wrap.is-compact .sdt-picker-btn {
-        flex: 0 0 24px;
+        flex: 0 0 22px;
       }
       .sdt-wrap.is-compact .sdt-picker-btn .material-symbols-outlined {
-        font-size: 15px;
+        font-size: 14px;
       }
       .sdt-hint-tag {
         position: absolute;
@@ -440,7 +439,11 @@
 
     const wrap = document.createElement("div");
     wrap.className = "sdt-wrap";
-    if (input.closest(".smallTime")) {
+    if (
+      input.closest(".smallTime") ||
+      input.closest(".nounce-dt-row") ||
+      input.closest(".nounce-composer-form")
+    ) {
       wrap.classList.add("is-compact");
     }
 

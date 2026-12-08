@@ -5,6 +5,10 @@ import { authenticate } from "../middlewares/validations.js";
 import upload, { imagekit } from "../multer.js";
 import { AuthWalk } from "../Controllers/AuthWalkThrough.js";
 import { globalLimiter, writeLimiter } from "../middlewares/rateLimiter.js";
+import {
+  notifySpecialistApplicationStatus,
+  notifySpecialistApplicationSubmitted,
+} from "../Controllers/noticspagecontroller.js";
 
 const applyRouter = express.Router();
 applyRouter.use(globalLimiter);
@@ -246,6 +250,8 @@ applyRouter.post("/apply", writeLimiter, authenticate, async (req, res) => {
 
     await application.save();
 
+    notifySpecialistApplicationSubmitted(application);
+
     return res.status(201).json({
       success: true,
       message: "Application submitted successfully",
@@ -341,6 +347,8 @@ applyRouter.patch(
           .status(404)
           .json({ success: false, message: "Application not found" });
       }
+
+      notifySpecialistApplicationStatus(app);
 
       return res.json({ success: true, application: app });
     } catch (err) {

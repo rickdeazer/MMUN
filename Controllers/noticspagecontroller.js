@@ -1,0 +1,1878 @@
+import mongoose from "mongoose";
+import {
+  Announcement,
+  Announcer,
+  Arena,
+  Notic,
+  NoticPreference,
+  NoticsSubscription,
+  followers,
+  interests,
+  userModel,
+} from "../models/models.js";
+import {
+  getUserPushTokens,
+  sendBatchPushNotification,
+  sendPushNotification,
+} from "./pushNotificationService.js";
+
+/* ══════════════════════════════════════════════════════════════
+   CENTRALIZED NOTICS PAGE CONTROLLER (Controllers/noticspagecontroller.js)
+   - Holds the Notics notification engine & HTTP handlers
+   - Any backend service can call createNoticAnnouncement({...}) or
+     service helpers to save DB Notics, emit Socket.IO, and send
+     Android/Web FCM push notifications.
+   ══════════════════════════════════════════════════════════════ */
+
+let ioInstance = null;
+
+export function setNotifierIo(io) {
+  ioInstance = io;
+}
+
+export function getNotifierIo() {
+  return ioInstance;
+}
+
+const DEFAULT_NOTIC_SETTINGS = {
+  master: true,
+  posts: true,
+  messages: true,
+  arenas: true,
+  nounces: true,
+  notics: true,
+  style: "banner-sound",
+  preview: true,
+  quiet: false,
+  mutedMilestones: false,
+};
+
+const VALID_STYLES = new Set(["banner-sound", "banner-silent", "in-app-only"]);
+
+function isDbReady() {
+  return mongoose.connection.readyState === 1;
+}
+
+function isValidObjectId(id) {
+  return /^[a-fA-F0-9]{24}$/.test(String(id || ""));
+}
+
+function getAppBaseUrl() {
+  const raw = process.env.PRODUCTION_URL || "";
+  if (!raw) return "";
+  return `https://${String(raw).replace(/^https?:\/\//, "").replace(/\/$/, "")}`;
+}
+
+export function buildTargetUrl(path = "/notics") {
+  const raw = String(path || "/notics").trim();
+  if (/^https?:\/\//i.test(raw)) return raw;
+  const clean = raw.startsWith("/") && !raw.startsWith("//") ? raw : `/${raw.replace(/^\/+/, "")}`;
+  const base = getAppBaseUrl();
+  return base ? `${base}${clean}` : clean;
+}
+
+function sanitizeInternalTargetUrl(path = "/notics") {
+  const raw = String(path || "/notics").trim();
+  if (raw.startsWith("/") && !raw.startsWith("//")) return raw;
+  return "/notics";
+}
+
+function truncateText(text, maxLen = 120) {
+  const clean = String(text || "").replace(/\s+/g, " ").trim();
+  if (!clean) return "";
+  if (clean.length <= maxLen) return clean;
+  return `${clean.slice(0, maxLen - 1).trimEnd()}…`;
+}
+
+export function formatRelativeTime(dateInput) {
+  if (!dateInput) return "Recently";
+  const ts = new Date(dateInput).getTime();
+  if (Number.isNaN(ts)) return "Recently";
+  const diffSec = Math.max(0, Math.floor((Date.now() - ts) / 1000));
+  if (diffSec < 45) return "Just now";
+  const diffMin = Math.floor(diffSec / 60);
+  if (diffMin < 60) return `${diffMin} ${diffMin === 1 ? "min" : "mins"} ago`;
+  const diffHr = Math.floor(diffMin / 60);
+  if (diffHr < 24) return `${diffHr} ${diffHr === 1 ? "hr" : "hrs"} ago`;
+  const diffDay = Math.floor(diffHr / 24);
+  if (diffDay === 1) return "Yesterday";
+  if (diffDay < 7) return `${diffDay} days ago`;
+  return new Date(ts).toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+  });
+}
+
+function isInsideQuietHours(now = new Date()) {
+  const utcHour = now.getUTCHours();
+  const utcMin = now.getUTCMinutes();
+  const eatTotalMins = ((utcHour + 3) % 24) * 60 + utcMin;
+  return eatTotalMins >= 22 * 60 || eatTotalMins < 6 * 60 + 30;
+}
+
+function formatDateBadge(dateStr) {
+  if (!dateStr) return "";
+  const d = new Date(String(dateStr).includes("T") ? dateStr : `${dateStr}T00:00:00`);
+  if (Number.isNaN(d.getTime())) return String(dateStr);
+  return d.toLocaleDateString("en-US", {
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+  });
+}
+
+function formatTime12(timeStr) {
+  const m = String(timeStr || "").match(/^(\d{1,2}):(\d{2})$/);
+  if (!m) return String(timeStr || "").trim();
+  const hh24 = Number(m[1]);
+  const mm = m[2];
+  const suffix = hh24 >= 12 ? "PM" : "AM";
+  const hh12 = hh24 % 12 || 12;
+  return `${hh12}:${mm} ${suffix}`;
+}
+
+export function formatNoticDoc(doc) {
+  const obj = typeof doc?.toObject === "function" ? doc.toObject() : doc || {};
+  return {
+    id: String(obj._id || obj.id || ""),
+    group: obj.group || "activity",
+    channel: obj.channel || "notics",
+    catchyTag: obj.catchyTag || "",
+    kindLabel: obj.kindLabel || "Update",
+    kindMod: obj.kindMod || "",
+    actor: obj.actor || "MMUN",
+    headline: obj.headline || obj.description || "sent you an update",
+    body: obj.body || "",
+    timeLabel: formatRelativeTime(obj.createdAt),
+    createdAt: obj.createdAt ? new Date(obj.createdAt).getTime() : Date.now(),
+    avatar: obj.actorAvatar || "/mediafiles/defaultProfile.png",
+    mediaImage: obj.mediaImage || "",
+    targetType: obj.targetType || "notics",
+    targetId: obj.targetId || "",
+    targetUrl: obj.targetUrl || "/notics",
+    unread: Boolean(obj.unread),
+    joined: Boolean(obj.joined),
+    liked: Boolean(obj.liked),
+    saved: Boolean(obj.saved),
+    kept: Boolean(obj.kept),
+    likedBack: Boolean(obj.likedBack),
+    followingBack: Boolean(obj.followingBack),
+    thanked: Boolean(obj.thanked),
+    muted: Boolean(obj.muted),
+    requestStatus: obj.requestStatus || null,
+    buttons: Array.isArray(obj.buttons) ? obj.buttons : [],
+    detail: obj.detail || null,
+  };
+}
+
+function formatSettingsDoc(doc) {
+  const obj = typeof doc?.toObject === "function" ? doc.toObject() : doc || {};
+  return {
+    master: obj.master !== undefined ? Boolean(obj.master) : DEFAULT_NOTIC_SETTINGS.master,
+    posts: obj.posts !== undefined ? Boolean(obj.posts) : DEFAULT_NOTIC_SETTINGS.posts,
+    messages: obj.messages !== undefined ? Boolean(obj.messages) : DEFAULT_NOTIC_SETTINGS.messages,
+    arenas: obj.arenas !== undefined ? Boolean(obj.arenas) : DEFAULT_NOTIC_SETTINGS.arenas,
+    nounces: obj.nounces !== undefined ? Boolean(obj.nounces) : DEFAULT_NOTIC_SETTINGS.nounces,
+    notics: obj.notics !== undefined ? Boolean(obj.notics) : DEFAULT_NOTIC_SETTINGS.notics,
+    style: VALID_STYLES.has(obj.style) ? obj.style : DEFAULT_NOTIC_SETTINGS.style,
+    preview: obj.preview !== undefined ? Boolean(obj.preview) : DEFAULT_NOTIC_SETTINGS.preview,
+    quiet: obj.quiet !== undefined ? Boolean(obj.quiet) : DEFAULT_NOTIC_SETTINGS.quiet,
+    mutedMilestones: Boolean(obj.mutedMilestones),
+  };
+}
+
+/**
+ * Resolves the punchy, campus-familiar notification tag and copy for an announcement.
+ */
+export function buildCatchyAnnouncementCopy(announcement, announcerRole = "") {
+  const type = String(announcement?.type || "class").toLowerCase();
+  const title = String(announcement?.title || "").trim();
+  const body = String(announcement?.body || "").trim();
+  const meta = announcement?.meta || {};
+  const author = String(announcement?.authorUsername || "Announcer").trim();
+  const combined = `${title} ${body}`.toLowerCase();
+  const roleLower = String(announcerRole || "").toLowerCase();
+
+  const venue = String(meta.venue || "").trim();
+  const dateStr = formatDateBadge(meta.date || meta.deadline);
+  const timeStr = String(meta.from || meta.time || "").trim();
+  const shortBody = truncateText(body, 115);
+
+  const priority = String(meta.priority || "Normal").trim();
+  const isUrgent = priority.toLowerCase() === "urgent";
+  const isImportant = priority.toLowerCase() === "important";
+  const priorityTag = isUrgent ? "URGENT · " : isImportant ? "Important · " : "";
+
+  const fallbackSubject =
+    type === "timetable"
+      ? "Schedule Update"
+      : type === "exam"
+      ? "Exam Notice"
+      : type === "cat"
+      ? "CAT Notice"
+      : type === "assignment"
+      ? "Assignment Notice"
+      : type === "reminder"
+      ? "Campus Reminder"
+      : "Class Notice";
+
+  const subject = title || truncateText(body, 58) || fallbackSubject;
+
+  const isExplicitExam =
+    type === "exam" ||
+    /\b(exam|examination|finals|special\s+exam|supplementary|clearance)\b/i.test(combined);
+  const isExplicitCat =
+    type === "cat" ||
+    /\b(cat\s*[1-3i]*|c\.a\.t|continuous\s+assessment)\b/i.test(combined);
+  const isAssignmentClassrep =
+    type === "assignment" ||
+    /\b(assignment|homework|submission|take-away|lab\s+report|project\s+due|class\s*rep|classrep)\b/i.test(combined) ||
+    (roleLower.includes("rep") && /\b(submit|due|task|cat|lab)\b/i.test(combined));
+
+  if (type === "timetable") {
+    return {
+      catchyTag: "TIMETABLE:",
+      kindLabel: isUrgent ? "TIMETABLE · URGENT" : "TIMETABLE · Fresh Drop",
+      kindMod: "is-admin",
+      headline: `TIMETABLE: ${priorityTag}dropped ${truncateText(subject, 58)}`,
+      inAppBody: `🗓️ ${subject} — Fresh timetable just landed from @${author}. Tap to zoom & pin it!`,
+      pushTitle: `TIMETABLE: 🗓️ ${truncateText(subject, 58)}`,
+      pushBody: `@${author} just posted a new timetable — tap to view & Keep it handy!`,
+      isHeadsUp: isUrgent || isImportant,
+    };
+  }
+
+  if (isExplicitCat && type !== "exam") {
+    const loc = [dateStr, timeStr, venue].filter(Boolean).join(" · ");
+    return {
+      catchyTag: "CAT:",
+      kindLabel: isUrgent ? "CAT: URGENT Alert" : isImportant ? "CAT: Important Alert" : "CAT: Priority Alert",
+      kindMod: "is-admin",
+      headline: `CAT: 🚨 ${priorityTag}${truncateText(subject, 60)}`,
+      inAppBody: `📝 ${loc ? `${loc} — ` : ""}${shortBody || "Lock in! Check room, seating & start time now."}`,
+      pushTitle: `CAT: 🚨 ${truncateText(subject, 58)}`,
+      pushBody: `${loc ? `📍 ${loc} — ` : ""}${shortBody || "CAT alert just dropped! Tap to lock the venue & time."}`,
+      isHeadsUp: true,
+    };
+  }
+
+  if (isExplicitExam) {
+    const loc = [dateStr, timeStr, venue].filter(Boolean).join(" · ");
+    return {
+      catchyTag: "EXAM:",
+      kindLabel: isUrgent ? "EXAM: URGENT Dispatch" : "EXAM: Official Dispatch",
+      kindMod: "is-admin",
+      headline: `EXAM: 📋 ${priorityTag}${truncateText(subject, 60)}`,
+      inAppBody: `🎓 ${loc ? `${loc} — ` : ""}${shortBody || "Don't get locked out! Check hall rules, card & seating details."}`,
+      pushTitle: `EXAM: 📋 ${truncateText(subject, 58)}`,
+      pushBody: `${loc ? `🏛️ ${loc} — ` : ""}${shortBody || "Urgent EXAM update — tap to inspect rooms & instructions."}`,
+      isHeadsUp: true,
+    };
+  }
+
+  if (isAssignmentClassrep) {
+    const due = meta.deadline ? formatDateBadge(meta.deadline) : dateStr;
+    return {
+      catchyTag: "Assignment_Classrep:",
+      kindLabel: isUrgent ? "Assignment · URGENT" : "Assignment_Classrep",
+      kindMod: "is-admin",
+      headline: `Assignment_Classrep: 📚 ${priorityTag}${truncateText(subject, 58)}`,
+      inAppBody: `⏳ ${due ? `Due ${due} · ` : ""}${shortBody || "Your Class Rep just dropped submission instructions — check before portal closes!"}`,
+      pushTitle: `Assignment_Classrep: 📚 ${truncateText(subject, 52)}`,
+      pushBody: `${due ? `⏰ Due ${due} — ` : ""}${shortBody || "New task from Class Rep! Tap so you don't miss the deadline."}`,
+      isHeadsUp: true,
+    };
+  }
+
+  if (type === "class") {
+    const loc = [dateStr, timeStr, venue].filter(Boolean).join(" · ");
+    return {
+      catchyTag: "CLASS:",
+      kindLabel: isUrgent ? "CLASS: URGENT Update" : isImportant ? "CLASS: Important Update" : "CLASS: Lecture Update",
+      kindMod: "is-admin",
+      headline: `CLASS: ${isUrgent ? "🚨 " : "🎓 "}${priorityTag}${truncateText(subject, 60)}`,
+      inAppBody: `🏫 ${loc ? `${loc} — ` : ""}${shortBody || "New class briefing posted. Tap Save or Keep to stay sharp."}`,
+      pushTitle: `CLASS: ${isUrgent ? "🚨 " : "🎓 "}${truncateText(subject, 56)}`,
+      pushBody: `${loc ? `📍 ${loc} — ` : ""}${shortBody || "Class update from @" + author}`,
+      isHeadsUp: isUrgent || isImportant,
+    };
+  }
+
+  return {
+    catchyTag: "REMINDER:",
+    kindLabel: isUrgent ? "URGENT Reminder" : isImportant ? "Important Reminder" : "Campus Reminder",
+    kindMod: "is-admin",
+    headline: `${isUrgent ? "URGENT:" : isImportant ? "IMPORTANT:" : "REMINDER:"} ⏰ ${truncateText(subject, 60)}`,
+    inAppBody: `📣 ${shortBody || "Important reminder waiting in Nounces — tap to view details."}`,
+    pushTitle: `${isUrgent ? "URGENT 🔥:" : isImportant ? "IMPORTANT ⚡:" : "REMINDER ⏰:"} ${truncateText(subject, 52)}`,
+    pushBody: shortBody || `@${author} sent a priority campus reminder. Tap to view!`,
+    isHeadsUp: isUrgent || isImportant,
+  };
+}
+
+/**
+ * Core single/bulk Notic creator + Preference-aware FCM & Socket dispatcher.
+ */
+export async function dispatchNotic({
+  recipients = [],
+  group = "activity",
+  channel = "notics",
+  catchyTag = "",
+  kindLabel = "Update",
+  kindMod = "",
+  actor = "MMUN",
+  actorAvatar = "/mediafiles/defaultProfile.png",
+  headline,
+  body = "",
+  mediaImage = "",
+  targetType = "notics",
+  targetId = "",
+  targetUrl = "/notics",
+  buttons = [],
+  detail = null,
+  pushTitle = "",
+  pushBody = "",
+  pushType = "msg",
+  isHeadsUp = false,
+  isMilestone = false,
+  dedupeKey = null,
+  sendPush = true,
+}) {
+  if (!isDbReady()) {
+    return { created: 0, pushed: 0 };
+  }
+
+  const cleanActor = String(actor || "MMUN").trim();
+  const cleanRecipients = [
+    ...new Set(
+      (Array.isArray(recipients) ? recipients : [recipients])
+        .map((u) => String(u || "").trim())
+        .filter((u) => u && u !== cleanActor),
+    ),
+  ];
+
+  if (!cleanRecipients.length || !headline) {
+    return { created: 0, pushed: 0 };
+  }
+
+  const [prefsDocs, usersDocs] = await Promise.all([
+    NoticPreference.find({ username: { $in: cleanRecipients } }).lean(),
+    sendPush
+      ? userModel
+          .find(
+            { username: { $in: cleanRecipients } },
+            { username: 1, fcmToken: 1, webFcmTokens: 1 },
+          )
+          .lean()
+      : Promise.resolve([]),
+  ]);
+
+  const prefMap = new Map(prefsDocs.map((p) => [p.username, p]));
+  const tokenMap = new Map();
+  for (const u of usersDocs) {
+    const userTokens = getUserPushTokens(u);
+    if (userTokens.length) {
+      tokenMap.set(u.username, userTokens);
+    }
+  }
+
+  const activeRecipients = cleanRecipients.filter((uname) => {
+    const p = prefMap.get(uname);
+    if (isMilestone && p?.mutedMilestones) return false;
+    return true;
+  });
+
+  if (!activeRecipients.length) {
+    return { created: 0, pushed: 0 };
+  }
+
+  let finalRecipients = activeRecipients;
+  if (dedupeKey) {
+    const existing = await Notic.find(
+      { recipientUsername: { $in: activeRecipients }, dedupeKey },
+      { recipientUsername: 1 },
+    ).lean();
+    const alreadySet = new Set(existing.map((d) => d.recipientUsername));
+    finalRecipients = activeRecipients.filter((u) => !alreadySet.has(u));
+    if (!finalRecipients.length) {
+      return { created: 0, pushed: 0 };
+    }
+  }
+
+  const safeTargetUrl = sanitizeInternalTargetUrl(targetUrl);
+
+  const docsToInsert = finalRecipients.map((recipientUsername) => ({
+    username: recipientUsername,
+    description: headline,
+    recipientUsername,
+    group,
+    channel,
+    catchyTag,
+    kindLabel,
+    kindMod,
+    actor: cleanActor,
+    actorAvatar: actorAvatar || "/mediafiles/defaultProfile.png",
+    headline,
+    body,
+    mediaImage: mediaImage || "",
+    targetType,
+    targetId: String(targetId || ""),
+    targetUrl: safeTargetUrl,
+    unread: true,
+    detail,
+    buttons,
+    dedupeKey,
+  }));
+
+  const inserted = await Notic.insertMany(docsToInsert, { ordered: false }).catch((err) => {
+    console.warn("[noticspagecontroller] insertMany warning:", err.message);
+    return [];
+  });
+
+  if (ioInstance && inserted.length) {
+    for (const doc of inserted) {
+      const room = `user:${String(doc.recipientUsername).toLowerCase()}`;
+      ioInstance.to(room).emit("new_notic", formatNoticDoc(doc));
+    }
+  }
+
+  let pushed = 0;
+  if (sendPush) {
+    const quietNow = isInsideQuietHours();
+    const fullPreviewTokens = [];
+    const redactedTokens = [];
+
+    for (const uname of finalRecipients) {
+      const userTokens = tokenMap.get(uname);
+      if (!userTokens || !userTokens.length) continue;
+
+      const pref = { ...DEFAULT_NOTIC_SETTINGS, ...(prefMap.get(uname) || {}) };
+      if (!pref.master) continue;
+      if (pref[channel] === false) continue;
+      if (pref.style === "in-app-only") continue;
+      if (pref.quiet && quietNow && !isHeadsUp) continue;
+
+      if (pref.preview === false) {
+        redactedTokens.push(...userTokens);
+      } else {
+        fullPreviewTokens.push(...userTokens);
+      }
+    }
+
+    const resolvedTitle = pushTitle || `${cleanActor} ${headline}`;
+    const resolvedBody = pushBody || body || "Open MMUN Notics to view.";
+    const resolvedRedirect = buildTargetUrl(safeTargetUrl);
+    const pushImages = [mediaImage, actorAvatar].filter(
+      (u) => typeof u === "string" && u.trim() && !u.startsWith("data:"),
+    );
+
+    if (fullPreviewTokens.length) {
+      const res = await sendBatchPushNotification({
+        type: pushType,
+        tokens: fullPreviewTokens,
+        title: resolvedTitle,
+        message: resolvedBody,
+        redirectUrl: resolvedRedirect,
+        isHeadsUp,
+        images: pushImages,
+      });
+      pushed += res.sentCount;
+    }
+
+    if (redactedTokens.length) {
+      const res = await sendBatchPushNotification({
+        type: pushType,
+        tokens: redactedTokens,
+        title: "MMUN Alert",
+        message: "You have a new update waiting inside MMUN Notics.",
+        redirectUrl: resolvedRedirect,
+        isHeadsUp: false,
+        images: [],
+      });
+      pushed += res.sentCount;
+    }
+  }
+
+  return { created: inserted.length, pushed };
+}
+
+/**
+ * Streams active users in batches to persist DB Notics + send Android/Web FCM pushes
+ * without blocking HTTP handlers or holding large arrays in memory.
+ */
+export async function broadcastNoticAnnouncement({
+  actor = "MMUN",
+  excludeUsernames = [],
+  institution = "",
+  limit = 400,
+  ...rest
+}) {
+  if (!isDbReady()) {
+    return { created: 0, pushed: 0 };
+  }
+
+  const cleanActor = String(actor || "MMUN").trim();
+  const excludes = [
+    ...new Set(
+      [cleanActor, ...(Array.isArray(excludeUsernames) ? excludeUsernames : [])]
+        .map((u) => String(u || "").trim())
+        .filter(Boolean),
+    ),
+  ];
+
+  const userQuery = excludes.length ? { username: { $nin: excludes } } : {};
+  if (institution) {
+    userQuery.Institution = institution;
+  }
+
+  const maxUsers = Number.isFinite(Number(limit)) ? Math.max(1, Math.min(2000, Number(limit))) : 400;
+
+  let users = await userModel
+    .find(userQuery, { username: 1 })
+    .sort({ lastSeen: -1, updatedAt: -1 })
+    .limit(maxUsers)
+    .lean();
+
+  if (!users.length && institution) {
+    const fallbackQuery = excludes.length ? { username: { $nin: excludes } } : {};
+    users = await userModel
+      .find(fallbackQuery, { username: 1 })
+      .sort({ lastSeen: -1, updatedAt: -1 })
+      .limit(maxUsers)
+      .lean();
+  }
+
+  const allUsernames = users.map((u) => u.username).filter(Boolean);
+  if (!allUsernames.length) {
+    return { created: 0, pushed: 0 };
+  }
+
+  let totalCreated = 0;
+  let totalPushed = 0;
+  const BATCH_SIZE = 250;
+
+  for (let i = 0; i < allUsernames.length; i += BATCH_SIZE) {
+    const chunk = allUsernames.slice(i, i + BATCH_SIZE);
+    const stats = await dispatchNotic({
+      ...rest,
+      actor: cleanActor,
+      recipients: chunk,
+    });
+    totalCreated += stats.created;
+    totalPushed += stats.pushed;
+  }
+
+  return { created: totalCreated, pushed: totalPushed };
+}
+
+/**
+ * Universal centralized entry point for ANY backend service/controller to add
+ * a new announcement/notification to DB, emit Socket.IO, and send Android/Web pushes.
+ */
+export function createNoticAnnouncement(options = {}) {
+  const { broadcast = false, async = false, ...rest } = options || {};
+
+  const runner = async () => {
+    try {
+      if (broadcast) {
+        return await broadcastNoticAnnouncement(rest);
+      }
+      return await dispatchNotic(rest);
+    } catch (err) {
+      console.warn("[noticspagecontroller] createNoticAnnouncement warning:", err.message);
+      return { created: 0, pushed: 0 };
+    }
+  };
+
+  if (async) {
+    setImmediate(runner);
+    return Promise.resolve({ queued: true });
+  }
+
+  return runner();
+}
+
+/* ══════════════════════════════════════════════════════════════
+   SERVICE-SPECIFIC NOTIFICATION PRODUCERS
+   ══════════════════════════════════════════════════════════════ */
+
+export async function notifyAnnouncementSubscribers(announcementDoc, announcerDoc = null) {
+  if (!announcementDoc || !isDbReady()) {
+    return { created: 0, pushed: 0 };
+  }
+
+  try {
+    const announcerId = String(announcementDoc.announcerId || "").trim();
+    const authorUsername = String(announcementDoc.authorUsername || "").trim();
+
+    const [subDocs, announcerRecord] = await Promise.all([
+      announcerId
+        ? NoticsSubscription.find({ announcerId }, { subscriberUsername: 1 }).lean()
+        : [],
+      announcerDoc
+        ? Promise.resolve(announcerDoc)
+        : announcerId
+          ? Announcer.findOne({ announcerId }, { subscribers: 1, role: 1 }).lean()
+          : null,
+    ]);
+
+    const subUsernames = new Set([
+      ...subDocs.map((s) => s.subscriberUsername),
+      ...(Array.isArray(announcerRecord?.subscribers) ? announcerRecord.subscribers : []),
+    ]);
+
+    if (subUsernames.size === 0) {
+      const authorUser = await userModel
+        .findOne({ username: authorUsername }, { Institution: 1, course: 1 })
+        .lean();
+      const scopeQuery = {
+        username: { $ne: authorUsername },
+      };
+      if (authorUser?.Institution) {
+        scopeQuery.Institution = authorUser.Institution;
+      }
+      const peers = await userModel
+        .find(scopeQuery, { username: 1 })
+        .sort({ lastSeen: -1 })
+        .limit(150)
+        .lean();
+      for (const p of peers) {
+        if (p.username) subUsernames.add(p.username);
+      }
+    }
+
+    subUsernames.delete(authorUsername);
+    const recipients = [...subUsernames];
+    if (!recipients.length) return { created: 0, pushed: 0 };
+
+    const copy = buildCatchyAnnouncementCopy(announcementDoc, announcerRecord?.role);
+    const annIdStr = String(announcementDoc._id || "");
+    const meta = announcementDoc.meta || {};
+    const detailLines = [
+      meta.date ? `Date: ${formatDateBadge(meta.date)}` : "",
+      meta.from || meta.time ? `Time: ${meta.from || meta.time}${meta.to ? ` - ${meta.to}` : ""}` : "",
+      meta.venue ? `Venue: ${meta.venue}` : "",
+      meta.duration ? `Duration: ${meta.duration}` : "",
+      meta.deadline ? `Deadline: ${formatDateBadge(meta.deadline)}` : "",
+    ]
+      .filter(Boolean)
+      .join(" · ");
+
+    const buttons =
+      announcementDoc.type === "timetable"
+        ? [
+            { action: "view-timetable", label: "Open Timetable", style: "is-primary" },
+            { action: "save-nounce", label: "Save", style: "" },
+          ]
+        : [
+            { action: "view-nounce", label: "Click to View", style: "is-primary" },
+            { action: "save-nounce", label: "Save", style: "" },
+            { action: "keep-nounce", label: "Keep", style: "" },
+          ];
+
+    const result = await createNoticAnnouncement({
+      recipients,
+      group: "activity",
+      channel: "nounces",
+      catchyTag: copy.catchyTag,
+      kindLabel: copy.kindLabel,
+      kindMod: copy.kindMod,
+      actor: authorUsername,
+      actorAvatar: announcementDoc.authorAvatar || "/mediafiles/defaultProfile.png",
+      headline: copy.headline,
+      body: copy.inAppBody,
+      mediaImage: announcementDoc.image || "",
+      targetType: announcementDoc.type === "timetable" ? "timetable" : "nounce",
+      targetId: annIdStr,
+      targetUrl: "/notics?tab=nounces",
+      buttons,
+      detail: {
+        title: `${copy.catchyTag} ${announcementDoc.title || truncateText(announcementDoc.body, 58) || "Campus Update"}`,
+        meta: detailLines || `Published by @${authorUsername}`,
+        notes: announcementDoc.body || "Open Nounces to view full notice and poster.",
+      },
+      pushTitle: copy.pushTitle,
+      pushBody: copy.pushBody,
+      isHeadsUp: copy.isHeadsUp,
+      dedupeKey: `nounce:${annIdStr}`,
+    });
+
+    if (ioInstance) {
+      ioInstance.emit("new_nounce", {
+        id: annIdStr,
+        type: announcementDoc.type,
+        title: announcementDoc.title,
+        announcerId,
+        authorUsername,
+      });
+    }
+
+    return result;
+  } catch (err) {
+    console.warn("[noticspagecontroller] notifyAnnouncementSubscribers warning:", err.message);
+    return { created: 0, pushed: 0 };
+  }
+}
+
+export async function notifyArenaCreated(arenaDoc) {
+  if (!arenaDoc || !isDbReady()) return;
+  try {
+    const host = String(arenaDoc.host || "").trim();
+    const dateShort = arenaDoc.date
+      ? new Date(arenaDoc.date).toLocaleDateString("en-US", {
+          weekday: "short",
+          month: "short",
+          day: "numeric",
+        })
+      : "";
+    const metaStr = [arenaDoc.venue, dateShort, arenaDoc.timeFrom].filter(Boolean).join(" · ");
+    const img =
+      (Array.isArray(arenaDoc.images) && arenaDoc.images[0]) || arenaDoc.image || "";
+
+    await createNoticAnnouncement({
+      broadcast: true,
+      limit: 250,
+      group: "activity",
+      channel: "arenas",
+      catchyTag: "ARENA:",
+      kindLabel: "New Arena 🎉",
+      kindMod: "is-arena",
+      actor: host,
+      actorAvatar: arenaDoc.hostPic || "/mediafiles/defaultProfile.png",
+      headline: "dropped a brand-new Arena!",
+      body: `🎉 ${arenaDoc.title}${metaStr ? ` (${metaStr})` : ""} — pull up with your squad!`,
+      mediaImage: img,
+      targetType: "arena",
+      targetId: String(arenaDoc._id || ""),
+      targetUrl: "/notics",
+      buttons: [
+        { action: "visit-arena", label: "Visit", style: "is-primary" },
+        { action: "join-arena", label: "Join", style: "is-success" },
+        { action: "like-arena", label: "Like", style: "" },
+      ],
+      detail: {
+        title: arenaDoc.title || "Campus Arena",
+        meta: `Hosted by @${host}${metaStr ? ` · ${metaStr}` : ""}`,
+        notes: arenaDoc.desc || "Tap Join to save your spot in this Arena.",
+      },
+      pushTitle: `ARENA: 🎉 ${truncateText(arenaDoc.title, 54)}`,
+      pushBody: `@${host} just launched a new Arena${metaStr ? ` at ${metaStr}` : ""}. Tap Visit or Join!`,
+      isHeadsUp: true,
+      dedupeKey: `arena:${String(arenaDoc._id || "")}`,
+    });
+  } catch (err) {
+    console.warn("[noticspagecontroller] notifyArenaCreated warning:", err.message);
+  }
+}
+
+export async function notifyArenaApplicant({ arena, applicantUsername, applicantAvatar = "" }) {
+  const host = String(arena?.host || "").trim();
+  const applicant = String(applicantUsername || "").trim();
+  if (!arena || !host || !applicant || host === applicant || !isDbReady()) return;
+
+  try {
+    let avatar = applicantAvatar;
+    if (!avatar) {
+      const u = await userModel.findOne({ username: applicant }, { profileLink: 1 }).lean();
+      avatar = u?.profileLink || "/mediafiles/defaultProfile.png";
+    }
+    const arenaId = String(arena._id || arena.id || "");
+    const attendeesCount = Array.isArray(arena.attendees) ? arena.attendees.length : Number(arena.joinedCount || 1);
+    const title = truncateText(arena.title || "your Arena", 60);
+
+    await createNoticAnnouncement({
+      recipients: [host],
+      group: "activity",
+      channel: "arenas",
+      catchyTag: "ARENA_JOIN:",
+      kindLabel: "Arena Applicant 🙌",
+      kindMod: "is-arena",
+      actor: applicant,
+      actorAvatar: avatar,
+      headline: `joined your Arena "${title}"!`,
+      body: `🙌 @${applicant} is attending "${title}". Total attendees: ${attendeesCount}.`,
+      mediaImage: (Array.isArray(arena.images) && arena.images[0]) || arena.image || "",
+      targetType: "arena",
+      targetId: arenaId,
+      targetUrl: "/notics",
+      buttons: [
+        { action: "visit-arena", label: "View Arena", style: "is-primary" },
+        { action: "view-profile", label: "View Profile", style: "" },
+      ],
+      detail: {
+        title: `New Arena Applicant · ${title}`,
+        meta: `@${applicant} joined · ${attendeesCount} total attending`,
+        notes: arena.venue ? `Venue: ${arena.venue}` : "Open Arenas to see your attendee list.",
+      },
+      pushTitle: `Arena Update 🙌`,
+      pushBody: `@${applicant} joined your Arena "${title}" (${attendeesCount} attending).`,
+      isHeadsUp: false,
+      dedupeKey: arenaId ? `arena-join:${arenaId}:${applicant}` : null,
+    });
+  } catch (err) {
+    console.warn("[noticspagecontroller] notifyArenaApplicant warning:", err.message);
+  }
+}
+
+export async function notifyArenaInspired({ arena, actorUsername, actorAvatar = "" }) {
+  const host = String(arena?.host || "").trim();
+  const actor = String(actorUsername || "").trim();
+  if (!arena || !host || !actor || host === actor || !isDbReady()) return;
+
+  try {
+    let avatar = actorAvatar;
+    if (!avatar) {
+      const u = await userModel.findOne({ username: actor }, { profileLink: 1 }).lean();
+      avatar = u?.profileLink || "/mediafiles/defaultProfile.png";
+    }
+    const arenaId = String(arena._id || arena.id || "");
+    const title = truncateText(arena.title || "your Arena", 60);
+
+    await createNoticAnnouncement({
+      recipients: [host],
+      group: "activity",
+      channel: "arenas",
+      catchyTag: "ARENA_LIKE:",
+      kindLabel: "Arena Love ❤️",
+      kindMod: "is-arena",
+      actor,
+      actorAvatar: avatar,
+      headline: `got inspired by your Arena "${title}"!`,
+      body: `❤️ @${actor} liked "${title}".`,
+      targetType: "arena",
+      targetId: arenaId,
+      targetUrl: "/notics",
+      buttons: [{ action: "visit-arena", label: "View Arena", style: "is-primary" }],
+      pushTitle: `Arena Love ❤️`,
+      pushBody: `@${actor} liked your Arena "${title}".`,
+      isHeadsUp: false,
+      dedupeKey: arenaId ? `arena-inspire:${arenaId}:${actor}` : null,
+    });
+  } catch (err) {
+    console.warn("[noticspagecontroller] notifyArenaInspired warning:", err.message);
+  }
+}
+
+export function buildTmtPostNotificationCopy(tmtDoc) {
+  const owner = String(tmtDoc?.owner || "Someone").trim();
+  const mode = tmtDoc?.mode === "tyt" ? "tyt" : "tmt";
+  const destRaw =
+    tmtDoc?.destination === "Other" && tmtDoc?.customDestination
+      ? String(tmtDoc.customDestination).trim()
+      : String(tmtDoc?.destination || "campus").trim();
+
+  const lowerFriendly = new Set(["Dinner", "Lunch", "Breakfast", "Class"]);
+  const destPhrase = lowerFriendly.has(destRaw) ? destRaw.toLowerCase() : destRaw;
+  const timeFormatted = formatTime12(tmtDoc?.meetupTime || "");
+  const spot = String(tmtDoc?.meetupSpot || "").trim();
+  const spotPart = spot ? ` Meet at ${spot}.` : "";
+  const timePart = timeFormatted ? ` around ${timeFormatted}` : "";
+
+  if (mode === "tyt") {
+    const headline = `is heading to ${destPhrase}${timePart} — want to tag along?`;
+    const pushTitle = `TYT · ${owner} going to ${destRaw}`;
+    const pushBody = `${owner} is offering a walk to ${destPhrase}${timePart}.${spotPart} Tap to join!`;
+    return { headline, pushTitle, pushBody };
+  }
+
+  const headline = `wants someone to take them to ${destPhrase} — are you free?`;
+  const pushTitle = `TMT · ${destRaw}${timeFormatted ? ` at ${timeFormatted}` : ""}`;
+  const pushBody = `${owner} wants someone to take them to ${destPhrase}, are you free?${spotPart}`;
+  return { headline, pushTitle, pushBody };
+}
+
+export async function notifyTmtPostCreated(tmtDoc) {
+  if (!tmtDoc || !isDbReady()) return;
+  const postId = String(tmtDoc._id || tmtDoc.id || "").trim();
+  if (!postId) return;
+
+  const owner = String(tmtDoc.owner || "").trim();
+  const uniqueUrl = `/tmt/${encodeURIComponent(postId)}`;
+  const destLabel =
+    tmtDoc.destination === "Other" && tmtDoc.customDestination
+      ? tmtDoc.customDestination
+      : tmtDoc.destination || "Campus";
+  const copy = buildTmtPostNotificationCopy(tmtDoc);
+  const timeFormatted = formatTime12(tmtDoc.meetupTime || "");
+  const metaParts = [
+    timeFormatted ? `Time: ${timeFormatted}` : "",
+    tmtDoc.meetupSpot ? `Spot: ${tmtDoc.meetupSpot}` : "",
+    tmtDoc.roleOption ? tmtDoc.roleOption : "",
+  ]
+    .filter(Boolean)
+    .join(" · ");
+
+  await createNoticAnnouncement({
+    broadcast: true,
+    async: true,
+    limit: 500,
+    group: "social",
+    channel: "notics",
+    catchyTag: tmtDoc.mode === "tyt" ? "TYT:" : "TMT:",
+    kindLabel: tmtDoc.mode === "tyt" ? "Take You To 🚶" : "Take Me To ✨",
+    kindMod: "is-arena",
+    actor: owner,
+    actorAvatar: tmtDoc.ownerAvatar || "/mediafiles/defaultProfile.png",
+    headline: copy.headline,
+    body: `${copy.pushBody}${tmtDoc.note ? ` "${truncateText(tmtDoc.note, 80)}"` : ""}`,
+    mediaImage:
+      tmtDoc.postImage && tmtDoc.postImage !== tmtDoc.ownerAvatar ? tmtDoc.postImage : "",
+    targetType: "tmt",
+    targetId: postId,
+    targetUrl: uniqueUrl,
+    buttons: [{ action: "open-tmt", label: "View on TMT", style: "is-primary" }],
+    detail: {
+      title: `${tmtDoc.mode === "tyt" ? "TYT" : "TMT"} · ${destLabel}`,
+      meta: metaParts || `Posted by @${owner}`,
+      notes: tmtDoc.note || copy.pushBody,
+    },
+    pushTitle: copy.pushTitle,
+    pushBody: copy.pushBody,
+    isHeadsUp: true,
+    dedupeKey: `tmt-post:${postId}`,
+  });
+}
+
+export async function notifyTmtRequest({
+  post,
+  requesterUsername,
+  requesterAvatar = "",
+  message = "",
+}) {
+  if (!post || !requesterUsername || post.owner === requesterUsername || !isDbReady()) return;
+  const postId = String(post._id || post.id || "");
+  const uniqueUrl = postId ? `/tmt/${encodeURIComponent(postId)}` : "/tmt";
+  const destLabel =
+    post.destination === "Other" && post.customDestination
+      ? post.customDestination
+      : post.destination;
+  const headline =
+    post.mode === "tyt"
+      ? `wants you to take them to ${destLabel}`
+      : `offered to take you to ${destLabel}`;
+  const body =
+    message ||
+    `Meetup at ${formatTime12(post.meetupTime)}${post.meetupSpot ? ` · ${post.meetupSpot}` : ""}`;
+
+  await createNoticAnnouncement({
+    recipients: [post.owner],
+    group: "social",
+    channel: "notics",
+    catchyTag: "TMT_REQ:",
+    kindLabel: "TMT Applicant ✨",
+    kindMod: "is-arena",
+    actor: requesterUsername,
+    actorAvatar: requesterAvatar || "/mediafiles/defaultProfile.png",
+    headline,
+    body,
+    targetType: "tmt",
+    targetId: postId,
+    targetUrl: uniqueUrl,
+    buttons: [{ action: "open-tmt", label: "Respond on TMT", style: "is-primary" }],
+    detail: {
+      title: `TMT Request · ${destLabel}`,
+      meta: `@${requesterUsername} · ${formatTime12(post.meetupTime)}`,
+      notes: body,
+    },
+    pushTitle: `TMT · @${requesterUsername} responded`,
+    pushBody: `@${requesterUsername} ${headline}. ${body}`,
+    isHeadsUp: true,
+    dedupeKey: postId ? `tmt-req:${postId}:${requesterUsername}` : null,
+  });
+}
+
+export async function notifyTmtResponse({
+  post,
+  requesterUsername,
+  responderUsername,
+  responderAvatar = "",
+  status,
+}) {
+  if (!post || !requesterUsername || requesterUsername === responderUsername || !isDbReady()) return;
+  const postId = String(post._id || post.id || "");
+  const uniqueUrl = postId ? `/tmt/${encodeURIComponent(postId)}` : "/tmt";
+  const destLabel =
+    post.destination === "Other" && post.customDestination
+      ? post.customDestination
+      : post.destination;
+  const accepted = status === "accepted";
+  const headline = accepted
+    ? `accepted your ${destLabel} request`
+    : `declined your ${destLabel} request`;
+  const body = accepted
+    ? `Meet at ${formatTime12(post.meetupTime)}${post.meetupSpot ? ` · ${post.meetupSpot}` : ""}`
+    : "Tap to browse other active campus walks on TMT.";
+
+  await createNoticAnnouncement({
+    recipients: [requesterUsername],
+    group: "social",
+    channel: "notics",
+    catchyTag: "TMT_UPDATE:",
+    kindLabel: accepted ? "TMT Accepted ✅" : "TMT Update",
+    kindMod: "is-arena",
+    actor: responderUsername,
+    actorAvatar: responderAvatar || "/mediafiles/defaultProfile.png",
+    headline,
+    body,
+    targetType: "tmt",
+    targetId: postId,
+    targetUrl: uniqueUrl,
+    buttons: [{ action: "open-tmt", label: "Open TMT", style: "is-primary" }],
+    pushTitle: accepted ? `TMT Accepted ✅` : `TMT Update`,
+    pushBody: `@${responderUsername} ${headline}. ${accepted ? body : ""}`.trim(),
+    isHeadsUp: accepted,
+    dedupeKey: postId ? `tmt-resp:${postId}:${requesterUsername}:${status}` : null,
+  });
+}
+
+export function notifyJobsOrMabsEvent({
+  recipients = [],
+  broadcast = false,
+  async = true,
+  limit = 250,
+  actor = "MMUN",
+  actorAvatar = "/mediafiles/defaultProfile.png",
+  catchyTag = "JOBS/MABS:",
+  kindLabel = "Jobs / MABS",
+  kindMod = "",
+  headline,
+  body = "",
+  mediaImage = "",
+  targetType = "job",
+  targetId = "",
+  targetUrl = "/jobs",
+  buttons = [{ action: "visit", label: "Open in Jobs/MABS", style: "is-primary" }],
+  detail = null,
+  pushTitle = "",
+  pushBody = "",
+  isHeadsUp = false,
+  dedupeKey = null,
+}) {
+  return createNoticAnnouncement({
+    recipients,
+    broadcast,
+    async,
+    limit,
+    group: "activity",
+    channel: "notics",
+    catchyTag,
+    kindLabel,
+    kindMod,
+    actor,
+    actorAvatar,
+    headline,
+    body,
+    mediaImage,
+    targetType,
+    targetId,
+    targetUrl,
+    buttons,
+    detail,
+    pushTitle,
+    pushBody,
+    isHeadsUp,
+    dedupeKey,
+  });
+}
+
+export async function notifySpecialistApplicationSubmitted(appDoc) {
+  if (!appDoc || !isDbReady()) return;
+  try {
+    const admins = await userModel
+      .find({ Role: { $in: ["Founder", "Admin"] } }, { username: 1 })
+      .lean();
+    const recipients = admins.map((a) => a.username).filter(Boolean);
+    if (!recipients.length) return;
+
+    const applicant = String(appDoc.username || "").trim();
+    const roleName = String(appDoc.role || "specialist").trim();
+    const fullName = `${appDoc.firstName || ""} ${appDoc.lastName || ""}`.trim() || applicant;
+
+    await createNoticAnnouncement({
+      recipients,
+      group: "activity",
+      channel: "notics",
+      catchyTag: "APPLICATION:",
+      kindLabel: "Specialist Applicant",
+      kindMod: "is-admin",
+      actor: applicant || fullName,
+      headline: `applied for the MMUN ${roleName} team`,
+      body: `${fullName} (${appDoc.institution || "MMUN"} · ${appDoc.acYear || ""}) submitted an application.`,
+      targetType: "application",
+      targetId: String(appDoc._id || ""),
+      targetUrl: "/specialists/applications",
+      buttons: [{ action: "visit", label: "Review Application", style: "is-primary" }],
+      pushTitle: `New MMUN Application`,
+      pushBody: `${fullName} (@${applicant}) applied for ${roleName}.`,
+      isHeadsUp: true,
+      dedupeKey: appDoc._id ? `spec-apply:${String(appDoc._id)}` : null,
+    });
+  } catch (err) {
+    console.warn("[noticspagecontroller] notifySpecialistApplicationSubmitted warning:", err.message);
+  }
+}
+
+export async function notifySpecialistApplicationStatus(appDoc) {
+  if (!appDoc || !appDoc.username || !isDbReady()) return;
+  try {
+    const status = String(appDoc.status || "pending").trim();
+    const roleName = String(appDoc.role || "specialist").trim();
+    await createNoticAnnouncement({
+      recipients: [appDoc.username],
+      group: "activity",
+      channel: "notics",
+      catchyTag: "APPLICATION:",
+      kindLabel: "Application Update",
+      kindMod: "is-admin",
+      actor: "MMUN_Team",
+      actorAvatar: "/mediafiles/MMUNlogo_production.png",
+      headline: `marked your ${roleName} application as ${status}`,
+      body: `Your MMUN specialist application status is now "${status}".`,
+      targetType: "application",
+      targetId: String(appDoc._id || ""),
+      targetUrl: "/specialists/applications",
+      buttons: [{ action: "visit", label: "View Application", style: "is-primary" }],
+      pushTitle: `MMUN Application: ${status}`,
+      pushBody: `Your ${roleName} application was updated to ${status}.`,
+      isHeadsUp: status === "accepted",
+      dedupeKey: appDoc._id ? `spec-status:${String(appDoc._id)}:${status}` : null,
+    });
+  } catch (err) {
+    console.warn("[noticspagecontroller] notifySpecialistApplicationStatus warning:", err.message);
+  }
+}
+
+export async function notifyNewDisciple(fromUsername, toUsername, fromAvatar = "") {
+  if (!fromUsername || !toUsername || fromUsername === toUsername) return;
+  try {
+    const sender = !fromAvatar
+      ? await userModel
+          .findOne({ username: fromUsername }, { profileLink: 1, course: 1, year: 1 })
+          .lean()
+      : null;
+    const avatar = fromAvatar || sender?.profileLink || "/mediafiles/defaultProfile.png";
+
+    await createNoticAnnouncement({
+      recipients: [toUsername],
+      group: "social",
+      channel: "notics",
+      catchyTag: "DISCIPLE:",
+      kindLabel: "New Disciple ✨",
+      kindMod: "",
+      actor: fromUsername,
+      actorAvatar: avatar,
+      headline: "is now your disciple!",
+      body: `✨ @${fromUsername} just started following your arenas, posts, and campus drops on MMUN.`,
+      targetType: "profile",
+      targetId: fromUsername,
+      targetUrl: `/modern/${encodeURIComponent(fromUsername)}`,
+      buttons: [
+        { action: "follow-back", label: "Follow Back", style: "is-primary" },
+        { action: "view-profile", label: "View Profile", style: "" },
+      ],
+      detail: {
+        title: `@${fromUsername}`,
+        meta: [sender?.course, sender?.year].filter(Boolean).join(" · ") || "MMUN Member",
+        notes: `Tap Follow Back to link up with @${fromUsername} or check their profile.`,
+      },
+      pushTitle: `New Disciple ✨`,
+      pushBody: `@${fromUsername} is now following your MMUN journey! Tap to follow back.`,
+      isHeadsUp: false,
+      dedupeKey: `disciple:${fromUsername}:${toUsername}:${new Date().toISOString().slice(0, 13)}`,
+    });
+  } catch (err) {
+    console.warn("[noticspagecontroller] notifyNewDisciple warning:", err.message);
+  }
+}
+
+export async function notifyNewSubscriber(
+  subscriberUsername,
+  announcerUsername,
+  announcerId,
+  subAvatar = "",
+) {
+  if (!subscriberUsername || !announcerUsername || subscriberUsername === announcerUsername) return;
+  try {
+    await createNoticAnnouncement({
+      recipients: [announcerUsername],
+      group: "social",
+      channel: "nounces",
+      catchyTag: "SUBSCRIBER:",
+      kindLabel: "New Subscriber",
+      kindMod: "is-admin",
+      actor: subscriberUsername,
+      actorAvatar: subAvatar || "/mediafiles/defaultProfile.png",
+      headline: `subscribed to your channel (${announcerId})!`,
+      body: `📡 @${subscriberUsername} tuned into ${announcerId} and will get instant pop alerts when you announce.`,
+      targetType: "profile",
+      targetId: subscriberUsername,
+      targetUrl: `/modern/${encodeURIComponent(subscriberUsername)}`,
+      buttons: [
+        { action: "view-profile", label: "View Profile", style: "is-primary" },
+        { action: "mark-one-read", label: "Nice!", style: "" },
+      ],
+      pushTitle: `Channel Growth 📡`,
+      pushBody: `@${subscriberUsername} just subscribed to ${announcerId}!`,
+      isHeadsUp: false,
+      dedupeKey: `sub:${subscriberUsername}:${announcerId}`,
+    });
+  } catch (err) {
+    console.warn("[noticspagecontroller] notifyNewSubscriber warning:", err.message);
+  }
+}
+
+export async function notifyPostLike(actorUsername, targetUsername, postDoc, actorAvatar = "") {
+  if (!actorUsername || !targetUsername || actorUsername === targetUsername) return;
+  try {
+    const postId = String(postDoc?._id || "");
+    const likesCount = Number(postDoc?.likes || 1);
+    const others = Math.max(0, likesCount - 1);
+    const headline =
+      others > 0
+        ? `and ${others} ${others === 1 ? "other" : "others"} liked your post!`
+        : "liked your post!";
+    const snippet = truncateText(postDoc?.description || "Your campus drop", 80);
+    const img = Array.isArray(postDoc?.mediaLinks) ? postDoc.mediaLinks[0] || "" : "";
+
+    await createNoticAnnouncement({
+      recipients: [targetUsername],
+      group: "social",
+      channel: "posts",
+      catchyTag: "POST_FIRE:",
+      kindLabel: "Post Love 🔥",
+      kindMod: "",
+      actor: actorUsername,
+      actorAvatar: actorAvatar || "/mediafiles/defaultProfile.png",
+      headline,
+      body: `🔥 "${snippet}" is getting love on the MMUN timeline!`,
+      mediaImage: img,
+      targetType: "post",
+      targetId: postId,
+      targetUrl: `/modern/${encodeURIComponent(actorUsername)}`,
+      buttons: [
+        { action: "view-post", label: "View Post", style: "is-primary" },
+        { action: "like-back", label: "Send Fire 🔥", style: "" },
+      ],
+      detail: {
+        title: `Post Reaction · ${likesCount} ${likesCount === 1 ? "like" : "likes"}`,
+        meta: `@${actorUsername} liked "${truncateText(snippet, 55)}"`,
+        notes: "Your timeline engagement is climbing — drop another update anytime.",
+      },
+      pushTitle: `Post Love 🔥`,
+      pushBody: `@${actorUsername} ${headline} — "${snippet}"`,
+      isHeadsUp: false,
+      dedupeKey: `postlike:${postId}:${actorUsername}`,
+    });
+  } catch (err) {
+    console.warn("[noticspagecontroller] notifyPostLike warning:", err.message);
+  }
+}
+
+export async function notifyPostComment(
+  actorUsername,
+  targetUsername,
+  commentText,
+  postDoc = null,
+  actorAvatar = "",
+) {
+  if (!actorUsername || !targetUsername || actorUsername === targetUsername) return;
+  try {
+    const postId = String(postDoc?._id || "");
+    const img = Array.isArray(postDoc?.mediaLinks) ? postDoc.mediaLinks[0] || "" : "";
+    const cleanComment = truncateText(commentText, 110);
+
+    await createNoticAnnouncement({
+      recipients: [targetUsername],
+      group: "social",
+      channel: "posts",
+      catchyTag: "COMMENT:",
+      kindLabel: "Post Comment 💬",
+      kindMod: "",
+      actor: actorUsername,
+      actorAvatar: actorAvatar || "/mediafiles/defaultProfile.png",
+      headline: "commented on your post",
+      body: `💬 "${cleanComment}"`,
+      mediaImage: img,
+      targetType: "post",
+      targetId: postId,
+      targetUrl: `/modern/${encodeURIComponent(actorUsername)}`,
+      buttons: [
+        { action: "view-comment", label: "View Comment", style: "is-primary" },
+        { action: "say-thanks", label: "Say Thanks", style: "" },
+      ],
+      detail: {
+        title: `Comment from @${actorUsername}`,
+        meta: postDoc?.description
+          ? `On: "${truncateText(postDoc.description, 60)}"`
+          : "On your MMUN post",
+        notes: `"${commentText}"`,
+      },
+      pushTitle: `💬 @${actorUsername} commented`,
+      pushBody: `"${cleanComment}"`,
+      isHeadsUp: false,
+    });
+  } catch (err) {
+    console.warn("[noticspagecontroller] notifyPostComment warning:", err.message);
+  }
+}
+
+export async function notifyDirectMessageNotic(
+  fromUsername,
+  toUsername,
+  msgType = "text",
+  text = "",
+  fromAvatar = "",
+) {
+  if (!fromUsername || !toUsername || fromUsername === toUsername) return;
+  try {
+    const snippet =
+      msgType === "image" ? "📷 Sent you a photo" : `📩 "${truncateText(text, 95)}"`;
+    await createNoticAnnouncement({
+      recipients: [toUsername],
+      group: "social",
+      channel: "messages",
+      catchyTag: "MESSAGE:",
+      kindLabel: "New Message 📩",
+      kindMod: "",
+      actor: fromUsername,
+      actorAvatar: fromAvatar || "/mediafiles/defaultProfile.png",
+      headline: "slid into your messages",
+      body: snippet,
+      mediaImage: msgType === "image" && text ? String(text).trim().replace(/^image-/, "") : "",
+      targetType: "chat",
+      targetId: fromUsername,
+      targetUrl: `/chats?user=${encodeURIComponent(fromUsername)}`,
+      buttons: [
+        { action: "open-chat", label: "Open Chats", style: "is-primary" },
+        { action: "mark-one-read", label: "Dismiss", style: "is-muted" },
+      ],
+      pushTitle: `📩 @${fromUsername}`,
+      pushBody: snippet,
+      isHeadsUp: true,
+    });
+  } catch (err) {
+    console.warn("[noticspagecontroller] notifyDirectMessageNotic warning:", err.message);
+  }
+}
+
+export async function notifyInterestSent(fromUsername, toUsername, fromAvatar = "") {
+  if (!fromUsername || !toUsername || fromUsername === toUsername) return;
+  try {
+    await createNoticAnnouncement({
+      recipients: [toUsername],
+      group: "social",
+      channel: "notics",
+      catchyTag: "SPARK:",
+      kindLabel: "Circle / Interest 💫",
+      kindMod: "",
+      actor: fromUsername,
+      actorAvatar: fromAvatar || "/mediafiles/defaultProfile.png",
+      headline: "sent you an interest spark!",
+      body: `💫 @${fromUsername} wants to connect with you on MMUN. Accept or decline right here.`,
+      targetType: "interest",
+      targetId: fromUsername,
+      targetUrl: "/interests",
+      buttons: [
+        { action: "accept-request", label: "Accept", style: "is-success" },
+        { action: "decline-request", label: "Decline", style: "is-muted" },
+      ],
+      pushTitle: `New Spark 💫`,
+      pushBody: `@${fromUsername} is interested in connecting with you on MMUN!`,
+      isHeadsUp: false,
+      dedupeKey: `interest:${fromUsername}:${toUsername}`,
+    });
+  } catch (err) {
+    console.warn("[noticspagecontroller] notifyInterestSent warning:", err.message);
+  }
+}
+
+export async function sendPreferenceTestPush(username, requestedSample = null) {
+  const cleanUser = String(username || "").trim();
+  const [pref, user] = await Promise.all([
+    NoticPreference.findOne({ username: cleanUser }).lean(),
+    userModel
+      .findOne({ username: cleanUser }, { fcmToken: 1, webFcmTokens: 1, profileLink: 1 })
+      .lean(),
+  ]);
+
+  const s = { ...DEFAULT_NOTIC_SETTINGS, ...(pref || {}) };
+  if (!s.master || s.style === "in-app-only") {
+    return {
+      sent: false,
+      reason: "Phone pop alerts are currently disabled in your preferences.",
+    };
+  }
+
+  const samples = [
+    s.nounces && {
+      title: "CAT: 🚨 COM 312 CAT II Room Locked",
+      body: "📍 Science Complex Hall B · Bring Student ID — tap to check seating!",
+      avatar: "/mediafiles/MMUNlogo_production.png",
+    },
+    s.nounces && {
+      title: "Assignment_Classrep: 📚 Lab 4 Due 5:00 PM",
+      body: "⏰ Push final ZIP before portal locks — zero late submissions!",
+      avatar: "/mediafiles/MMUNlogo_production.png",
+    },
+    s.arenas && {
+      title: "ARENA: 🎉 Neon Rooftop Birthday Bash",
+      body: "Hosted by Birthday_Parties · Friday 8 PM — tap Visit or Join!",
+      avatar: "/mediafiles/boynguitar.png",
+    },
+    s.posts && {
+      title: "Post Love 🔥",
+      body: "RickDeazer & 14 others liked your Systems revision post!",
+      avatar: "/mediafiles/boynguitar.png",
+    },
+    s.notics && {
+      title: "New Disciple ✨",
+      body: "Sarah_K just started following your MMUN drops!",
+      avatar: "/mediafiles/profileOfagirl.jpg",
+    },
+  ].filter(Boolean);
+
+  if (!samples.length) {
+    return {
+      sent: false,
+      reason: "Enable at least one alert channel (Posts, Messages, Arenas, Nounces, Notics).",
+    };
+  }
+
+  const chosen =
+    requestedSample?.title ? requestedSample : samples[Math.floor(Math.random() * samples.length)];
+  const bodyOut = s.preview ? chosen.body : "New alert waiting inside MMUN Notics.";
+
+  let fcmDelivered = false;
+  const userTokens = getUserPushTokens(user);
+  if (userTokens.length) {
+    fcmDelivered = await sendPushNotification(
+      "msg",
+      userTokens,
+      chosen.title,
+      bodyOut,
+      buildTargetUrl("/notics"),
+      true,
+      [],
+    );
+  }
+
+  return {
+    sent: true,
+    fcmDelivered,
+    preview: {
+      title: chosen.title,
+      body: bodyOut,
+      avatar: chosen.avatar || "/mediafiles/MMUNlogo_production.png",
+    },
+  };
+}
+
+/* ══════════════════════════════════════════════════════════════
+   HTTP ROUTE HANDLERS (/api/notics/*)
+   ══════════════════════════════════════════════════════════════ */
+
+export async function listNotics(req, res) {
+  try {
+    if (!isDbReady()) {
+      return res.status(503).json({ success: false, error: "Database offline" });
+    }
+
+    const username = req.user.username.trim();
+    const section = String(req.query?.section || "all").trim().toLowerCase();
+    const limitRaw = Number(req.query?.limit || 60);
+    const limit = Number.isFinite(limitRaw)
+      ? Math.max(1, Math.min(120, Math.floor(limitRaw)))
+      : 60;
+
+    const query = { recipientUsername: username };
+    if (section === "unread") {
+      query.unread = true;
+    } else if (section === "social" || section === "activity") {
+      query.group = section;
+    }
+
+    const [docs, unreadCount, prefDoc] = await Promise.all([
+      Notic.find(query).sort({ createdAt: -1, _id: -1 }).limit(limit).lean(),
+      Notic.countDocuments({ recipientUsername: username, unread: true }),
+      NoticPreference.findOne({ username }).lean(),
+    ]);
+
+    return res.json({
+      success: true,
+      items: docs.map(formatNoticDoc),
+      unreadCount,
+      settings: formatSettingsDoc(prefDoc),
+    });
+  } catch (err) {
+    console.error("[noticspagecontroller] listNotics error:", err);
+    return res.status(500).json({ success: false, error: "Could not load notifications" });
+  }
+}
+
+export async function getUnreadCount(req, res) {
+  try {
+    if (!isDbReady()) {
+      return res.status(503).json({ success: false, error: "Database offline" });
+    }
+    const username = req.user.username.trim();
+    const unreadCount = await Notic.countDocuments({
+      recipientUsername: username,
+      unread: true,
+    });
+    return res.json({ success: true, unreadCount });
+  } catch (err) {
+    console.error("[noticspagecontroller] getUnreadCount error:", err);
+    return res.status(500).json({ success: false, error: "Failed to count unread notifications" });
+  }
+}
+
+export async function getNoticSettings(req, res) {
+  try {
+    if (!isDbReady()) {
+      return res.status(503).json({ success: false, error: "Database offline" });
+    }
+    const username = req.user.username.trim();
+    const prefDoc = await NoticPreference.findOne({ username }).lean();
+    return res.json({
+      success: true,
+      settings: formatSettingsDoc(prefDoc),
+    });
+  } catch (err) {
+    console.error("[noticspagecontroller] getNoticSettings error:", err);
+    return res.status(500).json({ success: false, error: "Could not fetch settings" });
+  }
+}
+
+export async function setNoticReadState(req, res) {
+  try {
+    if (!isDbReady()) {
+      return res.status(503).json({ success: false, error: "Database offline" });
+    }
+    const id = req.params.id;
+    if (!isValidObjectId(id)) {
+      return res.status(400).json({ success: false, error: "Invalid notification ID" });
+    }
+
+    const username = req.user.username.trim();
+    const doc = await Notic.findOne({ _id: id, recipientUsername: username });
+    if (!doc) {
+      return res.status(404).json({ success: false, error: "Notification not found" });
+    }
+
+    const nextUnread =
+      typeof req.body?.unread === "boolean" ? req.body.unread : !doc.unread;
+    doc.unread = nextUnread;
+    await doc.save();
+
+    const unreadCount = await Notic.countDocuments({
+      recipientUsername: username,
+      unread: true,
+    });
+
+    return res.json({
+      success: true,
+      item: formatNoticDoc(doc),
+      unreadCount,
+    });
+  } catch (err) {
+    console.error("[noticspagecontroller] setNoticReadState error:", err);
+    return res.status(500).json({ success: false, error: "Could not update read state" });
+  }
+}
+
+export async function markAllNoticsRead(req, res) {
+  try {
+    if (!isDbReady()) {
+      return res.status(503).json({ success: false, error: "Database offline" });
+    }
+    const username = req.user.username.trim();
+    const result = await Notic.updateMany(
+      { recipientUsername: username, unread: true },
+      { $set: { unread: false } },
+    );
+
+    return res.json({
+      success: true,
+      modifiedCount: result.modifiedCount || 0,
+      unreadCount: 0,
+    });
+  } catch (err) {
+    console.error("[noticspagecontroller] markAllNoticsRead error:", err);
+    return res.status(500).json({ success: false, error: "Could not mark all read" });
+  }
+}
+
+export async function handleNoticAction(req, res) {
+  try {
+    if (!isDbReady()) {
+      return res.status(503).json({ success: false, error: "Database offline" });
+    }
+
+    const id = req.params.id;
+    if (!isValidObjectId(id)) {
+      return res.status(400).json({ success: false, error: "Invalid notification ID" });
+    }
+
+    const action = String(req.body?.action || "").trim();
+    if (!action) {
+      return res.status(400).json({ success: false, error: "Action is required" });
+    }
+
+    const username = req.user.username.trim();
+    const doc = await Notic.findOne({ _id: id, recipientUsername: username });
+    if (!doc) {
+      return res.status(404).json({ success: false, error: "Notification not found" });
+    }
+
+    doc.unread = false;
+    let message = "Updated";
+
+    if (action === "join-arena") {
+      doc.joined = !doc.joined;
+      if (isValidObjectId(doc.targetId)) {
+        const op = doc.joined
+          ? { $addToSet: { attendees: username } }
+          : { $pull: { attendees: username } };
+        const arenaUpdated = await Arena.findByIdAndUpdate(doc.targetId, op, { new: true })
+          .lean()
+          .catch(() => null);
+        if (doc.joined && arenaUpdated) {
+          notifyArenaApplicant({ arena: arenaUpdated, applicantUsername: username });
+        }
+      }
+      message = doc.joined ? `Joined ${doc.actor}'s Arena!` : "Left Arena.";
+    } else if (action === "like-arena") {
+      doc.liked = !doc.liked;
+      if (isValidObjectId(doc.targetId)) {
+        const op = doc.liked
+          ? { $addToSet: { inspiredBy: username } }
+          : { $pull: { inspiredBy: username } };
+        const arenaUpdated = await Arena.findByIdAndUpdate(doc.targetId, op, { new: true })
+          .lean()
+          .catch(() => null);
+        if (doc.liked && arenaUpdated) {
+          notifyArenaInspired({ arena: arenaUpdated, actorUsername: username });
+        }
+      }
+      message = doc.liked ? "Liked Arena ♥" : "Unliked Arena.";
+    } else if (action === "save-nounce") {
+      doc.saved = !doc.saved;
+      if (isValidObjectId(doc.targetId)) {
+        const op = doc.saved
+          ? { $addToSet: { savedBy: username } }
+          : { $pull: { savedBy: username } };
+        await Announcement.findByIdAndUpdate(doc.targetId, op).catch(() => {});
+      }
+      message = doc.saved ? "Saved Announcement to Nounces." : "Removed from Saved.";
+    } else if (action === "keep-nounce") {
+      doc.kept = !doc.kept;
+      if (isValidObjectId(doc.targetId)) {
+        const op = doc.kept
+          ? { $addToSet: { keptBy: username } }
+          : { $pull: { keptBy: username } };
+        await Announcement.findByIdAndUpdate(doc.targetId, op).catch(() => {});
+      }
+      message = doc.kept ? "Kept Announcement for quick access." : "Removed from Kept.";
+    } else if (action === "follow-back") {
+      doc.followingBack = !doc.followingBack;
+      const targetActor = doc.actor;
+      if (targetActor && targetActor !== username) {
+        if (doc.followingBack) {
+          await followers.updateOne(
+            { from: username, to: targetActor },
+            { $setOnInsert: { from: username, to: targetActor } },
+            { upsert: true },
+          );
+          const me = await userModel.findOne({ username }, { profileLink: 1 }).lean();
+          notifyNewDisciple(username, targetActor, me?.profileLink);
+        } else {
+          await followers.deleteOne({ from: username, to: targetActor });
+        }
+      }
+      message = doc.followingBack
+        ? `You are now following @${doc.actor}!`
+        : `Unfollowed @${doc.actor}.`;
+    } else if (action === "like-back") {
+      doc.likedBack = !doc.likedBack;
+      if (doc.likedBack && doc.actor && doc.actor !== username) {
+        const me = await userModel.findOne({ username }, { profileLink: 1 }).lean();
+        createNoticAnnouncement({
+          recipients: [doc.actor],
+          group: "social",
+          channel: "posts",
+          catchyTag: "FIRE_BACK:",
+          kindLabel: "Fire Back 🔥",
+          actor: username,
+          actorAvatar: me?.profileLink || "/mediafiles/defaultProfile.png",
+          headline: "sent fire back on your reaction! 🔥",
+          body: `🔥 @${username} appreciated your love on their post!`,
+          targetType: "profile",
+          targetId: username,
+          targetUrl: `/modern/${encodeURIComponent(username)}`,
+          buttons: [{ action: "view-profile", label: "View Profile", style: "is-primary" }],
+          pushTitle: `🔥 @${username} sent fire back!`,
+          pushBody: `@${username} returned the love on MMUN!`,
+          dedupeKey: `fireback:${id}:${username}`,
+        }).catch(() => {});
+      }
+      message = doc.likedBack ? "Sent fire reaction back 🔥" : "Removed reaction.";
+    } else if (action === "say-thanks") {
+      doc.thanked = !doc.thanked;
+      if (doc.thanked && doc.actor && doc.actor !== username) {
+        const me = await userModel.findOne({ username }, { profileLink: 1 }).lean();
+        createNoticAnnouncement({
+          recipients: [doc.actor],
+          group: "social",
+          channel: "posts",
+          catchyTag: "THANKS:",
+          kindLabel: "Appreciation 🙌",
+          actor: username,
+          actorAvatar: me?.profileLink || "/mediafiles/defaultProfile.png",
+          headline: "thanked you for your insight! 🙌",
+          body: `🙌 @${username} appreciated your comment.`,
+          targetType: "profile",
+          targetId: username,
+          targetUrl: `/modern/${encodeURIComponent(username)}`,
+          buttons: [{ action: "view-profile", label: "View Profile", style: "is-primary" }],
+          pushTitle: `🙌 @${username} said thanks!`,
+          pushBody: `@${username} appreciated your comment on MMUN.`,
+          dedupeKey: `thanks:${id}:${username}`,
+        }).catch(() => {});
+      }
+      message = doc.thanked ? `Sent appreciation to ${doc.actor}!` : "Reaction removed.";
+    } else if (action === "accept-request" || action === "decline-request") {
+      const accepted = action === "accept-request";
+      doc.requestStatus = accepted ? "accepted" : "declined";
+      if (doc.actor && doc.actor !== username) {
+        await interests
+          .findOneAndUpdate(
+            { from: doc.actor, to: username, status: "pending" },
+            { $set: { status: accepted ? "interested" : "declined" } },
+          )
+          .catch(() => {});
+      }
+      message = accepted ? `Connected with ${doc.actor}!` : "Request dismissed.";
+    } else if (action === "mute-milestone") {
+      doc.muted = !doc.muted;
+      await NoticPreference.updateOne(
+        { username },
+        { $set: { mutedMilestones: doc.muted } },
+        { upsert: true },
+      );
+      message = doc.muted ? "Milestone alerts muted." : "Milestone alerts unmuted.";
+    } else {
+      message = "Marked as read.";
+    }
+
+    await doc.save();
+
+    const unreadCount = await Notic.countDocuments({
+      recipientUsername: username,
+      unread: true,
+    });
+
+    return res.json({
+      success: true,
+      item: formatNoticDoc(doc),
+      unreadCount,
+      message,
+    });
+  } catch (err) {
+    console.error("[noticspagecontroller] handleNoticAction error:", err);
+    return res
+      .status(500)
+      .json({ success: false, error: "Could not complete notification action" });
+  }
+}
+
+export async function deleteNotic(req, res) {
+  try {
+    if (!isDbReady()) {
+      return res.status(503).json({ success: false, error: "Database offline" });
+    }
+    const id = req.params.id;
+    if (!isValidObjectId(id)) {
+      return res.status(400).json({ success: false, error: "Invalid notification ID" });
+    }
+    const username = req.user.username.trim();
+    const deleted = await Notic.findOneAndDelete({
+      _id: id,
+      recipientUsername: username,
+    });
+    if (!deleted) {
+      return res.status(404).json({ success: false, error: "Notification not found" });
+    }
+    const unreadCount = await Notic.countDocuments({
+      recipientUsername: username,
+      unread: true,
+    });
+    return res.json({ success: true, unreadCount });
+  } catch (err) {
+    console.error("[noticspagecontroller] deleteNotic error:", err);
+    return res.status(500).json({ success: false, error: "Could not delete notification" });
+  }
+}
+
+export async function updateNoticSettings(req, res) {
+  try {
+    if (!isDbReady()) {
+      return res.status(503).json({ success: false, error: "Database offline" });
+    }
+    const username = req.user.username.trim();
+    const b = req.body || {};
+    const update = {};
+
+    for (const key of [
+      "master",
+      "posts",
+      "messages",
+      "arenas",
+      "nounces",
+      "notics",
+      "preview",
+      "quiet",
+      "mutedMilestones",
+    ]) {
+      if (typeof b[key] === "boolean") {
+        update[key] = b[key];
+      }
+    }
+
+    if (typeof b.style === "string" && VALID_STYLES.has(b.style.trim())) {
+      update.style = b.style.trim();
+    }
+
+    const doc = await NoticPreference.findOneAndUpdate(
+      { username },
+      { $set: update, $setOnInsert: { username } },
+      { new: true, upsert: true },
+    ).lean();
+
+    return res.json({
+      success: true,
+      settings: formatSettingsDoc(doc),
+    });
+  } catch (err) {
+    console.error("[noticspagecontroller] updateNoticSettings error:", err);
+    return res
+      .status(500)
+      .json({ success: false, error: "Could not save notification preferences" });
+  }
+}
+
+export async function testPushNotification(req, res) {
+  try {
+    if (!isDbReady()) {
+      return res.status(503).json({ success: false, error: "Database offline" });
+    }
+    const username = req.user.username.trim();
+    const result = await sendPreferenceTestPush(username, req.body?.sample || null);
+    return res.json({
+      success: true,
+      ...result,
+    });
+  } catch (err) {
+    console.error("[noticspagecontroller] testPushNotification error:", err);
+    return res.status(500).json({ success: false, error: "Could not run push alert test" });
+  }
+}
