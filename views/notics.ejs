@@ -26,15 +26,6 @@
         </div>
 
         <div id="HEADER-BTNS">
-          <button
-            type="button"
-            id="themeToggleBtn"
-            aria-label="Switch color theme"
-            title="Switch theme (Simple Light / Simple Dark / Colorful Light / Colorful Dark)"
-            onclick="cycleMMUNTheme()"
-          >
-            🌙
-          </button>
           <button type="button" onclick="setAndroidHeaderColor('#1B5A1B'); window.location.href='/home'" class="HEADER-BTNS" aria-label="Home" title="Home">
             <img class="imgSvg" src="/Assets/home_24GREEN.svg" alt="Home">
           </button>
@@ -761,6 +752,16 @@
         </div>
       </div>
     </div>
+
+    <button
+      type="button"
+      id="themeToggleBtn"
+      aria-label="Switch color theme"
+      title="Switch theme (Simple Light / Simple Dark / Colorful Light / Colorful Dark)"
+      onclick="cycleMMUNTheme()"
+    >
+      🌙
+    </button>
   </div>
 
   <script src="/socket.io/socket.io.js"></script>

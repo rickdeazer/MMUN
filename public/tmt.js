@@ -11,6 +11,7 @@
     selectedDest: "",
     selectedPostImage: "",
     expandedReqPostId: null,
+    expandedDetailIds: new Set(),
     submitting: false,
     user: {
       username: "",
@@ -25,10 +26,12 @@
     tabTmtBtn: document.getElementById("tabTmtBtn"),
     tabTytBtn: document.getElementById("tabTytBtn"),
     addTmtBtn: document.getElementById("addTmtBtn"),
+    heroTitle: document.getElementById("tmtHeroTitle"),
+    heroDesc: document.getElementById("tmtHeroDesc"),
     searchInput: document.getElementById("TMT-SEARCH"),
     clearSearchBtn: document.getElementById("clearTmtSearch"),
     templateBtns: document.querySelectorAll("[data-quick-template]"),
-    filterBtns: document.querySelectorAll("[data-dest-filter]"),
+    destFilterSelect: document.getElementById("tmtDestFilterSelect"),
     composerPanel: document.getElementById("tmtComposerPanel"),
     closeComposerBtn: document.getElementById("closeComposerBtn"),
     composerModeBtns: document.querySelectorAll("[data-composer-mode]"),
@@ -65,15 +68,24 @@
       .replace(/'/g, "&#39;");
   }
 
+  function safeImgUrl(raw, fallback = "/mediafiles/defaultProfile.png") {
+    const val = String(raw || "").trim();
+    if (!val) return fallback;
+    if (val.startsWith("/") && !val.startsWith("//")) return val;
+    try {
+      const u = new URL(val);
+      if (u.protocol === "http:" || u.protocol === "https:") return u.href;
+    } catch {}
+    return fallback;
+  }
+
   function showToast(msg) {
     document.querySelectorAll(".tmt-toast").forEach((t) => t.remove());
     const toast = document.createElement("div");
     toast.className = "tmt-toast";
     toast.textContent = msg;
     document.body.appendChild(toast);
-    setTimeout(() => {
-      toast.remove();
-    }, 3000);
+    setTimeout(() => toast.remove(), 3000);
   }
 
   function formatTime12(timeStr) {
@@ -175,6 +187,15 @@
       els.tabTytBtn.classList.toggle("is-active", active);
       els.tabTytBtn.setAttribute("aria-selected", active ? "true" : "false");
     }
+    if (els.heroTitle && els.heroDesc) {
+      if (state.activeMode === "tyt") {
+        els.heroTitle.textContent = "Take You To · Offer a Walk";
+        els.heroDesc.textContent = "Browse comrades heading out soon or offer to walk someone safely to Dinner, Class, CATs, or Mabs.";
+      } else {
+        els.heroTitle.textContent = "Take Me To · Campus Walks";
+        els.heroDesc.textContent = "Find someone walking to Dinner, Class, CATs, or Mabs right now—or launch a 1-tap request in 30 mins.";
+      }
+    }
   }
 
   function syncComposerModeUI() {
@@ -244,7 +265,7 @@
           data-img-url="${esc(url)}"
           aria-label="Choose photo"
         >
-          <img src="${esc(url)}" alt="Post option" />
+          <img src="${esc(safeImgUrl(url))}" alt="Post option" />
         </button>`
       )
       .join("");
@@ -498,11 +519,17 @@
         : p.destination;
     const roleLabel =
       p.roleOption === "Other" && p.customRole ? p.customRole : p.roleOption;
-    const modeTag = p.mode === "tyt" ? "TYT · Take You To" : "TMT · Take Me To";
+    const modeTag = p.mode === "tyt" ? "TYT · Offering Walk" : "TMT · Needs Company";
     const timeLabel = formatTime12(p.meetupTime);
     const countdown = formatRemaining(p.meetupAtMs);
+    const isExpanded = state.expandedDetailIds.has(p.id);
+    const ownerAvatar = safeImgUrl(p.ownerAvatar, "/mediafiles/defaultProfile.png");
+    const safeBgAvatar = ownerAvatar.replace(/["'()\\]/g, "");
+    const customPhoto = p.postImage && p.postImage !== p.ownerAvatar ? safeImgUrl(p.postImage, "") : "";
 
-    let actionArea = "";
+    let primaryControl = "";
+    let extraInteractive = "";
+
     if (p.isMine) {
       const reqItems =
         p.requests && p.requests.length
@@ -525,85 +552,73 @@
               </div>`
               )
               .join("")
-          : `<div style="font-size:0.78rem;color:var(--t-muted);">No requests yet.</div>`;
+          : `<div style="font-size:0.78rem;color:#cbd5e1;">No requests yet.</div>`;
 
-      actionArea = `
-        <div class="tmt-req-box">
-          <div class="tmt-owner-reqs">${reqItems}</div>
-          <div class="tmt-actions-inline" style="justify-content:flex-end;">
-            <button type="button" class="tmt-ghost-btn" style="min-height:36px;padding:0 12px;" data-cancel-post="${esc(p.id)}">Cancel Post</button>
-          </div>
-        </div>`;
+      primaryControl = `<button type="button" class="tmt-ghost-btn" style="flex:1;" data-cancel-post="${esc(p.id)}">Cancel Trip</button>`;
+      extraInteractive = `<div class="tmt-owner-reqs">${reqItems}</div>`;
     } else if (p.myRequest) {
       if (p.myRequest.status === "accepted") {
-        actionArea = `
-          <div class="tmt-req-box">
-            <div class="tmt-wait-note is-accepted">Accepted · Meet <span class="mmun-profile-link" data-profile-user="${esc(p.owner)}">@${esc(p.owner)}</span> at ${esc(timeLabel)}</div>
-            <div class="tmt-actions-inline">
-              <a class="tmt-primary-btn" style="text-decoration:none;display:inline-flex;align-items:center;min-height:38px;" href="/chats">Message</a>
-            </div>
-          </div>`;
+        primaryControl = `<a class="tmt-primary-btn" style="flex:1;" href="/chats?user=${encodeURIComponent(p.owner)}">Message @${esc(p.owner)}</a>`;
+        extraInteractive = `<div class="tmt-wait-note is-accepted">Accepted · Meet <span class="mmun-profile-link" data-profile-user="${esc(p.owner)}">@${esc(p.owner)}</span> at ${esc(timeLabel)}</div>`;
       } else if (p.myRequest.status === "declined") {
-        actionArea = `
-          <div class="tmt-req-box">
-            <div class="tmt-wait-note" style="color:var(--t-muted);">Declined by <span class="mmun-profile-link" data-profile-user="${esc(p.owner)}">@${esc(p.owner)}</span></div>
-          </div>`;
+        primaryControl = `<span class="tmt-wait-note is-declined" style="flex:1;">Declined</span>`;
       } else {
-        actionArea = `
-          <div class="tmt-req-box">
-            <div class="tmt-wait-note">Wait till ${esc(timeLabel)} for <span class="mmun-profile-link" data-profile-user="${esc(p.owner)}">@${esc(p.owner)}</span> to react</div>
-          </div>`;
+        primaryControl = `<span class="tmt-wait-note" style="flex:1;">Requested · Wait till ${esc(timeLabel)}</span>`;
       }
     } else if (state.expandedReqPostId === p.id) {
-      actionArea = `
-        <div class="tmt-req-box">
-          <input
-            type="text"
-            class="tmt-input"
-            style="min-height:38px;font-size:0.82rem;"
-            data-req-msg-input="${esc(p.id)}"
-            placeholder="Optional note (e.g. Meet at gate?)"
-            maxlength="400"
-          />
-          <div class="tmt-actions-inline">
-            <button type="button" class="tmt-primary-btn" style="min-height:38px;flex:1;" data-submit-req="${esc(p.id)}">Send</button>
-            <button type="button" class="tmt-ghost-btn" style="min-height:38px;" data-just-req="${esc(p.id)}">Just Request</button>
-            <button type="button" class="tmt-ghost-btn" style="min-height:38px;" data-close-req="${esc(p.id)}">✕</button>
-          </div>
+      extraInteractive = `
+        <input
+          type="text"
+          class="tmt-input"
+          style="min-height:38px;font-size:0.82rem;"
+          data-req-msg-input="${esc(p.id)}"
+          placeholder="Optional note (e.g. Meet at gate?)"
+          maxlength="400"
+        />
+        <div class="tmt-actions-inline">
+          <button type="button" class="tmt-primary-btn" style="min-height:38px;flex:1;" data-submit-req="${esc(p.id)}">Send Request</button>
+          <button type="button" class="tmt-ghost-btn" style="min-height:38px;" data-just-req="${esc(p.id)}">Quick Send</button>
+          <button type="button" class="tmt-ghost-btn" style="min-height:38px;" data-close-req="${esc(p.id)}">✕</button>
         </div>`;
     } else {
-      actionArea = `
-        <div class="tmt-req-box">
-          <button type="button" class="tmt-primary-btn" style="width:100%;" data-open-req="${esc(p.id)}">Request</button>
-        </div>`;
+      primaryControl = `<button type="button" class="tmt-primary-btn" style="flex:1;" data-open-req="${esc(p.id)}">${p.mode === "tyt" ? "Join Walk" : "Take Me"}</button>`;
     }
 
     return `
-      <article class="tmt-card" data-post-id="${esc(p.id)}">
-        <div class="tmt-card-media">
-          <img src="${esc(p.postImage || p.ownerAvatar || "/mediafiles/defaultProfile.png")}" alt="${esc(destTitle)}" loading="lazy" />
-          <div class="tmt-card-scrim">
-            <div class="tmt-card-meta-line">
-              <span>${esc(modeTag)}</span>
-              <span>·</span>
-              <span>${esc(timeLabel)}</span>
-            </div>
-            <h3 class="tmt-card-dest">${esc(destTitle)}</h3>
-          </div>
-        </div>
+      <article class="tmt-card has-avatar-bg ${isExpanded ? "is-expanded" : ""}" data-post-id="${esc(p.id)}" style="--tmt-card-bg-img: url('${esc(safeBgAvatar)}');">
         <div class="tmt-card-body">
           <div class="tmt-user-row">
             <div class="tmt-user-id">
-              <img class="mmun-profile-link" data-profile-user="${esc(p.owner)}" src="${esc(p.ownerAvatar || "/mediafiles/defaultProfile.png")}" alt="@${esc(p.owner)}" />
               <span class="tmt-username mmun-profile-link" data-profile-user="${esc(p.owner)}">@${esc(p.owner)}</span>
             </div>
             <span class="tmt-countdown" data-meetup-ms="${Number(p.meetupAtMs || 0)}">${esc(countdown)}</span>
           </div>
-          <div class="tmt-details-line">
-            <div><strong>Plan:</strong> ${esc(roleLabel)}</div>
-            ${p.meetupSpot ? `<div><strong>Spot:</strong> ${esc(p.meetupSpot)}</div>` : ""}
+
+          <div class="tmt-card-header-line">
+            <h3 class="tmt-card-dest">${esc(destTitle)}</h3>
+            <span class="tmt-card-time">${esc(timeLabel)}</span>
           </div>
-          ${actionArea}
+
+          <p class="tmt-card-short-plan">${esc(roleLabel)}${p.meetupSpot ? ` · ${esc(p.meetupSpot)}` : ""}</p>
+
+          <div class="tmt-card-extra">
+            ${customPhoto ? `<img class="tmt-card-photo" src="${esc(customPhoto)}" alt="${esc(destTitle)}" loading="lazy" />` : ""}
+            <div class="tmt-details-line">
+              <div><strong>Mode:</strong> ${esc(modeTag)}</div>
+              <div><strong>Plan:</strong> ${esc(roleLabel)}</div>
+              ${p.meetupSpot ? `<div><strong>Meetup Spot:</strong> ${esc(p.meetupSpot)}</div>` : ""}
+            </div>
+          </div>
+
+          <div class="tmt-req-box">
+            ${extraInteractive}
+            <div class="tmt-card-footer-row">
+              ${primaryControl}
+              <button type="button" class="tmt-ghost-btn" data-toggle-tmt-details="${esc(p.id)}" aria-expanded="${isExpanded}">
+                <span>${isExpanded ? "Collapse" : "Details"}</span>
+              </button>
+            </div>
+          </div>
         </div>
       </article>`;
   }
@@ -628,8 +643,8 @@
     if (!list.length) {
       els.feed.innerHTML = `
         <div class="tmt-empty">
-          <strong>No active ${state.activeMode === "tyt" ? "TYT" : "TMT"} posts right now.</strong>
-          <div style="margin-top:6px;font-size:0.84rem;">Tap a 1-Click template above or press + Post.</div>
+          <strong>No active ${state.activeMode === "tyt" ? "TYT" : "TMT"} trips right now.</strong>
+          <div style="margin-top:6px;font-size:0.84rem;">Tap an Instant Post destination above or press + New Trip.</div>
         </div>`;
       return;
     }
@@ -645,9 +660,7 @@
       }
       const data = await res.json();
       if (!data.success) return;
-      if (data.user) {
-        state.user = data.user;
-      }
+      if (data.user) state.user = data.user;
       state.posts = Array.isArray(data.posts) ? data.posts : [];
       renderImageChooser();
       renderFeed();
@@ -808,12 +821,9 @@
       });
     });
 
-    els.filterBtns.forEach((btn) => {
-      btn.addEventListener("click", () => {
-        state.destFilter = btn.dataset.destFilter || "all";
-        els.filterBtns.forEach((b) => b.classList.toggle("is-active", b === btn));
-        renderFeed();
-      });
+    els.destFilterSelect?.addEventListener("change", (e) => {
+      state.destFilter = e.target.value || "all";
+      renderFeed();
     });
 
     els.searchInput?.addEventListener("input", () => {
@@ -830,6 +840,15 @@
     });
 
     els.feed?.addEventListener("click", (e) => {
+      const toggleDet = e.target.closest("[data-toggle-tmt-details]");
+      if (toggleDet) {
+        const pid = toggleDet.dataset.toggleTmtDetails;
+        if (state.expandedDetailIds.has(pid)) state.expandedDetailIds.delete(pid);
+        else state.expandedDetailIds.add(pid);
+        renderFeed();
+        return;
+      }
+
       const openBtn = e.target.closest("[data-open-req]");
       if (openBtn) {
         state.expandedReqPostId = openBtn.dataset.openReq;

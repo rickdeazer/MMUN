@@ -1,5 +1,5 @@
 import crypto from "crypto";
-import bcrypt from "bcrypt";
+import bcrypt from "bcryptjs";
 import { userModel } from "../../models/models.js";
 import {
   createPhoneProofToken,

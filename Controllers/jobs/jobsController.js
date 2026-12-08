@@ -17,6 +17,15 @@ const VALID_JOB_TYPES = new Set([
 ]);
 
 const VALID_MABS_INTENTS = new Set(["For Sale", "Wanted", "Service", "Swap"]);
+const VALID_WORK_MODES = new Set(["On-Site", "Remote", "Hybrid", "Flexible"]);
+const VALID_APP_STATUSES = new Set(["Under Review", "Shortlisted", "Accepted", "Declined"]);
+const VALID_SELLER_OFFER_STATUSES = new Set([
+  "Pending",
+  "Accepted",
+  "Meetup Scheduled",
+  "Completed",
+  "Declined",
+]);
 
 function isDbReady() {
   return mongoose.connection.readyState === 1;
@@ -24,6 +33,50 @@ function isDbReady() {
 
 function isValidObjectId(id) {
   return /^[a-fA-F0-9]{24}$/.test(String(id || ""));
+}
+
+function isSafeHttpUrl(raw) {
+  const val = String(raw || "").trim();
+  if (!val) return true;
+  try {
+    const parsed = new URL(val);
+    return parsed.protocol === "http:" || parsed.protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
+function isSafeMediaUrl(raw) {
+  const val = String(raw || "").trim();
+  if (!val) return true;
+  if ((val.startsWith("/Assets/") || val.startsWith("/uploads/")) && !val.includes("..")) {
+    return true;
+  }
+  return isSafeHttpUrl(val);
+}
+
+async function persistUploadedImage(file, folder, prefix) {
+  if (!file) return "";
+  const hasImageKit = Boolean(
+    process.env.publicKey && process.env.privateKey && process.env.urlEndpoint,
+  );
+  if (hasImageKit) {
+    try {
+      const uploaded = await uploadFilesToImageKit([file], {
+        folder,
+        fileNamePrefix: prefix,
+        maxFiles: 1,
+      });
+      if (uploaded[0]?.url) return uploaded[0].url;
+    } catch (err) {
+      console.warn("[jobsController] ImageKit upload warning:", err.message);
+    }
+  }
+  if (file.filename) {
+    const sub = file.fieldname?.startsWith("prof") ? "profile" : "gallery";
+    return `/uploads/${sub}/${file.filename}`;
+  }
+  return "";
 }
 
 function formatJobDoc(doc, currentUsername = "") {
@@ -41,6 +94,9 @@ function formatJobDoc(doc, currentUsername = "") {
     company: obj.company || "",
     type: obj.type || "Internship",
     location: obj.location || "",
+    workMode: obj.workMode || "On-Site",
+    positions: Number(obj.positions || 1),
+    criteria: obj.criteria || "",
     pay: obj.pay || "",
     deadline: obj.deadline || "",
     postedLabel: formatRelativeTime(obj.createdAt),
@@ -55,6 +111,7 @@ function formatJobDoc(doc, currentUsername = "") {
     closed: Boolean(obj.closed),
     isSaved: Boolean(currentUsername && savedBy.includes(currentUsername)),
     hasApplied: Boolean(myApp),
+    myApplicationStatus: myApp ? myApp.status || "Under Review" : null,
     receivedApplications: isMine
       ? apps.map((a) => ({
           id: String(a._id || ""),
@@ -101,9 +158,13 @@ function formatMabsDoc(doc, currentUsername = "") {
     isInterested: Boolean(currentUsername && interestedBy.includes(currentUsername)),
     myOffer: myOffer
       ? {
+          id: String(myOffer._id || ""),
           amount: Number(myOffer.amount || 0),
           meetupSpot: myOffer.meetupSpot || "",
+          meetupTime: myOffer.meetupTime || "",
           msg: myOffer.message || "",
+          status: myOffer.status || "Pending",
+          sellerNote: myOffer.sellerNote || "",
           ts: myOffer.createdAt ? new Date(myOffer.createdAt).getTime() : Date.now(),
         }
       : null,
@@ -112,10 +173,15 @@ function formatMabsDoc(doc, currentUsername = "") {
       ? offers.map((o) => ({
           id: String(o._id || ""),
           buyer: o.buyer,
+          buyerAvatar: o.buyerAvatar || "/mediafiles/defaultProfile.png",
           amount: Number(o.amount || 0),
           meetupSpot: o.meetupSpot || "",
+          meetupTime: o.meetupTime || "",
           message: o.message,
+          status: o.status || "Pending",
+          sellerNote: o.sellerNote || "",
           createdLabel: formatRelativeTime(o.createdAt),
+          updatedLabel: formatRelativeTime(o.updatedAt || o.createdAt),
         }))
       : [],
   };
@@ -210,6 +276,10 @@ export async function createJob(req, res) {
     const company = String(b.company || "").trim();
     const type = VALID_JOB_TYPES.has(String(b.type || "")) ? String(b.type) : "Internship";
     const location = String(b.location || "").trim();
+    const workMode = VALID_WORK_MODES.has(String(b.workMode || "")) ? String(b.workMode) : "On-Site";
+    const positionsNum = Number(b.positions ?? 1);
+    const positions = Number.isFinite(positionsNum) && positionsNum >= 1 ? Math.min(500, Math.round(positionsNum)) : 1;
+    const criteria = String(b.criteria || "").trim().slice(0, 800);
     const pay = String(b.pay || "").trim();
     const deadline = String(b.deadline || "").trim();
     const description = String(b.description || "").trim();
@@ -234,13 +304,8 @@ export async function createJob(req, res) {
 
     let imageUrl = "";
     if (req.file) {
-      const uploaded = await uploadFilesToImageKit([req.file], {
-        folder: "/jobs",
-        fileNamePrefix: "job",
-        maxFiles: 1,
-      });
-      imageUrl = uploaded[0]?.url || "";
-    } else if (typeof b.image === "string" && /^https?:\/\//i.test(b.image.trim())) {
+      imageUrl = await persistUploadedImage(req.file, "/jobs", "job");
+    } else if (typeof b.image === "string" && isSafeMediaUrl(b.image)) {
       imageUrl = b.image.trim();
     }
 
@@ -250,6 +315,9 @@ export async function createJob(req, res) {
       company,
       type,
       location,
+      workMode,
+      positions,
+      criteria,
       pay,
       deadline,
       skills,
@@ -294,10 +362,19 @@ export async function applyToJob(req, res) {
         error: "Please enter contact info and a short pitch.",
       });
     }
+    if (portfolio && !isSafeHttpUrl(portfolio)) {
+      return res.status(400).json({
+        success: false,
+        error: "Portfolio link must start with http:// or https://",
+      });
+    }
 
     const job = await JobListing.findById(id);
     if (!job || job.closed) {
       return res.status(404).json({ success: false, error: "Opportunity not found or closed." });
+    }
+    if (job.owner === username) {
+      return res.status(400).json({ success: false, error: "You cannot apply to your own job post." });
     }
 
     const existing = job.applications.find((a) => a.applicant === username);
@@ -430,6 +507,53 @@ export async function toggleJobStatus(req, res) {
   }
 }
 
+export async function updateJobApplicationStatus(req, res) {
+  try {
+    if (!isDbReady()) {
+      return res.status(503).json({ success: false, error: "Database offline" });
+    }
+    const { id, appId } = req.params;
+    if (!isValidObjectId(id) || !isValidObjectId(appId)) {
+      return res.status(400).json({ success: false, error: "Invalid job or application ID" });
+    }
+    const status = String(req.body?.status || "").trim();
+    if (!VALID_APP_STATUSES.has(status)) {
+      return res.status(400).json({ success: false, error: "Invalid application status." });
+    }
+
+    const username = req.user.username.trim();
+    const job = await JobListing.findById(id);
+    if (!job) return res.status(404).json({ success: false, error: "Opportunity not found" });
+    if (job.owner !== username) {
+      return res.status(403).json({ success: false, error: "Only the job poster can review applicants." });
+    }
+
+    const app = job.applications.id(appId);
+    if (!app) return res.status(404).json({ success: false, error: "Application not found" });
+
+    app.status = status;
+    await job.save();
+
+    emitJobsNotic({
+      recipient: app.applicant,
+      actor: username,
+      actorAvatar: job.avatar,
+      kindLabel: "Application Update",
+      headline: `marked your application "${status}" for "${job.title}"`,
+      body: `${job.company} updated your application status to ${status}.`,
+      targetId: job._id,
+    });
+
+    return res.json({
+      success: true,
+      job: formatJobDoc(job, username),
+    });
+  } catch (err) {
+    console.error("[jobsController] updateJobApplicationStatus error:", err);
+    return res.status(500).json({ success: false, error: "Could not update applicant status" });
+  }
+}
+
 export async function deleteJob(req, res) {
   try {
     if (!isDbReady()) {
@@ -484,13 +608,8 @@ export async function createMabsItem(req, res) {
 
     let imageUrl = "";
     if (req.file) {
-      const uploaded = await uploadFilesToImageKit([req.file], {
-        folder: "/mabs",
-        fileNamePrefix: "mabs",
-        maxFiles: 1,
-      });
-      imageUrl = uploaded[0]?.url || "";
-    } else if (typeof b.image === "string" && /^https?:\/\//i.test(b.image.trim())) {
+      imageUrl = await persistUploadedImage(req.file, "/mabs", "mabs");
+    } else if (typeof b.image === "string" && isSafeMediaUrl(b.image)) {
       imageUrl = b.image.trim();
     }
 
@@ -568,8 +687,9 @@ export async function submitMabsOffer(req, res) {
     const username = req.user.username.trim();
     const amountRaw = Number(req.body?.amount ?? 0);
     const amount = Number.isFinite(amountRaw) && amountRaw >= 0 ? amountRaw : 0;
-    const meetupSpot = String(req.body?.meetupSpot || "").trim();
-    const message = String(req.body?.message || "").trim();
+    const meetupSpot = String(req.body?.meetupSpot || "").trim().slice(0, 140);
+    const meetupTime = String(req.body?.meetupTime || "").trim().slice(0, 80);
+    const message = String(req.body?.message || "").trim().slice(0, 1000);
 
     if (!message) {
       return res.status(400).json({ success: false, error: "Please include a message for the seller." });
@@ -578,6 +698,9 @@ export async function submitMabsOffer(req, res) {
     const item = await MabsListing.findById(id);
     if (!item || item.closed) {
       return res.status(404).json({ success: false, error: "Listing not found or closed." });
+    }
+    if (item.seller === username) {
+      return res.status(400).json({ success: false, error: "You cannot send an offer on your own listing." });
     }
 
     const userDoc = await userModel.findOne({ username }, { profileLink: 1 }).lean();
@@ -589,13 +712,19 @@ export async function submitMabsOffer(req, res) {
       buyerAvatar: avatar,
       amount,
       meetupSpot,
+      meetupTime,
       message,
+      status: "Pending",
+      sellerNote: "",
       createdAt: new Date(),
+      updatedAt: new Date(),
     });
     if (!item.interestedBy.includes(username)) {
       item.interestedBy.push(username);
     }
     await item.save();
+
+    const createdOffer = item.offers[0];
 
     emitJobsNotic({
       recipient: item.seller,
@@ -610,15 +739,163 @@ export async function submitMabsOffer(req, res) {
     return res.status(201).json({
       success: true,
       offer: {
+        id: String(createdOffer?._id || ""),
         amount,
         meetupSpot,
+        meetupTime,
         msg: message,
+        status: "Pending",
+        sellerNote: "",
         ts: Date.now(),
       },
+      item: formatMabsDoc(item, username),
     });
   } catch (err) {
     console.error("[jobsController] submitMabsOffer error:", err);
     return res.status(500).json({ success: false, error: "Could not send offer" });
+  }
+}
+
+export async function updateMabsOfferStatus(req, res) {
+  try {
+    if (!isDbReady()) {
+      return res.status(503).json({ success: false, error: "Database offline" });
+    }
+    const { id, offerId } = req.params;
+    if (!isValidObjectId(id) || !isValidObjectId(offerId)) {
+      return res.status(400).json({ success: false, error: "Invalid listing or offer ID" });
+    }
+    const username = req.user.username.trim();
+    const nextStatus = String(req.body?.status || "").trim();
+    const sellerNote = String(req.body?.sellerNote || "").trim().slice(0, 400);
+    const meetupSpot = String(req.body?.meetupSpot || "").trim().slice(0, 140);
+    const meetupTime = String(req.body?.meetupTime || "").trim().slice(0, 80);
+
+    const item = await MabsListing.findById(id);
+    if (!item) return res.status(404).json({ success: false, error: "Listing not found" });
+
+    const offer = item.offers.id(offerId);
+    if (!offer) return res.status(404).json({ success: false, error: "Offer not found" });
+
+    const isSeller = item.seller === username;
+    const isBuyer = offer.buyer === username;
+
+    if (!isSeller && !isBuyer) {
+      return res.status(403).json({ success: false, error: "You do not have permission to update this exchange." });
+    }
+
+    const defaultAvailStatus =
+      item.intent === "Wanted" ? "Active Request" : item.intent === "Service" ? "Open Daily" : "Available";
+
+    if (isSeller) {
+      if (!VALID_SELLER_OFFER_STATUSES.has(nextStatus)) {
+        return res.status(400).json({ success: false, error: "Invalid exchange status." });
+      }
+      offer.status = nextStatus;
+      offer.updatedAt = new Date();
+      if (sellerNote) offer.sellerNote = sellerNote;
+      if (meetupSpot) offer.meetupSpot = meetupSpot;
+      if (meetupTime) offer.meetupTime = meetupTime;
+
+      if (nextStatus === "Accepted" || nextStatus === "Meetup Scheduled") {
+        item.status = nextStatus === "Meetup Scheduled" ? "Meetup Scheduled" : "Reserved";
+        item.closed = false;
+      } else if (nextStatus === "Completed") {
+        item.closed = true;
+        item.status = "Sold / Closed";
+        item.tradesCount = Math.max(Number(item.tradesCount || 0) + 1, 1);
+        item.offers.forEach((other) => {
+          if (String(other._id) !== String(offer._id) && other.status === "Pending") {
+            other.status = "Declined";
+            other.sellerNote = other.sellerNote || "Completed with another buyer.";
+            other.updatedAt = new Date();
+          }
+        });
+      } else if (nextStatus === "Declined") {
+        const hasActiveHold = item.offers.some(
+          (o) =>
+            String(o._id) !== String(offer._id) &&
+            (o.status === "Accepted" || o.status === "Meetup Scheduled"),
+        );
+        if (!hasActiveHold && !item.closed) {
+          item.status = defaultAvailStatus;
+        }
+      }
+
+      await item.save();
+
+      emitJobsNotic({
+        recipient: offer.buyer,
+        actor: username,
+        actorAvatar: item.avatar,
+        kindLabel: "MABS Exchange",
+        headline: `updated your offer to "${nextStatus}" on "${item.title}"`,
+        body: [
+          offer.meetupSpot ? `Meetup: ${offer.meetupSpot}` : "",
+          offer.meetupTime ? `Time: ${offer.meetupTime}` : "",
+          offer.sellerNote || "",
+        ]
+          .filter(Boolean)
+          .join(" · ") || `Status is now ${nextStatus}.`,
+        targetId: item._id,
+      });
+    } else {
+      // Buyer action: cancel own pending/accepted offer or confirm receipt after meetup
+      if (nextStatus !== "Cancelled" && nextStatus !== "Completed") {
+        return res.status(403).json({ success: false, error: "Buyers can only cancel or confirm handoff." });
+      }
+      if (
+        nextStatus === "Completed" &&
+        offer.status !== "Accepted" &&
+        offer.status !== "Meetup Scheduled"
+      ) {
+        return res.status(400).json({
+          success: false,
+          error: "Seller must accept or schedule meetup before confirming completion.",
+        });
+      }
+
+      offer.status = nextStatus;
+      offer.updatedAt = new Date();
+
+      if (nextStatus === "Completed") {
+        item.closed = true;
+        item.status = "Sold / Closed";
+        item.tradesCount = Math.max(Number(item.tradesCount || 0) + 1, 1);
+      } else if (nextStatus === "Cancelled") {
+        const hasActiveHold = item.offers.some(
+          (o) =>
+            String(o._id) !== String(offer._id) &&
+            (o.status === "Accepted" || o.status === "Meetup Scheduled"),
+        );
+        if (!hasActiveHold && !item.closed) {
+          item.status = defaultAvailStatus;
+        }
+      }
+
+      await item.save();
+
+      emitJobsNotic({
+        recipient: item.seller,
+        actor: username,
+        actorAvatar: offer.buyerAvatar,
+        kindLabel: "MABS Exchange",
+        headline:
+          nextStatus === "Completed"
+            ? `confirmed exchange completed for "${item.title}"`
+            : `cancelled their offer on "${item.title}"`,
+        body: `Offer status is now ${nextStatus}.`,
+        targetId: item._id,
+      });
+    }
+
+    return res.json({
+      success: true,
+      item: formatMabsDoc(item, username),
+    });
+  } catch (err) {
+    console.error("[jobsController] updateMabsOfferStatus error:", err);
+    return res.status(500).json({ success: false, error: "Could not update exchange status" });
   }
 }
 

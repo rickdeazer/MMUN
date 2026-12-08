@@ -10,8 +10,7 @@ function showYearPrompt() {
 
   const style = document.createElement("style");
   style.textContent = `
-    @import url('https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Geist:wght@300;400;500&display=swap');
-    @import url('https://fonts.googleapis.com/css2?family=Shadows+Into+Light&display=swap');
+    @import url('https://fonts.googleapis.com/css2?family=Akronim&family=Crimson+Text:ital,wght@0,400;0,600;0,700;1,400;1,600;1,700&family=Kranky&family=Lora:ital,wght@0,400..700;1,400..700&family=Offside&family=Oleo+Script:wght@400;700&family=Rubik+Scribble&family=Rubik+Wet+Paint&family=Stack+Sans+Notch:wght@200..700&family=Trade+Winds&family=Work+Sans:ital,wght@0,100..900;1,100..900&display=swap');
     #yp-overlay {
       position:fixed; inset:0; z-index:999;
       display:flex; align-items:center; justify-content:center; padding:20px;
@@ -23,7 +22,7 @@ function showYearPrompt() {
     #yp-card {
       background:#fff; border-radius:20px; width:100%; max-width:400px;
       overflow:hidden; animation:ypUp 0.3s cubic-bezier(0.22,1,0.36,1);
-      font-family:'Geist',sans-serif;
+      font-family:'Work Sans',sans-serif;
     }
 
     /* ── Top bar: green→purple gradient ── */
@@ -45,7 +44,7 @@ function showYearPrompt() {
     }
     #yp-version-badge .dot { width:6px; height:6px; border-radius:50%; background:#4ade80; display:inline-block; box-shadow:0 0 6px #4ade80; }
     #yp-version-badge .txt { font-size:11px; font-weight:500; color:rgba(255, 255, 255, 0.87); letter-spacing:0.04em; }
-    #yp-top-bar h2 { font-family:"Shadows Into Light", cursive, serif; font-size:26px; font-weight:400; font-style:italic; color:#fff; margin:0 0 6px; line-height:1.2; font-weight: bold}
+    #yp-top-bar h2 { font-family:"Oleo Script", cursive, serif; font-size:26px; font-weight:400; font-style:italic; color:#fff; margin:0 0 6px; line-height:1.2; font-weight: bold}
     #yp-top-bar p { font-size:13px; color:rgba(255,255,255,0.5); margin:0; font-weight:300; }
     #yp-body { padding:20px 24px 24px; }
 
@@ -75,7 +74,7 @@ function showYearPrompt() {
       padding:11px 6px; border-radius:10px; border:1.5px solid #ebebeb; background:#fafafa;
       border: solid 2px #072d04d2;
       background-color: rgba(10, 54, 4, 0.16);
-      font-family:'Geist',sans-serif; font-size:13px; font-weight:400; color:#555; cursor:pointer; transition:all 0.15s ease;
+      font-family:'Work Sans',sans-serif; font-size:13px; font-weight:400; color:#555; cursor:pointer; transition:all 0.15s ease;
     }
     .yp-yr-btn:hover { border-color:#7c3aed; color:#7c3aed; background:#faf5ff; }
     .yp-yr-btn.active { border-color:#7c3aed; background:linear-gradient(135deg,#7c3aed,#be185d); color:#fff; font-weight:500; }
@@ -84,7 +83,7 @@ function showYearPrompt() {
     #yp-staff-input {
       width:100%; box-sizing:border-box; padding:12px 14px; border-radius:10px;
       border:1.5px solid #ebebeb; background:#fafafa;
-      font-family:'Geist',sans-serif; font-size:14px; color:#111; outline:none; transition:border-color 0.15s;
+      font-family:'Work Sans',sans-serif; font-size:14px; color:#111; outline:none; transition:border-color 0.15s;
     }
     #yp-staff-input:focus { border-color:#7c3aed; background:#fff; }
     #yp-staff-input::placeholder { color:#bbb; }
@@ -122,7 +121,7 @@ function showYearPrompt() {
     .yp-btn-secondary {
       flex:1; background: radial-gradient(circle at center left, #072d04d2, transparent, #26034125); padding:13px; border-radius: 12px;
       border: none;
-      font-family:'Geist',sans-serif; font-size:13px; font-weight:500; color:#555; cursor:pointer; transition:all 0.15s;
+      font-family:'Work Sans',sans-serif; font-size:13px; font-weight:500; color:#555; cursor:pointer; transition:all 0.15s;
     }
     .yp-btn-secondary:hover { border-color:#ccc; color:#111; }
     .yp-btn-primary {
@@ -130,7 +129,7 @@ function showYearPrompt() {
       background:linear-gradient(135deg,#15803d,#7c3aed);
       animation: gradientShift 15s ease infinite;
       background-size: 100% 150%;
-      font-family:'Geist',sans-serif; font-size:13px; font-weight:500; color:#fff; cursor:pointer; transition:all 0.15s;
+      font-family:'Work Sans',sans-serif; font-size:13px; font-weight:500; color:#fff; cursor:pointer; transition:all 0.15s;
     }
     .yp-btn-primary:hover { opacity:0.88; }
     .yp-btn-primary:active { transform:scale(0.98); }
@@ -138,7 +137,7 @@ function showYearPrompt() {
 
     .yp-btn-full {
       width:100%; box-sizing:border-box; padding:13px; border-radius:12px; border:none;
-      font-family:'Geist',sans-serif; font-size:13px; font-weight:500; color:#fff; cursor:pointer; transition:all 0.15s;
+      font-family:'Work Sans',sans-serif; font-size:13px; font-weight:500; color:#fff; cursor:pointer; transition:all 0.15s;
     }
     .yp-btn-full:hover { opacity:0.88; }
     .yp-btn-full:active { transform:scale(0.98); }

@@ -52,23 +52,48 @@
             </div>
         </section>
 
-        <!--Main section Begins Here-->
-        <section id="mainSection">
-            <div id="mainSection-HEADER">
-                <button type="button" action="sent" class="MAIN-BUTTONS receivedBtnSelected" id="receivedBtn">Received</button>
-                <button type="button" action="Received" class="MAIN-BUTTONS" id="sentBtn">Sent</button>
-            </div> 
-    <div id="CONTACT-BODIES">
-            <div id="CONTACTS-BODY1" class=""><div id="loader" class="loads">
-    <div id="loadB" class="unload"></div>
-    </div></div>
+        <!--Interests Split Workspace: Side Preview + Existing Main Section-->
+        <div id="interestsLayout">
+            <aside id="interestDetailsPane" aria-label="Selected connection preview">
+                <div class="details-mobile-bar">
+                    <button type="button" id="closeDetailsMobileBtn" class="details-back-btn">
+                        <span class="material-symbols-outlined" aria-hidden="true">arrow_back</span>
+                        <span>Back</span>
+                    </button>
+                </div>
+                <div id="interestDetailsBody">
+                    <div class="details-empty">
+                        <span class="material-symbols-outlined details-empty-icon" aria-hidden="true">person_search</span>
+                        <h3>Select a contact</h3>
+                        <p>Click any person in Received or Sent to view their year, course, university, status, options, and photos.</p>
+                    </div>
+                </div>
+            </aside>
 
-            <div id="CONTACTS-BODY2" class="HIDE-BODY" ><div id="loader" class="loads">
-    <div id="loadB" class="unload"></div>
-    </div></div>
+            <!--Main section Begins Here-->
+            <section id="mainSection">
+                <div id="mainSection-HEADER">
+                    <button type="button" action="sent" class="MAIN-BUTTONS receivedBtnSelected" id="receivedBtn">Received</button>
+                    <button type="button" action="Received" class="MAIN-BUTTONS" id="sentBtn">Sent</button>
+                </div> 
+                <div id="CONTACT-BODIES">
+                    <div id="CONTACTS-BODY1" class=""><div id="loader" class="loads">
+                        <div id="loadB" class="unload"></div>
+                    </div></div>
+
+                    <div id="CONTACTS-BODY2" class="HIDE-BODY" ><div id="loader" class="loads">
+                        <div id="loadB" class="unload"></div>
+                    </div></div>
+                </div>
+            </section>
         </div>
 
-        </section>
+        <div id="interestLightbox" class="HIDE-BODY" role="dialog" aria-modal="true" aria-label="Profile photo preview">
+            <button type="button" id="interestLightboxClose" aria-label="Close photo preview">
+                <span class="material-symbols-outlined">close</span>
+            </button>
+            <img id="interestLightboxImg" src="" alt="Profile media preview" referrerpolicy="no-referrer" />
+        </div>
 
     </div>
 </body>

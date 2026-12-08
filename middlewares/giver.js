@@ -1,3 +1,4 @@
+import mongoose from "mongoose";
 import { userModel, Messages, interests } from "../models/models.js";
 import jwt from "jsonwebtoken"; 
 
@@ -119,25 +120,75 @@ const giveMainUser = async (req, res, next) => {
       return res.status(200).json({ userDetails: user });
 };
 
-const obtainHistory = async (req, res) => {
-  let arr1 = await Messages.find({
-    from: req.body.name2,
-    to: req.user.username,
-  });
-  let arr2 = await Messages.find({
-    from: req.user.username,
-    to: req.body.name2,
-  });
-  res.json({ msgReceivedH: arr1, msgSentH: arr2 });
+const areUsersInterested = async (userA, userB) => {
+  const a = String(userA || "").trim();
+  const b = String(userB || "").trim();
+  if (!a || !b || a.toLowerCase() === b.toLowerCase()) return false;
+  const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const rxA = new RegExp(`^${esc(a)}$`, "i");
+  const rxB = new RegExp(`^${esc(b)}$`, "i");
+  const match = await interests
+    .findOne({
+      status: "interested",
+      $or: [
+        { from: rxA, to: rxB },
+        { from: rxB, to: rxA },
+      ],
+    })
+    .lean();
+  return Boolean(match);
 };
-const markAsRead = async (req, res) => {
-  const mainUser = req.user.username
-  const {receiver } = req.body;
 
-  await Messages.updateMany(
-    { from: receiver, to: mainUser, read: false },
-    { $set: { read: true } }
-  );
+const obtainHistory = async (req, res) => {
+  try {
+    const me = String(req.user?.username || "").trim();
+    const other = String(req.body?.name2 || "").trim();
+    if (!me || !other) {
+      return res.status(400).json({ error: "Missing chat participant", msgReceivedH: [], msgSentH: [] });
+    }
+    const allowed = await areUsersInterested(me, other);
+    if (!allowed) {
+      return res.status(403).json({
+        error: "Messaging is only available when interest status is interested.",
+        msgReceivedH: [],
+        msgSentH: [],
+      });
+    }
+    let arr1 = await Messages.find({
+      from: other,
+      to: me,
+    });
+    let arr2 = await Messages.find({
+      from: me,
+      to: other,
+    });
+    return res.json({ msgReceivedH: arr1, msgSentH: arr2 });
+  } catch (err) {
+    console.error("Error in obtainHistory:", err);
+    return res.status(500).json({ error: "Failed to load chat history", msgReceivedH: [], msgSentH: [] });
+  }
+};
+
+const markAsRead = async (req, res) => {
+  try {
+    const mainUser = String(req.user?.username || "").trim();
+    const receiver = String(req.body?.receiver || "").trim();
+    if (!mainUser || !receiver) {
+      return res.status(400).json({ ok: false });
+    }
+    const allowed = await areUsersInterested(mainUser, receiver);
+    if (!allowed) {
+      return res.status(403).json({ ok: false, error: "Not mutually interested" });
+    }
+    await Messages.updateMany(
+      { from: receiver, to: mainUser, read: false },
+      { $set: { read: true } }
+    );
+    return res.json({ ok: true });
+  } catch (err) {
+    console.error("Error in markAsRead:", err);
+    return res.status(500).json({ ok: false });
+  }
 };
 
 const unreadFinder = async (req, res) => {
@@ -360,63 +411,137 @@ const giveEditPage = async (req, res) => {
   }
 };
 
-const interestGiver = async (req, res) => {
-const received = await interests.aggregate([
-  { $match: { to: req.user.username } },
-  { $addFields: {
-      order: {
-        $switch: {
-          branches: [
-            { case: { $eq: ["$status", "pending"] },    then: 0 },
-            { case: { $eq: ["$status", "declined"] },   then: 1 },
-            { case: { $eq: ["$status", "interested"] }, then: 2 }
-          ],
-          default: 3
-        }
-      }
+function buildUserMediaArray(doc) {
+  const seen = new Set();
+  const media = [];
+  const pushUrl = (raw) => {
+    const url = String(raw || "").trim();
+    if (url && !seen.has(url)) {
+      seen.add(url);
+      media.push(url);
     }
-  },
-  { $sort: { order: 1, from: 1 } },{$lookup: {
-    from: "users",
-    localField: "from",
-    foreignField: "username",
-    as: "fused"
-  }},{$unwind: "$fused"},{$addFields: {
-    username: "$fused.username",
-    profileLink: "$fused.profileLink"
-  }},
-  {$project: { order: 0, fused: 0
-   } }
-]);
+  };
+  if (Array.isArray(doc?.profileImages)) {
+    doc.profileImages.forEach(pushUrl);
+  }
+  if (Array.isArray(doc?.gallaryLinks)) {
+    doc.gallaryLinks.forEach(pushUrl);
+  } else if (typeof doc?.gallaryLinks === "string" && doc.gallaryLinks.trim()) {
+    doc.gallaryLinks.split(",").forEach(pushUrl);
+  }
+  return media;
+}
 
-const sent = await interests.aggregate([
-  { $match: { from: req.user.username } },
-  { $addFields: {
-      order: {
-        $switch: {
-          branches: [
-            { case: { $eq: ["$status", "pending"] },    then: 0 },
-            { case: { $eq: ["$status", "declined"] },   then: 1 },
-            { case: { $eq: ["$status", "interested"] }, then: 2 }
-          ],
-          default: 3
-        }
-      }
+const interestGiver = async (req, res) => {
+  try {
+    if (mongoose.connection.readyState !== 1) {
+      return res.status(503).json({ error: "Database unavailable", received: [], sent: [] });
     }
-  },{$lookup: {
-    from: "users",
-    localField: "to",
-    foreignField: "username",
-    as: "fused"
-  }}, 
-  { $sort: { order: 1, to: 1 } },{$unwind: "$fused"},{$addFields: {
-    username: "$fused.username",
-    profileLink: "$fused.profileLink"
-  }},{$project: {
-    order: 0, fused: 0
-  }}
-]);
-  return res.json({ received: received, sent: sent });
+
+    const receivedRaw = await interests.aggregate([
+      { $match: { to: req.user.username } },
+      {
+        $addFields: {
+          order: {
+            $switch: {
+              branches: [
+                { case: { $eq: ["$status", "pending"] }, then: 0 },
+                { case: { $eq: ["$status", "declined"] }, then: 1 },
+                { case: { $eq: ["$status", "interested"] }, then: 2 }
+              ],
+              default: 3
+            }
+          }
+        }
+      },
+      { $sort: { order: 1, from: 1 } },
+      {
+        $lookup: {
+          from: "users",
+          localField: "from",
+          foreignField: "username",
+          as: "fused"
+        }
+      },
+      { $unwind: "$fused" },
+      {
+        $addFields: {
+          username: "$fused.username",
+          profileLink: { $ifNull: ["$fused.profileLink", ""] },
+          year: { $ifNull: ["$fused.year", ""] },
+          course: { $ifNull: ["$fused.course", ""] },
+          institution: { $ifNull: ["$fused.Institution", "Moi University"] },
+          slogan: { $ifNull: ["$fused.slogan", ""] },
+          aboutMe: { $ifNull: ["$fused.aboutMe", ""] },
+          aboutYou: { $ifNull: ["$fused.aboutYou", ""] },
+          profileImages: { $ifNull: ["$fused.profileImages", []] },
+          gallaryLinks: { $ifNull: ["$fused.gallaryLinks", ""] }
+        }
+      },
+      { $project: { order: 0, fused: 0 } }
+    ]);
+
+    const sentRaw = await interests.aggregate([
+      { $match: { from: req.user.username } },
+      {
+        $addFields: {
+          order: {
+            $switch: {
+              branches: [
+                { case: { $eq: ["$status", "pending"] }, then: 0 },
+                { case: { $eq: ["$status", "declined"] }, then: 1 },
+                { case: { $eq: ["$status", "interested"] }, then: 2 }
+              ],
+              default: 3
+            }
+          }
+        }
+      },
+      {
+        $lookup: {
+          from: "users",
+          localField: "to",
+          foreignField: "username",
+          as: "fused"
+        }
+      },
+      { $sort: { order: 1, to: 1 } },
+      { $unwind: "$fused" },
+      {
+        $addFields: {
+          username: "$fused.username",
+          profileLink: { $ifNull: ["$fused.profileLink", ""] },
+          year: { $ifNull: ["$fused.year", ""] },
+          course: { $ifNull: ["$fused.course", ""] },
+          institution: { $ifNull: ["$fused.Institution", "Moi University"] },
+          slogan: { $ifNull: ["$fused.slogan", ""] },
+          aboutMe: { $ifNull: ["$fused.aboutMe", ""] },
+          aboutYou: { $ifNull: ["$fused.aboutYou", ""] },
+          profileImages: { $ifNull: ["$fused.profileImages", []] },
+          gallaryLinks: { $ifNull: ["$fused.gallaryLinks", ""] }
+        }
+      },
+      { $project: { order: 0, fused: 0 } }
+    ]);
+
+    const normalizeItem = (item) => {
+      const media = buildUserMediaArray(item);
+      return {
+        ...item,
+        media,
+        photos: media,
+        university: item.institution || "Moi University",
+      };
+    };
+
+    return res.json({
+      received: receivedRaw.map(normalizeItem),
+      sent: sentRaw.map(normalizeItem),
+    });
+  } catch (err) {
+    console.error("Error in interestGiver:", err);
+    return res.status(500).json({ error: "Failed to load interests", received: [], sent: [] });
+  }
 };
 export {
   issueData,

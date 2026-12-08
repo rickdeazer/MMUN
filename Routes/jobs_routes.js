@@ -14,6 +14,8 @@ import {
   toggleMabsInterest,
   toggleMabsStatus,
   toggleSaveJob,
+  updateJobApplicationStatus,
+  updateMabsOfferStatus,
   withdrawJobApplication,
 } from "../Controllers/jobs/jobsController.js";
 
@@ -71,6 +73,12 @@ jobsRouter.delete(
   authenticateJobsApi,
   withdrawJobApplication,
 );
+jobsRouter.patch(
+  "/api/jobs/:id/applications/:appId",
+  writeLimiter,
+  authenticateJobsApi,
+  updateJobApplicationStatus,
+);
 jobsRouter.post(
   "/api/jobs/:id/save",
   writeLimiter,
@@ -120,6 +128,12 @@ jobsRouter.post(
   writeLimiter,
   authenticateJobsApi,
   submitMabsOffer,
+);
+jobsRouter.patch(
+  "/api/mabs/:id/offers/:offerId",
+  writeLimiter,
+  authenticateJobsApi,
+  updateMabsOfferStatus,
 );
 jobsRouter.patch(
   "/api/mabs/:id/status",

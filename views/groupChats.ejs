@@ -934,6 +934,10 @@
 
       scrollBtn.onclick = () => scrollToBottom(true);
 
+      document.getElementById("back-btn")?.addEventListener("click", () => {
+        window.location.href = "/chats";
+      });
+
       setTimeout(() => scrollToBottom(false), 120);
     </script>
   </body>

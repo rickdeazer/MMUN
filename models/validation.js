@@ -2,7 +2,7 @@ import { error, profile } from "console";
 import { findUser } from "./saveFunctions.js";
 import { validate } from "./saveFunctions.js";
 import jwt from "jsonwebtoken";
-import bcrypt from "bcrypt";
+import bcrypt from "bcryptjs";
 import { userModel } from "./models.js";
 import fs from "fs";
 import { imagekit } from "../multer.js";

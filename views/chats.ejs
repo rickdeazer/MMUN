@@ -76,30 +76,38 @@
               </div>
           
               <div id="tab-updates" class="tab-content">
-                <div class="updates-placeholder">
-                  <h3 style="text-align: center; color: #aaa; margin: 60px 20px 20px">
-                    MMUN is currently an MVP thus some features like this one have willingly been disabled to avoid overwhelming our users.
-                  </h3>
-          
-                  <!--Status example -->
-                  <div class="status-item" style="display: none;">
-                    <div class="status-avatar"></div>
-                    <div class="status-info">
-                      <div class="status-name">User</div>
-                      <div class="status-time">Today, 18:45</div>
-                    </div>
+                <div class="tab-section-header">
+                  <div>
+                    <h2>Updates</h2>
+                    <p class="tab-section-sub">Campus Nounces &amp; Notics</p>
                   </div>
-          
+                  <div class="tab-header-actions">
+                    <button id="refresh-updates-btn" class="tab-action-btn" type="button" title="Refresh updates" aria-label="Refresh updates">
+                      <span class="material-symbols-outlined">refresh</span>
+                    </button>
+                    <a href="/notics" class="tab-action-link" title="Open Notics">
+                      <span class="material-symbols-outlined">open_in_new</span>
+                    </a>
+                  </div>
                 </div>
+                <div class="tab-filter-row" id="updates-filter-row">
+                  <button type="button" class="tab-filter-pill active" data-updates-filter="all">All</button>
+                  <button type="button" class="tab-filter-pill" data-updates-filter="nounces">Nounces</button>
+                  <button type="button" class="tab-filter-pill" data-updates-filter="notics">Notics</button>
+                </div>
+                <div id="updates-list" class="updates-placeholder"></div>
               </div>
        
               <div id="tab-communities" class="tab-content">
-                  <div id="communities-header">
-                      <h2>MMUN is currently an MVP. To avoid overwhelming our users with many new features, the MMUN team has decided to disable some features like this one</h2>
+                  <div id="communities-header" class="tab-section-header">
+                      <div>
+                        <h2>Conference</h2>
+                        <p class="tab-section-sub">Your groups &amp; campus rooms</p>
+                      </div>
                   </div>
                   
-                  <div id="groups-list" style="display: none;">
-                      <div id="groups-loader" class="loads">
+                  <div id="groups-list">
+                      <div id="groups-loader" class="loads" style="display: none;">
                           <div id="loadB" class="unload"></div>
                       </div>
                       <!-- groups appear here -->
@@ -123,11 +131,11 @@
                         
                       </div>
                   
-                      <input type="text" id="group-name-input" placeholder="Community name" required autofocus/>
+                      <input type="text" id="group-name-input" placeholder="Group name" required autofocus/>
                       
                       <div class="modal-buttons">
-                        <button id="create-group-cancel">Cancel</button>
-                        <button id="create-group-submit">Create</button>
+                        <button id="create-group-cancel" type="button">Cancel</button>
+                        <button id="create-group-submit" type="button">Create</button>
                       </div>
                     </div>
                   </div>
@@ -135,29 +143,20 @@
               
                        
               <div id="tab-calls" class="tab-content">
-                <div class="calls-placeholder">
-                  <h3 style="text-align: center; color: #aaa; margin: 60px 20px 20px">
-                    Recent calls will appear here. The MMUN team has disabled this feature in the meanwhile to avoid overwhelming our users with many new features since MMUN is currently and MVP.
-                  </h3>
-          
-                  <div class="call-item" style="display: none;">
-                    <div class="call-avatar"></div>
-                    <div class="call-info">
-                      <div class="call-name">User (Video)</div>
-                      <div class="call-time">Today • 14 min</div>
-                    </div>
-                    <span class="call-type material-symbols-outlined">videocam</span>
+                <div class="tab-section-header">
+                  <div>
+                    <h2>Calls</h2>
+                    <p class="tab-section-sub" id="calls-summary-text">Recent voice &amp; video calls</p>
                   </div>
-          
-                  <div class="call-item missed" style="display: none;">
-                    <div class="call-avatar" style="background: #ff4444"></div>
-                    <div class="call-info">
-                      <div class="call-name">User</div>
-                      <div class="call-time">Yesterday • Missed</div>
-                    </div>
-                    <span class="call-type material-symbols-outlined">call_missed</span>
-                  </div>
+                  <button id="refresh-calls-btn" class="tab-action-btn" type="button" title="Refresh calls" aria-label="Refresh calls">
+                    <span class="material-symbols-outlined">refresh</span>
+                  </button>
                 </div>
+                <div class="tab-filter-row" id="calls-filter-row">
+                  <button type="button" class="tab-filter-pill active" data-calls-filter="all">All</button>
+                  <button type="button" class="tab-filter-pill" data-calls-filter="missed">Missed</button>
+                </div>
+                <div class="calls-placeholder" id="calls-list"></div>
               </div>
             </div>
           </section>
@@ -249,12 +248,14 @@
 
           <div id="CALL-OVERLAY">
             <div class="call-shell">
-              <div id="CALL-AVATAR" class="call-avatar-ring"></div>
-              <p id="CALL-TITLE">Voice call</p>
-              <div class="call-status-row">
-                <span id="CALL-STATUS">Calling...</span>
-                <span id="CALL-TIMER" class="hidden">00:00</span>
+              <div class="call-top-bar">
+                <p id="CALL-TITLE">Voice call</p>
+                <div class="call-status-row">
+                  <span id="CALL-STATUS">Calling...</span>
+                  <span id="CALL-TIMER" class="hidden">00:00</span>
+                </div>
               </div>
+              <div id="CALL-AVATAR" class="call-avatar-ring"></div>
               <audio id="remoteAudio" autoplay playsinline></audio>
               <div id="CALL-VIDEO-STAGE" class="call-video-stage hidden">
                 <video id="remoteVideo" autoplay playsinline class="hidden"></video>
@@ -320,6 +321,7 @@
             <button class="nav-item" data-tab="calls">
               <span class="material-symbols-outlined">call</span>
               <span class="nav-label">Calls</span>
+              <span id="calls-missed-badge" class="nav-badge missed-badge hidden">0</span>
             </button>
           </nav>
 
@@ -338,14 +340,14 @@
               <div class="form-builder-header">
                 <div class="form-builder-title-wrap">
                   <span class="material-symbols-outlined">assignment</span>
-                  <h3 id="formBuilderHeading">Send Questions Form</h3>
+                  <h3 id="formBuilderHeading">Send Question Form</h3>
                 </div>
                 <button id="closeFormBuilderBtn" class="form-builder-close" type="button" aria-label="Close">
                   <span class="material-symbols-outlined">close</span>
                 </button>
               </div>
               <div class="form-builder-meta">
-                <input id="formTitleInput" type="text" maxlength="80" placeholder="Form title (e.g. Get to Know You)" />
+                <input id="formTitleInput" type="text" maxlength="80" placeholder="Form title (e.g. Quick Question)" />
               </div>
               <div id="formBuilderQuestions" class="form-builder-questions"></div>
               <div class="form-builder-add-row">

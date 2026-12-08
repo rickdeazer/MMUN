@@ -12,6 +12,7 @@ import connectionDb from "./Database/database.js";
 import mongoose from "mongoose";
 import path from "path";
 import crypto from "crypto";
+import jwt from "jsonwebtoken";
 import { sendPushNotification, getUserPushTokens, getFirebasePublicConfig } from "./Controllers/pushNotificationService.js";
 import {
   interests,
@@ -55,7 +56,7 @@ setNotifierIo(io);
 app.use(express.json({ limit: "10mb" }));
 app.use(express.urlencoded({ limit: "10mb", extended: true }));
 app.use(cookieParser());
-const PORT = process.env.PORT;
+const PORT = Number(process.env.PORT) || 3000;
 export const APP_URL = process.env.PRODUCTION_URL;
 app.use(cors());
 app.use("/", Router);
@@ -97,6 +98,62 @@ const getPrivateRoom = (userA = "", userB = "") =>
     .map((name) => name.toLowerCase())
     .sort((a, b) => a.localeCompare(b))
     .join("--");
+
+function parseCookieHeader(cookieHeader = "") {
+  const cookies = {};
+  String(cookieHeader || "")
+    .split(";")
+    .forEach((part) => {
+      const idx = part.indexOf("=");
+      if (idx === -1) return;
+      const key = part.slice(0, idx).trim();
+      const val = part.slice(idx + 1).trim();
+      if (key) {
+        try {
+          cookies[key] = decodeURIComponent(val);
+        } catch {
+          cookies[key] = val;
+        }
+      }
+    });
+  return cookies;
+}
+
+async function areUsersInterested(userA, userB) {
+  const a = normalizeUsername(userA);
+  const b = normalizeUsername(userB);
+  if (!a || !b || a.toLowerCase() === b.toLowerCase()) return false;
+  const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const rxA = new RegExp(`^${esc(a)}$`, "i");
+  const rxB = new RegExp(`^${esc(b)}$`, "i");
+  const doc = await interests
+    .findOne({
+      status: "interested",
+      $or: [
+        { from: rxA, to: rxB },
+        { from: rxB, to: rxA },
+      ],
+    })
+    .lean();
+  return Boolean(doc);
+}
+
+io.use((socket, next) => {
+  try {
+    const cookies = parseCookieHeader(socket.handshake?.headers?.cookie || "");
+    const token = cookies.token || socket.handshake?.auth?.token || "";
+    if (token && process.env.JWT_SECRET) {
+      const decoded = jwt.verify(token, process.env.JWT_SECRET);
+      if (decoded?.username) {
+        socket.authenticatedUsername = normalizeUsername(decoded.username);
+        socket.username = socket.authenticatedUsername;
+      }
+    }
+  } catch {
+    // unauthenticated socket
+  }
+  next();
+});
 
 const activeCalls = new Map();
 const CALL_SESSION_TTL_MS = 3 * 60 * 1000;
@@ -164,26 +221,48 @@ setTimeout(async () => {
 
 io.on("connection", async (socket) => {
 
+  if (socket.authenticatedUsername) {
+    socket.join(getUserRoom(socket.authenticatedUsername));
+  }
+
   socket.on("register", (username) => {
-    if (typeof username === "string" && username.trim()) {
-      socket.username = normalizeUsername(username);
-      socket.join(getUserRoom(socket.username));
+    const verifiedUser = socket.authenticatedUsername;
+    if (verifiedUser) {
+      socket.username = verifiedUser;
+      socket.join(getUserRoom(verifiedUser));
+    } else if (typeof username === "string" && username.trim()) {
+      console.warn("Unauthenticated socket register ignored");
     } else {
       console.warn("Invalid username registration attempt");
     }
   });
 
   socket.on("message", async (data, ack) => {
-
-    if (!data?.from || !data?.to) {
-      socket.emit("error", { message: "Missing from or to field" });
-      if (typeof ack === "function") ack({ ok: false, error: "Missing from or to field" });
-      console.warn("Invalid message - missing from/to:", data);
+    const verifiedFrom = socket.authenticatedUsername;
+    if (!verifiedFrom) {
+      socket.emit("error", { message: "Authentication required to send messages" });
+      if (typeof ack === "function") ack({ ok: false, error: "Authentication required" });
       return;
     }
 
-    const from = normalizeUsername(data.from);
+    if (!data?.to) {
+      socket.emit("error", { message: "Missing recipient field" });
+      if (typeof ack === "function") ack({ ok: false, error: "Missing recipient field" });
+      console.warn("Invalid message - missing to:", data);
+      return;
+    }
+
+    const from = verifiedFrom;
     const to = normalizeUsername(data.to);
+
+    const allowed = await areUsersInterested(from, to);
+    if (!allowed) {
+      const denyMsg = "Messaging is only allowed when interest status is interested.";
+      socket.emit("error", { message: denyMsg });
+      if (typeof ack === "function") ack({ ok: false, error: denyMsg });
+      return;
+    }
+
     let newDate = new Date();
     const time =
       data.time ||
@@ -712,10 +791,17 @@ socket.on("video-offer", async ({ room, offer, to, from, mediaType, isRenegotiat
 
   socket.on("form-message", async (data, ack) => {
     try {
-      const from = normalizeUsername(data?.from || socket.username);
+      const from = socket.authenticatedUsername;
       const to = normalizeUsername(data?.to);
       if (!from || !to || !Array.isArray(data?.questions) || !data.questions.length) {
         if (typeof ack === "function") ack({ ok: false, error: "Invalid form payload" });
+        return;
+      }
+      const allowed = await areUsersInterested(from, to);
+      if (!allowed) {
+        if (typeof ack === "function") {
+          ack({ ok: false, error: "Messaging is only allowed when interest status is interested." });
+        }
         return;
       }
       const formId = String(data.formId || Date.now());
@@ -807,7 +893,7 @@ async function saveAndNotifyFormMessage(payload) {
     `${now.getHours().toString().padStart(2, "0")}:${now.getMinutes().toString().padStart(2, "0")}`;
   const formId = String(payload.formId || Date.now());
   const formStatus = payload.formStatus === "answers" ? "answers" : "questions";
-  const formTitle = String(payload.formTitle || (formStatus === "answers" ? "Form Answers" : "Questions for You")).trim();
+  const formTitle = String(payload.formTitle || (formStatus === "answers" ? "Form Answers" : "Quick Question")).trim();
   const replyToFormId = payload.replyToFormId ? String(payload.replyToFormId).trim() : null;
   const replyTo = sanitizeReplyTo(payload.replyTo);
   const summaryText = buildFormSummaryText(formTitle, cleanQuestions, formStatus);
@@ -1134,9 +1220,11 @@ app.get("/checkEmail", async (req, res) => {
   }
 });
 app.post("/interests/accept", authenticate, async (req, res) => {
-  const to = req.user.username.trim();
-  let { from } = req.body;
-  from = from.trim();
+  const to = String(req.user?.username || "").trim();
+  const from = typeof req.body?.from === "string" ? req.body.from.trim() : "";
+  if (!to || !from) {
+    return res.status(400).json({ status: false, error: "Invalid interest participant" });
+  }
   try {
       const doc = await interests.findOneAndUpdate(
         { to, from, status: "pending" },
@@ -1163,9 +1251,11 @@ app.post("/interests/accept", authenticate, async (req, res) => {
 });
 
 app.post("/interests/decline", authenticate, async (req, res) => {
-  const to = req.user.username.trim();
-  let { from } = req.body;
-  from = from.trim();
+  const to = String(req.user?.username || "").trim();
+  const from = typeof req.body?.from === "string" ? req.body.from.trim() : "";
+  if (!to || !from) {
+    return res.status(400).json({ status: false, error: "Invalid interest participant" });
+  }
   try {
     const declineDoc = await interests.findOneAndUpdate(
       { to, from, status: "pending" },
@@ -1763,19 +1853,31 @@ app.post("/comments/:commentId/like",authenticate, async (req, res) => {
 });
 
 app.get("/api/groups/my-groups", authenticate, async (req, res) => {
-  let arr1 = await userModel.find({ username: req.user.username });
-  let userId = arr1[0]._id;
   try {
-    const groups = await Group.find({ members: userId }).lean();
+    if (mongoose.connection.readyState !== 1) {
+      return res.json([]);
+    }
+    const user = await userModel.findOne({ username: req.user.username }, { _id: 1 }).lean();
+    if (!user) return res.json([]);
+    const userId = user._id;
 
-    const formatted = groups.map((g) => ({
-      _id: g._id.toString(),
-      name: g.name,
-      icon: g.icon,
-      admin: g.admin?.username || "Unknown",
-      membersCount: g.members.length,
-      isAdmin: g.admin?._id.toString() === userId.toString(),
-    }));
+    const groups = await Group.find({ members: userId })
+      .populate("admin", "username")
+      .sort({ createdAt: -1 })
+      .lean();
+
+    const formatted = groups.map((g) => {
+      const adminId = g.admin?._id ? g.admin._id.toString() : g.admin?.toString?.() || "";
+      return {
+        _id: g._id.toString(),
+        name: g.name,
+        icon: g.icon,
+        description: g.description || "",
+        admin: g.admin?.username || "Unknown",
+        membersCount: Array.isArray(g.members) ? g.members.length : 0,
+        isAdmin: adminId === userId.toString(),
+      };
+    });
 
     res.json(formatted);
   } catch (err) {
@@ -1819,9 +1921,13 @@ app.post("/api/groups/join/:groupId", authenticate, async (req, res) => {
 });
 
 app.get("/groupChats/:groupId", authenticate, async (req, res) => {
-  let arr1 = await userModel.find({ username: req.user.username });
-  let userId = arr1[0]._id;
   try {
+    if (mongoose.connection.readyState !== 1) {
+      return res.status(503).send("Database offline");
+    }
+    const user = await userModel.findOne({ username: req.user.username }, { _id: 1 }).lean();
+    if (!user) return res.status(404).send("User not found");
+    const userId = user._id;
     const group = await Group.findById(req.params.groupId)
       .populate("members", "username")
       .populate("admin", "username");
@@ -1852,10 +1958,17 @@ app.post(
   upload.single("icon"),
   async (req, res) => {
     try {
-      let arr1 = await userModel.find({ username: req.user.username });
-      let userId = arr1[0]._id;
+      const user = await userModel.findOne({ username: req.user.username }, { _id: 1 }).lean();
+      if (!user) {
+        if (req.file?.path) {
+          await fs.promises.unlink(req.file.path).catch(() => {});
+        }
+        return res.status(404).json({ error: "User not found" });
+      }
+      const userId = user._id;
 
       const name = req.body?.name?.trim();
+      const description = req.body?.description?.trim() || "";
       const iconUrl = req.body?.iconUrl?.trim();
 
       if (!name) {
@@ -1891,10 +2004,15 @@ app.post(
 
       const group = await Group.create({
         name,
+        description,
         icon: finalIcon,
         admin: userId,
         members: [userId],
       });
+
+      await userModel.findByIdAndUpdate(userId, {
+        $addToSet: { groups: group._id },
+      }).catch(() => {});
 
       res.status(201).json(group);
     } catch (err) {
@@ -2069,6 +2187,13 @@ app.post("/saveFormMessage", authenticate, async (req, res) => {
     if (!from || !to) {
       return res.status(400).json({ success: false, message: "Missing recipient" });
     }
+    const allowed = await areUsersInterested(from, to);
+    if (!allowed) {
+      return res.status(403).json({
+        success: false,
+        message: "Messaging is only allowed when interest status is interested.",
+      });
+    }
     const response = await saveAndNotifyFormMessage({
       ...req.body,
       from,
@@ -2106,7 +2231,7 @@ app.patch("/api/messages/:id", authenticate, async (req, res) => {
       const nextTitle =
         typeof req.body?.formTitle === "string" && req.body.formTitle.trim()
           ? req.body.formTitle.trim()
-          : msg.formTitle || "Question Form";
+          : msg.formTitle || "Quick Question";
       msg.formTitle = nextTitle;
       msg.questions = nextQuestions;
       msg.text = buildFormSummaryText(nextTitle, nextQuestions, msg.formStatus);
@@ -2189,6 +2314,9 @@ app.delete("/api/messages/:id", authenticate, async (req, res) => {
 // Get call history for a user
 app.get("/api/call-history", authenticate, async (req, res) => {
   try {
+    if (mongoose.connection.readyState !== 1) {
+      return res.json({ calls: [] });
+    }
     const username = req.user.username;
     const limit = parseInt(req.query.limit) || 50;
 
@@ -2200,14 +2328,36 @@ app.get("/api/call-history", authenticate, async (req, res) => {
       .limit(limit)
       .lean();
 
+    const normalizedUser = normalizeUsername(username).toLowerCase();
+    const otherUsers = [
+      ...new Set(
+        calls
+          .map((c) =>
+            normalizeUsername(c.caller).toLowerCase() === normalizedUser
+              ? c.receiver
+              : c.caller,
+          )
+          .filter(Boolean),
+      ),
+    ];
+    const userDocs = otherUsers.length
+      ? await userModel
+          .find({ username: { $in: otherUsers } }, { username: 1, profileLink: 1 })
+          .lean()
+      : [];
+    const avatarMap = new Map(
+      userDocs.map((u) => [String(u.username || "").toLowerCase(), u.profileLink || ""]),
+    );
+
     // Format calls for frontend
     const formattedCalls = calls.map((call) => {
-      const isOutgoing = call.caller === username;
+      const isOutgoing = normalizeUsername(call.caller).toLowerCase() === normalizedUser;
       const otherUser = isOutgoing ? call.receiver : call.caller;
 
       return {
         id: call._id,
         user: otherUser,
+        avatar: avatarMap.get(String(otherUser || "").toLowerCase()) || "",
         type: call.callType,
         direction: call.direction,
         status: call.status,

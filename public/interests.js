@@ -1,47 +1,133 @@
-let container1= document.getElementById("CONTACTS-BODY2")
-let container2 = document.getElementById("CONTACTS-BODY1")
-const sentBtn = document.getElementById('sentBtn')
-const receivedBtn = document.getElementById('receivedBtn')
-let mainUser= JSON.parse(localStorage.getItem("mainUser"));
-const userName = document.querySelector("#HEADER-USERNAME>h3").innerHTML
-let page= io()
-sentBtn.addEventListener('click',()=>{
-    container1.classList.remove('HIDE-BODY')
-    container2.classList.add('HIDE-BODY')
-    sentBtn.classList.add('sentBtnSelected')
-    receivedBtn.classList.remove('receivedBtnSelected')
-})
-receivedBtn.addEventListener('click',()=>{
-    container1.classList.add('HIDE-BODY')
-    container2.classList.remove('HIDE-BODY')
-    receivedBtn.classList.add('receivedBtnSelected')
-    sentBtn.classList.remove('sentBtnSelected')
-})
+let container1 = document.getElementById("CONTACTS-BODY2");
+let container2 = document.getElementById("CONTACTS-BODY1");
+const sentBtn = document.getElementById("sentBtn");
+const receivedBtn = document.getElementById("receivedBtn");
+const interestsLayout = document.getElementById("interestsLayout");
+const detailsBody = document.getElementById("interestDetailsBody");
+const closeDetailsMobileBtn = document.getElementById("closeDetailsMobileBtn");
+const lightbox = document.getElementById("interestLightbox");
+const lightboxImg = document.getElementById("interestLightboxImg");
+const lightboxClose = document.getElementById("interestLightboxClose");
 
-let received = {};
-let sent = {};
+let mainUser = null;
+try {
+  mainUser = JSON.parse(localStorage.getItem("mainUser"));
+} catch (_) {
+  mainUser = null;
+}
+const userName = document.querySelector("#HEADER-USERNAME>h3")?.textContent || "";
+let page = typeof io === "function" ? io() : null;
 
-let data = async () => {
-  try {
-    const interestsData = await fetch("/interests", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },   // fixed typo
-      body: JSON.stringify({ mainUser })
-    });
+sentBtn.addEventListener("click", () => {
+  container1.classList.remove("HIDE-BODY");
+  container2.classList.add("HIDE-BODY");
+  sentBtn.classList.add("sentBtnSelected");
+  receivedBtn.classList.remove("receivedBtnSelected");
+});
 
-    if (!interestsData.ok) throw new Error("Failed to fetch interests");
+receivedBtn.addEventListener("click", () => {
+  container1.classList.add("HIDE-BODY");
+  container2.classList.remove("HIDE-BODY");
+  receivedBtn.classList.add("receivedBtnSelected");
+  sentBtn.classList.remove("sentBtnSelected");
+});
 
-    const dataReceived = await interestsData.json();
-    received = dataReceived.received;
-    sent = dataReceived.sent;
+if (closeDetailsMobileBtn) {
+  closeDetailsMobileBtn.addEventListener("click", () => {
+    interestsLayout?.classList.remove("mobile-details-open");
+  });
+}
 
-    renderSent(sent);
-    renderReceived(received);
-  } catch (err) {
-    console.error("Error loading interests:", err);
-    // Optional: show message in UI
+function closeLightbox() {
+  if (!lightbox || !lightboxImg) return;
+  lightbox.classList.add("HIDE-BODY");
+  lightboxImg.src = "";
+}
+
+if (lightboxClose) lightboxClose.addEventListener("click", closeLightbox);
+if (lightbox) {
+  lightbox.addEventListener("click", (e) => {
+    if (e.target === lightbox) closeLightbox();
+  });
+}
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && lightbox && !lightbox.classList.contains("HIDE-BODY")) {
+    closeLightbox();
   }
-};
+});
+
+let received = [];
+let sent = [];
+let selectedContact = null; // { direction: 'received' | 'sent', username: string }
+
+function esc(value) {
+  return String(value ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function safeUrl(raw, fallback) {
+  const str = String(raw || "").trim();
+  if (!str) return fallback;
+  if (str.startsWith("/") && !str.startsWith("//")) return str;
+  try {
+    const parsed = new URL(str, window.location.origin);
+    if (parsed.protocol === "http:" || parsed.protocol === "https:") {
+      return parsed.href;
+    }
+  } catch (_) {
+    // ignore invalid URL
+  }
+  return fallback;
+}
+
+function formatYear(yearRaw) {
+  const raw = String(yearRaw || "").trim();
+  if (!raw) return "";
+  const map = {
+    "1": "1st Year",
+    "2": "2nd Year",
+    "3": "3rd Year",
+    "4": "4th Year",
+    "5": "5th Year",
+    "6": "6th Year"
+  };
+  return map[raw] || raw;
+}
+
+function formatNameAndYear(user) {
+  const yr = formatYear(user.year);
+  return yr ? `${user.username}, ${yr}` : String(user.username || "");
+}
+
+function formatStatusInfo(statusRaw) {
+  const key = String(statusRaw || "pending").toLowerCase();
+  if (key === "interested") return { label: "Interested", cls: "Interested", key };
+  if (key === "declined") return { label: "Declined", cls: "notInterested", key };
+  return { label: "Pending", cls: "Pending", key: "pending" };
+}
+
+function getUserMediaArray(user) {
+  const seen = new Set();
+  const media = [];
+  const add = (candidate) => {
+    const url = safeUrl(candidate, "");
+    if (url && !seen.has(url)) {
+      seen.add(url);
+      media.push(url);
+    }
+  };
+  if (Array.isArray(user.media)) user.media.forEach(add);
+  if (Array.isArray(user.photos)) user.photos.forEach(add);
+  if (Array.isArray(user.profileImages)) user.profileImages.forEach(add);
+  if (typeof user.gallaryLinks === "string" && user.gallaryLinks.trim()) {
+    user.gallaryLinks.split(",").forEach(add);
+  }
+  return media;
+}
 
 function openInterestUserProfile(targetUsername) {
   const target = String(targetUsername || "").trim();
@@ -63,11 +149,252 @@ function openInterestUserProfile(targetUsername) {
   document.body.removeChild(form);
 }
 
-let renderSent = (sent) => {
-  const container = container1; // alias for clarity
+async function handleAccept(u, btnEl) {
+  if (btnEl) btnEl.disabled = true;
+  try {
+    const res = await fetch("/interests/accept", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ from: u.username, to: mainUser })
+    });
+    const result = await res.json();
+    if (result.status) {
+      u.status = "interested";
+      if (page) {
+        page.emit("message", {
+          from: mainUser || userName.trim(),
+          to: u.username,
+          text: `Hey ${u.username} 👋, I'm also interested in you, lets now chat.`
+        });
+      }
+      renderReceived(received);
+      renderDetailsPane();
+    }
+  } catch (err) {
+    console.error("Accept failed:", err);
+  } finally {
+    if (btnEl) btnEl.disabled = false;
+  }
+}
+
+async function handleDecline(u, btnEl) {
+  if (btnEl) btnEl.disabled = true;
+  try {
+    const res = await fetch("/interests/decline", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ from: u.username, to: mainUser })
+    });
+    const result = await res.json();
+    if (result.status) {
+      u.status = "declined";
+      renderReceived(received);
+      renderDetailsPane();
+    }
+  } catch (err) {
+    console.error("Decline failed:", err);
+  } finally {
+    if (btnEl) btnEl.disabled = false;
+  }
+}
+
+function findSelectedEntry() {
+  if (!selectedContact) return null;
+  const list = selectedContact.direction === "sent" ? sent : received;
+  const user = Array.isArray(list)
+    ? list.find((item) => item.username === selectedContact.username)
+    : null;
+  return user ? { direction: selectedContact.direction, user } : null;
+}
+
+function selectContact(direction, username, openMobile) {
+  selectedContact = { direction, username };
+  renderSent(sent);
+  renderReceived(received);
+  renderDetailsPane();
+  if (openMobile && window.innerWidth < 900) {
+    interestsLayout?.classList.add("mobile-details-open");
+  }
+}
+
+function renderDetailsPane() {
+  if (!detailsBody) return;
+  const found = findSelectedEntry();
+
+  if (!found) {
+    detailsBody.innerHTML = `
+      <div class="details-empty">
+        <span class="material-symbols-outlined details-empty-icon" aria-hidden="true">person_search</span>
+        <h3>Select a contact</h3>
+        <p>Click any person in Received or Sent to view their year, course, institution, about me, about you, status, options, and photos.</p>
+      </div>
+    `;
+    return;
+  }
+
+  const { direction, user } = found;
+  const avatarUrl = safeUrl(user.profileLink, "/mediafiles/africanGirl.jpg");
+  const statusInfo = formatStatusInfo(user.status);
+  const directionTag = direction === "received" ? "Received Interest" : "Sent Interest";
+  const courseText = String(user.course || "").trim() || "Not specified";
+  const institutionText = String(user.institution || user.university || user.Institution || "Moi University").trim();
+  const aboutMeText = String(user.aboutMe || "").trim();
+  const aboutYouText = String(user.aboutYou || "").trim();
+  const sloganText = String(user.slogan || "").trim();
+  const media = getUserMediaArray(user);
+
+  let optionsHtml = "";
+  if (direction === "received" && statusInfo.key === "pending") {
+    optionsHtml += `
+      <button type="button" class="details-opt-btn details-opt-accept" id="detailAcceptBtn">Interested</button>
+      <button type="button" class="details-opt-btn details-opt-decline" id="detailDeclineBtn">Ignore</button>
+    `;
+  } else if (statusInfo.key === "interested") {
+    optionsHtml += `
+      <button type="button" class="details-opt-btn details-opt-chat" id="detailChatBtn">Open Chat</button>
+    `;
+  }
+  optionsHtml += `
+    <button type="button" class="details-opt-btn details-opt-profile" id="detailProfileBtn">View Profile</button>
+  `;
+
+  const mediaHtml = media.length
+    ? `<div class="details-gallery" aria-label="User photos gallery">
+        ${media
+          .map(
+            (src, i) => `
+              <button type="button" class="details-gallery-item" data-src="${esc(src)}" aria-label="View photo ${i + 1}">
+                <img src="${esc(src)}" alt="${esc(user.username)} photo ${i + 1}" referrerpolicy="no-referrer" onerror="this.onerror=null;this.src='/mediafiles/defaultProfile.png';" />
+              </button>
+            `
+          )
+          .join("")}
+      </div>`
+    : `<p class="details-media-empty">No profile photos added yet.</p>`;
+
+  detailsBody.innerHTML = `
+    <div class="details-hero-card">
+      <img
+        class="details-avatar"
+        src="${esc(avatarUrl)}"
+        alt="${esc(user.username)}"
+        referrerpolicy="no-referrer"
+        onerror="this.onerror=null;this.src='/mediafiles/africanGirl.jpg';"
+      />
+      <div class="details-hero-info">
+        <span class="details-direction-tag">${esc(directionTag)}</span>
+        <h2 class="details-name-year">${esc(formatNameAndYear(user))}</h2>
+      </div>
+    </div>
+
+    <div class="details-feature-block">
+      <span class="details-feature-label">Course</span>
+      <span class="details-feature-value">${esc(courseText)}</span>
+    </div>
+
+    <div class="details-feature-block">
+      <span class="details-feature-label">Institution</span>
+      <span class="details-feature-value">${esc(institutionText)}</span>
+    </div>
+
+    <div class="details-feature-block details-feature-status">
+      <span class="details-feature-label">Status</span>
+      <span class="details-status-value ${esc(statusInfo.cls)}">
+        <span class="details-status-dot" aria-hidden="true"></span>
+        <span>${esc(statusInfo.label)}</span>
+      </span>
+    </div>
+
+    ${sloganText ? `<p class="details-bio-block">${esc(sloganText)}</p>` : ""}
+
+    <div class="details-feature-block">
+      <span class="details-feature-label">About Me</span>
+      <span class="details-feature-value">${esc(aboutMeText || "Not provided yet.")}</span>
+    </div>
+
+    <div class="details-feature-block">
+      <span class="details-feature-label">About You</span>
+      <span class="details-feature-value">${esc(aboutYouText || "Not provided yet.")}</span>
+    </div>
+
+    <div class="details-options-block">
+      ${optionsHtml}
+    </div>
+
+    <section class="details-media-tray" aria-label="Profile images">
+      <div class="details-media-top">
+        <h4>Media</h4>
+        <span class="details-media-count">${media.length} ${media.length === 1 ? "photo" : "photos"}${media.length > 1 ? " · Swipe" : ""}</span>
+      </div>
+      ${mediaHtml}
+    </section>
+  `;
+
+  const acceptBtn = document.getElementById("detailAcceptBtn");
+  const declineBtn = document.getElementById("detailDeclineBtn");
+  const chatBtn = document.getElementById("detailChatBtn");
+  const profileBtn = document.getElementById("detailProfileBtn");
+
+  if (acceptBtn) acceptBtn.addEventListener("click", () => handleAccept(user, acceptBtn));
+  if (declineBtn) declineBtn.addEventListener("click", () => handleDecline(user, declineBtn));
+  if (chatBtn && statusInfo.key === "interested") {
+    chatBtn.addEventListener("click", () => {
+      window.location.href = `/chats?user=${encodeURIComponent(user.username)}`;
+    });
+  }
+  if (profileBtn) {
+    profileBtn.addEventListener("click", () => openInterestUserProfile(user.username));
+  }
+
+  detailsBody.querySelectorAll(".details-gallery-item").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const src = btn.getAttribute("data-src");
+      if (src && lightbox && lightboxImg) {
+        lightboxImg.src = src;
+        lightbox.classList.remove("HIDE-BODY");
+      }
+    });
+  });
+}
+
+let data = async () => {
+  try {
+    const interestsData = await fetch("/interests", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ mainUser })
+    });
+
+    if (!interestsData.ok) throw new Error("Failed to fetch interests");
+
+    const dataReceived = await interestsData.json();
+    received = Array.isArray(dataReceived.received) ? dataReceived.received : [];
+    sent = Array.isArray(dataReceived.sent) ? dataReceived.sent : [];
+
+    if (!selectedContact && window.innerWidth >= 900) {
+      if (received.length > 0) {
+        selectedContact = { direction: "received", username: received[0].username };
+      } else if (sent.length > 0) {
+        selectedContact = { direction: "sent", username: sent[0].username };
+      }
+    }
+
+    renderSent(sent);
+    renderReceived(received);
+    renderDetailsPane();
+  } catch (err) {
+    console.error("Error loading interests:", err);
+    renderSent([]);
+    renderReceived([]);
+    renderDetailsPane();
+  }
+};
+
+let renderSent = (sentList) => {
+  const container = container1;
   container.innerHTML = "";
 
-  if (!sent || sent.length === 0) {
+  if (!sentList || sentList.length === 0) {
     const defaultM = document.createElement("div");
     defaultM.classList.add("CONTACTS", "defaultBlank");
     defaultM.innerHTML = `<p>Interest you show to others will appear here</p>`;
@@ -75,15 +402,22 @@ let renderSent = (sent) => {
     return;
   }
 
-  sent.forEach(v => {
+  sentList.forEach((v) => {
     const contact = document.createElement("div");
     contact.classList.add("CONTACTS");
+    if (selectedContact?.direction === "sent" && selectedContact?.username === v.username) {
+      contact.classList.add("is-selected");
+    }
+    contact.addEventListener("click", () => selectContact("sent", v.username, true));
 
     const contactPic = document.createElement("div");
     contactPic.classList.add("CONTACTS-PROFILEPIC");
-    contactPic.style.backgroundImage = `url('${v.profileLink || "/mediafiles/africanGirl.jpg"}')`;
+    contactPic.style.backgroundImage = `url('${safeUrl(v.profileLink, "/mediafiles/africanGirl.jpg")}')`;
     contactPic.style.cursor = "pointer";
-    contactPic.addEventListener("click", () => openInterestUserProfile(v.username));
+    contactPic.addEventListener("click", (e) => {
+      e.stopPropagation();
+      selectContact("sent", v.username, true);
+    });
 
     const contactInfo = document.createElement("div");
     contactInfo.classList.add("CONTACTS-INFO");
@@ -92,16 +426,21 @@ let renderSent = (sent) => {
     h3.classList.add("CONTACTS-USERNAME");
     h3.textContent = v.username;
     h3.style.cursor = "pointer";
-    h3.addEventListener("click", () => openInterestUserProfile(v.username));
+    h3.addEventListener("click", (e) => {
+      e.stopPropagation();
+      selectContact("sent", v.username, true);
+    });
 
     const interestStatus = document.createElement("div");
     interestStatus.classList.add("INTERESTS-STATUS");
 
-    if (v.status === "pending")        interestStatus.classList.add("Pending");
+    if (v.status === "pending") interestStatus.classList.add("Pending");
     else if (v.status === "interested") interestStatus.classList.add("Interested");
-    else                               interestStatus.classList.add("notInterested");
+    else interestStatus.classList.add("notInterested");
 
-    interestStatus.innerHTML = `<h3>Status: ${v.status}</h3>`;
+    const statusH3 = document.createElement("h3");
+    statusH3.textContent = `Status: ${v.status}`;
+    interestStatus.appendChild(statusH3);
 
     contactInfo.appendChild(h3);
     contactInfo.appendChild(interestStatus);
@@ -111,12 +450,11 @@ let renderSent = (sent) => {
   });
 };
 
-
-let renderReceived = (received) => {
+let renderReceived = (receivedList) => {
   const container = container2;
   container.innerHTML = "";
 
-  if (!received || received.length === 0) {
+  if (!receivedList || receivedList.length === 0) {
     const defaultM = document.createElement("div");
     defaultM.classList.add("CONTACTS", "defaultBlank");
     defaultM.innerHTML = `<p>No one has shown an interest on you yet</p>`;
@@ -124,15 +462,22 @@ let renderReceived = (received) => {
     return;
   }
 
-  received.forEach(u => {   // ← NO async here
+  receivedList.forEach((u) => {
     const contact = document.createElement("div");
     contact.classList.add("CONTACTS");
+    if (selectedContact?.direction === "received" && selectedContact?.username === u.username) {
+      contact.classList.add("is-selected");
+    }
+    contact.addEventListener("click", () => selectContact("received", u.username, true));
 
     const contactPic = document.createElement("div");
     contactPic.classList.add("CONTACTS-PROFILEPIC");
-    contactPic.style.backgroundImage = `url('${u.profileLink || "/mediafiles/africanGirl.jpg"}')`;
+    contactPic.style.backgroundImage = `url('${safeUrl(u.profileLink, "/mediafiles/africanGirl.jpg")}')`;
     contactPic.style.cursor = "pointer";
-    contactPic.addEventListener("click", () => openInterestUserProfile(u.username));
+    contactPic.addEventListener("click", (e) => {
+      e.stopPropagation();
+      selectContact("received", u.username, true);
+    });
 
     const contactInfo = document.createElement("div");
     contactInfo.classList.add("CONTACTS-INFO");
@@ -141,18 +486,19 @@ let renderReceived = (received) => {
     h3.classList.add("CONTACTS-USERNAME");
     h3.textContent = u.username;
     h3.style.cursor = "pointer";
-    h3.addEventListener("click", () => openInterestUserProfile(u.username));
+    h3.addEventListener("click", (e) => {
+      e.stopPropagation();
+      selectContact("received", u.username, true);
+    });
 
     const btnContainer = document.createElement("div");
     btnContainer.classList.add("INTERESTS-BTN-CONTAINER");
 
-    // Handle already decided states first
     if (u.status === "interested") {
-      btnContainer.innerHTML = "✅ Interested";
+      btnContainer.textContent = "✅ Interested";
     } else if (u.status === "declined") {
-      btnContainer.innerHTML = "❌ You ignored this contact.";
+      btnContainer.textContent = "❌ You ignored this contact.";
     } else {
-      // Pending → show buttons
       const interestedBtn = document.createElement("button");
       interestedBtn.className = "InterestedBtn INTERESTS-BTN";
       interestedBtn.textContent = "Interested";
@@ -161,44 +507,16 @@ let renderReceived = (received) => {
       declinedBtn.className = "Decline INTERESTS-BTN";
       declinedBtn.textContent = "Ignore";
 
-      interestedBtn.addEventListener("click", async () => {   // async ok here (single handler)
-        try {
-          const res = await fetch("/interests/accept", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ from: u.username, to: mainUser })
-          });
-          const data = await res.json();
-
-          if (data.status) {
-            btnContainer.innerHTML = "✅ Interested";
-            page.emit("message", {
-              from: mainUser || userName.trim(),
-              to: u.username,
-              text: `Hey ${u.username} 👋, I'm also interested in you, lets now chat.`
-            });
-          }
-        } catch (err) {
-          console.error("Accept failed:", err);
-          // Optional: show error message to user
-        }
+      interestedBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        selectContact("received", u.username, false);
+        handleAccept(u, interestedBtn);
       });
 
-      declinedBtn.addEventListener("click", async () => {
-        try {
-          const res = await fetch("/interests/decline", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ from: u.username, to: mainUser })
-          });
-          const data = await res.json();
-
-          if (data.status) {
-            btnContainer.innerHTML = "❌ You ignored this contact.";
-          }
-        } catch (err) {
-          console.error("Decline failed:", err);
-        }
+      declinedBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        selectContact("received", u.username, false);
+        handleDecline(u, declinedBtn);
       });
 
       btnContainer.appendChild(interestedBtn);
@@ -213,4 +531,4 @@ let renderReceived = (received) => {
   });
 };
 
-data();  
+data();

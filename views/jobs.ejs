@@ -14,7 +14,7 @@
   <link rel="apple-touch-icon" sizes="180x180" href="/icons/mmun-180.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Trade+Winds&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Akronim&family=Crimson+Text:ital,wght@0,400;0,600;0,700;1,400;1,600;1,700&family=Kranky&family=Lora:ital,wght@0,400..700;1,400..700&family=Offside&family=Oleo+Script:wght@400;700&family=Rubik+Scribble&family=Rubik+Wet+Paint&family=Stack+Sans+Notch:wght@200..700&family=Trade+Winds&family=Work+Sans:ital,wght@0,100..900;1,100..900&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,400..600,0..1,0" />
   <link rel="stylesheet" href="/jobs.css" />
 </head>
@@ -24,7 +24,7 @@
     <header id="HEADER">
       <div id="HEADER-TOP-DIV">
         <div id="APP-DETAILS">
-          <div id="HEADER-LOGO" aria-hidden="true"></div>
+          <div id="HEADER-LOGO" aria-hidden="true" onclick="window.location.href='/home'" style="cursor:pointer;"></div>
           <div id="HEADER-APPNAME"><h2>MMUN</h2></div>
         </div>
 
@@ -34,7 +34,7 @@
             class="HEADER-BTNS"
             aria-label="Home"
             title="Home"
-            onclick="setAndroidHeaderColor('#1B5A1B'); window.location.href='/home'"
+            onclick="if(typeof setAndroidHeaderColor==='function')setAndroidHeaderColor('#1B5A1B'); window.location.href='/home'"
           >
             <img class="imgSvg" src="/Assets/home_24GREEN.svg" alt="Home" />
           </button>
@@ -43,7 +43,7 @@
             class="HEADER-BTNS"
             aria-label="Notics"
             title="Notics &amp; Arenas"
-            onclick="setAndroidHeaderColor('#5B2A90'); window.location.href='/notics'"
+            onclick="if(typeof setAndroidHeaderColor==='function')setAndroidHeaderColor('#5B2A90'); window.location.href='/notics'"
           >
             <img class="imgSvg" src="/Assets/notifications_24dp_75FB4C_FILL0_wght400_GRAD0_opsz24.svg" alt="Notics" />
           </button>
@@ -52,7 +52,7 @@
             class="HEADER-BTNS"
             aria-label="Chats"
             title="Chats"
-            onclick="setAndroidHeaderColor('#651E5E'); window.location.href='/chats'"
+            onclick="if(typeof setAndroidHeaderColor==='function')setAndroidHeaderColor('#651E5E'); window.location.href='/chats'"
           >
             <img class="imgSvg" src="/Assets/chat_24dpGREEN.svg" alt="Chats" />
           </button>
@@ -61,7 +61,7 @@
             class="HEADER-BTNS"
             aria-label="Interests"
             title="Interests"
-            onclick="setAndroidHeaderColor('#7D1404'); window.location.href='/interests'"
+            onclick="if(typeof setAndroidHeaderColor==='function')setAndroidHeaderColor('#7D1404'); window.location.href='/interests'"
           >
             <img class="imgSvg" src="/Assets/heart_smile_24dp_75FB4C_FILL0_wght400_GRAD0_opsz24.svg" alt="Interests" />
           </button>
@@ -70,7 +70,7 @@
             class="HEADER-BTNS"
             aria-label="Take Me To"
             title="Take Me To"
-            onclick="setAndroidHeaderColor('#FF5722'); window.location.href='/tmt'"
+            onclick="if(typeof setAndroidHeaderColor==='function')setAndroidHeaderColor('#FF5722'); window.location.href='/tmt'"
           >
             <img class="imgSvg" src="/Assets/emoji_people_24dp_75FB4C_FILL0_wght400_GRAD0_opsz24.svg" alt="Take Me To" />
           </button>
@@ -92,35 +92,40 @@
       </div>
     </header>
 
-    <!-- MAIN CONTENT WORKSPACE -->
+    <!-- MAIN WORKSPACE -->
     <main id="jobsWorkspace" class="jobs-workspace">
-      <!-- Single-Row Primary Navigation Bar + Post CTA -->
-      <section class="jobs-topbar-strip" aria-label="Workspace navigation">
-        <div class="jobs-nav-tabs" role="tablist" aria-label="Opportunities sections">
+      <!-- Primary Navigation Strip -->
+      <section class="jobs-topbar-strip" aria-label="Jobs and MABS navigation">
+        <div class="jobs-nav-tabs" role="tablist" aria-label="Sections">
           <button type="button" id="tabJobsBtn" class="jobs-tab-btn is-active" data-main-tab="jobs" role="tab" aria-selected="true">
-            Jobs
+            <span class="material-symbols-outlined jobs-tab-ico" aria-hidden="true">work_outline</span>
+            <span>Jobs</span>
           </button>
           <button type="button" id="tabMabsBtn" class="jobs-tab-btn" data-main-tab="marketplace" role="tab" aria-selected="false">
-            MABS
+            <span class="material-symbols-outlined jobs-tab-ico" aria-hidden="true">storefront</span>
+            <span>MABS</span>
           </button>
           <button type="button" id="tabAppsBtn" class="jobs-tab-btn" data-main-tab="my-applications" role="tab" aria-selected="false">
-            Apps <span id="appsTotalCounter" class="jobs-tab-count">0</span>
+            <span class="material-symbols-outlined jobs-tab-ico" aria-hidden="true">dashboard</span>
+            <span>Workspace</span>
+            <span id="appsTotalCounter" class="jobs-tab-count">0</span>
           </button>
         </div>
 
-        <button type="button" id="fab" class="jobs-post-cta" aria-label="Post a job or sell an item">
+        <button type="button" id="fab" class="jobs-post-cta" aria-label="Create a job or MABS listing">
           <span class="material-symbols-outlined jobs-cta-icon" aria-hidden="true">add</span>
-          <span>Post</span>
+          <span>Create</span>
         </button>
       </section>
 
-      <!-- INLINE POST CHOOSER & COMPOSERS (Zero Auto-Closing Popups) -->
-      <section id="postComposerStage" class="jobs-composer-stage hidden" aria-label="Create listing">
-        <!-- Step 1: Choose Job vs MABS Item -->
+      <!-- STEP-BY-STEP CREATION STUDIO -->
+      <section id="postComposerStage" class="jobs-composer-stage hidden" aria-label="Listing creation studio">
+        <!-- Step 0: Choose System Flow -->
         <div id="postChoiceView" class="jobs-inline-panel">
           <div class="jobs-panel-head">
             <div>
-              <h2 class="jobs-panel-title">What would you like to post?</h2>
+              <h2 class="jobs-panel-title">Create a Listing</h2>
+              <p class="jobs-panel-sub">Choose whether you are hiring for a role or listing an item/service on MABS.</p>
             </div>
             <button type="button" class="jobs-icon-close" data-close-composer aria-label="Close">
               <span class="material-symbols-outlined">close</span>
@@ -128,29 +133,30 @@
           </div>
 
           <div class="jobs-choice-grid">
-            <button type="button" id="choosePostItemBtn" class="jobs-choice-card">
-              <span class="material-symbols-outlined jobs-choice-icon" aria-hidden="true">storefront</span>
-              <div class="jobs-choice-copy">
-                <strong>Sell or Request on MABS</strong>
-                <span>Items, services, or Wanted</span>
-              </div>
-            </button>
-
             <button type="button" id="choosePostJobBtn" class="jobs-choice-card">
               <span class="material-symbols-outlined jobs-choice-icon" aria-hidden="true">work</span>
               <div class="jobs-choice-copy">
                 <strong>Post a Job or Attachment</strong>
-                <span>Internships, gigs, or roles</span>
+                <span>Set clear criteria, stipend, deadline, and review applicants step by step.</span>
+              </div>
+            </button>
+
+            <button type="button" id="choosePostItemBtn" class="jobs-choice-card">
+              <span class="material-symbols-outlined jobs-choice-icon" aria-hidden="true">storefront</span>
+              <div class="jobs-choice-copy">
+                <strong>Sell or Trade on MABS</strong>
+                <span>List electronics, books, hostel gear, or services and manage buyer offers &amp; meetups.</span>
               </div>
             </button>
           </div>
         </div>
 
-        <!-- Option A: Post a Job Form -->
+        <!-- Flow A: 3-Step Job Creation Wizard -->
         <div id="jobComposerView" class="jobs-inline-panel hidden">
           <div class="jobs-panel-head">
             <div>
-              <h2 class="jobs-panel-title">Post a Job or Gig</h2>
+              <h2 class="jobs-panel-title">Post a Job or Attachment</h2>
+              <p id="jobStepSubtitle" class="jobs-panel-sub">Step 1 of 3 · Role &amp; Organization</p>
             </div>
             <div class="jobs-panel-head-actions">
               <button type="button" class="jobs-ghost-btn" data-switch-composer="choice">Switch Type</button>
@@ -160,83 +166,170 @@
             </div>
           </div>
 
-          <form id="jobForm" class="jobs-form-grid" novalidate>
-            <div class="jobs-field jobs-field-span2">
-              <label for="jobTitleInput" class="jobs-field-label">Job Title *</label>
-              <input id="jobTitleInput" type="text" class="jobs-input" placeholder="e.g. Junior Flutter Developer Attachment" required />
-            </div>
+          <div class="jobs-wizard-steps" aria-label="Job posting progress">
+            <button type="button" class="jobs-wizard-step is-active" data-job-step-btn="1">
+              <span class="jobs-step-num">1</span>
+              <span>Role</span>
+            </button>
+            <button type="button" class="jobs-wizard-step" data-job-step-btn="2">
+              <span class="jobs-step-num">2</span>
+              <span>Criteria &amp; Terms</span>
+            </button>
+            <button type="button" class="jobs-wizard-step" data-job-step-btn="3">
+              <span class="jobs-step-num">3</span>
+              <span>Details &amp; Publish</span>
+            </button>
+          </div>
 
-            <div class="jobs-field">
-              <label for="jobCompanyInput" class="jobs-field-label">Company or Organizer *</label>
-              <input id="jobCompanyInput" type="text" class="jobs-input" placeholder="e.g. Stratech Kenya" required />
-            </div>
-
-            <div class="jobs-field">
-              <label for="jobTypeSelect" class="jobs-field-label">Opportunity Type</label>
-              <select id="jobTypeSelect" class="jobs-input">
-                <option value="Internship">Internship</option>
-                <option value="Attachment">Attachment</option>
-                <option value="Part-time">Part-time</option>
-                <option value="Full-time">Full-time</option>
-                <option value="Freelance">Freelance</option>
-                <option value="Campus Gig">Campus Gig</option>
-              </select>
-            </div>
-
-            <div class="jobs-field">
-              <label for="jobLocationInput" class="jobs-field-label">Location / Work Mode *</label>
-              <input id="jobLocationInput" type="text" class="jobs-input" placeholder="e.g. Nairobi · Hybrid / Remote OK" required />
-            </div>
-
-            <div class="jobs-field">
-              <label for="jobPayInput" class="jobs-field-label">Stipend / Compensation *</label>
-              <input id="jobPayInput" type="text" class="jobs-input" placeholder="e.g. KSh 32,000 / month" required />
-            </div>
-
-            <div class="jobs-field">
-              <label for="jobDeadlineInput" class="jobs-field-label">Application Deadline *</label>
-              <input id="jobDeadlineInput" type="date" class="jobs-input" required />
-            </div>
-
-            <div class="jobs-field">
-              <label for="jobSkillsInput" class="jobs-field-label">Key Skills (comma separated)</label>
-              <input id="jobSkillsInput" type="text" class="jobs-input" placeholder="e.g. Flutter, Firebase, UI Design" />
-            </div>
-
-            <div class="jobs-field jobs-field-span2">
-              <label for="jobDescInput" class="jobs-field-label">Description &amp; Requirements *</label>
-              <textarea id="jobDescInput" class="jobs-textarea" rows="3" placeholder="Outline duties, weekly hours, and eligibility..." required></textarea>
-            </div>
-
-            <div class="jobs-field jobs-field-span2">
-              <label for="jobImageInput" class="jobs-field-label">Cover Image (optional)</label>
-              <div id="jobUploadBox" class="jobs-upload-box">
-                <input id="jobImageInput" type="file" accept="image/*" hidden />
-                <div id="jobUploadEmpty" class="jobs-upload-empty">
-                  <span class="material-symbols-outlined">add_photo_alternate</span>
-                  <span>Tap to add a banner photo for this opportunity</span>
+          <form id="jobForm" class="jobs-wizard-form" novalidate>
+            <!-- Job Step 1 -->
+            <div class="jobs-wizard-pane" data-job-pane="1">
+              <div class="jobs-form-grid">
+                <div class="jobs-field jobs-field-span2">
+                  <label for="jobTitleInput" class="jobs-field-label">Job / Role Title *</label>
+                  <input id="jobTitleInput" type="text" class="jobs-input" placeholder="e.g. Junior Flutter Developer Attachment" required />
                 </div>
-                <div id="jobUploadPreview" class="jobs-upload-preview hidden">
-                  <img id="jobUploadPreviewImg" alt="Job cover preview" />
-                  <button type="button" id="jobRemoveImgBtn" class="jobs-ghost-btn">Remove</button>
+
+                <div class="jobs-field">
+                  <label for="jobCompanyInput" class="jobs-field-label">Company or Organizer *</label>
+                  <input id="jobCompanyInput" type="text" class="jobs-input" placeholder="e.g. Stratech Kenya or Computing Guild" required />
                 </div>
+
+                <div class="jobs-field">
+                  <label for="jobTypeSelect" class="jobs-field-label">Opportunity Type</label>
+                  <select id="jobTypeSelect" class="jobs-input">
+                    <option value="Internship">Internship</option>
+                    <option value="Attachment">Attachment</option>
+                    <option value="Part-time">Part-time</option>
+                    <option value="Full-time">Full-time</option>
+                    <option value="Freelance">Freelance</option>
+                    <option value="Campus Gig">Campus Gig</option>
+                  </select>
+                </div>
+
+                <div class="jobs-field">
+                  <label for="jobWorkModeSelect" class="jobs-field-label">Work Mode</label>
+                  <select id="jobWorkModeSelect" class="jobs-input">
+                    <option value="On-Site">On-Site</option>
+                    <option value="Hybrid">Hybrid</option>
+                    <option value="Remote">Remote</option>
+                    <option value="Flexible">Flexible</option>
+                  </select>
+                </div>
+
+                <div class="jobs-field">
+                  <label for="jobPositionsInput" class="jobs-field-label">Open Slots</label>
+                  <input id="jobPositionsInput" type="number" min="1" max="500" value="1" class="jobs-input" />
+                </div>
+              </div>
+
+              <div class="jobs-form-footer">
+                <button type="button" class="jobs-ghost-btn" data-close-composer>Cancel</button>
+                <button type="button" class="jobs-primary-btn" data-job-next="2">Next: Criteria &amp; Terms</button>
               </div>
             </div>
 
-            <div id="jobFormError" class="jobs-form-error jobs-field-span2 hidden" role="status"></div>
+            <!-- Job Step 2: Posting Criteria & Compensation -->
+            <div class="jobs-wizard-pane hidden" data-job-pane="2">
+              <div class="jobs-form-grid">
+                <div class="jobs-field">
+                  <label for="jobLocationInput" class="jobs-field-label">Location *</label>
+                  <input id="jobLocationInput" type="text" class="jobs-input" placeholder="e.g. Main Campus / Nairobi CBD" required />
+                </div>
 
-            <div class="jobs-form-footer jobs-field-span2">
-              <button type="button" class="jobs-ghost-btn" data-close-composer>Cancel</button>
-              <button type="submit" class="jobs-primary-btn">Publish Opportunity</button>
+                <div class="jobs-field">
+                  <label for="jobPayInput" class="jobs-field-label">Stipend / Pay *</label>
+                  <input id="jobPayInput" type="text" class="jobs-input" placeholder="e.g. KSh 32,000 / month" required />
+                </div>
+
+                <div class="jobs-field">
+                  <label for="jobDeadlineInput" class="jobs-field-label">Application Deadline *</label>
+                  <input id="jobDeadlineInput" type="date" class="jobs-input" required />
+                </div>
+
+                <div class="jobs-field">
+                  <label for="jobSkillsInput" class="jobs-field-label">Required Skills (comma separated)</label>
+                  <input id="jobSkillsInput" type="text" class="jobs-input" placeholder="e.g. Flutter, Firebase, UI Design" />
+                </div>
+
+                <div class="jobs-field jobs-field-span2">
+                  <label for="jobCriteriaInput" class="jobs-field-label">Applicant Criteria &amp; Eligibility *</label>
+                  <div class="jobs-preset-row" aria-label="Quick criteria templates">
+                    <button type="button" class="jobs-preset-btn" data-criteria-preset="Must be an active campus student or recent graduate.">Student / Grad</button>
+                    <button type="button" class="jobs-preset-btn" data-criteria-preset="Portfolio, GitHub link, or sample work required.">Portfolio Required</button>
+                    <button type="button" class="jobs-preset-btn" data-criteria-preset="Available at least 15 hrs/week around classes.">15+ hrs/week</button>
+                    <button type="button" class="jobs-preset-btn" data-criteria-preset="Own laptop & reliable internet needed.">Own Laptop</button>
+                  </div>
+                  <textarea id="jobCriteriaInput" class="jobs-textarea" rows="2" placeholder="Specify who qualifies (year of study, required tools, portfolio/transcript expectations)..." required></textarea>
+                </div>
+              </div>
+
+              <div class="jobs-form-footer">
+                <button type="button" class="jobs-ghost-btn" data-job-prev="1">Back</button>
+                <button type="button" class="jobs-primary-btn" data-job-next="3">Next: Details &amp; Preview</button>
+              </div>
+            </div>
+
+            <!-- Job Step 3: Description, Banner & Preview -->
+            <div class="jobs-wizard-pane hidden" data-job-pane="3">
+              <div class="jobs-form-grid">
+                <div class="jobs-field jobs-field-span2">
+                  <label for="jobDescInput" class="jobs-field-label">Role Summary &amp; Responsibilities *</label>
+                  <textarea id="jobDescInput" class="jobs-textarea" rows="3" placeholder="Keep the first sentence clear and concise—it shows on the feed card before users expand..." required></textarea>
+                </div>
+
+                <div class="jobs-field jobs-field-span2">
+                  <label for="jobImageInput" class="jobs-field-label">Cover Image (shown on job card)</label>
+                  <div class="jobs-cover-presets" aria-label="Quick campus job cover picks">
+                    <button type="button" class="jobs-cover-pick" data-job-cover-preset="/Assets/jobs/job_mobile_dev_1796402072854.jpg">
+                      <img src="/Assets/jobs/job_mobile_dev_1796402072854.jpg" alt="Tech Dev" />
+                      <span>Tech &amp; Dev</span>
+                    </button>
+                    <button type="button" class="jobs-cover-pick" data-job-cover-preset="/Assets/jobs/job_content_creator_1796402073898.jpg">
+                      <img src="/Assets/jobs/job_content_creator_1796402073898.jpg" alt="Media" />
+                      <span>Creative Media</span>
+                    </button>
+                    <button type="button" class="jobs-cover-pick" data-job-cover-preset="/Assets/jobs/job_network_lab.jpg">
+                      <img src="/Assets/jobs/job_network_lab.jpg" alt="ICT Lab" />
+                      <span>ICT &amp; Systems</span>
+                    </button>
+                    <button type="button" class="jobs-cover-pick" data-job-cover-preset="/Assets/jobs/job_peer_tutor.jpg">
+                      <img src="/Assets/jobs/job_peer_tutor.jpg" alt="Tutoring" />
+                      <span>Campus Tutor</span>
+                    </button>
+                  </div>
+                  <div id="jobUploadBox" class="jobs-upload-box">
+                    <input id="jobImageInput" type="file" accept="image/*" hidden />
+                    <div id="jobUploadEmpty" class="jobs-upload-empty">
+                      <span class="material-symbols-outlined">add_photo_alternate</span>
+                      <span>Tap to upload a custom image or pick a preset above</span>
+                    </div>
+                    <div id="jobUploadPreview" class="jobs-upload-preview hidden">
+                      <img id="jobUploadPreviewImg" alt="Job cover preview" />
+                      <button type="button" id="jobRemoveImgBtn" class="jobs-ghost-btn">Remove</button>
+                    </div>
+                  </div>
+                </div>
+
+                <div id="jobLivePreviewBox" class="jobs-preview-box jobs-field-span2"></div>
+              </div>
+
+              <div id="jobFormError" class="jobs-form-error hidden" role="status"></div>
+
+              <div class="jobs-form-footer">
+                <button type="button" class="jobs-ghost-btn" data-job-prev="2">Back</button>
+                <button type="submit" class="jobs-primary-btn">Publish Opportunity</button>
+              </div>
             </div>
           </form>
         </div>
 
-        <!-- Option B: MABS Sell / Wanted / Service Form -->
+        <!-- Flow B: 3-Step MABS Selling / Exchange Wizard -->
         <div id="itemComposerView" class="jobs-inline-panel hidden">
           <div class="jobs-panel-head">
             <div>
               <h2 class="jobs-panel-title">List on MABS</h2>
+              <p id="itemStepSubtitle" class="jobs-panel-sub">Step 1 of 3 · Item &amp; Category</p>
             </div>
             <div class="jobs-panel-head-actions">
               <button type="button" class="jobs-ghost-btn" data-switch-composer="choice">Switch Type</button>
@@ -246,95 +339,145 @@
             </div>
           </div>
 
-          <form id="itemForm" class="jobs-form-grid" novalidate>
-            <div class="jobs-field">
-              <label for="itemIntentSelect" class="jobs-field-label">Listing Type</label>
-              <select id="itemIntentSelect" class="jobs-input">
-                <option value="For Sale">For Sale</option>
-                <option value="Wanted">Wanted (Looking to Buy)</option>
-                <option value="Service">Campus Service</option>
-                <option value="Swap">Swap / Borrow</option>
-              </select>
-            </div>
+          <div class="jobs-wizard-steps" aria-label="MABS listing progress">
+            <button type="button" class="jobs-wizard-step is-active" data-item-step-btn="1">
+              <span class="jobs-step-num">1</span>
+              <span>Listing</span>
+            </button>
+            <button type="button" class="jobs-wizard-step" data-item-step-btn="2">
+              <span class="jobs-step-num">2</span>
+              <span>Price &amp; Meetup</span>
+            </button>
+            <button type="button" class="jobs-wizard-step" data-item-step-btn="3">
+              <span class="jobs-step-num">3</span>
+              <span>Specs &amp; Publish</span>
+            </button>
+          </div>
 
-            <div class="jobs-field">
-              <label for="itemCategorySelect" class="jobs-field-label">Category</label>
-              <select id="itemCategorySelect" class="jobs-input">
-                <option value="Electronics">Electronics</option>
-                <option value="Books">Books &amp; Notes</option>
-                <option value="Hostel">Hostel &amp; Room</option>
-                <option value="Services">Campus Services</option>
-                <option value="Fashion">Fashion &amp; Gear</option>
-              </select>
-            </div>
-
-            <div class="jobs-field jobs-field-span2">
-              <label for="itemTitleInput" id="itemTitleLabel" class="jobs-field-label">Item Title *</label>
-              <input id="itemTitleInput" type="text" class="jobs-input" placeholder="e.g. HP EliteBook 840 G6 · 16GB / 512GB" required />
-            </div>
-
-            <div class="jobs-field">
-              <label for="itemPriceInput" id="itemPriceLabel" class="jobs-field-label">Price (KSh) *</label>
-              <input id="itemPriceInput" type="number" min="0" step="50" class="jobs-input" placeholder="e.g. 34000" required />
-            </div>
-
-            <div class="jobs-field" id="itemConditionGroup">
-              <label for="itemConditionSelect" class="jobs-field-label">Condition</label>
-              <select id="itemConditionSelect" class="jobs-input">
-                <option value="Like New">Like New</option>
-                <option value="Used · Clean">Used · Clean</option>
-                <option value="Brand New">Brand New</option>
-                <option value="Fair · Working">Fair · Working</option>
-              </select>
-            </div>
-
-            <div class="jobs-field">
-              <label for="itemLocationInput" class="jobs-field-label">Campus Meetup / Location *</label>
-              <input id="itemLocationInput" type="text" class="jobs-input" placeholder="e.g. Main Gate / Hostel K / Nairobi CBD" required />
-            </div>
-
-            <div class="jobs-field jobs-checkbox-wrap">
-              <label class="jobs-check-label" for="itemNegotiableInput">
-                <input id="itemNegotiableInput" type="checkbox" checked />
-                <span>Price / budget is negotiable</span>
-              </label>
-            </div>
-
-            <div class="jobs-field jobs-field-span2">
-              <label for="itemDescInput" class="jobs-field-label">Description &amp; Specs *</label>
-              <textarea id="itemDescInput" class="jobs-textarea" rows="3" placeholder="Battery health, included accessories, pickup availability..." required></textarea>
-            </div>
-
-            <div class="jobs-field jobs-field-span2">
-              <label for="itemImageInput" class="jobs-field-label">Product / Reference Photo (optional)</label>
-              <div id="itemUploadBox" class="jobs-upload-box">
-                <input id="itemImageInput" type="file" accept="image/*" hidden />
-                <div id="itemUploadEmpty" class="jobs-upload-empty">
-                  <span class="material-symbols-outlined">add_photo_alternate</span>
-                  <span>Tap to upload a photo of the item</span>
+          <form id="itemForm" class="jobs-wizard-form" novalidate>
+            <!-- Item Step 1 -->
+            <div class="jobs-wizard-pane" data-item-pane="1">
+              <div class="jobs-form-grid">
+                <div class="jobs-field">
+                  <label for="itemIntentSelect" class="jobs-field-label">Listing Type</label>
+                  <select id="itemIntentSelect" class="jobs-input">
+                    <option value="For Sale">For Sale</option>
+                    <option value="Wanted">Wanted (Looking to Buy)</option>
+                    <option value="Service">Campus Service</option>
+                    <option value="Swap">Swap / Borrow</option>
+                  </select>
                 </div>
-                <div id="itemUploadPreview" class="jobs-upload-preview hidden">
-                  <img id="itemUploadPreviewImg" alt="Item preview" />
-                  <button type="button" id="itemRemoveImgBtn" class="jobs-ghost-btn">Remove</button>
+
+                <div class="jobs-field">
+                  <label for="itemCategorySelect" class="jobs-field-label">Category</label>
+                  <select id="itemCategorySelect" class="jobs-input">
+                    <option value="Electronics">Electronics</option>
+                    <option value="Books">Books &amp; Notes</option>
+                    <option value="Hostel">Hostel &amp; Room</option>
+                    <option value="Services">Campus Services</option>
+                    <option value="Fashion">Fashion &amp; Gear</option>
+                  </select>
                 </div>
+
+                <div class="jobs-field jobs-field-span2">
+                  <label for="itemTitleInput" id="itemTitleLabel" class="jobs-field-label">Item Title *</label>
+                  <input id="itemTitleInput" type="text" class="jobs-input" placeholder="e.g. HP EliteBook 840 G6 · 16GB / 512GB" required />
+                </div>
+
+                <div class="jobs-field jobs-field-span2" id="itemConditionGroup">
+                  <label for="itemConditionSelect" class="jobs-field-label">Condition</label>
+                  <select id="itemConditionSelect" class="jobs-input">
+                    <option value="Like New">Like New</option>
+                    <option value="Used · Clean">Used · Clean</option>
+                    <option value="Brand New">Brand New</option>
+                    <option value="Fair · Working">Fair · Working</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="jobs-form-footer">
+                <button type="button" class="jobs-ghost-btn" data-close-composer>Cancel</button>
+                <button type="button" class="jobs-primary-btn" data-item-next="2">Next: Price &amp; Meetup</button>
               </div>
             </div>
 
-            <div id="itemFormError" class="jobs-form-error jobs-field-span2 hidden" role="status"></div>
+            <!-- Item Step 2 -->
+            <div class="jobs-wizard-pane hidden" data-item-pane="2">
+              <div class="jobs-form-grid">
+                <div class="jobs-field">
+                  <label for="itemPriceInput" id="itemPriceLabel" class="jobs-field-label">Price (KSh) *</label>
+                  <input id="itemPriceInput" type="number" min="0" step="50" class="jobs-input" placeholder="e.g. 34000" required />
+                </div>
 
-            <div class="jobs-form-footer jobs-field-span2">
-              <button type="button" class="jobs-ghost-btn" data-close-composer>Cancel</button>
-              <button type="submit" class="jobs-primary-btn">Publish to MABS</button>
+                <div class="jobs-field jobs-checkbox-wrap">
+                  <label class="jobs-check-label" for="itemNegotiableInput">
+                    <input id="itemNegotiableInput" type="checkbox" checked />
+                    <span>Open to reasonable offers</span>
+                  </label>
+                </div>
+
+                <div class="jobs-field jobs-field-span2">
+                  <label for="itemLocationInput" class="jobs-field-label">Preferred Campus Meetup Spot *</label>
+                  <div class="jobs-preset-row" aria-label="Quick campus meetup spots">
+                    <button type="button" class="jobs-preset-btn" data-spot-preset="Main Gate">Main Gate</button>
+                    <button type="button" class="jobs-preset-btn" data-spot-preset="Student Centre">Student Centre</button>
+                    <button type="button" class="jobs-preset-btn" data-spot-preset="Library Steps">Library Steps</button>
+                    <button type="button" class="jobs-preset-btn" data-spot-preset="Hostel K">Hostel K</button>
+                    <button type="button" class="jobs-preset-btn" data-spot-preset="Stage Shops">Stage Shops</button>
+                  </div>
+                  <input id="itemLocationInput" type="text" class="jobs-input" placeholder="e.g. Student Centre (daytime inspection)" required />
+                </div>
+              </div>
+
+              <div class="jobs-form-footer">
+                <button type="button" class="jobs-ghost-btn" data-item-prev="1">Back</button>
+                <button type="button" class="jobs-primary-btn" data-item-next="3">Next: Photo &amp; Preview</button>
+              </div>
+            </div>
+
+            <!-- Item Step 3 -->
+            <div class="jobs-wizard-pane hidden" data-item-pane="3">
+              <div class="jobs-form-grid">
+                <div class="jobs-field jobs-field-span2">
+                  <label for="itemDescInput" class="jobs-field-label">Description &amp; Exchange Notes *</label>
+                  <textarea id="itemDescInput" class="jobs-textarea" rows="3" placeholder="Battery health, included charger/accessories, pickup hours..." required></textarea>
+                </div>
+
+                <div class="jobs-field jobs-field-span2">
+                  <label for="itemImageInput" class="jobs-field-label">Product / Reference Photo (visible when expanded)</label>
+                  <div id="itemUploadBox" class="jobs-upload-box">
+                    <input id="itemImageInput" type="file" accept="image/*" hidden />
+                    <div id="itemUploadEmpty" class="jobs-upload-empty">
+                      <span class="material-symbols-outlined">add_photo_alternate</span>
+                      <span>Tap to upload a clear photo</span>
+                    </div>
+                    <div id="itemUploadPreview" class="jobs-upload-preview hidden">
+                      <img id="itemUploadPreviewImg" alt="Item preview" />
+                      <button type="button" id="itemRemoveImgBtn" class="jobs-ghost-btn">Remove</button>
+                    </div>
+                  </div>
+                </div>
+
+                <div id="itemLivePreviewBox" class="jobs-preview-box jobs-field-span2"></div>
+              </div>
+
+              <div id="itemFormError" class="jobs-form-error hidden" role="status"></div>
+
+              <div class="jobs-form-footer">
+                <button type="button" class="jobs-ghost-btn" data-item-prev="2">Back</button>
+                <button type="submit" class="jobs-primary-btn">Publish to MABS</button>
+              </div>
             </div>
           </form>
         </div>
       </section>
 
-      <!-- ================= TAB 1: JOBS & INTERNSHIPS ================= -->
+      <!-- ================= TAB 1: JOBS & ATTACHMENTS ================= -->
       <section id="jobs" class="tab-content" aria-labelledby="tabJobsBtn">
         <div class="jobs-hero-band">
           <div class="jobs-hero-copy">
             <h1 class="jobs-hero-title">Campus Jobs &amp; Attachments</h1>
+            <p class="jobs-hero-desc">Tap Expand on any role to inspect criteria, pay, skills, and deadlines before applying.</p>
           </div>
 
           <div class="jobs-hero-actions">
@@ -348,7 +491,7 @@
         <div class="jobs-filter-bar">
           <div class="jobs-search-field">
             <span class="material-symbols-outlined jobs-search-icon" aria-hidden="true">search</span>
-            <input type="text" id="jobSearchInput" class="jobs-search-input" placeholder="Search roles, companies, Flutter, content..." />
+            <input type="text" id="jobSearchInput" class="jobs-search-input" placeholder="Search titles, skills, or posters..." />
             <button type="button" id="clearJobSearch" class="jobs-clear-btn hidden" aria-label="Clear search">✕</button>
           </div>
 
@@ -366,15 +509,13 @@
             <select id="jobSortSelect" class="jobs-filter-select" aria-label="Sort opportunities">
               <option value="newest">Newest First</option>
               <option value="deadline">Closing Soon</option>
-              <option value="applicants">Most Popular</option>
+              <option value="applicants">Most Applied</option>
             </select>
           </div>
         </div>
 
-        <!-- Inline Quick-Apply Drawer (replaces alert() stub) -->
         <div id="jobApplyDrawer" class="jobs-inline-panel jobs-drawer-accent hidden" aria-live="polite"></div>
 
-        <!-- Jobs Grid -->
         <div id="jobsFeedGrid" class="jobs-card-grid"></div>
       </section>
 
@@ -383,6 +524,7 @@
         <div class="jobs-hero-band">
           <div class="jobs-hero-copy">
             <h1 class="jobs-hero-title">MABS · Student Exchange</h1>
+            <p class="jobs-hero-desc">Browse compact listings, expand full item specs &amp; pricing, send offers, and coordinate campus handoffs.</p>
           </div>
 
           <div class="jobs-safety-note">
@@ -394,7 +536,7 @@
         <div class="jobs-filter-bar">
           <div class="jobs-search-field">
             <span class="material-symbols-outlined jobs-search-icon" aria-hidden="true">search</span>
-            <input type="text" id="mabsSearchInput" class="jobs-search-input" placeholder="Search MacBook, calculator, mini fridge, printing..." />
+            <input type="text" id="mabsSearchInput" class="jobs-search-input" placeholder="Search MacBook, books, mini fridge, services..." />
             <button type="button" id="clearMabsSearch" class="jobs-clear-btn hidden" aria-label="Clear search">✕</button>
           </div>
 
@@ -404,6 +546,7 @@
               <option value="For Sale">For Sale</option>
               <option value="Wanted">Wanted</option>
               <option value="Service">Campus Services</option>
+              <option value="Swap">Swap / Borrow</option>
               <option value="Electronics">Electronics</option>
               <option value="Books">Books &amp; Notes</option>
               <option value="Hostel">Hostel &amp; Room</option>
@@ -418,31 +561,33 @@
           </div>
         </div>
 
-        <!-- Inline Seller Contact / Make Offer Panel -->
         <div id="mabsDealDrawer" class="jobs-inline-panel jobs-drawer-accent hidden" aria-live="polite"></div>
 
-        <!-- MABS Listings Grid -->
         <div id="mabsFeedGrid" class="jobs-card-grid"></div>
       </section>
 
-      <!-- ================= TAB 3: APPLICATIONS & WATCHLIST ================= -->
+      <!-- ================= TAB 3: WORKSPACE (APPLICATIONS, EXCHANGES & SELLER/HIRING INBOX) ================= -->
       <section id="my-applications" class="tab-content hidden" aria-labelledby="tabAppsBtn">
-        <div class="jobs-subnav-bar" role="tablist" aria-label="Applications subsections">
-          <button type="button" id="subtab-jobs" class="jobs-subtab-btn is-active" data-subtab="sub-jobs">
-            Applied Jobs <span id="appliedJobsCount" class="jobs-sub-count">2</span>
+        <div class="jobs-subnav-bar" role="tablist" aria-label="Workspace subsections">
+          <button type="button" id="subtab-listings" class="jobs-subtab-btn is-active" data-subtab="sub-listings">
+            My Posts &amp; Inbox <span id="myListingsCount" class="jobs-sub-count">0</span>
+          </button>
+          <button type="button" id="subtab-jobs" class="jobs-subtab-btn" data-subtab="sub-jobs">
+            My Job Apps <span id="appliedJobsCount" class="jobs-sub-count">0</span>
           </button>
           <button type="button" id="subtab-items" class="jobs-subtab-btn" data-subtab="sub-items">
-            Interested Items <span id="interestedItemsCount" class="jobs-sub-count">1</span>
+            My Exchanges <span id="interestedItemsCount" class="jobs-sub-count">0</span>
           </button>
           <button type="button" id="subtab-saved" class="jobs-subtab-btn" data-subtab="sub-saved">
-            Saved Jobs <span id="savedJobsCount" class="jobs-sub-count">0</span>
-          </button>
-          <button type="button" id="subtab-listings" class="jobs-subtab-btn" data-subtab="sub-listings">
-            My Listings <span id="myListingsCount" class="jobs-sub-count">0</span>
+            Saved <span id="savedJobsCount" class="jobs-sub-count">0</span>
           </button>
         </div>
 
-        <div id="sub-jobs" class="sub-section">
+        <div id="sub-listings" class="sub-section">
+          <div id="myListingsList" class="jobs-workspace-stack"></div>
+        </div>
+
+        <div id="sub-jobs" class="sub-section hidden">
           <div id="appliedJobsList" class="jobs-card-grid"></div>
         </div>
 
@@ -453,41 +598,10 @@
         <div id="sub-saved" class="sub-section hidden">
           <div id="savedJobsList" class="jobs-card-grid"></div>
         </div>
-
-        <div id="sub-listings" class="sub-section hidden">
-          <div id="myListingsList" class="jobs-card-grid"></div>
-        </div>
       </section>
     </main>
 
-    <!-- Non-blocking MVP Feedback Trigger & Card (preserved from original jobs.ejs) -->
-    <button type="button" id="mvpCornerTrigger" class="jobs-mvp-trigger" title="MVP Feature Info">
-      <span class="material-symbols-outlined" aria-hidden="true">info</span>
-      <span>MVP Info</span>
-    </button>
-
-    <div id="feedBackMVP" class="hidden" role="dialog" aria-label="MMUN MVP Notice">
-      <div class="mvp-head">
-        <strong>MMUN MVP Preview</strong>
-        <button type="button" id="closeMvpBtn" aria-label="Close notice">✕</button>
-      </div>
-      <div id="x" class="mvp-body">
-        <p>Jobs, campus attachments, and MABS student marketplace listings currently preview interactive workflows while live backend submissions roll out.</p>
-      </div>
-      <div class="mvp-actions-wrap">
-        <button type="button" id="options" class="jobs-ghost-btn">What was this feature meant to do?</button>
-        <div id="whatToDo" class="hidden">
-          <p>Enroll for campus jobs and industrial attachments directly via MMUN, and buy, sell, or trade student essentials inside MABS.</p>
-          <div class="mvp-vote-row">
-            <button type="button" class="voteBtn jobs-primary-btn" data-mvp-vote="true">Bring this feature</button>
-            <button type="button" class="voteBtn jobs-ghost-btn" data-mvp-vote="improve">Improve current features</button>
-            <button type="button" class="voteBtn jobs-ghost-btn" data-mvp-vote="false">Not priority</button>
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <!-- Floating Theme Quick Toggle (mirrors notics.ejs bottom-right switcher) -->
+    <!-- Floating Theme Quick Toggle -->
     <button
       type="button"
       id="themeToggleBtn"

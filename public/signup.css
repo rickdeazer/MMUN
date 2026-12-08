@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=Bitcount+Single:wght@100..900&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Akronim&family=Crimson+Text:ital,wght@0,400;0,600;0,700;1,400;1,600;1,700&family=Kranky&family=Lora:ital,wght@0,400..700;1,400..700&family=Offside&family=Oleo+Script:wght@400;700&family=Rubik+Scribble&family=Rubik+Wet+Paint&family=Stack+Sans+Notch:wght@200..700&family=Trade+Winds&family=Work+Sans:ital,wght@0,100..900;1,100..900&display=swap');
 * {
   margin: 0;
   padding: 0;
@@ -7,7 +7,7 @@
 
 body {
   background: #000;
-  font-family: "Poppins", sans-serif;
+  font-family: 'Work Sans', sans-serif;
   color: #f0f0ff;
 }
 
@@ -142,7 +142,7 @@ body {
   color: #d5aaff;
   font-weight: 700;
   text-shadow: 0 0 12px #8c00ff;
-  font-family: Bitcount single;
+  font-family: 'Trade Winds', cursive;
   justify-self: flex-start;
 }
 
@@ -599,7 +599,7 @@ select {
   text-align: center;
   text-transform: uppercase;
   justify-self: center;
-  font-family: "Poppins", sans-serif;
+  font-family: 'Work Sans', sans-serif;
   margin: 5px 0;
   display: flex;
 }

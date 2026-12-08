@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=Bitcount+Single:wght@100..900&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Akronim&family=Crimson+Text:ital,wght@0,400;0,600;0,700;1,400;1,600;1,700&family=Kranky&family=Lora:ital,wght@0,400..700;1,400..700&family=Offside&family=Oleo+Script:wght@400;700&family=Rubik+Scribble&family=Rubik+Wet+Paint&family=Stack+Sans+Notch:wght@200..700&family=Trade+Winds&family=Work+Sans:ital,wght@0,100..900;1,100..900&display=swap');
 body {
   max-width: 100px !important;
 }
@@ -85,7 +85,7 @@ body {
     100%{transform: rotateZ(0deg);}
   }
   #HAPPNAME {
-    font-family: "Bitcount single";
+    font-family: "Trade Winds", cursive;
     font-size: 1.6rem;
     text-align: start;
     user-select: none;
@@ -149,7 +149,7 @@ body {
   #TOPDIV-TEXT {
     margin-bottom: 0px;
     margin-top: 110px;
-    font-family: 'Gill Sans', 'Gill Sans MT', Calibri, 'Trebuchet MS', sans-serif;
+    font-family: 'Work Sans', sans-serif;
     color: transparent;
     background: url("/mediafiles/1WhatsApp\ Image\ 2026-06-02\ at\ 13.42.16.jpeg");
     background-clip: text;
@@ -254,7 +254,7 @@ body {
   }
   #ERROR-TEXT {
     color: rgb(208, 28, 28);
-    font-family: "Trebuchet MS", sans-serif;
+    font-family: 'Work Sans', sans-serif;
     font-style: normal;
     font-weight: normal;
     margin-bottom: 0px;
@@ -310,7 +310,7 @@ body {
   }
   .SIGNUP-INPUTS::placeholder {
     color: rgb(232, 229, 229);
-    font-family: 'Gill Sans', 'Gill Sans MT', Calibri, 'Trebuchet MS', sans-serif;
+    font-family: 'Work Sans', sans-serif;
   }
   .SIGNUP-INPUTS:focus {
     outline: none;
@@ -337,7 +337,7 @@ body {
     color: white;
     width: 100%;
     align-self: center;
-    font-family: 'Gill Sans', 'Gill Sans MT', Calibri, 'Trebuchet MS', sans-serif;
+    font-family: 'Work Sans', sans-serif;
     font-style: italic;
     font-size: small;
     text-align: start;
@@ -352,7 +352,7 @@ body {
     border: none;
     letter-spacing: 2px;
     text-shadow: 0 0 8px black;
-    font-family: Arial, Helvetica, sans-serif;
+    font-family: 'Work Sans', sans-serif;
     background:radial-gradient(ellipse at bottom center,transparent,rgb(44, 43, 43),black);
     height: 40px;
     margin-top: 15px;
@@ -381,7 +381,7 @@ body {
     letter-spacing: 2px;
     font-weight: lighter;
     transition: 1s ease-in-out;
-    font-family: Arial, Helvetica, sans-serif;
+    font-family: 'Work Sans', sans-serif;
     animation: submit 1s ease-in infinite;
   }
   @keyframes submit {
@@ -409,7 +409,7 @@ body {
   }
   #BOTTOM-DIVS-RTEXTS h4 {
     width: 55%;
-    font-family: Calibri, Courier New, Courier, monospace;
+    font-family: 'Offside', sans-serif;
     color: rgb(73, 140, 233);
     font-style: italic;
     text-shadow: 5px -6px 15px rgb(59, 255, 10);

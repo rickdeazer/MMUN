@@ -86,6 +86,12 @@ const els = {
   fab: document.getElementById("fab-new-group"),
   groupsList: document.getElementById("groups-list"),
   groupsLoader: document.getElementById("groups-loader"),
+  updatesList: document.getElementById("updates-list"),
+  refreshUpdatesBtn: document.getElementById("refresh-updates-btn"),
+  callsList: document.getElementById("calls-list"),
+  callsSummaryText: document.getElementById("calls-summary-text"),
+  refreshCallsBtn: document.getElementById("refresh-calls-btn"),
+  callsMissedBadge: document.getElementById("calls-missed-badge"),
 };
 
 const ICE_CONFIG = {
@@ -139,18 +145,13 @@ let formBuilderDraft = [];
 let editingFormTarget = null; // { messageId, bubble, formStatus }
 let replyingTo = null; // { messageId, from, text, type }
 let activeOptionsTarget = null; // { box, data, origin }
+let updatesCache = [];
+let updatesFilter = "all";
+let callsCache = [];
+let callsFilter = "all";
 
 const DEFAULT_FORM_QUESTIONS = [
-  { question: "What is your name?", type: "text", placeholder: "Your name..." },
-  { question: "What is your age?", type: "number", placeholder: "Your age..." },
-  { question: "Where do you live?", type: "text", placeholder: "Your location..." },
-  { question: "Institution / Occupation?", type: "text", placeholder: "School or job..." },
-  { question: "Are you single?", type: "select", options: ["Select...", "Yes", "No", "It's complicated"] },
-  { question: "What are you looking for in a partner?", type: "text", placeholder: "Your answer..." },
-  { question: "Your hobbies?", type: "text", placeholder: "List your hobbies..." },
-  { question: "Your love language?", type: "text", placeholder: "Affection? Gifts? Time?" },
-  { question: "Your religion?", type: "text", placeholder: "Religion..." },
-  { question: "Anything else?", type: "text", placeholder: "Optional message..." },
+  { question: "How are you doing today?", type: "text", placeholder: "Type your answer..." },
 ];
 
 function registerSocketSession() {
@@ -459,7 +460,7 @@ function populateFormBubble(box, data, origin) {
   const isReceivedQuestions = origin === "received" && !isAnswers;
   const title =
     data.formTitle ||
-    (isAnswers ? "Form Answers" : "Questions for You");
+    (isAnswers ? "Form Answers" : "Quick Question");
   const badgeText = isAnswers
     ? `${questions.length} ${questions.length === 1 ? "Answer" : "Answers"}`
     : `${questions.length} ${questions.length === 1 ? "Question" : "Questions"}`;
@@ -725,8 +726,8 @@ function openFormBuilderForNew() {
     options: Array.isArray(q.options) ? [...q.options] : [],
     answer: "",
   }));
-  if (els.formBuilderHeading) els.formBuilderHeading.textContent = "Send Questions Form";
-  if (els.formTitleInput) els.formTitleInput.value = "Get to Know You";
+  if (els.formBuilderHeading) els.formBuilderHeading.textContent = "Send Question Form";
+  if (els.formTitleInput) els.formTitleInput.value = "Quick Question";
   if (els.submitFormBuilderBtn) {
     els.submitFormBuilderBtn.disabled = false;
     els.submitFormBuilderBtn.textContent = "Send Form";
@@ -756,7 +757,7 @@ function openFormBuilderForEdit(box, data) {
     els.formBuilderHeading.textContent = isAnswers ? "Edit Your Answers" : "Edit Questions Form";
   }
   if (els.formTitleInput) {
-    els.formTitleInput.value = data.formTitle || (isAnswers ? "Form Answers" : "Questions for You");
+    els.formTitleInput.value = data.formTitle || (isAnswers ? "Form Answers" : "Quick Question");
   }
   if (els.submitFormBuilderBtn) {
     els.submitFormBuilderBtn.disabled = false;
@@ -790,7 +791,7 @@ async function submitFormBuilder() {
     .filter((q) => q.question);
 
   if (!cleaned.length) return;
-  const formTitle = String(els.formTitleInput?.value || "").trim() || "Questions for You";
+  const formTitle = String(els.formTitleInput?.value || "").trim() || "Quick Question";
   const btn = els.submitFormBuilderBtn;
   if (btn) {
     btn.disabled = true;
@@ -1350,6 +1351,10 @@ async function getMediaPermissionStates(mode) {
   return states;
 }
 
+function syncCallOverlayMode(mode) {
+  els.callOverlay?.classList.toggle("video-mode", mode === "video");
+}
+
 function hideCallPermissionPrompt() {
   pendingPermissionAction = null;
   if (els.permissionHint) {
@@ -1361,7 +1366,8 @@ function hideCallPermissionPrompt() {
 
 async function showCallPermissionPrompt(actionType, mode, err) {
   pendingPermissionAction = { type: actionType, mode };
-  els.callAvatar?.classList.remove("pulsing");
+  syncCallOverlayMode(mode);
+  els.callAvatar?.classList.remove("pulsing", "hidden");
   els.callOverlay.classList.add("active");
 
   const needText = mode === "video" ? "Camera & microphone" : "Microphone";
@@ -1426,6 +1432,7 @@ async function ensureLocalStream(mode) {
     video: mode === "video",
   });
   hideCallPermissionPrompt();
+  syncCallOverlayMode(mode);
   els.localVideo.srcObject = mode === "video" ? localStream : null;
   els.callVideoStage?.classList.toggle("hidden", mode !== "video");
   els.localVideo.classList.toggle("hidden", mode !== "video");
@@ -1460,7 +1467,13 @@ function createPeerConnection(mode) {
     els.remoteAudio.play().catch(() => {});
     if (mode === "video") {
       els.remoteVideo.srcObject = remoteStream;
+      els.remoteVideo.onplaying = () => {
+        els.callAvatar?.classList.add("hidden");
+      };
       els.remoteVideo.play().catch(() => {});
+      if (e.track?.kind === "video" || remoteStream.getVideoTracks().length > 0) {
+        els.callAvatar?.classList.add("hidden");
+      }
     }
     callPhase = "connected";
     els.callStatus.textContent = "Connected";
@@ -1481,6 +1494,9 @@ function createPeerConnection(mode) {
         stopToneLoop();
         callPhase = "connected";
         els.callStatus.textContent = "Connected";
+        if (callMode === "video") {
+          els.callAvatar?.classList.add("hidden");
+        }
         startCallTimer();
         break;
       case "disconnected":
@@ -1559,6 +1575,8 @@ async function attemptCall(mode) {
   callMode = mode;
   pendingIceCandidates = [];
   hideCallPermissionPrompt();
+  syncCallOverlayMode(mode);
+  els.callAvatar?.classList.remove("hidden");
   els.callAvatar?.classList.add("pulsing");
   setAvatarBackground(els.callAvatar, activeChat?.profileLink);
   els.callTitle.textContent = `${mode === "video" ? "Video" : "Voice"} call with ${activeChat.username}`;
@@ -1626,7 +1644,9 @@ async function acceptPendingCall() {
   callPhase = "accepting";
   autoAcceptPendingRoom = "";
 
+  els.callAvatar?.classList.remove("hidden");
   els.callAvatar?.classList.add("pulsing");
+  syncCallOverlayMode(callMode);
   setAvatarBackground(els.callAvatar, targetCall.callerAvatar || activeChat?.profileLink);
   els.callTitle.textContent = `${callMode === "video" ? "Video" : "Voice"} call with ${targetCall.from}`;
   els.callStatus.textContent = "Connecting...";
@@ -1706,9 +1726,9 @@ function endCall(emitLeave = true) {
   resolveOfferWaiters(null);
   hideCallPermissionPrompt();
 
-  els.callAvatar?.classList.remove("pulsing");
+  els.callAvatar?.classList.remove("pulsing", "hidden");
   els.incoming.classList.remove("active");
-  els.callOverlay.classList.remove("active");
+  els.callOverlay.classList.remove("active", "video-mode");
   els.callVideoStage?.classList.add("hidden");
 
   if (pc) {
@@ -1741,6 +1761,7 @@ function endCall(emitLeave = true) {
     socket.emit("user-left", { room: roomToLeave });
   }
   callPhase = "idle";
+  loadCallHistory().catch(() => {});
 }
 
 async function handleDeepLinkCall() {
@@ -1831,29 +1852,237 @@ function openUserProfile(username) {
   form.submit();
 }
 
+function formatRelativeStamp(dateLike) {
+  if (!dateLike) return "";
+  const ts = new Date(dateLike).getTime();
+  if (Number.isNaN(ts)) return "";
+  const diffMs = Math.max(0, Date.now() - ts);
+  const diffDays = Math.floor(diffMs / (1000 * 60 * 60 * 24));
+  const diffHours = Math.floor(diffMs / (1000 * 60 * 60));
+  const diffMinutes = Math.floor(diffMs / (1000 * 60));
+  if (diffDays > 0) return diffDays === 1 ? "Yesterday" : `${diffDays}d ago`;
+  if (diffHours > 0) return `${diffHours}h ago`;
+  if (diffMinutes > 0) return `${diffMinutes}m ago`;
+  return "Just now";
+}
+
+function renderUpdatesList() {
+  const container = els.updatesList;
+  if (!container) return;
+
+  const query = els.search?.value?.trim().toLowerCase() || "";
+  const filtered = updatesCache.filter((item) => {
+    if (updatesFilter !== "all" && item.source !== updatesFilter) return false;
+    if (!query) return true;
+    return [item.author, item.title, item.body, item.tag].some((v) =>
+      String(v || "").toLowerCase().includes(query),
+    );
+  });
+
+  if (!filtered.length) {
+    container.innerHTML = `
+      <div class="tab-empty-state">
+        <span class="material-symbols-outlined">update</span>
+        <h3>No updates yet</h3>
+        <p>Campus Nounces and Notics activity will appear here.</p>
+        <a href="/notics" class="tab-notics-link">Open Notics &amp; Arenas</a>
+      </div>
+    `;
+    return;
+  }
+
+  container.innerHTML = "";
+  filtered.forEach((item) => {
+    const row = document.createElement("div");
+    row.className = "status-item";
+    const initial = esc((item.author || "M").charAt(0).toUpperCase());
+    const avatarStyle = item.avatar
+      ? `background-image:url('${esc(item.avatar)}')`
+      : "";
+    row.innerHTML = `
+      <div class="status-avatar" style="${avatarStyle}" title="${item.canOpenProfile ? `View ${esc(item.author)}'s profile` : ""}">${item.avatar ? "" : initial}</div>
+      <div class="status-info">
+        <div class="status-top-row">
+          <div class="status-name">${esc(item.title || item.author || "Campus Update")}</div>
+          <span class="status-badge">${esc(item.tag || "Update")}</span>
+        </div>
+        ${item.body ? `<div class="status-body">${esc(item.body)}</div>` : ""}
+        <div class="status-time">${esc(item.author || "MMUN")}${item.timeLabel ? ` • ${esc(item.timeLabel)}` : ""}</div>
+      </div>
+      ${item.image ? `<img class="status-thumb" src="${esc(item.image)}" alt="Update preview" />` : ""}
+    `;
+    if (item.canOpenProfile) {
+      row.querySelector(".status-avatar")?.addEventListener("click", (e) => {
+        e.stopPropagation();
+        openUserProfile(item.author);
+      });
+    }
+    row.addEventListener("click", () => {
+      if (item.targetUrl) {
+        window.location.href = item.targetUrl;
+      }
+    });
+    container.appendChild(row);
+  });
+}
+
+async function loadUpdates() {
+  if (!els.updatesList) return;
+  if (!updatesCache.length) {
+    els.updatesList.innerHTML = `
+      <div class="tab-empty-state">
+        <span class="material-symbols-outlined">hourglass_top</span>
+        <p>Loading updates...</p>
+      </div>
+    `;
+  }
+  try {
+    const [nouncesRes, noticsRes] = await Promise.allSettled([
+      fetch("/api/nounces?limit=25", { credentials: "include" }),
+      fetch("/api/notics?limit=25", { credentials: "include" }),
+    ]);
+
+    const items = [];
+    if (nouncesRes.status === "fulfilled" && nouncesRes.value.ok) {
+      const json = await nouncesRes.value.json().catch(() => ({}));
+      (json.items || []).forEach((n) => {
+        const author = String(n.authorUsername || "").trim();
+        items.push({
+          source: "nounces",
+          id: `nounce-${n.id}`,
+          author: author || "Announcer",
+          canOpenProfile: Boolean(author),
+          avatar: n.authorAvatar || "",
+          title: n.title || "Nounce",
+          body: n.body || "",
+          tag: n.categoryTag || n.type || "Nounce",
+          timeMs: n.createdAt || 0,
+          timeLabel: n.createdLabel || formatRelativeStamp(n.createdAt),
+          image: n.image || "",
+          targetUrl: "/notics",
+        });
+      });
+    }
+
+    if (noticsRes.status === "fulfilled" && noticsRes.value.ok) {
+      const json = await noticsRes.value.json().catch(() => ({}));
+      (json.items || json.notics || []).forEach((n) => {
+        const ts = n.createdAt ? new Date(n.createdAt).getTime() : 0;
+        const actor = String(n.actor || n.username || "").trim();
+        items.push({
+          source: "notics",
+          id: `notic-${n.id || n._id}`,
+          author: actor || "MMUN",
+          canOpenProfile: Boolean(actor && actor.toLowerCase() !== "mmun"),
+          avatar: n.avatar || "",
+          title: n.headline || n.title || "Notic",
+          body: n.body || n.description || "",
+          tag: n.catchyTag || n.kindLabel || "Notic",
+          timeMs: ts,
+          timeLabel: n.timeLabel || formatRelativeStamp(n.createdAt),
+          image: n.mediaImage || n.image || "",
+          targetUrl: n.targetUrl || "/notics",
+        });
+      });
+    }
+
+    items.sort((a, b) => (b.timeMs || 0) - (a.timeMs || 0));
+    updatesCache = items;
+    renderUpdatesList();
+  } catch (err) {
+    console.error("Failed to load updates:", err);
+    renderUpdatesList();
+  }
+}
+
 function showLoader(show = true) {
   if (els.groupsLoader) els.groupsLoader.style.display = show ? "flex" : "none";
+}
+
+function buildGroupIconHtml(group) {
+  const icon = String(group.icon || "").trim();
+  const isImage = /^https?:\/\//i.test(icon) || icon.startsWith("/");
+  return `<div class="group-icon" style="${isImage ? `background-image:url('${esc(icon)}');` : ""}">${isImage ? "" : icon || '<span class="material-symbols-outlined">group</span>'}</div>`;
 }
 
 async function loadMyGroups() {
   if (!els.groupsList) return;
   showLoader(true);
-  els.groupsList.innerHTML = "";
   try {
-    const res = await fetch("/api/groups/my-groups", {
-      credentials: "include",
-    });
-    const groups = await res.json();
-    (groups || []).forEach((group) => {
-      const item = document.createElement("div");
-      item.className = "group-item";
-      item.innerHTML = `<div class="group-icon" style="${group.icon?.match?.(/^https?:\/\//) ? `background-image:url('${group.icon}'); background-size:cover; background-position:center;` : ""}">${group.icon?.match?.(/^https?:\/\//) ? "" : group.icon || '<span class="material-symbols-outlined">group</span>'}</div><div class="group-info"><div class="group-name">${esc(group.name || "Unnamed")}</div><div class="group-desc">${group.membersCount || group.members?.length || "?"} members</div></div>`;
-      item.addEventListener(
-        "click",
-        () => group._id && (window.location.href = `/groupChats/${group._id}`),
-      );
-      els.groupsList.appendChild(item);
-    });
+    const res = await fetch("/api/groups/my-groups", { credentials: "include" });
+    const myGroups = res.ok ? await res.json().catch(() => []) : [];
+
+    const query = els.search?.value?.trim().toLowerCase() || "";
+    const filteredMy = (Array.isArray(myGroups) ? myGroups : []).filter(
+      (g) =>
+        !query ||
+        [g.name, g.description, g.admin].some((v) =>
+          String(v || "").toLowerCase().includes(query),
+        ),
+    );
+
+    els.groupsList.innerHTML = "";
+    if (!filteredMy.length) {
+      const empty = document.createElement("div");
+      empty.className = "tab-empty-state";
+      empty.innerHTML = `
+        <span class="material-symbols-outlined">groups</span>
+        <h3>No Conference groups yet</h3>
+        <p>Create a group with the + button to chat with classmates, clubs, or study teams.</p>
+        <button type="button" class="tab-primary-btn" id="empty-create-group-btn">
+          <span class="material-symbols-outlined">group_add</span>
+          <span>Create Group</span>
+        </button>
+      `;
+      empty.querySelector("#empty-create-group-btn")?.addEventListener("click", () => {
+        els.modal?.classList.remove("hidden");
+        els.nameInput?.focus();
+      });
+      els.groupsList.appendChild(empty);
+    } else {
+      filteredMy.forEach((group) => {
+        const item = document.createElement("div");
+        item.className = "group-item";
+        const memberCount = group.membersCount || group.members?.length || 1;
+        const subtitle = group.description
+          ? `${group.description} • ${memberCount} member${memberCount === 1 ? "" : "s"}`
+          : `${memberCount} member${memberCount === 1 ? "" : "s"}${group.admin && group.admin !== "Unknown" ? ` • Admin: ${group.admin}` : ""}`;
+        item.innerHTML = `
+          ${buildGroupIconHtml(group)}
+          <div class="group-info">
+            <div class="group-name">${esc(group.name || "Unnamed")}</div>
+            <div class="group-desc">${esc(subtitle)}</div>
+          </div>
+          <button type="button" class="group-copy-invite-btn" title="Copy invite link" aria-label="Copy invite link">
+            <span class="material-symbols-outlined">link</span>
+          </button>
+          <span class="material-symbols-outlined" style="color:rgb(12,198,222);">chevron_right</span>
+        `;
+        const copyBtn = item.querySelector(".group-copy-invite-btn");
+        copyBtn?.addEventListener("click", async (e) => {
+          e.stopPropagation();
+          if (!group._id) return;
+          const inviteUrl = `${window.location.origin}/groups/join/${encodeURIComponent(group._id)}/${encodeURIComponent(group.name || "conference")}`;
+          const iconEl = copyBtn.querySelector(".material-symbols-outlined");
+          try {
+            if (navigator.clipboard?.writeText) {
+              await navigator.clipboard.writeText(inviteUrl);
+              if (iconEl) iconEl.textContent = "check";
+              setTimeout(() => {
+                if (iconEl) iconEl.textContent = "link";
+              }, 1600);
+            }
+          } catch {
+            // ignore clipboard failure
+          }
+        });
+        item.addEventListener(
+          "click",
+          () => group._id && (window.location.href = `/groupChats/${group._id}`),
+        );
+        els.groupsList.appendChild(item);
+      });
+    }
   } catch (err) {
     console.error(err);
   } finally {
@@ -1861,104 +2090,144 @@ async function loadMyGroups() {
   }
 }
 
-async function loadCallHistory() {
-  const callsTab = document.getElementById("tab-calls");
-  const placeholder = callsTab?.querySelector(".calls-placeholder");
+function updateMissedCallsBadge(calls) {
+  const missedCount = (calls || []).filter((c) => c.isMissed).length;
+  if (els.callsMissedBadge) {
+    if (missedCount > 0) {
+      els.callsMissedBadge.textContent = missedCount > 99 ? "99+" : String(missedCount);
+      els.callsMissedBadge.classList.remove("hidden");
+    } else {
+      els.callsMissedBadge.classList.add("hidden");
+    }
+  }
+  if (els.callsSummaryText) {
+    const total = (calls || []).length;
+    if (missedCount > 0) {
+      els.callsSummaryText.textContent = `${missedCount} missed • ${total} total`;
+    } else if (total > 0) {
+      els.callsSummaryText.textContent = `${total} recent call${total === 1 ? "" : "s"}`;
+    } else {
+      els.callsSummaryText.textContent = "Recent voice & video calls";
+    }
+  }
+}
 
+function renderCallHistoryList() {
+  const placeholder = els.callsList;
   if (!placeholder) return;
+
+  const query = els.search?.value?.trim().toLowerCase() || "";
+  const filtered = callsCache.filter((call) => {
+    if (callsFilter === "missed" && !call.isMissed && !(call.status === "declined" && !call.isOutgoing)) {
+      return false;
+    }
+    if (query && !String(call.user || "").toLowerCase().includes(query)) {
+      return false;
+    }
+    return true;
+  });
+
+  if (!filtered.length) {
+    placeholder.innerHTML = `
+      <div class="tab-empty-state">
+        <span class="material-symbols-outlined">${callsFilter === "missed" ? "call_missed" : "call"}</span>
+        <h3>${callsFilter === "missed" ? "No missed calls" : "No recent calls"}</h3>
+        <p>${callsFilter === "missed" ? "Missed incoming calls will show up here." : "Your voice and video call history will appear here."}</p>
+      </div>
+    `;
+    return;
+  }
+
+  placeholder.innerHTML = "";
+
+  filtered.forEach((call) => {
+    const isDeclined = call.status === "declined";
+    const callItem = document.createElement("div");
+    callItem.className = `call-item ${call.isMissed ? "missed" : isDeclined ? "declined" : ""}`;
+
+    let timeString = formatRelativeStamp(call.timestamp) || "Recent";
+    let statusLabel = call.isOutgoing ? "Outgoing" : "Incoming";
+    let dirIcon = call.isOutgoing ? "call_made" : "call_received";
+
+    if (call.isMissed) {
+      statusLabel = "Missed";
+      dirIcon = "call_missed";
+    } else if (isDeclined) {
+      statusLabel = "Declined";
+      dirIcon = "phone_disabled";
+    } else if (call.duration > 0) {
+      const min = Math.floor(call.duration / 60);
+      const sec = call.duration % 60;
+      timeString += ` • ${min}:${sec.toString().padStart(2, "0")}`;
+    }
+
+    const matchedContact = contacts.find(
+      (c) => String(c.username || "").toLowerCase() === String(call.user || "").toLowerCase(),
+    );
+    const avatarUrl = call.avatar || matchedContact?.profileLink || "";
+    const initial = esc((call.user || "?").charAt(0).toUpperCase());
+
+    callItem.innerHTML = `
+      <div class="call-avatar" style="${avatarUrl ? `background-image:url('${esc(avatarUrl)}');` : ""}">${avatarUrl ? "" : initial}</div>
+      <div class="call-info">
+        <div class="call-name">${esc(call.user || "Unknown")} ${call.type === "video" ? "(Video)" : ""}</div>
+        <div class="call-meta-row">
+          <span class="material-symbols-outlined call-dir-icon">${dirIcon}</span>
+          <span>${statusLabel} • ${esc(timeString)}</span>
+        </div>
+      </div>
+      <div class="call-actions-wrap">
+        <button type="button" class="call-quick-btn" data-call-mode="audio" title="Voice call">
+          <span class="material-symbols-outlined">call</span>
+        </button>
+        <button type="button" class="call-quick-btn" data-call-mode="video" title="Video call">
+          <span class="material-symbols-outlined">videocam</span>
+        </button>
+      </div>
+    `;
+
+    const contactPayload = matchedContact || {
+      username: call.user,
+      profileLink: avatarUrl,
+      slogan: "",
+    };
+
+    callItem.addEventListener("click", () => {
+      openChat(contactPayload);
+    });
+
+    callItem.querySelectorAll(".call-quick-btn").forEach((btn) => {
+      btn.addEventListener("click", async (e) => {
+        e.stopPropagation();
+        const mode = btn.dataset.callMode === "video" ? "video" : "audio";
+        await openChat(contactPayload);
+        startCall(mode);
+      });
+    });
+
+    placeholder.appendChild(callItem);
+  });
+}
+
+async function loadCallHistory() {
+  if (!els.callsList) return;
 
   try {
     const res = await fetch("/api/call-history", {
-      credentials: "include",   // ← Important for authentication
+      credentials: "include",
     });
 
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
 
     const data = await res.json();
-    const calls = data.calls || [];
-
-    if (calls.length === 0) {
-      placeholder.innerHTML = `
-        <h3 style="text-align: center; color: #aaa; margin: 60px 20px 20px">
-          No recent calls
-        </h3>
-        <p style="text-align: center; color: #666; margin: 10px 20px">
-          Your call history will appear here
-        </p>
-      `;
-      return;
-    }
-
-    // Clear and prepare for calls
-    placeholder.innerHTML = `
-      <h3 style="text-align: center; color: #aaa; margin: 20px 20px 10px">
-        Recent calls
-      </h3>
-    `;
-
-    calls.forEach((call) => {
-      const callItem = document.createElement("div");
-      callItem.className = `call-item ${call.isMissed ? "missed" : ""}`;
-
-      // Time calculation
-      const diffMs = Date.now() - new Date(call.timestamp);
-      const diffDays = Math.floor(diffMs / (1000 * 60 * 60 * 24));
-      const diffHours = Math.floor(diffMs / (1000 * 60 * 60));
-      const diffMinutes = Math.floor(diffMs / (1000 * 60));
-
-      let timeString = diffDays > 0 
-        ? (diffDays === 1 ? "Yesterday" : `${diffDays} days ago`)
-        : diffHours > 0 
-          ? `${diffHours}h ago`
-          : diffMinutes > 0 
-            ? `${diffMinutes}m ago` 
-            : "Just now";
-
-      // Add missed or duration info
-      if (call.isMissed) {
-        timeString += " • Missed";
-      } else if (call.duration > 0) {
-        const min = Math.floor(call.duration / 60);
-        const sec = call.duration % 60;
-        timeString += ` • ${min}:${sec.toString().padStart(2, "0")}`;
-      }
-
-      const icon = call.isMissed 
-        ? "call_missed" 
-        : call.type === "video" 
-          ? "videocam" 
-          : "call";
-
-      callItem.innerHTML = `
-        <div class="call-avatar" style="background: ${call.isMissed ? "#ff4444" : "#4CAF50"}"></div>
-        <div class="call-info">
-          <div class="call-name">${esc(call.user)} ${call.type === "video" ? "(Video)" : ""}</div>
-          <div class="call-time">${timeString}</div>
-        </div>
-        <span class="call-type material-symbols-outlined">${icon}</span>
-      `;
-
-      // Click handler
-      callItem.addEventListener("click", () => {
-        const contact = contacts.find(c => c.username === call.user);
-        
-        openChat(contact || {
-          username: call.user,
-          profileLink: "",
-          slogan: ""
-        });
-      });
-
-      placeholder.appendChild(callItem);
-    });
-
+    callsCache = Array.isArray(data.calls) ? data.calls : [];
+    updateMissedCallsBadge(callsCache);
+    renderCallHistoryList();
   } catch (err) {
     console.error("Failed to load call history:", err);
-    placeholder.innerHTML = `
-      <h3 style="text-align: center; color: #aaa; margin: 60px 20px 20px">
-        Failed to load call history
-      </h3>
-    `;
+    if (!callsCache.length) {
+      renderCallHistoryList();
+    }
   }
 }
 
@@ -2097,6 +2366,7 @@ socket.on("call-unavailable", ({ room: unavailRoom, status }) => {
     pendingCall = null;
     autoAcceptPendingRoom = "";
     callPhase = "idle";
+    loadCallHistory().catch(() => {});
   }
 });
 
@@ -2236,6 +2506,7 @@ socket.on("call-cancelled", ({ room: cancelledRoom } = {}) => {
     setTimeout(() => endCall(false), 1200);
   } else {
     endCall(false);
+    setTimeout(() => loadCallHistory().catch(() => {}), 400);
   }
 });
 
@@ -2266,7 +2537,16 @@ els.back?.addEventListener("click", closeChat);
 document.getElementById("CHAT-VIEW-IDENTITY")?.addEventListener("click", () => {
   if (activeChat?.username) openUserProfile(activeChat.username);
 });
-els.search?.addEventListener("input", paintContacts);
+els.search?.addEventListener("input", () => {
+  paintContacts();
+  if (document.getElementById("tab-updates")?.classList.contains("active")) {
+    renderUpdatesList();
+  } else if (document.getElementById("tab-communities")?.classList.contains("active")) {
+    loadMyGroups();
+  } else if (document.getElementById("tab-calls")?.classList.contains("active")) {
+    renderCallHistoryList();
+  }
+});
 if (window.MMUNSearchSuggest && els.search) {
   window.MMUNSearchSuggest.attach({
     input: els.search,
@@ -2461,6 +2741,7 @@ els.declineCall?.addEventListener("click", () => {
   pendingCall = null;
   autoAcceptPendingRoom = "";
   callPhase = "idle";
+  setTimeout(() => loadCallHistory().catch(() => {}), 400);
 });
 els.hangup?.addEventListener("click", () => endCall(true));
 els.toggleMic?.addEventListener("click", () => {
@@ -2503,10 +2784,32 @@ document.addEventListener("DOMContentLoaded", () => {
       if (els.fab)
         els.fab.style.display =
           btn.dataset.tab === "communities" ? "flex" : "none";
+      if (btn.dataset.tab === "updates") loadUpdates();
       if (btn.dataset.tab === "communities") loadMyGroups();
       if (btn.dataset.tab === "calls") loadCallHistory();
     });
   });
+
+  document.querySelectorAll("[data-updates-filter]").forEach((pill) => {
+    pill.addEventListener("click", () => {
+      document.querySelectorAll("[data-updates-filter]").forEach((p) => p.classList.remove("active"));
+      pill.classList.add("active");
+      updatesFilter = pill.dataset.updatesFilter || "all";
+      renderUpdatesList();
+    });
+  });
+
+  document.querySelectorAll("[data-calls-filter]").forEach((pill) => {
+    pill.addEventListener("click", () => {
+      document.querySelectorAll("[data-calls-filter]").forEach((p) => p.classList.remove("active"));
+      pill.classList.add("active");
+      callsFilter = pill.dataset.callsFilter || "all";
+      renderCallHistoryList();
+    });
+  });
+
+  els.refreshUpdatesBtn?.addEventListener("click", loadUpdates);
+  els.refreshCallsBtn?.addEventListener("click", loadCallHistory);
 
   els.fab?.addEventListener("click", () => {
     els.modal?.classList.remove("hidden");
@@ -2541,6 +2844,7 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   handleDeepLinkCall();
+  loadCallHistory();
 });
 
 loadContacts();
