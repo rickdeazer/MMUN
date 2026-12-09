@@ -26,10 +26,11 @@ import {
   handleNoticAction,
   listNotics,
   markAllNoticsRead,
+  markViewedNotics,
   setNoticReadState,
   testPushNotification,
   updateNoticSettings,
-} from "../Controllers/announcements/noticsController.js";
+} from "../Controllers/noticspagecontroller.js";
 
 const announcementRouter = express.Router();
 
@@ -191,6 +192,12 @@ announcementRouter.post(
   writeLimiter,
   authenticate,
   markAllNoticsRead,
+);
+announcementRouter.post(
+  "/api/notics/mark-viewed",
+  writeLimiter,
+  authenticate,
+  markViewedNotics,
 );
 announcementRouter.post(
   "/api/notics/:id/action",

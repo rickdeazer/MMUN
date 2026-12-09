@@ -742,30 +742,83 @@ body {
 }
 #HEADER-BTNS {
   height: inherit;
-  width: 200px;
+  flex: 1;
+  min-width: 0;
+  width: auto;
   display: flex;
-  gap: 5px;
+  gap: 6px;
   align-items: center;
-  justify-self: flex-start;
+  justify-content: flex-start;
+  margin: 0 4px;
+}
+.header-btns-pinned {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+  height: 100%;
+  padding-right: 6px;
+  position: relative;
+}
+.header-btns-pinned::after {
+  content: "";
+  position: absolute;
+  right: 0;
+  top: 22%;
+  height: 56%;
+  width: 1px;
+  background: linear-gradient(180deg, transparent, rgba(117, 251, 76, 0.45), transparent);
+}
+.header-btns-scroll {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scroll-behavior: smooth;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+  scroll-snap-type: x proximity;
+  padding: 0 12px 0 2px;
+  -webkit-mask-image: linear-gradient(to right, #000 0%, #000 calc(100% - 14px), transparent 100%);
+  mask-image: linear-gradient(to right, #000 0%, #000 calc(100% - 14px), transparent 100%);
+}
+.header-btns-scroll.at-end {
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+.header-btns-scroll::-webkit-scrollbar {
+  display: none;
 }
 .HEADER-BTNS {
-  height: 50%;
+  position: relative;
+  flex: 0 0 auto;
+  min-width: 36px;
+  height: 38px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 4px;
   border-radius: 30px;
   outline: none;
   border: none;
   color: white;
   font-size: 1.2rem;
-  background-color: rgb(108, 13, 89);
   background: transparent;
+  cursor: pointer;
+  scroll-snap-align: start;
+  transition: transform 0.2s ease;
 }
 .HEADER-BTNS a {
   text-decoration: none;
 }
 
-  .HEADER-BTNS:hover{
-    transition: 0.7s ease;
-    transform: translateY(2px);
-    }
+.HEADER-BTNS:hover{
+  transform: translateY(1px);
+}
 .HEADER-BTNS a:hover {
   text-decoration: none;
 }
@@ -776,19 +829,23 @@ body {
   justify-content: center;
   gap: 8px;
   height: inherit;
-  width: 65px;
+  width: 56px;
+  flex-shrink: 0;
 }
 .BADGE {
   background-color: red;
   border-radius: 50%;
-  width: 13px;
-  height: 13px;
-  font-size: 0.7rem;
+  min-width: 14px;
+  height: 14px;
+  font-size: 0.65rem;
   font-weight: bold;
-  padding-right: 1px;
-  bottom: 2.8em;
-  left: 2em;
-  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 2px;
+  top: 2px;
+  right: 0;
+  position: absolute;
 }
 #USER-DETAILS {
   display: flex;
@@ -2177,34 +2234,35 @@ body {
 }
 @media (min-width: 350px) {
   #HEADER-BTNS {
-    margin-right: 8px;
-    scale: 1;
+    margin-right: 6px;
   }
   .imgSvg {
-    scale: 1.15;
+    scale: 1.1;
     padding-right: 0px;
   }
 }
 @media (min-width: 405px) {
   .imgSvg {
-    scale: 1.2;
-    padding-right: 5px;
+    scale: 1.18;
   }
-  #HEADER-BTNS {
-    margin-right: 60px;
+  .header-btns-pinned,
+  .header-btns-scroll {
     gap: 10px;
   }
 }
-@media (min-width: 450px) {
-  #HEADER-BTNS {
-    margin-right: 80px;
-    gap: 15px;
+@media (min-width: 480px) {
+  .header-btns-pinned,
+  .header-btns-scroll {
+    gap: 14px;
   }
 }
-@media (min-width: 500px) {
+@media (min-width: 600px) {
   #HEADER-BTNS {
-    margin-right: 100px;
-    gap: 20px;
+    gap: 12px;
+  }
+  .header-btns-pinned,
+  .header-btns-scroll {
+    gap: 18px;
   }
   #HEADER-BOTTOM-DIV {
     padding-bottom: 5px;

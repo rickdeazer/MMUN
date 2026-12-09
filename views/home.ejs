@@ -172,48 +172,77 @@
             </div>
           </div>
           <div id="HEADER-BTNS">
-            <button
-              id="CHATSH-BTN"
-              class="HEADER-BTNS post"
-            >
-              <span id="mat2"><img class="imgSvg" src="/Assets/postsHomePage.svg" alt=""><div id="MSG-BADGE" style="scale: 0.6; background-color: red;" class="BADGE"></div></span>
-            </button>
-            <button
-              onclick="setAndroidHeaderColor('#651E5E'); window.location.href='/chats'; "
-              id=""
-              class="HEADER-BTNS"
-            >
-              <span id="mat2"
-                ><img class="imgSvg" src="/Assets/chat_24dpGREEN.svg" alt=""></span
-              ><%if(unread){%>
-              <div id="MSG-BADGE" class="BADGE"><%= unread%></div>
-              <%}%>
-            </button>
+            <div class="header-btns-pinned">
+              <button
+                id="CHATSH-BTN"
+                class="HEADER-BTNS post"
+                data-nav-page="home"
+                title="Switch Posts / Campus Feed"
+                aria-label="Posts"
+              >
+                <span id="mat2"><img class="imgSvg" src="/Assets/postsHomePage.svg" alt=""><div id="MSG-BADGE" style="scale: 0.6; background-color: red;" class="BADGE"></div></span>
+              </button>
+              <button
+                onclick="return window.mmunNavGo ? window.mmunNavGo(this, '/chats', '#651E5E') : (setAndroidHeaderColor('#651E5E'), window.location.href='/chats')"
+                id="MESSAGESH-BTN"
+                class="HEADER-BTNS"
+                data-nav-page="chats"
+                title="Messages &amp; Groups"
+                aria-label="Messages"
+              >
+                <span id="mat2"
+                  ><img class="imgSvg" src="/Assets/chat_24dpGREEN.svg" alt=""></span
+                ><%if(unread){%>
+                <div id="MSG-BADGE" class="BADGE"><%= unread%></div>
+                <%}%>
+              </button>
+            </div>
 
-            <button
-              onclick="setAndroidHeaderColor('#7D1404'); window.location.href='/interests';"
-              id="INTERESTSH-BTN"
-              class="HEADER-BTNS"
-            >
-              <span class="material-symbols-outlined"><img class="imgSvg" src="/Assets/heart_smile_24dp_75FB4C_FILL0_wght400_GRAD0_opsz24.svg" alt=""></span
-              ><%if(newInterest){%>
-              <div id="MSG-BADGE" class="BADGE"><%= newInterest%></div>
-              <%}%>
-            </button>
-            <button
-              onclick=" setAndroidHeaderColor('#5B2A90'); window.location.href='/notics';"
-              id="NOTICS-BTN"
-              class="HEADER-BTNS"
-            >
-              <span class="material-symbols-outlined"><img class="imgSvg" src="/Assets/notifications_24dp_75FB4C_FILL0_wght400_GRAD0_opsz24.svg" alt=""></span>
-            </button>
-            <button
-              onclick=" setAndroidHeaderColor('#6B3A9B');window.location.href='/jobs';"
-              id="NOTICS-BTN"
-              class="HEADER-BTNS"
-            >
-              <span class="material-symbols-outlined"><img class="imgSvg" src="/Assets/business_center_24dp_75FB4C_FILL0_wght400_GRAD0_opsz24.svg" alt=""></span>
-            </button>
+            <div class="header-btns-scroll" id="headerBtnsScroll" aria-label="More pages">
+              <button
+                onclick="return window.mmunNavGo ? window.mmunNavGo(this, '/interests', '#7D1404') : (setAndroidHeaderColor('#7D1404'), window.location.href='/interests')"
+                id="INTERESTSH-BTN"
+                class="HEADER-BTNS"
+                data-nav-page="interests"
+                title="Interests"
+                aria-label="Interests"
+              >
+                <span class="material-symbols-outlined"><img class="imgSvg" src="/Assets/heart_smile_24dp_75FB4C_FILL0_wght400_GRAD0_opsz24.svg" alt=""></span
+                ><%if(newInterest){%>
+                <div id="MSG-BADGE" class="BADGE"><%= newInterest%></div>
+                <%}%>
+              </button>
+              <button
+                onclick="return window.mmunNavGo ? window.mmunNavGo(this, '/notics', '#5B2A90') : (setAndroidHeaderColor('#5B2A90'), window.location.href='/notics')"
+                id="NOTICS-BTN"
+                class="HEADER-BTNS"
+                data-nav-page="notics"
+                title="Notics &amp; Arenas"
+                aria-label="Notics"
+              >
+                <span class="material-symbols-outlined"><img class="imgSvg" src="/Assets/notifications_24dp_75FB4C_FILL0_wght400_GRAD0_opsz24.svg" alt=""></span>
+              </button>
+              <button
+                onclick="return window.mmunNavGo ? window.mmunNavGo(this, '/jobs', '#6B3A9B') : (setAndroidHeaderColor('#6B3A9B'), window.location.href='/jobs')"
+                id="JOBS-BTN"
+                class="HEADER-BTNS"
+                data-nav-page="jobs"
+                title="Jobs &amp; MABS"
+                aria-label="Jobs"
+              >
+                <span class="material-symbols-outlined"><img class="imgSvg" src="/Assets/business_center_24dp_75FB4C_FILL0_wght400_GRAD0_opsz24.svg" alt=""></span>
+              </button>
+              <button
+                onclick="return window.mmunNavGo ? window.mmunNavGo(this, '/tmt', '#FF5722') : (setAndroidHeaderColor('#FF5722'), window.location.href='/tmt')"
+                id="TMT-BTN"
+                class="HEADER-BTNS"
+                data-nav-page="tmt"
+                title="Take Me To"
+                aria-label="Take Me To"
+              >
+                <span class="material-symbols-outlined"><img class="imgSvg" src="/Assets/emoji_people_24dp_75FB4C_FILL0_wght400_GRAD0_opsz24.svg" alt="Take Me To"></span>
+              </button>
+            </div>
           </div>
           
           <div

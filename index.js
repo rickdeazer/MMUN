@@ -23,6 +23,7 @@ import {
   followers,
   settings,
   postComments,
+  Group,
   groupMessages,
   CallHistory,
 } from "./models/models.js";
@@ -62,6 +63,7 @@ const app = express();
 const server = http.createServer(app);
 const io = new Server(server, { cors: { origin: "*" } });
 setNotifierIo(io);
+app.set("io", io);
 
 app.use(express.json({ limit: "10mb" }));
 app.use(express.urlencoded({ limit: "10mb", extended: true }));
@@ -135,6 +137,149 @@ function parseCookieHeader(cookieHeader = "") {
       }
     });
   return cookies;
+}
+
+const groupRoomPresence = new Map(); // groupId -> Map<socketId, { userId, username, avatar }>
+const activeGroupCalls = new Map(); // groupId -> { groupId, callType, startedBy, startedAt, participants: Map<socketId, { socketId, userId, username, avatar, micMuted, camOff }> }
+
+function getPresenceList(groupId) {
+  const roomMap = groupRoomPresence.get(groupId);
+  if (!roomMap) return [];
+  const dedup = new Map();
+  for (const entry of roomMap.values()) {
+    if (entry?.username) {
+      dedup.set(entry.username, {
+        userId: entry.userId,
+        username: entry.username,
+        avatar: entry.avatar || "/mediafiles/defaultProfile.png",
+      });
+    }
+  }
+  return Array.from(dedup.values());
+}
+
+function serializeGroupCallState(groupId) {
+  const call = activeGroupCalls.get(groupId);
+  if (!call || call.participants.size === 0) {
+    return {
+      groupId,
+      active: false,
+      callType: null,
+      startedBy: null,
+      startedAt: null,
+      participants: [],
+    };
+  }
+  return {
+    groupId,
+    active: true,
+    callType: call.callType,
+    startedBy: call.startedBy,
+    startedAt: call.startedAt,
+    participants: Array.from(call.participants.values()),
+  };
+}
+
+async function resolveGroupMemberAccess(groupId, username) {
+  if (!mongoose.isValidObjectId(groupId) || !username) return null;
+  const [user, group] = await Promise.all([
+    userModel
+      .findOne({ username }, { _id: 1, username: 1, profileLink: 1 })
+      .lean(),
+    Group.findById(groupId).lean(),
+  ]);
+  if (!user || !group) return null;
+  const userIdStr = user._id.toString();
+  const ownerIdStr = group.admin ? group.admin.toString() : "";
+  const adminIds = new Set([
+    ownerIdStr,
+    ...(Array.isArray(group.admins) ? group.admins.map((a) => a.toString()) : []),
+  ]);
+  const memberIds = new Set(
+    (Array.isArray(group.members) ? group.members : []).map((m) => m.toString()),
+  );
+  const isBanned = (Array.isArray(group.bannedMembers) ? group.bannedMembers : []).some(
+    (b) => (b.user?._id ? b.user._id.toString() : b.user?.toString?.()) === userIdStr,
+  );
+  return {
+    user,
+    group,
+    userIdStr,
+    isOwner: userIdStr === ownerIdStr,
+    isAdmin: adminIds.has(userIdStr),
+    isMember: memberIds.has(userIdStr),
+    isBanned,
+  };
+}
+
+async function leaveAllGroupCallRooms(socket, targetGroupId = null) {
+  const entries = targetGroupId
+    ? [[targetGroupId, activeGroupCalls.get(targetGroupId)]]
+    : Array.from(activeGroupCalls.entries());
+
+  for (const [gId, call] of entries) {
+    if (!call || !call.participants.has(socket.id)) continue;
+    const leavingPeer = call.participants.get(socket.id);
+    call.participants.delete(socket.id);
+
+    socket.to(gId).emit("group-call:peer-left", {
+      groupId: gId,
+      socketId: socket.id,
+      username: leavingPeer?.username || socket.authenticatedUsername || "",
+    });
+
+    if (call.participants.size === 0) {
+      const endedType = call.callType === "video" ? "video" : "voice";
+      activeGroupCalls.delete(gId);
+      io.to(gId).emit("group-call:state", serializeGroupCallState(gId));
+      io.to(gId).emit("group-call:ended", { groupId: gId });
+
+      if (leavingPeer?.userId && mongoose.isValidObjectId(gId)) {
+        try {
+          const sysMsg = await groupMessages.create({
+            groupId: gId,
+            from: leavingPeer.userId,
+            username: leavingPeer.username || "Group",
+            senderAvatar: leavingPeer.avatar || "/mediafiles/defaultProfile.png",
+            text: `Group ${endedType} call ended`,
+            type: "system",
+            time: new Date(),
+          });
+          io.to(gId).emit("group-message", {
+            _id: sysMsg._id.toString(),
+            groupId: gId,
+            from: leavingPeer.userId.toString(),
+            username: sysMsg.username,
+            senderAvatar: sysMsg.senderAvatar,
+            text: sysMsg.text,
+            type: "system",
+            time: sysMsg.time.toISOString(),
+            reactions: [],
+            readBy: [],
+            replyCount: 0,
+          });
+        } catch (err) {
+          console.warn("Could not log ended group call:", err.message);
+        }
+      }
+    } else {
+      io.to(gId).emit("group-call:state", serializeGroupCallState(gId));
+    }
+  }
+}
+
+function removeSocketFromPresence(socket) {
+  for (const [gId, roomMap] of groupRoomPresence.entries()) {
+    if (roomMap.delete(socket.id)) {
+      if (roomMap.size === 0) {
+        groupRoomPresence.delete(gId);
+      }
+      io.to(gId).emit("group:presence", {
+        groupId: gId,
+        online: getPresenceList(gId),
+      });
+    }
+  }
 }
 
 let settingsState = "";
@@ -299,113 +444,648 @@ io.on("connection", async (socket) => {
     }
   });
 
-  socket.on("group-message", async (msg) => {
-    if (!msg.groupId || !msg.from || !msg.username || !msg.text?.trim()) {
+  socket.on("group-message", async (msg, ack) => {
+    const verifiedUsername = socket.authenticatedUsername;
+    if (!verifiedUsername) {
+      socket.emit("error", { message: "Authentication required" });
+      if (typeof ack === "function") ack({ ok: false, error: "Authentication required" });
+      return;
+    }
+
+    const groupId = String(msg?.groupId || "").trim();
+    const rawText = String(msg?.text || "").trim();
+    if (!groupId || !rawText) {
       socket.emit("error", { message: "Missing required fields" });
+      if (typeof ack === "function") ack({ ok: false, error: "Missing required fields" });
       return;
     }
 
-    const groupId = msg.groupId.trim();
-
-    // ────────────────────────────────────────────────
-    // Use msg.from directly — it should be the ObjectId string
-    // No need to query userModel again
-    // ────────────────────────────────────────────────
-    const fromId = msg.from.trim();
-
-    // Optional: safety check (recommended)
-    if (!mongoose.isValidObjectId(fromId)) {
-      socket.emit("error", { message: "Invalid sender ID" });
-      return;
-    }
-
-    let messageType = msg.type || "text";
-
-    // form detection
-    let isForm = false;
     try {
-      const jsonStart = msg.text.indexOf("{");
-      if (jsonStart !== -1) {
-        const parsed = JSON.parse(msg.text.slice(jsonStart));
-        if (parsed.title && Object.keys(parsed).length > 1) {
-          isForm = true;
-          messageType = "form";
+      const access = await resolveGroupMemberAccess(groupId, verifiedUsername);
+      if (!access || access.isBanned || !access.isMember) {
+        const deny = "You do not have permission to message this group";
+        socket.emit("error", { message: deny });
+        if (typeof ack === "function") ack({ ok: false, error: deny });
+        return;
+      }
+
+      if (access.group.settings?.onlyAdminsCanMessage && !access.isAdmin) {
+        const deny = "Only group admins can send messages right now";
+        socket.emit("error", { message: deny });
+        if (typeof ack === "function") ack({ ok: false, error: deny });
+        return;
+      }
+
+      let messageType = msg.type === "image" ? "image" : "text";
+      if (messageType !== "image") {
+        try {
+          const jsonStart = rawText.indexOf("{");
+          if (jsonStart !== -1) {
+            const parsed = JSON.parse(rawText.slice(jsonStart));
+            if (parsed.title && Object.keys(parsed).length > 1) {
+              messageType = "form";
+            }
+          }
+        } catch {
+          // not a form payload
         }
       }
-    } catch (err) {
-      // silent fail — not a form
-    }
 
-    if (msg.type === "image") {
-      messageType = "image";
-    }
+      let replyTo = null;
+      let replyToUsername = null;
+      let replyToPreview = null;
+      let replyToType = null;
 
-    const messageData = {
-      groupId,
-      from: fromId, // ← correct field: from (ObjectId)
-      username: msg.username.trim(),
-      text: msg.text.trim(),
-      type: messageType,
-      time: new Date(),
-      replyTo: msg.replyTo || null,
-    };
-
-    try {
-      const savedMessage = await groupMessages.create(messageData);
-
-      // Increment replyCount on parent message if this is a reply
       if (msg.replyTo && mongoose.isValidObjectId(msg.replyTo)) {
-        await groupMessages
-          .updateOne(
-            {
-              _id: msg.replyTo, // ← correct field is _id, not userId
-              groupId, // extra safety
-            },
-            { $inc: { replyCount: 1 } },
-          )
-          .catch((err) => {
-            console.warn("Could not increment replyCount:", err.message);
-          });
+        const parentMsg = await groupMessages
+          .findOne({ _id: msg.replyTo, groupId })
+          .lean();
+        if (parentMsg) {
+          replyTo = parentMsg._id;
+          replyToUsername = parentMsg.username;
+          replyToType = parentMsg.type;
+          replyToPreview = parentMsg.deletedForEveryone
+            ? "[Message deleted]"
+            : parentMsg.type === "image"
+              ? parentMsg.text
+              : String(parentMsg.text || "").slice(0, 130);
+        }
       }
 
-      // Prepare what to broadcast
+      const senderAvatar = access.user.profileLink || "/mediafiles/defaultProfile.png";
+      const messageData = {
+        groupId,
+        from: access.user._id,
+        username: access.user.username,
+        senderAvatar,
+        text: rawText.slice(0, 4000),
+        type: messageType,
+        time: new Date(),
+        replyTo,
+        replyToUsername,
+        replyToPreview,
+        reactions: [],
+        edited: false,
+        deletedForEveryone: false,
+        readBy: [access.user.username],
+      };
+
+      const savedMessage = await groupMessages.create(messageData);
+
+      if (replyTo) {
+        await groupMessages
+          .updateOne({ _id: replyTo, groupId }, { $inc: { replyCount: 1 } })
+          .catch(() => {});
+      }
+
       const broadcastMsg = {
         ...messageData,
-        _id: savedMessage._id.toString(), // ← use _id (not userId)
+        _id: savedMessage._id.toString(),
+        from: access.user._id.toString(),
+        groupId,
+        replyTo: replyTo ? replyTo.toString() : null,
+        replyToType,
         time: savedMessage.time.toISOString(),
         replyCount: savedMessage.replyCount || 0,
       };
 
       io.to(groupId).emit("group-message", broadcastMsg);
+      if (typeof ack === "function") ack({ ok: true, message: broadcastMsg });
 
+      // Push notification to other group members who are not actively in the room
+      try {
+        const onlineNames = new Set(getPresenceList(groupId).map((u) => u.username));
+        const otherMemberIds = (access.group.members || []).filter(
+          (id) => id.toString() !== access.userIdStr,
+        );
+        if (otherMemberIds.length) {
+          const members = await userModel
+            .find(
+              { _id: { $in: otherMemberIds } },
+              { username: 1, fcmToken: 1, webFcmTokens: 1 },
+            )
+            .lean();
+          const offlineTokens = [];
+          members.forEach((m) => {
+            if (!onlineNames.has(m.username)) {
+              offlineTokens.push(...getUserPushTokens(m));
+            }
+          });
+          if (offlineTokens.length) {
+            const base = getPublicBaseUrl();
+            const notifBody =
+              messageType === "image"
+                ? `${access.user.username} shared a photo`
+                : `${access.user.username}: ${rawText.slice(0, 120)}`;
+            const imgs =
+              messageType === "image"
+                ? [rawText]
+                : access.group.icon
+                  ? [access.group.icon]
+                  : [];
+            sendPushNotification(
+              "msg",
+              offlineTokens,
+              access.group.name || "Group Chat",
+              notifBody,
+              `${base}/groupChats/${groupId}`,
+              true,
+              imgs,
+            ).catch(() => {});
+          }
+        }
+      } catch {
+        // non-blocking push notification
+      }
     } catch (err) {
       console.error("Failed to save group message:", err);
       socket.emit("error", { message: "Failed to send message" });
+      if (typeof ack === "function") ack({ ok: false, error: "Failed to send message" });
     }
   });
 
-  socket.on("get-group-messages", async ({ groupId, limit = 50 }) => {
-    if (!groupId) {
+  socket.on("get-group-messages", async ({ groupId, limit = 100 }) => {
+    const cleanGroupId = String(groupId || "").trim();
+    if (!cleanGroupId) {
       socket.emit("error", { message: "Missing groupId" });
       return;
     }
 
     try {
+      const access = await resolveGroupMemberAccess(
+        cleanGroupId,
+        socket.authenticatedUsername,
+      );
+      if (!access || access.isBanned || !access.isMember) {
+        socket.emit("error", { message: "Access denied to group messages" });
+        return;
+      }
+
+      const cappedLimit = Math.min(Math.max(Number(limit) || 100, 1), 200);
       const messages = await groupMessages
-        .find({ groupId: groupId.trim() })
+        .find({ groupId: cleanGroupId })
         .sort({ time: -1 })
-        .limit(limit)
+        .limit(cappedLimit)
         .lean();
-      socket.emit("group-messages", messages.reverse());
+
+      const serialized = messages.reverse().map((m) => ({
+        ...m,
+        _id: m._id.toString(),
+        groupId: m.groupId.toString(),
+        from: m.from.toString(),
+        replyTo: m.replyTo ? m.replyTo.toString() : null,
+        reactions: Array.isArray(m.reactions) ? m.reactions : [],
+        readBy: Array.isArray(m.readBy) ? m.readBy : [],
+      }));
+
+      socket.emit("group-messages", serialized);
     } catch (err) {
       console.error("Error loading group messages:", err);
       socket.emit("error", { message: "Could not load messages" });
     }
   });
 
-  socket.on("join-room", (room) => {
+  socket.on("group:typing", ({ groupId, isTyping }) => {
+    const cleanGroupId = String(groupId || "").trim();
+    if (!cleanGroupId || !socket.authenticatedUsername) return;
+    socket.to(cleanGroupId).emit("group:typing", {
+      groupId: cleanGroupId,
+      username: socket.authenticatedUsername,
+      isTyping: Boolean(isTyping),
+    });
+  });
+
+  socket.on("group:edit-message", async ({ groupId, messageId, text }, ack) => {
+    const cleanGroupId = String(groupId || "").trim();
+    const cleanText = String(text || "").trim().slice(0, 4000);
+    if (!cleanGroupId || !mongoose.isValidObjectId(messageId) || !cleanText) {
+      if (typeof ack === "function") ack({ ok: false, error: "Invalid message edit" });
+      return;
+    }
+    try {
+      const access = await resolveGroupMemberAccess(
+        cleanGroupId,
+        socket.authenticatedUsername,
+      );
+      if (!access || access.isBanned || !access.isMember) {
+        if (typeof ack === "function") ack({ ok: false, error: "Unauthorized" });
+        return;
+      }
+      const msg = await groupMessages.findOne({ _id: messageId, groupId: cleanGroupId });
+      if (!msg || msg.deletedForEveryone || msg.type !== "text") {
+        if (typeof ack === "function") ack({ ok: false, error: "Message cannot be edited" });
+        return;
+      }
+      if (msg.from.toString() !== access.userIdStr) {
+        if (typeof ack === "function") ack({ ok: false, error: "You can only edit your own messages" });
+        return;
+      }
+      msg.text = cleanText;
+      msg.edited = true;
+      msg.editedAt = new Date();
+      await msg.save();
+
+      io.to(cleanGroupId).emit("group:message-edited", {
+        groupId: cleanGroupId,
+        messageId,
+        text: msg.text,
+        editedAt: msg.editedAt.toISOString(),
+      });
+      if (typeof ack === "function") ack({ ok: true });
+    } catch (err) {
+      console.error("Edit group message error:", err);
+      if (typeof ack === "function") ack({ ok: false, error: "Server error" });
+    }
+  });
+
+  socket.on("group:delete-message", async ({ groupId, messageId }, ack) => {
+    const cleanGroupId = String(groupId || "").trim();
+    if (!cleanGroupId || !mongoose.isValidObjectId(messageId)) {
+      if (typeof ack === "function") ack({ ok: false, error: "Invalid message" });
+      return;
+    }
+    try {
+      const access = await resolveGroupMemberAccess(
+        cleanGroupId,
+        socket.authenticatedUsername,
+      );
+      if (!access || access.isBanned || !access.isMember) {
+        if (typeof ack === "function") ack({ ok: false, error: "Unauthorized" });
+        return;
+      }
+      const msg = await groupMessages.findOne({ _id: messageId, groupId: cleanGroupId });
+      if (!msg) {
+        if (typeof ack === "function") ack({ ok: false, error: "Message not found" });
+        return;
+      }
+      const isAuthor = msg.from.toString() === access.userIdStr;
+      if (!isAuthor && !access.isAdmin) {
+        if (typeof ack === "function") ack({ ok: false, error: "Only the author or an admin can delete this message" });
+        return;
+      }
+
+      msg.deletedForEveryone = true;
+      msg.text = "[Message deleted]";
+      msg.type = "text";
+      msg.reactions = [];
+      await msg.save();
+
+      if (
+        access.group.pinnedMessageId &&
+        access.group.pinnedMessageId.toString() === messageId
+      ) {
+        await Group.updateOne(
+          { _id: cleanGroupId },
+          { $set: { pinnedMessageId: null, pinnedMessagePreview: "", pinnedMessageBy: "" } },
+        );
+        io.to(cleanGroupId).emit("group:updated", {
+          groupId: cleanGroupId,
+          pinnedMessage: null,
+        });
+      }
+
+      io.to(cleanGroupId).emit("group:message-deleted", {
+        groupId: cleanGroupId,
+        messageId,
+        deletedBy: access.user.username,
+      });
+      if (typeof ack === "function") ack({ ok: true });
+    } catch (err) {
+      console.error("Delete group message error:", err);
+      if (typeof ack === "function") ack({ ok: false, error: "Server error" });
+    }
+  });
+
+  socket.on("group:react-message", async ({ groupId, messageId, emoji }) => {
+    const cleanGroupId = String(groupId || "").trim();
+    const cleanEmoji = String(emoji || "").trim().slice(0, 12);
+    if (!cleanGroupId || !mongoose.isValidObjectId(messageId) || !cleanEmoji) return;
+
+    try {
+      const access = await resolveGroupMemberAccess(
+        cleanGroupId,
+        socket.authenticatedUsername,
+      );
+      if (!access || access.isBanned || !access.isMember) return;
+
+      const msg = await groupMessages.findOne({ _id: messageId, groupId: cleanGroupId });
+      if (!msg || msg.deletedForEveryone) return;
+
+      const username = access.user.username;
+      const list = Array.isArray(msg.reactions) ? [...msg.reactions] : [];
+      const existingIdx = list.findIndex((r) => r.emoji === cleanEmoji);
+
+      if (existingIdx !== -1) {
+        const users = Array.isArray(list[existingIdx].users) ? [...list[existingIdx].users] : [];
+        if (users.includes(username)) {
+          const nextUsers = users.filter((u) => u !== username);
+          if (nextUsers.length === 0) {
+            list.splice(existingIdx, 1);
+          } else {
+            list[existingIdx] = { emoji: cleanEmoji, users: nextUsers };
+          }
+        } else {
+          list[existingIdx] = { emoji: cleanEmoji, users: [...users, username] };
+        }
+      } else {
+        list.push({ emoji: cleanEmoji, users: [username] });
+      }
+
+      msg.reactions = list;
+      await msg.save();
+
+      io.to(cleanGroupId).emit("group:message-reacted", {
+        groupId: cleanGroupId,
+        messageId,
+        reactions: list,
+      });
+    } catch (err) {
+      console.error("Reaction error:", err);
+    }
+  });
+
+  socket.on("group:mark-read", async ({ groupId, messageIds }) => {
+    const cleanGroupId = String(groupId || "").trim();
+    if (!cleanGroupId || !socket.authenticatedUsername) return;
+    try {
+      const access = await resolveGroupMemberAccess(
+        cleanGroupId,
+        socket.authenticatedUsername,
+      );
+      if (!access || access.isBanned || !access.isMember) return;
+
+      const validIds = Array.isArray(messageIds)
+        ? messageIds.filter((id) => mongoose.isValidObjectId(id)).slice(0, 60)
+        : [];
+      if (!validIds.length) return;
+
+      await groupMessages.updateMany(
+        { _id: { $in: validIds }, groupId: cleanGroupId },
+        { $addToSet: { readBy: access.user.username } },
+      );
+
+      io.to(cleanGroupId).emit("group:messages-read", {
+        groupId: cleanGroupId,
+        username: access.user.username,
+        messageIds: validIds,
+      });
+    } catch {
+      // non-fatal read receipt error
+    }
+  });
+
+  socket.on("group-call:start", async ({ groupId, callType }, ack) => {
+    const cleanGroupId = String(groupId || "").trim();
+    const normalizedType = callType === "video" ? "video" : "voice";
+    if (!cleanGroupId || !socket.authenticatedUsername) {
+      if (typeof ack === "function") ack({ ok: false, error: "Invalid call start request" });
+      return;
+    }
+    try {
+      const access = await resolveGroupMemberAccess(
+        cleanGroupId,
+        socket.authenticatedUsername,
+      );
+      if (!access || access.isBanned || !access.isMember) {
+        if (typeof ack === "function") ack({ ok: false, error: "Access denied" });
+        return;
+      }
+
+      socket.join(cleanGroupId);
+      let call = activeGroupCalls.get(cleanGroupId);
+      const isBrandNewCall = !call || call.participants.size === 0;
+      if (isBrandNewCall) {
+        call = {
+          groupId: cleanGroupId,
+          callType: normalizedType,
+          startedBy: access.user.username,
+          startedAt: Date.now(),
+          participants: new Map(),
+        };
+        activeGroupCalls.set(cleanGroupId, call);
+      }
+
+      const existingPeers = Array.from(call.participants.values()).filter(
+        (p) => p.socketId !== socket.id,
+      );
+      const selfPeer = {
+        socketId: socket.id,
+        userId: access.userIdStr,
+        username: access.user.username,
+        avatar: access.user.profileLink || "/mediafiles/defaultProfile.png",
+        micMuted: false,
+        camOff: normalizedType !== "video",
+      };
+      call.participants.set(socket.id, selfPeer);
+
+      socket.emit("group-call:existing-peers", {
+        groupId: cleanGroupId,
+        callType: call.callType,
+        peers: existingPeers,
+      });
+      socket.to(cleanGroupId).emit("group-call:peer-joined", {
+        groupId: cleanGroupId,
+        peer: selfPeer,
+      });
+      io.to(cleanGroupId).emit("group-call:state", serializeGroupCallState(cleanGroupId));
+
+      if (isBrandNewCall) {
+        try {
+          const sysMsg = await groupMessages.create({
+            groupId: cleanGroupId,
+            from: access.user._id,
+            username: access.user.username,
+            senderAvatar: selfPeer.avatar,
+            text: `${access.user.username} started a group ${normalizedType} call`,
+            type: "system",
+            time: new Date(),
+          });
+          io.to(cleanGroupId).emit("group-message", {
+            _id: sysMsg._id.toString(),
+            groupId: cleanGroupId,
+            from: access.userIdStr,
+            username: sysMsg.username,
+            senderAvatar: sysMsg.senderAvatar,
+            text: sysMsg.text,
+            type: "system",
+            time: sysMsg.time.toISOString(),
+            reactions: [],
+            readBy: [],
+            replyCount: 0,
+          });
+
+          const otherIds = (access.group.members || []).filter(
+            (id) => id.toString() !== access.userIdStr,
+          );
+          if (otherIds.length) {
+            const members = await userModel
+              .find({ _id: { $in: otherIds } }, { fcmToken: 1, webFcmTokens: 1 })
+              .lean();
+            const tokens = [];
+            members.forEach((m) => tokens.push(...getUserPushTokens(m)));
+            if (tokens.length) {
+              const base = getPublicBaseUrl();
+              sendPushNotification(
+                "msg",
+                tokens,
+                access.group.name || "Group Call",
+                `${access.user.username} started a group ${normalizedType} call — tap to join`,
+                `${base}/groupChats/${cleanGroupId}?joinCall=${normalizedType}`,
+                true,
+                access.group.icon ? [access.group.icon] : [],
+              ).catch(() => {});
+            }
+          }
+        } catch (err) {
+          console.warn("Could not notify group call start:", err.message);
+        }
+      }
+
+      if (typeof ack === "function") {
+        ack({ ok: true, state: serializeGroupCallState(cleanGroupId) });
+      }
+    } catch (err) {
+      console.error("group-call:start error:", err);
+      if (typeof ack === "function") ack({ ok: false, error: "Could not start call" });
+    }
+  });
+
+  socket.on("group-call:join", async ({ groupId, callType }, ack) => {
+    const cleanGroupId = String(groupId || "").trim();
+    if (!cleanGroupId || !socket.authenticatedUsername) return;
+    try {
+      const access = await resolveGroupMemberAccess(
+        cleanGroupId,
+        socket.authenticatedUsername,
+      );
+      if (!access || access.isBanned || !access.isMember) {
+        if (typeof ack === "function") ack({ ok: false, error: "Access denied" });
+        return;
+      }
+
+      socket.join(cleanGroupId);
+      let call = activeGroupCalls.get(cleanGroupId);
+      if (!call) {
+        const normalizedType = callType === "video" ? "video" : "voice";
+        call = {
+          groupId: cleanGroupId,
+          callType: normalizedType,
+          startedBy: access.user.username,
+          startedAt: Date.now(),
+          participants: new Map(),
+        };
+        activeGroupCalls.set(cleanGroupId, call);
+      }
+
+      const existingPeers = Array.from(call.participants.values()).filter(
+        (p) => p.socketId !== socket.id,
+      );
+      const selfPeer = {
+        socketId: socket.id,
+        userId: access.userIdStr,
+        username: access.user.username,
+        avatar: access.user.profileLink || "/mediafiles/defaultProfile.png",
+        micMuted: false,
+        camOff: call.callType !== "video",
+      };
+      call.participants.set(socket.id, selfPeer);
+
+      socket.emit("group-call:existing-peers", {
+        groupId: cleanGroupId,
+        callType: call.callType,
+        peers: existingPeers,
+      });
+      socket.to(cleanGroupId).emit("group-call:peer-joined", {
+        groupId: cleanGroupId,
+        peer: selfPeer,
+      });
+      io.to(cleanGroupId).emit("group-call:state", serializeGroupCallState(cleanGroupId));
+      if (typeof ack === "function") {
+        ack({ ok: true, state: serializeGroupCallState(cleanGroupId) });
+      }
+    } catch (err) {
+      console.error("group-call:join error:", err);
+      if (typeof ack === "function") ack({ ok: false, error: "Could not join call" });
+    }
+  });
+
+  socket.on("group-call:signal", ({ groupId, targetSocketId, offer, answer, candidate }) => {
+    const cleanGroupId = String(groupId || "").trim();
+    const targetId = String(targetSocketId || "").trim();
+    if (!cleanGroupId || !targetId) return;
+    const call = activeGroupCalls.get(cleanGroupId);
+    const senderPeer = call?.participants?.get(socket.id);
+    if (!call || !senderPeer) return;
+
+    io.to(targetId).emit("group-call:signal", {
+      groupId: cleanGroupId,
+      fromSocketId: socket.id,
+      fromUsername: senderPeer.username,
+      fromAvatar: senderPeer.avatar,
+      offer: offer || null,
+      answer: answer || null,
+      candidate: candidate || null,
+    });
+  });
+
+  socket.on("group-call:media-state", ({ groupId, micMuted, camOff }) => {
+    const cleanGroupId = String(groupId || "").trim();
+    const call = activeGroupCalls.get(cleanGroupId);
+    if (!call || !call.participants.has(socket.id)) return;
+    const peer = call.participants.get(socket.id);
+    peer.micMuted = Boolean(micMuted);
+    peer.camOff = Boolean(camOff);
+    io.to(cleanGroupId).emit("group-call:media-state", {
+      groupId: cleanGroupId,
+      socketId: socket.id,
+      username: peer.username,
+      micMuted: peer.micMuted,
+      camOff: peer.camOff,
+    });
+  });
+
+  socket.on("group-call:leave", async ({ groupId }) => {
+    const cleanGroupId = String(groupId || "").trim();
+    if (!cleanGroupId) return;
+    await leaveAllGroupCallRooms(socket, cleanGroupId);
+  });
+
+  socket.on("join-room", async (room) => {
     const normalizedRoom = String(room || "").trim();
     if (!normalizedRoom) return;
+
+    if (mongoose.isValidObjectId(normalizedRoom) && socket.authenticatedUsername) {
+      try {
+        const access = await resolveGroupMemberAccess(
+          normalizedRoom,
+          socket.authenticatedUsername,
+        );
+        if (!access || access.isBanned || !access.isMember) {
+          socket.emit("error", { message: "Cannot join restricted group room" });
+          return;
+        }
+        socket.join(normalizedRoom);
+        if (!groupRoomPresence.has(normalizedRoom)) {
+          groupRoomPresence.set(normalizedRoom, new Map());
+        }
+        groupRoomPresence.get(normalizedRoom).set(socket.id, {
+          userId: access.userIdStr,
+          username: access.user.username,
+          avatar: access.user.profileLink || "/mediafiles/defaultProfile.png",
+        });
+        io.to(normalizedRoom).emit("group:presence", {
+          groupId: normalizedRoom,
+          online: getPresenceList(normalizedRoom),
+        });
+        const callState = serializeGroupCallState(normalizedRoom);
+        if (callState.active) {
+          socket.emit("group-call:state", callState);
+        }
+      } catch {
+        socket.join(normalizedRoom);
+      }
+      return;
+    }
 
     socket.join(normalizedRoom);
     socket.to(normalizedRoom).emit("user-joined", socket.id);
@@ -775,9 +1455,8 @@ socket.on("video-offer", async ({ room, offer, to, from, mediaType, isRenegotiat
   });
 
   socket.on("disconnect", async () => {
-    if (socket.username) {
-    
-    }
+    removeSocketFromPresence(socket);
+    await leaveAllGroupCallRooms(socket);
 
     try {
       await settings.updateOne(

@@ -22,13 +22,30 @@ import {
 } from "../Controllers/chats/chatsController.js";
 import {
   addGroupMember,
+  banGroupMember,
   createGroup,
+  deleteGroup,
+  getGroupDetails,
   getMyGroups,
   joinGroupViaLink,
   leaveGroup,
+  pinGroupMessage,
+  removeGroupMember,
   renderGroupChatsPage,
+  searchUsersToAdd,
+  toggleGroupAdminRole,
+  unbanGroupMember,
   updateGroupDescription,
+  updateGroupInfo,
+  updateGroupSettings,
+  updateGroupTheme,
 } from "../Controllers/chats/groupsController.js";
+import {
+  createStatus,
+  deleteStatus,
+  getStatuses,
+  markStatusViewed,
+} from "../Controllers/chats/statusesController.js";
 
 const chatsRouter = express.Router();
 
@@ -53,6 +70,18 @@ chatsRouter.post("/saveFormMessage", writeLimiter, authenticate, saveFormMessage
 chatsRouter.patch("/api/messages/:id", writeLimiter, authenticate, editMessage);
 chatsRouter.delete("/api/messages/:id", writeLimiter, authenticate, deleteMessage);
 
+/* ── Updates (User Statuses) ──────────────────────────────────── */
+chatsRouter.get("/api/statuses", authenticate, getStatuses);
+chatsRouter.post(
+  "/api/statuses",
+  writeLimiter,
+  authenticate,
+  upload.single("media"),
+  createStatus,
+);
+chatsRouter.post("/api/statuses/:id/view", writeLimiter, authenticate, markStatusViewed);
+chatsRouter.delete("/api/statuses/:id", writeLimiter, authenticate, deleteStatus);
+
 /* ── Calls ────────────────────────────────────────────────────── */
 chatsRouter.get("/api/call-history", authenticate, getCallHistory);
 chatsRouter.get("/call/accept/:room", authenticate, acceptCall);
@@ -64,13 +93,39 @@ chatsRouter.post(
   declineCall,
 );
 
-/* ── Groups / Conference ──────────────────────────────────────── */
+/* ── Groups ───────────────────────────────────────────────────── */
 chatsRouter.get("/api/groups/my-groups", authenticate, getMyGroups);
+chatsRouter.get("/api/groups/:groupId/details", authenticate, getGroupDetails);
+chatsRouter.get("/api/groups/:groupId/searchable-users", authenticate, searchUsersToAdd);
 chatsRouter.post(
   "/api/groups/join/:groupId",
   writeLimiter,
   authenticate,
   addGroupMember,
+);
+chatsRouter.post(
+  "/api/groups/:groupId/members/:memberId/remove",
+  writeLimiter,
+  authenticate,
+  removeGroupMember,
+);
+chatsRouter.post(
+  "/api/groups/:groupId/members/:memberId/ban",
+  writeLimiter,
+  authenticate,
+  banGroupMember,
+);
+chatsRouter.post(
+  "/api/groups/:groupId/members/:memberId/unban",
+  writeLimiter,
+  authenticate,
+  unbanGroupMember,
+);
+chatsRouter.post(
+  "/api/groups/:groupId/members/:memberId/role",
+  writeLimiter,
+  authenticate,
+  toggleGroupAdminRole,
 );
 chatsRouter.get("/groupChats/:groupId", authenticate, renderGroupChatsPage);
 chatsRouter.post(
@@ -85,6 +140,38 @@ chatsRouter.put(
   writeLimiter,
   authenticate,
   updateGroupDescription,
+);
+chatsRouter.patch(
+  "/api/groups/:groupId/info",
+  writeLimiter,
+  authenticate,
+  upload.single("icon"),
+  updateGroupInfo,
+);
+chatsRouter.patch(
+  "/api/groups/:groupId/settings",
+  writeLimiter,
+  authenticate,
+  updateGroupSettings,
+);
+chatsRouter.patch(
+  "/api/groups/:groupId/theme",
+  writeLimiter,
+  authenticate,
+  upload.single("wallpaperFile"),
+  updateGroupTheme,
+);
+chatsRouter.post(
+  "/api/groups/:groupId/pin",
+  writeLimiter,
+  authenticate,
+  pinGroupMessage,
+);
+chatsRouter.delete(
+  "/api/groups/:groupId",
+  writeLimiter,
+  authenticate,
+  deleteGroup,
 );
 chatsRouter.post("/api/groups/:id/leave", writeLimiter, authenticate, leaveGroup);
 chatsRouter.get(

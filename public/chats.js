@@ -86,8 +86,39 @@ const els = {
   fab: document.getElementById("fab-new-group"),
   groupsList: document.getElementById("groups-list"),
   groupsLoader: document.getElementById("groups-loader"),
+  conferenceCountTag: document.getElementById("conference-count-tag"),
+  refreshGroupsBtn: document.getElementById("refresh-groups-btn"),
+  openCreateGroupBtn: document.getElementById("open-create-group-btn"),
+  createGroupCloseX: document.getElementById("create-group-close-x"),
   updatesList: document.getElementById("updates-list"),
   refreshUpdatesBtn: document.getElementById("refresh-updates-btn"),
+  toggleStatusComposerBtn: document.getElementById("toggle-status-composer-btn"),
+  statusComposerDrawer: document.getElementById("status-composer-drawer"),
+  statusComposerPreview: document.getElementById("status-composer-preview"),
+  statusTextInput: document.getElementById("status-text-input"),
+  statusThemeSwatches: document.getElementById("status-theme-swatches"),
+  statusMediaInput: document.getElementById("status-media-input"),
+  statusMediaPreviewWrap: document.getElementById("status-media-preview-wrap"),
+  statusMediaPreviewImg: document.getElementById("status-media-preview-img"),
+  statusMediaClearBtn: document.getElementById("status-media-clear-btn"),
+  statusPostSubmitBtn: document.getElementById("status-post-submit-btn"),
+  statusComposerError: document.getElementById("status-composer-error"),
+  statusViewerModal: document.getElementById("status-viewer-modal"),
+  statusViewerStage: document.getElementById("status-viewer-stage"),
+  statusViewerBars: document.getElementById("status-viewer-bars"),
+  statusViewerAuthor: document.getElementById("status-viewer-author"),
+  statusViewerAvatar: document.getElementById("status-viewer-avatar"),
+  statusViewerUsername: document.getElementById("status-viewer-username"),
+  statusViewerTime: document.getElementById("status-viewer-time"),
+  statusViewerDeleteBtn: document.getElementById("status-viewer-delete-btn"),
+  statusViewerCloseBtn: document.getElementById("status-viewer-close-btn"),
+  statusViewerPrevZone: document.getElementById("status-viewer-prev-zone"),
+  statusViewerNextZone: document.getElementById("status-viewer-next-zone"),
+  statusViewerImg: document.getElementById("status-viewer-img"),
+  statusViewerText: document.getElementById("status-viewer-text"),
+  statusViewerViewsChip: document.getElementById("status-viewer-views-chip"),
+  statusViewerViewsCount: document.getElementById("status-viewer-views-count"),
+  statusViewerReplyBtn: document.getElementById("status-viewer-reply-btn"),
   callsList: document.getElementById("calls-list"),
   callsSummaryText: document.getElementById("calls-summary-text"),
   refreshCallsBtn: document.getElementById("refresh-calls-btn"),
@@ -145,8 +176,27 @@ let formBuilderDraft = [];
 let editingFormTarget = null; // { messageId, bubble, formStatus }
 let replyingTo = null; // { messageId, from, text, type }
 let activeOptionsTarget = null; // { box, data, origin }
-let updatesCache = [];
-let updatesFilter = "all";
+const STATUS_THEME_NAMES = new Set([
+  "midnight-cyan",
+  "plum-crimson",
+  "emerald-depths",
+  "solar-amber",
+  "obsidian-neon",
+]);
+let statusesState = {
+  currentUser,
+  myStories: [],
+  groups: [],
+  selectedTheme: "midnight-cyan",
+  selectedFile: null,
+  posting: false,
+  loading: false,
+  viewerGroups: [],
+  viewerGroupIdx: -1,
+  viewerStoryIdx: 0,
+  deleteArmed: false,
+};
+let statusDeleteArmTimer = null;
 let callsCache = [];
 let callsFilter = "all";
 
@@ -1866,131 +1916,500 @@ function formatRelativeStamp(dateLike) {
   return "Just now";
 }
 
+function getSafeAvatarUrl(rawUrl) {
+  const url = String(rawUrl || "").trim();
+  if (!url || url.endsWith("/defaultProfile.png") || url === "/mediafiles/defaultProfile.png") {
+    return "";
+  }
+  return url;
+}
+
+function getMoodClass(theme) {
+  return STATUS_THEME_NAMES.has(theme) ? `theme-${theme}` : "theme-midnight-cyan";
+}
+
+function showStatusComposerError(message) {
+  if (!els.statusComposerError) return;
+  if (!message) {
+    els.statusComposerError.textContent = "";
+    els.statusComposerError.classList.add("hidden");
+    return;
+  }
+  els.statusComposerError.textContent = message;
+  els.statusComposerError.classList.remove("hidden");
+}
+
+function resetStatusComposer(collapseDrawer = false) {
+  if (els.statusTextInput) els.statusTextInput.value = "";
+  statusesState.selectedFile = null;
+  if (els.statusMediaInput) els.statusMediaInput.value = "";
+  if (els.statusMediaPreviewImg) els.statusMediaPreviewImg.src = "";
+  els.statusMediaPreviewWrap?.classList.add("hidden");
+  showStatusComposerError("");
+  if (collapseDrawer) {
+    els.statusComposerDrawer?.classList.add("hidden");
+  }
+}
+
+function openStatusComposer() {
+  if (!els.statusComposerDrawer) return;
+  els.statusComposerDrawer.classList.remove("hidden");
+  showStatusComposerError("");
+  els.statusTextInput?.focus();
+}
+
+function toggleStatusComposer() {
+  if (!els.statusComposerDrawer) return;
+  const willOpen = els.statusComposerDrawer.classList.contains("hidden");
+  els.statusComposerDrawer.classList.toggle("hidden", !willOpen);
+  if (willOpen) {
+    showStatusComposerError("");
+    els.statusTextInput?.focus();
+  }
+}
+
+function setStatusComposerTheme(theme) {
+  const safeTheme = STATUS_THEME_NAMES.has(theme) ? theme : "midnight-cyan";
+  statusesState.selectedTheme = safeTheme;
+  if (els.statusComposerPreview) {
+    els.statusComposerPreview.className = `status-composer-stage theme-${safeTheme}`;
+  }
+  els.statusThemeSwatches?.querySelectorAll("[data-bg-theme]").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.bgTheme === safeTheme);
+  });
+}
+
+function syncStatusDeleteArm(armed) {
+  statusesState.deleteArmed = Boolean(armed);
+  if (statusDeleteArmTimer) {
+    clearTimeout(statusDeleteArmTimer);
+    statusDeleteArmTimer = null;
+  }
+  if (!els.statusViewerDeleteBtn) return;
+  const icon = els.statusViewerDeleteBtn.querySelector(".material-symbols-outlined");
+  if (armed) {
+    if (icon) icon.textContent = "delete_forever";
+    els.statusViewerDeleteBtn.title = "Tap again to delete";
+    els.statusViewerDeleteBtn.setAttribute("aria-label", "Confirm delete status");
+    statusDeleteArmTimer = setTimeout(() => {
+      syncStatusDeleteArm(false);
+    }, 3200);
+  } else {
+    if (icon) icon.textContent = "delete";
+    els.statusViewerDeleteBtn.title = "Delete status";
+    els.statusViewerDeleteBtn.setAttribute("aria-label", "Delete status");
+  }
+}
+
+function closeStatusViewer() {
+  syncStatusDeleteArm(false);
+  statusesState.viewerGroups = [];
+  statusesState.viewerGroupIdx = -1;
+  statusesState.viewerStoryIdx = 0;
+  els.statusViewerModal?.classList.add("hidden");
+  if (els.statusViewerImg) els.statusViewerImg.src = "";
+}
+
+function markViewedInState(story) {
+  if (!story || story.isMine || story.viewedByMe) return;
+  story.viewedByMe = true;
+  const group = statusesState.viewerGroups[statusesState.viewerGroupIdx];
+  if (group && Array.isArray(group.stories)) {
+    group.hasUnviewed = group.stories.some((s) => !s.viewedByMe);
+  }
+  const masterGroup = statusesState.groups.find(
+    (g) => String(g.username || "").toLowerCase() === String(group?.username || "").toLowerCase(),
+  );
+  if (masterGroup) {
+    const targetStory = masterGroup.stories?.find((s) => s.id === story.id);
+    if (targetStory) targetStory.viewedByMe = true;
+    masterGroup.hasUnviewed = Boolean(masterGroup.stories?.some((s) => !s.viewedByMe));
+  }
+  renderUpdatesList();
+  fetch(`/api/statuses/${encodeURIComponent(story.id)}/view`, {
+    method: "POST",
+    credentials: "include",
+  }).catch(() => {});
+}
+
+function renderStatusViewer() {
+  const group = statusesState.viewerGroups[statusesState.viewerGroupIdx];
+  const story = group?.stories?.[statusesState.viewerStoryIdx];
+  if (!group || !story) {
+    closeStatusViewer();
+    return;
+  }
+
+  syncStatusDeleteArm(false);
+
+  if (els.statusViewerStage) {
+    els.statusViewerStage.className = `status-viewer-card ${getMoodClass(story.bgTheme)}`;
+  }
+
+  if (els.statusViewerBars) {
+    els.statusViewerBars.innerHTML = group.stories
+      .map((_, idx) => {
+        const cls =
+          idx < statusesState.viewerStoryIdx
+            ? "is-done"
+            : idx === statusesState.viewerStoryIdx
+              ? "is-active"
+              : "";
+        return `<div class="status-viewer-bar ${cls}"></div>`;
+      })
+      .join("");
+  }
+
+  const avatar = getSafeAvatarUrl(story.authorAvatar || group.avatar);
+  const displayName = story.isMine ? "My Status" : group.username || "Campus Peer";
+  const initial = esc((group.username || currentUser || "M").charAt(0).toUpperCase());
+
+  if (els.statusViewerAvatar) {
+    els.statusViewerAvatar.style.backgroundImage = avatar ? `url('${avatar}')` : "";
+    els.statusViewerAvatar.textContent = avatar ? "" : initial;
+  }
+  if (els.statusViewerUsername) {
+    els.statusViewerUsername.textContent = displayName;
+  }
+  if (els.statusViewerTime) {
+    els.statusViewerTime.textContent = formatRelativeStamp(story.createdAt) || "Just now";
+  }
+
+  if (els.statusViewerImg) {
+    if (story.mediaUrl) {
+      els.statusViewerImg.src = story.mediaUrl;
+      els.statusViewerImg.classList.remove("hidden");
+    } else {
+      els.statusViewerImg.src = "";
+      els.statusViewerImg.classList.add("hidden");
+    }
+  }
+
+  if (els.statusViewerText) {
+    const caption = String(story.text || "").trim();
+    els.statusViewerText.textContent = caption;
+    els.statusViewerText.classList.toggle("hidden", !caption);
+  }
+
+  if (story.isMine) {
+    els.statusViewerDeleteBtn?.classList.remove("hidden");
+    els.statusViewerViewsChip?.classList.remove("hidden");
+    els.statusViewerReplyBtn?.classList.add("hidden");
+    if (els.statusViewerViewsCount) {
+      const views = Number(story.viewCount || 0);
+      els.statusViewerViewsCount.textContent = `${views} view${views === 1 ? "" : "s"}`;
+    }
+  } else {
+    els.statusViewerDeleteBtn?.classList.add("hidden");
+    els.statusViewerViewsChip?.classList.add("hidden");
+    els.statusViewerReplyBtn?.classList.remove("hidden");
+  }
+
+  els.statusViewerModal?.classList.remove("hidden");
+  markViewedInState(story);
+}
+
+function openStatusViewer(groupsList, groupIndex = 0, storyIndex = null) {
+  const validGroups = (Array.isArray(groupsList) ? groupsList : []).filter(
+    (g) => Array.isArray(g?.stories) && g.stories.length > 0,
+  );
+  if (!validGroups.length || groupIndex < 0 || groupIndex >= validGroups.length) return;
+  const chosenGroup = validGroups[groupIndex];
+  let resolvedStoryIdx = 0;
+  if (typeof storyIndex === "number" && storyIndex >= 0 && storyIndex < chosenGroup.stories.length) {
+    resolvedStoryIdx = storyIndex;
+  } else {
+    const firstUnviewed = chosenGroup.stories.findIndex((s) => !s.viewedByMe);
+    resolvedStoryIdx = firstUnviewed >= 0 ? firstUnviewed : 0;
+  }
+  statusesState.viewerGroups = validGroups;
+  statusesState.viewerGroupIdx = groupIndex;
+  statusesState.viewerStoryIdx = resolvedStoryIdx;
+  renderStatusViewer();
+}
+
+function stepStatusViewer(delta) {
+  if (!statusesState.viewerGroups.length || statusesState.viewerGroupIdx < 0) return;
+  const curGroup = statusesState.viewerGroups[statusesState.viewerGroupIdx];
+  if (!curGroup) {
+    closeStatusViewer();
+    return;
+  }
+
+  const nextStoryIdx = statusesState.viewerStoryIdx + delta;
+  if (nextStoryIdx >= 0 && nextStoryIdx < curGroup.stories.length) {
+    statusesState.viewerStoryIdx = nextStoryIdx;
+    renderStatusViewer();
+    return;
+  }
+
+  const nextGroupIdx = statusesState.viewerGroupIdx + (delta > 0 ? 1 : -1);
+  if (nextGroupIdx >= 0 && nextGroupIdx < statusesState.viewerGroups.length) {
+    const targetGroup = statusesState.viewerGroups[nextGroupIdx];
+    statusesState.viewerGroupIdx = nextGroupIdx;
+    statusesState.viewerStoryIdx = delta > 0 ? 0 : Math.max(0, targetGroup.stories.length - 1);
+    renderStatusViewer();
+    return;
+  }
+
+  closeStatusViewer();
+}
+
+async function deleteActiveViewedStatus() {
+  const group = statusesState.viewerGroups[statusesState.viewerGroupIdx];
+  const story = group?.stories?.[statusesState.viewerStoryIdx];
+  if (!story || !story.isMine) return;
+  if (!statusesState.deleteArmed) {
+    syncStatusDeleteArm(true);
+    return;
+  }
+  syncStatusDeleteArm(false);
+  try {
+    if (els.statusViewerDeleteBtn) els.statusViewerDeleteBtn.disabled = true;
+    const res = await fetch(`/api/statuses/${encodeURIComponent(story.id)}`, {
+      method: "DELETE",
+      credentials: "include",
+    });
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok || !json.success) {
+      throw new Error(json.message || "Could not delete status");
+    }
+    statusesState.myStories = statusesState.myStories.filter((s) => s.id !== story.id);
+    group.stories = group.stories.filter((s) => s.id !== story.id);
+    if (!group.stories.length) {
+      closeStatusViewer();
+    } else {
+      statusesState.viewerStoryIdx = Math.min(
+        statusesState.viewerStoryIdx,
+        group.stories.length - 1,
+      );
+      renderStatusViewer();
+    }
+    renderUpdatesList();
+  } catch (err) {
+    console.error("Delete status error:", err);
+  } finally {
+    if (els.statusViewerDeleteBtn) els.statusViewerDeleteBtn.disabled = false;
+  }
+}
+
+async function submitNewStatus() {
+  if (statusesState.posting) return;
+  const text = String(els.statusTextInput?.value || "").trim();
+  const file = statusesState.selectedFile;
+
+  if (!text && !file) {
+    showStatusComposerError("Write a status or attach a photo first.");
+    return;
+  }
+
+  showStatusComposerError("");
+  statusesState.posting = true;
+  if (els.statusPostSubmitBtn) {
+    els.statusPostSubmitBtn.disabled = true;
+    const label = els.statusPostSubmitBtn.querySelector("span:last-child");
+    if (label) label.textContent = "Posting...";
+  }
+
+  try {
+    const formData = new FormData();
+    formData.append("text", text);
+    formData.append("bgTheme", statusesState.selectedTheme || "midnight-cyan");
+    if (file) formData.append("media", file);
+
+    const res = await fetch("/api/statuses", {
+      method: "POST",
+      credentials: "include",
+      body: formData,
+    });
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok || !json.success) {
+      throw new Error(json.message || "Could not publish status");
+    }
+    resetStatusComposer(true);
+    await loadUpdates();
+  } catch (err) {
+    showStatusComposerError(err.message || "Could not publish status.");
+  } finally {
+    statusesState.posting = false;
+    if (els.statusPostSubmitBtn) {
+      els.statusPostSubmitBtn.disabled = false;
+      const label = els.statusPostSubmitBtn.querySelector("span:last-child");
+      if (label) label.textContent = "Post";
+    }
+  }
+}
+
 function renderUpdatesList() {
   const container = els.updatesList;
   if (!container) return;
 
-  const query = els.search?.value?.trim().toLowerCase() || "";
-  const filtered = updatesCache.filter((item) => {
-    if (updatesFilter !== "all" && item.source !== updatesFilter) return false;
-    if (!query) return true;
-    return [item.author, item.title, item.body, item.tag].some((v) =>
-      String(v || "").toLowerCase().includes(query),
-    );
-  });
-
-  if (!filtered.length) {
-    container.innerHTML = `
-      <div class="tab-empty-state">
-        <span class="material-symbols-outlined">update</span>
-        <h3>No updates yet</h3>
-        <p>Campus Nounces and Notics activity will appear here.</p>
-        <a href="/notics" class="tab-notics-link">Open Notics &amp; Arenas</a>
-      </div>
-    `;
+  if (statusesState.loading && !statusesState.myStories.length && !statusesState.groups.length) {
+    container.innerHTML = `<div class="deck-loader"><div class="deck-loader-spinner"></div></div>`;
     return;
   }
 
+  const query = els.search?.value?.trim().toLowerCase() || "";
+  const myStories = Array.isArray(statusesState.myStories) ? statusesState.myStories : [];
+  const filteredGroups = (Array.isArray(statusesState.groups) ? statusesState.groups : []).filter(
+    (group) => {
+      if (!query) return true;
+      if (String(group.username || "").toLowerCase().includes(query)) return true;
+      return (group.stories || []).some((s) =>
+        String(s.text || "").toLowerCase().includes(query),
+      );
+    },
+  );
+
   container.innerHTML = "";
-  filtered.forEach((item) => {
-    const row = document.createElement("div");
-    row.className = "status-item";
-    const initial = esc((item.author || "M").charAt(0).toUpperCase());
-    const avatarStyle = item.avatar
-      ? `background-image:url('${esc(item.avatar)}')`
-      : "";
-    row.innerHTML = `
-      <div class="status-avatar" style="${avatarStyle}" title="${item.canOpenProfile ? `View ${esc(item.author)}'s profile` : ""}">${item.avatar ? "" : initial}</div>
-      <div class="status-info">
-        <div class="status-top-row">
-          <div class="status-name">${esc(item.title || item.author || "Campus Update")}</div>
-          <span class="status-badge">${esc(item.tag || "Update")}</span>
-        </div>
-        ${item.body ? `<div class="status-body">${esc(item.body)}</div>` : ""}
-        <div class="status-time">${esc(item.author || "MMUN")}${item.timeLabel ? ` • ${esc(item.timeLabel)}` : ""}</div>
+
+  // Own status dock
+  const myDisplayName = statusesState.currentUser || currentUser || "You";
+  const myInitial = esc(myDisplayName.charAt(0).toUpperCase());
+  const latestMine = myStories.length ? myStories[myStories.length - 1] : null;
+  const matchedMe = contacts.find(
+    (c) => String(c.username || "").toLowerCase() === myDisplayName.toLowerCase(),
+  );
+  const myAvatar = getSafeAvatarUrl(latestMine?.authorAvatar || matchedMe?.profileLink);
+
+  const myDock = document.createElement("div");
+  myDock.className = "my-status-dock";
+  const mySnippet = latestMine
+    ? `${myStories.length > 1 ? `${myStories.length} drops • ` : ""}${latestMine.text || (latestMine.mediaUrl ? "Photo drop" : "Active 24h status")}`
+    : "Tap to share a 24h vibe, snap, or update";
+
+  myDock.innerHTML = `
+    <div class="status-ring-wrap ${latestMine ? "has-unviewed" : ""}">
+      <div class="status-ring-avatar" style="${myAvatar ? `background-image:url('${esc(myAvatar)}')` : ""}">
+        ${myAvatar ? "" : myInitial}
       </div>
-      ${item.image ? `<img class="status-thumb" src="${esc(item.image)}" alt="Update preview" />` : ""}
-    `;
-    if (item.canOpenProfile) {
-      row.querySelector(".status-avatar")?.addEventListener("click", (e) => {
-        e.stopPropagation();
-        openUserProfile(item.author);
-      });
+      <span class="status-plus-pip" title="Add another status">+</span>
+    </div>
+    <div class="status-peer-info">
+      <div class="status-peer-top">
+        <span class="status-author-tag">My Status</span>
+        <span class="status-time-stamp">${latestMine ? esc(formatRelativeStamp(latestMine.createdAt) || "Active") : "Create"}</span>
+      </div>
+      <div class="status-snippet">${esc(mySnippet)}</div>
+    </div>
+    ${
+      latestMine?.mediaUrl
+        ? `<img class="status-story-thumb" src="${esc(latestMine.mediaUrl)}" alt="My status preview" />`
+        : latestMine
+          ? `<div class="status-mood-badge ${getMoodClass(latestMine.bgTheme)}">Aa</div>`
+          : `<span class="material-symbols-outlined" style="color:rgb(14,193,217);">auto_awesome</span>`
     }
-    row.addEventListener("click", () => {
-      if (item.targetUrl) {
-        window.location.href = item.targetUrl;
+  `;
+
+  myDock.querySelector(".status-plus-pip")?.addEventListener("click", (e) => {
+    e.stopPropagation();
+    openStatusComposer();
+  });
+
+  myDock.addEventListener("click", () => {
+    if (!myStories.length) {
+      openStatusComposer();
+      return;
+    }
+    openStatusViewer(
+      [
+        {
+          username: myDisplayName,
+          avatar: myAvatar || "/mediafiles/defaultProfile.png",
+          isMine: true,
+          hasUnviewed: false,
+          stories: myStories,
+        },
+      ],
+      0,
+      0,
+    );
+  });
+
+  container.appendChild(myDock);
+
+  if (!filteredGroups.length) {
+    const empty = document.createElement("div");
+    empty.className = "deck-empty-card";
+    empty.innerHTML = `
+      <span class="material-symbols-outlined">update</span>
+      <h3>${query ? "No matching statuses" : "No peer statuses yet"}</h3>
+      <p>${
+        query
+          ? `Nothing matches "${esc(query)}" in active 24h updates.`
+          : "Statuses posted by campus contacts and peers disappear automatically after 24 hours."
+      }</p>
+    `;
+    container.appendChild(empty);
+    return;
+  }
+
+  const label = document.createElement("div");
+  label.className = "status-section-label";
+  const unviewedTotal = filteredGroups.filter((g) => g.hasUnviewed).length;
+  label.textContent =
+    unviewedTotal > 0
+      ? `Fresh Drops (${unviewedTotal} new)`
+      : `Campus Drops (${filteredGroups.length})`;
+  container.appendChild(label);
+
+  filteredGroups.forEach((group, idx) => {
+    const stories = Array.isArray(group.stories) ? group.stories : [];
+    const latest = stories[stories.length - 1];
+    if (!latest) return;
+
+    const card = document.createElement("div");
+    card.className = "status-peer-card";
+    const avatar = getSafeAvatarUrl(group.avatar || latest.authorAvatar);
+    const initial = esc((group.username || "?").charAt(0).toUpperCase());
+    const storyPreview = latest.text || (latest.mediaUrl ? "📷 Photo snap" : "Active update");
+    const snippetLine = stories.length > 1 ? `${stories.length} updates • ${storyPreview}` : storyPreview;
+
+    card.innerHTML = `
+      <div class="status-ring-wrap ${group.hasUnviewed ? "has-unviewed" : "has-viewed"}">
+        <div class="status-ring-avatar" style="${avatar ? `background-image:url('${esc(avatar)}')` : ""}">
+          ${avatar ? "" : initial}
+        </div>
+      </div>
+      <div class="status-peer-info">
+        <div class="status-peer-top">
+          <span class="status-author-tag">${esc(group.username || "Peer")}</span>
+          <span class="status-time-stamp">${esc(formatRelativeStamp(latest.createdAt) || "Just now")}</span>
+        </div>
+        <div class="status-snippet">${esc(snippetLine)}</div>
+      </div>
+      ${
+        latest.mediaUrl
+          ? `<img class="status-story-thumb" src="${esc(latest.mediaUrl)}" alt="${esc(group.username)}'s status" />`
+          : `<div class="status-mood-badge ${getMoodClass(latest.bgTheme)}">Aa</div>`
       }
+    `;
+
+    card.addEventListener("click", () => {
+      openStatusViewer(filteredGroups, idx);
     });
-    container.appendChild(row);
+
+    container.appendChild(card);
   });
 }
 
 async function loadUpdates() {
   if (!els.updatesList) return;
-  if (!updatesCache.length) {
-    els.updatesList.innerHTML = `
-      <div class="tab-empty-state">
-        <span class="material-symbols-outlined">hourglass_top</span>
-        <p>Loading updates...</p>
-      </div>
-    `;
+  statusesState.loading = true;
+  if (!statusesState.myStories.length && !statusesState.groups.length) {
+    renderUpdatesList();
   }
   try {
-    const [nouncesRes, noticsRes] = await Promise.allSettled([
-      fetch("/api/nounces?limit=25", { credentials: "include" }),
-      fetch("/api/notics?limit=25", { credentials: "include" }),
-    ]);
-
-    const items = [];
-    if (nouncesRes.status === "fulfilled" && nouncesRes.value.ok) {
-      const json = await nouncesRes.value.json().catch(() => ({}));
-      (json.items || []).forEach((n) => {
-        const author = String(n.authorUsername || "").trim();
-        items.push({
-          source: "nounces",
-          id: `nounce-${n.id}`,
-          author: author || "Announcer",
-          canOpenProfile: Boolean(author),
-          avatar: n.authorAvatar || "",
-          title: n.title || "Nounce",
-          body: n.body || "",
-          tag: n.categoryTag || n.type || "Nounce",
-          timeMs: n.createdAt || 0,
-          timeLabel: n.createdLabel || formatRelativeStamp(n.createdAt),
-          image: n.image || "",
-          targetUrl: "/notics",
-        });
-      });
-    }
-
-    if (noticsRes.status === "fulfilled" && noticsRes.value.ok) {
-      const json = await noticsRes.value.json().catch(() => ({}));
-      (json.items || json.notics || []).forEach((n) => {
-        const ts = n.createdAt ? new Date(n.createdAt).getTime() : 0;
-        const actor = String(n.actor || n.username || "").trim();
-        items.push({
-          source: "notics",
-          id: `notic-${n.id || n._id}`,
-          author: actor || "MMUN",
-          canOpenProfile: Boolean(actor && actor.toLowerCase() !== "mmun"),
-          avatar: n.avatar || "",
-          title: n.headline || n.title || "Notic",
-          body: n.body || n.description || "",
-          tag: n.catchyTag || n.kindLabel || "Notic",
-          timeMs: ts,
-          timeLabel: n.timeLabel || formatRelativeStamp(n.createdAt),
-          image: n.mediaImage || n.image || "",
-          targetUrl: n.targetUrl || "/notics",
-        });
-      });
-    }
-
-    items.sort((a, b) => (b.timeMs || 0) - (a.timeMs || 0));
-    updatesCache = items;
-    renderUpdatesList();
+    const res = await fetch("/api/statuses", { credentials: "include" });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json().catch(() => ({}));
+    if (data.currentUser) statusesState.currentUser = data.currentUser;
+    statusesState.myStories = Array.isArray(data.myStories) ? data.myStories : [];
+    statusesState.groups = Array.isArray(data.groups) ? data.groups : [];
   } catch (err) {
-    console.error("Failed to load updates:", err);
+    console.error("Failed to load statuses:", err);
+  } finally {
+    statusesState.loading = false;
     renderUpdatesList();
   }
 }
@@ -2002,7 +2421,7 @@ function showLoader(show = true) {
 function buildGroupIconHtml(group) {
   const icon = String(group.icon || "").trim();
   const isImage = /^https?:\/\//i.test(icon) || icon.startsWith("/");
-  return `<div class="group-icon" style="${isImage ? `background-image:url('${esc(icon)}');` : ""}">${isImage ? "" : icon || '<span class="material-symbols-outlined">group</span>'}</div>`;
+  return `<div class="conf-room-emblem" style="${isImage ? `background-image:url('${esc(icon)}');` : ""}">${isImage ? "" : esc(icon) || '<span class="material-symbols-outlined">groups</span>'}</div>`;
 }
 
 async function loadMyGroups() {
@@ -2011,9 +2430,14 @@ async function loadMyGroups() {
   try {
     const res = await fetch("/api/groups/my-groups", { credentials: "include" });
     const myGroups = res.ok ? await res.json().catch(() => []) : [];
+    const safeList = Array.isArray(myGroups) ? myGroups : [];
+
+    if (els.conferenceCountTag) {
+      els.conferenceCountTag.textContent = String(safeList.length);
+    }
 
     const query = els.search?.value?.trim().toLowerCase() || "";
-    const filteredMy = (Array.isArray(myGroups) ? myGroups : []).filter(
+    const filteredMy = safeList.filter(
       (g) =>
         !query ||
         [g.name, g.description, g.admin].some((v) =>
@@ -2024,14 +2448,18 @@ async function loadMyGroups() {
     els.groupsList.innerHTML = "";
     if (!filteredMy.length) {
       const empty = document.createElement("div");
-      empty.className = "tab-empty-state";
+      empty.className = "deck-empty-card";
       empty.innerHTML = `
         <span class="material-symbols-outlined">groups</span>
-        <h3>No Conference groups yet</h3>
-        <p>Create a group with the + button to chat with classmates, clubs, or study teams.</p>
-        <button type="button" class="tab-primary-btn" id="empty-create-group-btn">
+        <h3>${query ? "No matching groups" : "No Groups yet"}</h3>
+        <p>${
+          query
+            ? `No group matched "${esc(query)}".`
+            : "Create a group to collaborate with classmates, clubs, or study squads."
+        }</p>
+        <button type="button" class="chats-deck-cta-btn" id="empty-create-group-btn">
           <span class="material-symbols-outlined">group_add</span>
-          <span>Create Group</span>
+          <span>New Group</span>
         </button>
       `;
       empty.querySelector("#empty-create-group-btn")?.addEventListener("click", () => {
@@ -2042,27 +2470,34 @@ async function loadMyGroups() {
     } else {
       filteredMy.forEach((group) => {
         const item = document.createElement("div");
-        item.className = "group-item";
+        item.className = "conf-room-card";
         const memberCount = group.membersCount || group.members?.length || 1;
-        const subtitle = group.description
-          ? `${group.description} • ${memberCount} member${memberCount === 1 ? "" : "s"}`
-          : `${memberCount} member${memberCount === 1 ? "" : "s"}${group.admin && group.admin !== "Unknown" ? ` • Admin: ${group.admin}` : ""}`;
+        const memberLabel = `${memberCount} member${memberCount === 1 ? "" : "s"}`;
+        const adminLabel =
+          group.admin && group.admin !== "Unknown" ? `Admin: ${group.admin}` : "Group Chat";
         item.innerHTML = `
           ${buildGroupIconHtml(group)}
-          <div class="group-info">
-            <div class="group-name">${esc(group.name || "Unnamed")}</div>
-            <div class="group-desc">${esc(subtitle)}</div>
+          <div class="conf-room-info">
+            <div class="conf-room-title">${esc(group.name || "Unnamed Group")}</div>
+            ${group.description ? `<div class="conf-room-sub">${esc(group.description)}</div>` : ""}
+            <div class="conf-room-meta">
+              <span>${esc(memberLabel)}</span>
+              <span>•</span>
+              <span>${esc(adminLabel)}</span>
+            </div>
           </div>
-          <button type="button" class="group-copy-invite-btn" title="Copy invite link" aria-label="Copy invite link">
-            <span class="material-symbols-outlined">link</span>
-          </button>
-          <span class="material-symbols-outlined" style="color:rgb(12,198,222);">chevron_right</span>
+          <div class="conf-room-actions">
+            <button type="button" class="conf-invite-btn" title="Copy invite link" aria-label="Copy invite link">
+              <span class="material-symbols-outlined">link</span>
+            </button>
+            <span class="material-symbols-outlined" style="color:rgb(14,193,217);">chevron_right</span>
+          </div>
         `;
-        const copyBtn = item.querySelector(".group-copy-invite-btn");
+        const copyBtn = item.querySelector(".conf-invite-btn");
         copyBtn?.addEventListener("click", async (e) => {
           e.stopPropagation();
           if (!group._id) return;
-          const inviteUrl = `${window.location.origin}/groups/join/${encodeURIComponent(group._id)}/${encodeURIComponent(group.name || "conference")}`;
+          const inviteUrl = `${window.location.origin}/groups/join/${encodeURIComponent(group._id)}/${encodeURIComponent(group.name || "group")}`;
           const iconEl = copyBtn.querySelector(".material-symbols-outlined");
           try {
             if (navigator.clipboard?.writeText) {
@@ -2107,7 +2542,7 @@ function updateMissedCallsBadge(calls) {
     } else if (total > 0) {
       els.callsSummaryText.textContent = `${total} recent call${total === 1 ? "" : "s"}`;
     } else {
-      els.callsSummaryText.textContent = "Recent voice & video calls";
+      els.callsSummaryText.textContent = "Voice & video history";
     }
   }
 }
@@ -2121,6 +2556,9 @@ function renderCallHistoryList() {
     if (callsFilter === "missed" && !call.isMissed && !(call.status === "declined" && !call.isOutgoing)) {
       return false;
     }
+    if (callsFilter === "video" && call.type !== "video") {
+      return false;
+    }
     if (query && !String(call.user || "").toLowerCase().includes(query)) {
       return false;
     }
@@ -2128,11 +2566,26 @@ function renderCallHistoryList() {
   });
 
   if (!filtered.length) {
+    const emptyIcon =
+      callsFilter === "missed" ? "call_missed" : callsFilter === "video" ? "videocam" : "call";
+    const emptyTitle =
+      callsFilter === "missed"
+        ? "No missed calls"
+        : callsFilter === "video"
+          ? "No video calls"
+          : "No recent calls";
+    const emptyBody =
+      callsFilter === "missed"
+        ? "Missed incoming calls will show up here."
+        : callsFilter === "video"
+          ? "Your campus video calls will appear here."
+          : "Your voice and video call history will appear here.";
+
     placeholder.innerHTML = `
-      <div class="tab-empty-state">
-        <span class="material-symbols-outlined">${callsFilter === "missed" ? "call_missed" : "call"}</span>
-        <h3>${callsFilter === "missed" ? "No missed calls" : "No recent calls"}</h3>
-        <p>${callsFilter === "missed" ? "Missed incoming calls will show up here." : "Your voice and video call history will appear here."}</p>
+      <div class="deck-empty-card">
+        <span class="material-symbols-outlined">${emptyIcon}</span>
+        <h3>${emptyTitle}</h3>
+        <p>${emptyBody}</p>
       </div>
     `;
     return;
@@ -2143,7 +2596,7 @@ function renderCallHistoryList() {
   filtered.forEach((call) => {
     const isDeclined = call.status === "declined";
     const callItem = document.createElement("div");
-    callItem.className = `call-item ${call.isMissed ? "missed" : isDeclined ? "declined" : ""}`;
+    callItem.className = `call-log-card ${call.isMissed ? "is-missed" : isDeclined ? "is-declined" : ""}`;
 
     let timeString = formatRelativeStamp(call.timestamp) || "Recent";
     let statusLabel = call.isOutgoing ? "Outgoing" : "Incoming";
@@ -2164,23 +2617,23 @@ function renderCallHistoryList() {
     const matchedContact = contacts.find(
       (c) => String(c.username || "").toLowerCase() === String(call.user || "").toLowerCase(),
     );
-    const avatarUrl = call.avatar || matchedContact?.profileLink || "";
+    const avatarUrl = getSafeAvatarUrl(call.avatar || matchedContact?.profileLink);
     const initial = esc((call.user || "?").charAt(0).toUpperCase());
 
     callItem.innerHTML = `
-      <div class="call-avatar" style="${avatarUrl ? `background-image:url('${esc(avatarUrl)}');` : ""}">${avatarUrl ? "" : initial}</div>
-      <div class="call-info">
-        <div class="call-name">${esc(call.user || "Unknown")} ${call.type === "video" ? "(Video)" : ""}</div>
-        <div class="call-meta-row">
-          <span class="material-symbols-outlined call-dir-icon">${dirIcon}</span>
+      <div class="call-log-avatar" style="${avatarUrl ? `background-image:url('${esc(avatarUrl)}');` : ""}">${avatarUrl ? "" : initial}</div>
+      <div class="call-log-info">
+        <div class="call-log-name">${esc(call.user || "Unknown")}${call.type === "video" ? " • Video" : ""}</div>
+        <div class="call-log-meta">
+          <span class="material-symbols-outlined call-log-dir-icon">${dirIcon}</span>
           <span>${statusLabel} • ${esc(timeString)}</span>
         </div>
       </div>
-      <div class="call-actions-wrap">
-        <button type="button" class="call-quick-btn" data-call-mode="audio" title="Voice call">
+      <div class="call-log-actions">
+        <button type="button" class="call-log-btn" data-call-mode="audio" title="Voice call" aria-label="Voice call">
           <span class="material-symbols-outlined">call</span>
         </button>
-        <button type="button" class="call-quick-btn" data-call-mode="video" title="Video call">
+        <button type="button" class="call-log-btn" data-call-mode="video" title="Video call" aria-label="Video call">
           <span class="material-symbols-outlined">videocam</span>
         </button>
       </div>
@@ -2196,7 +2649,7 @@ function renderCallHistoryList() {
       openChat(contactPayload);
     });
 
-    callItem.querySelectorAll(".call-quick-btn").forEach((btn) => {
+    callItem.querySelectorAll(".call-log-btn").forEach((btn) => {
       btn.addEventListener("click", async (e) => {
         e.stopPropagation();
         const mode = btn.dataset.callMode === "video" ? "video" : "audio";
@@ -2267,7 +2720,7 @@ async function createNewGroup() {
     console.error(err);
   } finally {
     els.submitBtn.disabled = false;
-    els.submitBtn.textContent = "Create";
+    els.submitBtn.textContent = "Create Group";
   }
 }
 
@@ -2694,7 +3147,24 @@ els.msgOptConfirmYesBtn?.addEventListener("click", async () => {
   }
 });
 document.addEventListener("keydown", (e) => {
+  if (els.statusViewerModal && !els.statusViewerModal.classList.contains("hidden")) {
+    if (e.key === "Escape") {
+      closeStatusViewer();
+      return;
+    }
+    if (e.key === "ArrowRight") {
+      stepStatusViewer(1);
+      return;
+    }
+    if (e.key === "ArrowLeft") {
+      stepStatusViewer(-1);
+      return;
+    }
+  }
   if (e.key === "Escape") {
+    if (els.modal && !els.modal.classList.contains("hidden")) {
+      els.modal.classList.add("hidden");
+    }
     if (els.msgOptionsModal && !els.msgOptionsModal.classList.contains("hidden")) {
       closeMessageOptionsMenu();
     }
@@ -2790,15 +3260,6 @@ document.addEventListener("DOMContentLoaded", () => {
     });
   });
 
-  document.querySelectorAll("[data-updates-filter]").forEach((pill) => {
-    pill.addEventListener("click", () => {
-      document.querySelectorAll("[data-updates-filter]").forEach((p) => p.classList.remove("active"));
-      pill.classList.add("active");
-      updatesFilter = pill.dataset.updatesFilter || "all";
-      renderUpdatesList();
-    });
-  });
-
   document.querySelectorAll("[data-calls-filter]").forEach((pill) => {
     pill.addEventListener("click", () => {
       document.querySelectorAll("[data-calls-filter]").forEach((p) => p.classList.remove("active"));
@@ -2809,6 +3270,67 @@ document.addEventListener("DOMContentLoaded", () => {
   });
 
   els.refreshUpdatesBtn?.addEventListener("click", loadUpdates);
+  els.toggleStatusComposerBtn?.addEventListener("click", toggleStatusComposer);
+  els.statusThemeSwatches?.querySelectorAll("[data-bg-theme]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      setStatusComposerTheme(btn.dataset.bgTheme);
+    });
+  });
+  els.statusMediaInput?.addEventListener("change", (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    statusesState.selectedFile = file;
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (els.statusMediaPreviewImg) els.statusMediaPreviewImg.src = reader.result;
+      els.statusMediaPreviewWrap?.classList.remove("hidden");
+    };
+    reader.readAsDataURL(file);
+  });
+  els.statusMediaClearBtn?.addEventListener("click", () => {
+    statusesState.selectedFile = null;
+    if (els.statusMediaInput) els.statusMediaInput.value = "";
+    if (els.statusMediaPreviewImg) els.statusMediaPreviewImg.src = "";
+    els.statusMediaPreviewWrap?.classList.add("hidden");
+  });
+  els.statusPostSubmitBtn?.addEventListener("click", submitNewStatus);
+
+  els.statusViewerCloseBtn?.addEventListener("click", closeStatusViewer);
+  els.statusViewerModal?.addEventListener("click", (e) => {
+    if (e.target === els.statusViewerModal) closeStatusViewer();
+  });
+  els.statusViewerPrevZone?.addEventListener("click", () => stepStatusViewer(-1));
+  els.statusViewerNextZone?.addEventListener("click", () => stepStatusViewer(1));
+  els.statusViewerDeleteBtn?.addEventListener("click", deleteActiveViewedStatus);
+  els.statusViewerAuthor?.addEventListener("click", () => {
+    const group = statusesState.viewerGroups[statusesState.viewerGroupIdx];
+    if (group?.username) openUserProfile(group.username);
+  });
+  els.statusViewerReplyBtn?.addEventListener("click", () => {
+    const group = statusesState.viewerGroups[statusesState.viewerGroupIdx];
+    if (!group?.username) return;
+    const matched = contacts.find(
+      (c) => String(c.username || "").toLowerCase() === String(group.username).toLowerCase(),
+    );
+    closeStatusViewer();
+    openChat(
+      matched || {
+        username: group.username,
+        profileLink: group.avatar || "",
+        slogan: group.slogan || "",
+      },
+    );
+  });
+
+  els.refreshGroupsBtn?.addEventListener("click", loadMyGroups);
+  els.openCreateGroupBtn?.addEventListener("click", () => {
+    els.modal?.classList.remove("hidden");
+    els.nameInput?.focus();
+  });
+  els.createGroupCloseX?.addEventListener("click", () =>
+    els.modal?.classList.add("hidden"),
+  );
+
   els.refreshCallsBtn?.addEventListener("click", loadCallHistory);
 
   els.fab?.addEventListener("click", () => {
@@ -2844,6 +3366,22 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   handleDeepLinkCall();
+
+  try {
+    const urlParams = new URLSearchParams(window.location.search);
+    const requestedTab = urlParams.get("tab");
+    const hasCallIntent = urlParams.get("room") || urlParams.get("action") || urlParams.get("user") || urlParams.get("callStatus");
+    if (!hasCallIntent && requestedTab && ["chats", "updates", "communities", "calls"].includes(requestedTab)) {
+      const targetTabBtn = document.querySelector(`.nav-item[data-tab="${requestedTab}"]`);
+      if (targetTabBtn) {
+        targetTabBtn.click();
+      }
+      window.history.replaceState({}, "", "/chats");
+    }
+  } catch {
+    // ignore invalid query strings
+  }
+
   loadCallHistory();
 });
 

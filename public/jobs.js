@@ -282,7 +282,8 @@
 
   function _getCurrentUser() {
     const el = document.querySelector("#HEADER-USERNAME h3");
-    return (el?.textContent || "Comrade").trim() || "Comrade";
+    const rootEl = document.querySelector("[data-current-user]");
+    return (el?.textContent || rootEl?.dataset?.currentUser || "Comrade").trim() || "Comrade";
   }
 
   function _keys() {

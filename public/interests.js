@@ -15,7 +15,11 @@ try {
 } catch (_) {
   mainUser = null;
 }
-const userName = document.querySelector("#HEADER-USERNAME>h3")?.textContent || "";
+const userName = (
+  document.querySelector("#HEADER-USERNAME>h3")?.textContent ||
+  document.querySelector("[data-current-user]")?.dataset?.currentUser ||
+  ""
+).trim();
 let page = typeof io === "function" ? io() : null;
 
 sentBtn.addEventListener("click", () => {

@@ -19,7 +19,7 @@
   <link rel="stylesheet" href="/jobs.css" />
 </head>
 <body>
-  <div id="JOBS-PAGE" class="jobs-shell">
+  <div id="JOBS-PAGE" class="jobs-shell" data-current-user="<%= user.username %>">
     <!-- TOP HEADER -->
     <header id="HEADER">
       <div id="HEADER-TOP-DIV">
@@ -32,53 +32,67 @@
           <button
             type="button"
             class="HEADER-BTNS"
+            data-nav-page="home"
             aria-label="Home"
             title="Home"
-            onclick="if(typeof setAndroidHeaderColor==='function')setAndroidHeaderColor('#1B5A1B'); window.location.href='/home'"
+            onclick="return window.mmunNavGo ? window.mmunNavGo(this, '/home', '#1B5A1B') : (setAndroidHeaderColor('#1B5A1B'), window.location.href='/home')"
           >
             <img class="imgSvg" src="/Assets/home_24GREEN.svg" alt="Home" />
           </button>
           <button
             type="button"
             class="HEADER-BTNS"
-            aria-label="Notics"
-            title="Notics &amp; Arenas"
-            onclick="if(typeof setAndroidHeaderColor==='function')setAndroidHeaderColor('#5B2A90'); window.location.href='/notics'"
-          >
-            <img class="imgSvg" src="/Assets/notifications_24dp_75FB4C_FILL0_wght400_GRAD0_opsz24.svg" alt="Notics" />
-          </button>
-          <button
-            type="button"
-            class="HEADER-BTNS"
+            data-nav-page="chats"
             aria-label="Chats"
             title="Chats"
-            onclick="if(typeof setAndroidHeaderColor==='function')setAndroidHeaderColor('#651E5E'); window.location.href='/chats'"
+            onclick="return window.mmunNavGo ? window.mmunNavGo(this, '/chats', '#651E5E') : (setAndroidHeaderColor('#651E5E'), window.location.href='/chats')"
           >
             <img class="imgSvg" src="/Assets/chat_24dpGREEN.svg" alt="Chats" />
           </button>
           <button
             type="button"
             class="HEADER-BTNS"
+            data-nav-page="interests"
             aria-label="Interests"
             title="Interests"
-            onclick="if(typeof setAndroidHeaderColor==='function')setAndroidHeaderColor('#7D1404'); window.location.href='/interests'"
+            onclick="return window.mmunNavGo ? window.mmunNavGo(this, '/interests', '#7D1404') : (setAndroidHeaderColor('#7D1404'), window.location.href='/interests')"
           >
             <img class="imgSvg" src="/Assets/heart_smile_24dp_75FB4C_FILL0_wght400_GRAD0_opsz24.svg" alt="Interests" />
           </button>
           <button
             type="button"
             class="HEADER-BTNS"
+            data-nav-page="notics"
+            aria-label="Notics"
+            title="Notics &amp; Arenas"
+            onclick="return window.mmunNavGo ? window.mmunNavGo(this, '/notics', '#5B2A90') : (setAndroidHeaderColor('#5B2A90'), window.location.href='/notics')"
+          >
+            <img class="imgSvg" src="/Assets/notifications_24dp_75FB4C_FILL0_wght400_GRAD0_opsz24.svg" alt="Notics" />
+          </button>
+          <button
+            type="button"
+            class="HEADER-BTNS"
+            data-nav-page="jobs"
+            aria-label="Jobs"
+            title="Jobs &amp; MABS"
+            onclick="return window.mmunNavGo ? window.mmunNavGo(this, '/jobs', '#6B3A9B') : (setAndroidHeaderColor('#6B3A9B'), window.location.href='/jobs')"
+          >
+            <img class="imgSvg" src="/Assets/business_center_24dp_75FB4C_FILL0_wght400_GRAD0_opsz24.svg" alt="Jobs" />
+          </button>
+          <button
+            type="button"
+            class="HEADER-BTNS"
+            data-nav-page="tmt"
             aria-label="Take Me To"
             title="Take Me To"
-            onclick="if(typeof setAndroidHeaderColor==='function')setAndroidHeaderColor('#FF5722'); window.location.href='/tmt'"
+            onclick="return window.mmunNavGo ? window.mmunNavGo(this, '/tmt', '#FF5722') : (setAndroidHeaderColor('#FF5722'), window.location.href='/tmt')"
           >
             <img class="imgSvg" src="/Assets/emoji_people_24dp_75FB4C_FILL0_wght400_GRAD0_opsz24.svg" alt="Take Me To" />
           </button>
         </div>
 
         <div id="USER-DETAILS" onclick="window.location.href='/userProfile'" style="cursor:pointer;">
-          <div id="HEADER-USERNAME"><h3><%= user.username %></h3></div>
-          <a href="/userProfile" aria-label="Your profile" onclick="event.stopPropagation();">
+          <a href="/userProfile" aria-label="<%= user.username %> profile" onclick="event.stopPropagation();">
             <div
               id="HEADER-PROFILEPIC"
               <% if (user.profileLink) { %>

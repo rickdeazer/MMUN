@@ -326,9 +326,24 @@ noticsSchema.index(
   },
 );
 
+const noticPreferenceEntrySchema = new mongoose.Schema(
+  {
+    key: { type: String, required: true, trim: true },
+    label: { type: String, default: "", trim: true },
+    scope: { type: String, enum: ["app", "device", "both"], default: "both" },
+    appEnabled: { type: Boolean, default: true },
+    deviceEnabled: { type: Boolean, default: true },
+    enabled: { type: Boolean, default: true },
+    value: { type: mongoose.Schema.Types.Mixed, default: null },
+    updatedAt: { type: Date, default: Date.now },
+  },
+  { _id: false },
+);
+
 const noticPreferenceSchema = new mongoose.Schema(
   {
     username: { type: String, required: true, trim: true, unique: true, index: true },
+    preferences: { type: [noticPreferenceEntrySchema], default: [] },
     master: { type: Boolean, default: true },
     posts: { type: Boolean, default: true },
     messages: { type: Boolean, default: true },
@@ -575,6 +590,17 @@ postCommentSchema.index({ from: 1, time: -1 }, { name: "post_comments_from_time"
 
 let postComments = mongoose.model("postComments", postCommentSchema);
 
+const groupBannedMemberSchema = new mongoose.Schema(
+  {
+    user: { type: mongoose.Schema.Types.ObjectId, ref: "Users", required: true },
+    username: { type: String, required: true, trim: true },
+    reason: { type: String, default: "", trim: true, maxlength: 240 },
+    bannedBy: { type: String, default: "", trim: true },
+    bannedAt: { type: Date, default: Date.now },
+  },
+  { _id: false },
+);
+
 const groupSchema = new mongoose.Schema({
   name: { type: String, required: true, trim: true },
   icon: { type: String, default: "" },
@@ -583,12 +609,50 @@ const groupSchema = new mongoose.Schema({
     ref: "Users",
     required: true,
   },
+  admins: [{ type: mongoose.Schema.Types.ObjectId, ref: "Users" }],
   description: { type: String, default: "" },
-  members: [{ type: mongoose.Schema.Types.ObjectId, ref: "Users" }], // â† match here too
+  members: [{ type: mongoose.Schema.Types.ObjectId, ref: "Users" }],
+  bannedMembers: { type: [groupBannedMemberSchema], default: [] },
+  settings: {
+    onlyAdminsCanMessage: { type: Boolean, default: false },
+    onlyAdminsCanEditInfo: { type: Boolean, default: true },
+    allowMemberInvites: { type: Boolean, default: true },
+  },
+  uiTheme: {
+    mode: {
+      type: String,
+      enum: ["dark", "light"],
+      default: "dark",
+    },
+    preset: { type: String, default: "midnight-aurora" },
+    wallpaper: { type: String, default: "/mediafiles/berries-8577873_1920.jpg" },
+    wallpaperOpacity: { type: Number, default: 0.35, min: 0.05, max: 0.85 },
+    bubbleStyle: {
+      type: String,
+      enum: ["asymmetric", "sleek", "glass"],
+      default: "asymmetric",
+    },
+    accentColor: { type: String, default: "#0cc6de" },
+  },
+  pinnedMessageId: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: "groupMessages",
+    default: null,
+  },
+  pinnedMessagePreview: { type: String, default: "", maxlength: 200 },
+  pinnedMessageBy: { type: String, default: "" },
   createdAt: { type: Date, default: Date.now },
 });
 
 const Group = mongoose.model("Group", groupSchema);
+
+const groupReactionSchema = new mongoose.Schema(
+  {
+    emoji: { type: String, required: true, trim: true, maxlength: 16 },
+    users: { type: [String], default: [] },
+  },
+  { _id: false },
+);
 
 const groupMessageSchema = new mongoose.Schema(
   {
@@ -608,6 +672,10 @@ const groupMessageSchema = new mongoose.Schema(
       type: String,
       required: true,
       trim: true,
+    },
+    senderAvatar: {
+      type: String,
+      default: "",
     },
     text: {
       type: String,
@@ -646,6 +714,30 @@ const groupMessageSchema = new mongoose.Schema(
       type: String,
       trim: true,
       maxlength: 140,
+      default: null,
+    },
+    reactions: {
+      type: [groupReactionSchema],
+      default: [],
+    },
+    edited: {
+      type: Boolean,
+      default: false,
+    },
+    editedAt: {
+      type: Date,
+      default: null,
+    },
+    deletedForEveryone: {
+      type: Boolean,
+      default: false,
+    },
+    readBy: {
+      type: [String],
+      default: [],
+    },
+    systemMeta: {
+      type: mongoose.Schema.Types.Mixed,
       default: null,
     },
   },
@@ -912,6 +1004,30 @@ const tmtPostSchema = new mongoose.Schema(
 tmtPostSchema.index({ mode: 1, cancelled: 1, meetupAt: 1 }, { name: "tmt_active_feed" });
 const TmtPost = mongoose.model("TmtPost", tmtPostSchema);
 
+const userStatusSchema = new mongoose.Schema(
+  {
+    username: { type: String, required: true, trim: true, index: true },
+    authorAvatar: { type: String, default: "/mediafiles/defaultProfile.png" },
+    text: { type: String, default: "", trim: true, maxlength: 500 },
+    mediaUrl: { type: String, default: "" },
+    bgTheme: {
+      type: String,
+      enum: ["midnight-cyan", "plum-crimson", "emerald-depths", "solar-amber", "obsidian-neon"],
+      default: "midnight-cyan",
+    },
+    viewers: { type: [String], default: [] },
+    expiresAt: {
+      type: Date,
+      default: () => new Date(Date.now() + 24 * 60 * 60 * 1000),
+      index: true,
+    },
+  },
+  { timestamps: true, strict: true, strictQuery: true },
+);
+userStatusSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0, name: "user_status_ttl" });
+userStatusSchema.index({ username: 1, createdAt: -1 }, { name: "user_status_author_created" });
+const UserStatus = mongoose.model("UserStatus", userStatusSchema);
+
 export {
   userModel,
   Messages,
@@ -936,5 +1052,6 @@ export {
   Application,
   JobListing,
   MabsListing,
-  TmtPost
+  TmtPost,
+  UserStatus
 };

@@ -34,6 +34,21 @@ export function getNotifierIo() {
   return ioInstance;
 }
 
+const CHANNEL_KEYS = ["posts", "messages", "arenas", "nounces", "notics"];
+
+const PREFERENCE_CATALOG = [
+  { key: "master", label: "Allow Device Push Notifications", scope: "device", defaultApp: true, defaultDevice: true, defaultValue: true },
+  { key: "posts", label: "Posts Alerts", scope: "both", defaultApp: true, defaultDevice: true, defaultValue: true },
+  { key: "messages", label: "Messages Alerts", scope: "both", defaultApp: true, defaultDevice: true, defaultValue: true },
+  { key: "arenas", label: "Arenas Alerts", scope: "both", defaultApp: true, defaultDevice: true, defaultValue: true },
+  { key: "nounces", label: "Nounces Alerts", scope: "both", defaultApp: true, defaultDevice: true, defaultValue: true },
+  { key: "notics", label: "Notics & Disciples", scope: "both", defaultApp: true, defaultDevice: true, defaultValue: true },
+  { key: "style", label: "Device Alert Style", scope: "device", defaultApp: true, defaultDevice: true, defaultValue: "banner-sound" },
+  { key: "preview", label: "Show Preview Text on Device", scope: "device", defaultApp: true, defaultDevice: true, defaultValue: true },
+  { key: "quiet", label: "Quiet Hours (10 PM - 6:30 AM)", scope: "device", defaultApp: false, defaultDevice: false, defaultValue: false },
+  { key: "mutedMilestones", label: "Mute Milestone Alerts", scope: "app", defaultApp: false, defaultDevice: false, defaultValue: false },
+];
+
 const DEFAULT_NOTIC_SETTINGS = {
   master: true,
   posts: true,
@@ -41,6 +56,20 @@ const DEFAULT_NOTIC_SETTINGS = {
   arenas: true,
   nounces: true,
   notics: true,
+  appChannels: {
+    posts: true,
+    messages: true,
+    arenas: true,
+    nounces: true,
+    notics: true,
+  },
+  deviceChannels: {
+    posts: true,
+    messages: true,
+    arenas: true,
+    nounces: true,
+    notics: true,
+  },
   style: "banner-sound",
   preview: true,
   quiet: false,
@@ -165,20 +194,137 @@ export function formatNoticDoc(doc) {
   };
 }
 
-function formatSettingsDoc(doc) {
-  const obj = typeof doc?.toObject === "function" ? doc.toObject() : doc || {};
+function normalizePreferenceState(existingDoc = null, incoming = null) {
+  const docObj = typeof existingDoc?.toObject === "function" ? existingDoc.toObject() : existingDoc || {};
+  const existingArr = Array.isArray(docObj.preferences) ? docObj.preferences : [];
+  const existingMap = new Map(existingArr.filter((e) => e && e.key).map((e) => [String(e.key), e]));
+
+  const incomingObj = incoming && typeof incoming === "object" ? incoming : {};
+  const incomingArr = Array.isArray(incomingObj.preferences) ? incomingObj.preferences : [];
+  const incomingMap = new Map(incomingArr.filter((e) => e && e.key).map((e) => [String(e.key), e]));
+
+  const appChannelInput = incomingObj.appChannels && typeof incomingObj.appChannels === "object" ? incomingObj.appChannels : {};
+  const deviceChannelInput = incomingObj.deviceChannels && typeof incomingObj.deviceChannels === "object" ? incomingObj.deviceChannels : {};
+
+  const now = new Date();
+  const preferences = PREFERENCE_CATALOG.map((def) => {
+    const prev = existingMap.get(def.key);
+    const inc = incomingMap.get(def.key);
+
+    if (def.key === "style") {
+      const candidate =
+        typeof incomingObj.style === "string"
+          ? incomingObj.style.trim()
+          : typeof inc?.value === "string"
+            ? inc.value.trim()
+            : typeof prev?.value === "string"
+              ? prev.value.trim()
+              : typeof docObj.style === "string"
+                ? docObj.style.trim()
+                : def.defaultValue;
+      const styleVal = VALID_STYLES.has(candidate) ? candidate : "banner-sound";
+      const active = styleVal !== "in-app-only";
+      return {
+        key: def.key,
+        label: def.label,
+        scope: def.scope,
+        appEnabled: true,
+        deviceEnabled: active,
+        enabled: active,
+        value: styleVal,
+        updatedAt: inc || typeof incomingObj.style === "string" ? now : prev?.updatedAt || now,
+      };
+    }
+
+    if (CHANNEL_KEYS.includes(def.key)) {
+      const legacyVal = docObj[def.key] !== undefined ? Boolean(docObj[def.key]) : def.defaultDevice;
+      let appEnabled =
+        prev?.appEnabled !== undefined ? Boolean(prev.appEnabled) : def.defaultApp;
+      let deviceEnabled =
+        prev?.deviceEnabled !== undefined
+          ? Boolean(prev.deviceEnabled)
+          : prev?.enabled !== undefined
+            ? Boolean(prev.enabled)
+            : legacyVal;
+
+      if (typeof inc?.appEnabled === "boolean") appEnabled = inc.appEnabled;
+      if (typeof appChannelInput[def.key] === "boolean") appEnabled = appChannelInput[def.key];
+
+      if (typeof inc?.deviceEnabled === "boolean") deviceEnabled = inc.deviceEnabled;
+      else if (typeof inc?.enabled === "boolean") deviceEnabled = inc.enabled;
+      if (typeof deviceChannelInput[def.key] === "boolean") deviceEnabled = deviceChannelInput[def.key];
+      else if (typeof incomingObj[def.key] === "boolean") deviceEnabled = incomingObj[def.key];
+
+      return {
+        key: def.key,
+        label: def.label,
+        scope: def.scope,
+        appEnabled,
+        deviceEnabled,
+        enabled: deviceEnabled,
+        value: deviceEnabled,
+        updatedAt: inc || typeof incomingObj[def.key] === "boolean" || typeof appChannelInput[def.key] === "boolean" || typeof deviceChannelInput[def.key] === "boolean" ? now : prev?.updatedAt || now,
+      };
+    }
+
+    const legacyBool = docObj[def.key] !== undefined ? Boolean(docObj[def.key]) : Boolean(def.defaultValue);
+    let boolVal =
+      prev?.enabled !== undefined
+        ? Boolean(prev.enabled)
+        : prev?.value !== undefined && typeof prev.value === "boolean"
+          ? prev.value
+          : legacyBool;
+
+    if (typeof inc?.deviceEnabled === "boolean" && def.scope === "device") boolVal = inc.deviceEnabled;
+    else if (typeof inc?.appEnabled === "boolean" && def.scope === "app") boolVal = inc.appEnabled;
+    else if (typeof inc?.enabled === "boolean") boolVal = inc.enabled;
+    else if (typeof inc?.value === "boolean") boolVal = inc.value;
+
+    if (typeof incomingObj[def.key] === "boolean") boolVal = incomingObj[def.key];
+
+    return {
+      key: def.key,
+      label: def.label,
+      scope: def.scope,
+      appEnabled: def.scope === "app" ? boolVal : true,
+      deviceEnabled: def.scope === "device" ? boolVal : false,
+      enabled: boolVal,
+      value: boolVal,
+      updatedAt: inc || typeof incomingObj[def.key] === "boolean" ? now : prev?.updatedAt || now,
+    };
+  });
+
+  const byKey = new Map(preferences.map((p) => [p.key, p]));
+  const appChannels = {};
+  const deviceChannels = {};
+  for (const ch of CHANNEL_KEYS) {
+    const entry = byKey.get(ch);
+    appChannels[ch] = entry ? Boolean(entry.appEnabled) : true;
+    deviceChannels[ch] = entry ? Boolean(entry.deviceEnabled) : true;
+  }
+
   return {
-    master: obj.master !== undefined ? Boolean(obj.master) : DEFAULT_NOTIC_SETTINGS.master,
-    posts: obj.posts !== undefined ? Boolean(obj.posts) : DEFAULT_NOTIC_SETTINGS.posts,
-    messages: obj.messages !== undefined ? Boolean(obj.messages) : DEFAULT_NOTIC_SETTINGS.messages,
-    arenas: obj.arenas !== undefined ? Boolean(obj.arenas) : DEFAULT_NOTIC_SETTINGS.arenas,
-    nounces: obj.nounces !== undefined ? Boolean(obj.nounces) : DEFAULT_NOTIC_SETTINGS.nounces,
-    notics: obj.notics !== undefined ? Boolean(obj.notics) : DEFAULT_NOTIC_SETTINGS.notics,
-    style: VALID_STYLES.has(obj.style) ? obj.style : DEFAULT_NOTIC_SETTINGS.style,
-    preview: obj.preview !== undefined ? Boolean(obj.preview) : DEFAULT_NOTIC_SETTINGS.preview,
-    quiet: obj.quiet !== undefined ? Boolean(obj.quiet) : DEFAULT_NOTIC_SETTINGS.quiet,
-    mutedMilestones: Boolean(obj.mutedMilestones),
+    preferences,
+    summary: {
+      master: Boolean(byKey.get("master")?.enabled ?? true),
+      posts: deviceChannels.posts,
+      messages: deviceChannels.messages,
+      arenas: deviceChannels.arenas,
+      nounces: deviceChannels.nounces,
+      notics: deviceChannels.notics,
+      appChannels,
+      deviceChannels,
+      style: String(byKey.get("style")?.value || "banner-sound"),
+      preview: Boolean(byKey.get("preview")?.enabled ?? true),
+      quiet: Boolean(byKey.get("quiet")?.enabled ?? false),
+      mutedMilestones: Boolean(byKey.get("mutedMilestones")?.enabled ?? false),
+      preferences,
+    },
   };
+}
+
+function formatSettingsDoc(doc) {
+  return normalizePreferenceState(doc, null).summary;
 }
 
 /**
@@ -367,7 +513,7 @@ export async function dispatchNotic({
       : Promise.resolve([]),
   ]);
 
-  const prefMap = new Map(prefsDocs.map((p) => [p.username, p]));
+  const prefMap = new Map(prefsDocs.map((p) => [p.username, formatSettingsDoc(p)]));
   const tokenMap = new Map();
   for (const u of usersDocs) {
     const userTokens = getUserPushTokens(u);
@@ -378,7 +524,9 @@ export async function dispatchNotic({
 
   const activeRecipients = cleanRecipients.filter((uname) => {
     const p = prefMap.get(uname);
-    if (isMilestone && p?.mutedMilestones) return false;
+    if (!p) return true;
+    if (isMilestone && p.mutedMilestones) return false;
+    if (p.appChannels && p.appChannels[channel] === false) return false;
     return true;
   });
 
@@ -446,9 +594,9 @@ export async function dispatchNotic({
       const userTokens = tokenMap.get(uname);
       if (!userTokens || !userTokens.length) continue;
 
-      const pref = { ...DEFAULT_NOTIC_SETTINGS, ...(prefMap.get(uname) || {}) };
+      const pref = prefMap.get(uname) || DEFAULT_NOTIC_SETTINGS;
       if (!pref.master) continue;
-      if (pref[channel] === false) continue;
+      if (pref.deviceChannels?.[channel] === false || pref[channel] === false) continue;
       if (pref.style === "in-app-only") continue;
       if (pref.quiet && quietNow && !isHeadsUp) continue;
 
@@ -1395,7 +1543,7 @@ export async function sendPreferenceTestPush(username, requestedSample = null) {
       .lean(),
   ]);
 
-  const s = { ...DEFAULT_NOTIC_SETTINGS, ...(pref || {}) };
+  const s = formatSettingsDoc(pref);
   if (!s.master || s.style === "in-app-only") {
     return {
       sent: false,
@@ -1479,14 +1627,16 @@ export async function listNotics(req, res) {
 
     const username = req.user.username.trim();
     const section = String(req.query?.section || "all").trim().toLowerCase();
-    const limitRaw = Number(req.query?.limit || 60);
+    const limitRaw = Number(req.query?.limit || 80);
     const limit = Number.isFinite(limitRaw)
       ? Math.max(1, Math.min(120, Math.floor(limitRaw)))
-      : 60;
+      : 80;
 
     const query = { recipientUsername: username };
     if (section === "unread") {
       query.unread = true;
+    } else if (section === "read") {
+      query.unread = false;
     } else if (section === "social" || section === "activity") {
       query.group = section;
     }
@@ -1599,6 +1749,40 @@ export async function markAllNoticsRead(req, res) {
   } catch (err) {
     console.error("[noticspagecontroller] markAllNoticsRead error:", err);
     return res.status(500).json({ success: false, error: "Could not mark all read" });
+  }
+}
+
+export async function markViewedNotics(req, res) {
+  try {
+    if (!isDbReady()) {
+      return res.status(503).json({ success: false, error: "Database offline" });
+    }
+    const username = req.user.username.trim();
+    const rawIds = Array.isArray(req.body?.ids) ? req.body.ids : [];
+    const validIds = [...new Set(rawIds.map((v) => String(v || "").trim()).filter(isValidObjectId))].slice(0, 200);
+
+    let modifiedCount = 0;
+    if (validIds.length) {
+      const result = await Notic.updateMany(
+        { _id: { $in: validIds }, recipientUsername: username, unread: true },
+        { $set: { unread: false } },
+      );
+      modifiedCount = result.modifiedCount || 0;
+    }
+
+    const unreadCount = await Notic.countDocuments({
+      recipientUsername: username,
+      unread: true,
+    });
+
+    return res.json({
+      success: true,
+      modifiedCount,
+      unreadCount,
+    });
+  } catch (err) {
+    console.error("[noticspagecontroller] markViewedNotics error:", err);
+    return res.status(500).json({ success: false, error: "Could not mark notifications as viewed" });
   }
 }
 
@@ -1754,9 +1938,13 @@ export async function handleNoticAction(req, res) {
       message = accepted ? `Connected with ${doc.actor}!` : "Request dismissed.";
     } else if (action === "mute-milestone") {
       doc.muted = !doc.muted;
+      const existingPref = await NoticPreference.findOne({ username }).lean();
+      const { preferences, summary } = normalizePreferenceState(existingPref, {
+        mutedMilestones: doc.muted,
+      });
       await NoticPreference.updateOne(
         { username },
-        { $set: { mutedMilestones: doc.muted } },
+        { $set: { preferences, mutedMilestones: summary.mutedMilestones } },
         { upsert: true },
       );
       message = doc.muted ? "Milestone alerts muted." : "Milestone alerts unmuted.";
@@ -1819,32 +2007,26 @@ export async function updateNoticSettings(req, res) {
       return res.status(503).json({ success: false, error: "Database offline" });
     }
     const username = req.user.username.trim();
-    const b = req.body || {};
-    const update = {};
+    const existingDoc = await NoticPreference.findOne({ username }).lean();
+    const { preferences, summary } = normalizePreferenceState(existingDoc, req.body || {});
 
-    for (const key of [
-      "master",
-      "posts",
-      "messages",
-      "arenas",
-      "nounces",
-      "notics",
-      "preview",
-      "quiet",
-      "mutedMilestones",
-    ]) {
-      if (typeof b[key] === "boolean") {
-        update[key] = b[key];
-      }
-    }
-
-    if (typeof b.style === "string" && VALID_STYLES.has(b.style.trim())) {
-      update.style = b.style.trim();
-    }
+    const updateFields = {
+      preferences,
+      master: summary.master,
+      posts: summary.posts,
+      messages: summary.messages,
+      arenas: summary.arenas,
+      nounces: summary.nounces,
+      notics: summary.notics,
+      style: summary.style,
+      preview: summary.preview,
+      quiet: summary.quiet,
+      mutedMilestones: summary.mutedMilestones,
+    };
 
     const doc = await NoticPreference.findOneAndUpdate(
       { username },
-      { $set: update, $setOnInsert: { username } },
+      { $set: updateFields, $setOnInsert: { username } },
       { new: true, upsert: true },
     ).lean();
 

@@ -17,7 +17,7 @@
   <script src="https://cdn.tailwindcss.com"></script>
 </head>
 <body>
-  <div id="NOTICS-PAGE">
+  <div id="NOTICS-PAGE" data-current-user="<%= user.username %>">
     <section id="HEADER">
       <div id="HEADER-TOP-DIV">
         <div id="APP-DETAILS">
@@ -26,26 +26,28 @@
         </div>
 
         <div id="HEADER-BTNS">
-          <button type="button" onclick="setAndroidHeaderColor('#1B5A1B'); window.location.href='/home'" class="HEADER-BTNS" aria-label="Home" title="Home">
+          <button type="button" onclick="return window.mmunNavGo ? window.mmunNavGo(this, '/home', '#1B5A1B') : (setAndroidHeaderColor('#1B5A1B'), window.location.href='/home')" class="HEADER-BTNS" data-nav-page="home" aria-label="Home" title="Home">
             <img class="imgSvg" src="/Assets/home_24GREEN.svg" alt="Home">
           </button>
-          <button type="button" onclick="setAndroidHeaderColor('#6B3A9B'); window.location.href='/jobs'" class="HEADER-BTNS" aria-label="Jobs & MABS" title="Jobs &amp; MABS">
-            <img class="imgSvg" src="/Assets/business_center_24dp_75FB4C_FILL0_wght400_GRAD0_opsz24.svg" alt="Jobs">
-          </button>
-          <button type="button" onclick="setAndroidHeaderColor('#651E5E'); window.location.href='/chats'" class="HEADER-BTNS" aria-label="Chats" title="Chats">
+          <button type="button" onclick="return window.mmunNavGo ? window.mmunNavGo(this, '/chats', '#651E5E') : (setAndroidHeaderColor('#651E5E'), window.location.href='/chats')" class="HEADER-BTNS" data-nav-page="chats" aria-label="Chats" title="Chats">
             <img class="imgSvg" src="/Assets/chat_24dpGREEN.svg" alt="Chats">
           </button>
-          <button type="button" onclick="setAndroidHeaderColor('#7D1404'); window.location.href='/interests'" class="HEADER-BTNS" aria-label="Interests" title="Interests">
+          <button type="button" onclick="return window.mmunNavGo ? window.mmunNavGo(this, '/interests', '#7D1404') : (setAndroidHeaderColor('#7D1404'), window.location.href='/interests')" class="HEADER-BTNS" data-nav-page="interests" aria-label="Interests" title="Interests">
             <img class="imgSvg" src="/Assets/heart_smile_24dp_75FB4C_FILL0_wght400_GRAD0_opsz24.svg" alt="Interests">
           </button>
-          <button type="button" onclick="setAndroidHeaderColor('#FF5722'); window.location.href='/tmt'" class="HEADER-BTNS" aria-label="Take Me To" title="Take Me To">
+          <button type="button" onclick="return window.mmunNavGo ? window.mmunNavGo(this, '/notics', '#5B2A90') : (setAndroidHeaderColor('#5B2A90'), window.location.href='/notics')" class="HEADER-BTNS" data-nav-page="notics" aria-label="Notics" title="Notics &amp; Arenas">
+            <img class="imgSvg" src="/Assets/notifications_24dp_75FB4C_FILL0_wght400_GRAD0_opsz24.svg" alt="Notics">
+          </button>
+          <button type="button" onclick="return window.mmunNavGo ? window.mmunNavGo(this, '/jobs', '#6B3A9B') : (setAndroidHeaderColor('#6B3A9B'), window.location.href='/jobs')" class="HEADER-BTNS" data-nav-page="jobs" aria-label="Jobs & MABS" title="Jobs &amp; MABS">
+            <img class="imgSvg" src="/Assets/business_center_24dp_75FB4C_FILL0_wght400_GRAD0_opsz24.svg" alt="Jobs">
+          </button>
+          <button type="button" onclick="return window.mmunNavGo ? window.mmunNavGo(this, '/tmt', '#FF5722') : (setAndroidHeaderColor('#FF5722'), window.location.href='/tmt')" class="HEADER-BTNS" data-nav-page="tmt" aria-label="Take Me To" title="Take Me To">
             <img class="imgSvg" src="/Assets/emoji_people_24dp_75FB4C_FILL0_wght400_GRAD0_opsz24.svg" alt="Take Me To">
           </button>
         </div>
 
         <div id="USER-DETAILS" onclick="window.location.href='/userProfile'" style="cursor:pointer;">
-          <div id="HEADER-USERNAME"><h3><%= user.username %></h3></div>
-          <a href="/userProfile">
+          <a href="/userProfile" onclick="event.stopPropagation();" aria-label="<%= user.username %> profile">
             <div id="HEADER-PROFILEPIC"
               <% if (user.profileLink) { %>
                 style="background: url('<%= user.profileLink %>'); background-size: cover; background-position: center;"
@@ -205,90 +207,7 @@
               <!-- VIEW 1: Main Feed (Announcements / Saved / Kept) -->
               <div id="nounceFeedView" class="nounce-view is-visible">
                 <div id="nounceFeedBanner" class="nounce-section-banner hidden"></div>
-                <div id="nouncesFeedList" class="nounce-cards-list">
-                  <article class="nounce-card" data-nounce-id="nounce-seed-1">
-                    <header class="nounce-card-head">
-                      <div class="nounce-author-wrap">
-                        <img class="nounce-avatar mmun-profile-link" data-profile-user="DrKamau" src="/mediafiles/darkgirl.jpg" alt="DrKamau">
-                        <div class="nounce-author-info">
-                          <div class="nounce-author-line">
-                            <span class="nounce-author-name mmun-profile-link" data-profile-user="DrKamau">DrKamau</span>
-                          </div>
-                          <div class="nounce-meta-line">
-                            <span class="nounce-type-text">Class</span>
-                            <span> · 35 mins ago</span>
-                          </div>
-                        </div>
-                      </div>
-                      <div class="nounce-head-actions">
-                        <button type="button" class="nounce-details-expand-btn" data-toggle-nounce-details="nounce-seed-1" aria-expanded="false">
-                          <span>Details</span>
-                          <span class="nounce-expand-chevron" aria-hidden="true">▾</span>
-                        </button>
-                        <button type="button" class="nounce-sub-mini-btn" data-toggle-sub="ANN-4077" data-sub-name="DrKamau">Subscribe</button>
-                      </div>
-                    </header>
-                    <div class="nounce-card-split">
-                      <aside class="nounce-fact-rail">
-                        <div class="nounce-fact-item"><span class="nounce-fact-label">DATE</span><span class="nounce-fact-val">Mon, Dec 7</span></div>
-                        <div class="nounce-fact-item"><span class="nounce-fact-label">TIME</span><span class="nounce-fact-val">10:00 AM – 12:00 PM</span></div>
-                        <div class="nounce-fact-item"><span class="nounce-fact-label">VENUE</span><span class="nounce-fact-val">Lecture Hall 3</span></div>
-                      </aside>
-                      <div class="nounce-card-main">
-                        <h4 class="nounce-card-title">COM 312 — Operating Systems Makeup Lecture</h4>
-                        <p class="nounce-card-body">We will cover Deadlock Avoidance, Banker's Algorithm worked examples, and Memory Paging before next week's CAT. Please review slides 4–7 beforehand.</p>
-                        <img class="nounce-card-poster" src="/mediafiles/chalk-4829602_1280.jpg" alt="COM 312 — Operating Systems Makeup Lecture" loading="lazy">
-                      </div>
-                    </div>
-                    <footer class="nounce-card-footer">
-                      <div class="nounce-footer-actions">
-                        <button type="button" class="nounce-action-btn" data-toggle-save="nounce-seed-1">Save</button>
-                        <button type="button" class="nounce-action-btn is-kept" data-toggle-keep="nounce-seed-1">Kept ✓</button>
-                      </div>
-                    </footer>
-                  </article>
-
-                  <article class="nounce-card" data-nounce-id="nounce-seed-2">
-                    <header class="nounce-card-head">
-                      <div class="nounce-author-wrap">
-                        <img class="nounce-avatar mmun-profile-link" data-profile-user="ExamOffice" src="/mediafiles/profileOfagirl.jpg" alt="ExamOffice">
-                        <div class="nounce-author-info">
-                          <div class="nounce-author-line">
-                            <span class="nounce-author-name mmun-profile-link" data-profile-user="ExamOffice">ExamOffice</span>
-                          </div>
-                          <div class="nounce-meta-line">
-                            <span class="nounce-type-text is-cat">CAT Notice</span>
-                            <span> · 2 hrs ago</span>
-                          </div>
-                        </div>
-                      </div>
-                      <div class="nounce-head-actions">
-                        <button type="button" class="nounce-details-expand-btn" data-toggle-nounce-details="nounce-seed-2" aria-expanded="false">
-                          <span>Details</span>
-                          <span class="nounce-expand-chevron" aria-hidden="true">▾</span>
-                        </button>
-                        <button type="button" class="nounce-sub-mini-btn" data-toggle-sub="ANN-5018" data-sub-name="ExamOffice">Subscribe</button>
-                      </div>
-                    </header>
-                    <div class="nounce-card-split">
-                      <aside class="nounce-fact-rail">
-                        <div class="nounce-fact-item"><span class="nounce-fact-label">ASSESSMENT</span><span class="nounce-fact-val">CAT Notice</span></div>
-                        <div class="nounce-fact-item"><span class="nounce-fact-label">DATE</span><span class="nounce-fact-val">Wed, Dec 9</span></div>
-                        <div class="nounce-fact-item"><span class="nounce-fact-label">ROOM</span><span class="nounce-fact-val">Science Complex Hall B</span></div>
-                      </aside>
-                      <div class="nounce-card-main">
-                        <h4 class="nounce-card-title">COM 312 &amp; COM 314 Combined CAT II Seating &amp; Rules</h4>
-                        <p class="nounce-card-body">Bring your physical Student ID, non-programmable calculator, and blue/black pen. Doors seal 10 minutes before start time; bags stay at the front aisle.</p>
-                      </div>
-                    </div>
-                    <footer class="nounce-card-footer">
-                      <div class="nounce-footer-actions">
-                        <button type="button" class="nounce-action-btn is-saved" data-toggle-save="nounce-seed-2">Saved ✓</button>
-                        <button type="button" class="nounce-action-btn" data-toggle-keep="nounce-seed-2">Keep</button>
-                      </div>
-                    </footer>
-                  </article>
-                </div>
+                <div id="nouncesFeedList" class="nounce-cards-list"></div>
               </div>
 
               <!-- VIEW 2: Timetables Section -->
@@ -574,11 +493,14 @@
             <!-- Sub-Sections Navigation Toolbar -->
             <div id="noticsMajor1" class="notics-toolbar" role="toolbar" aria-label="Notics sub-sections">
               <div class="notics-nav-group">
-                <button type="button" id="noticsTabAll" class="notics-nav-btn is-active" data-notics-section="all">
-                  All
-                </button>
-                <button type="button" id="noticsTabUnread" class="notics-nav-btn" data-notics-section="unread">
+                <button type="button" id="noticsTabUnread" class="notics-nav-btn is-active" data-notics-section="unread">
                   Unread <span id="noticsUnreadCount" class="notics-count-tag is-zero">0</span>
+                </button>
+                <button type="button" id="noticsTabRead" class="notics-nav-btn" data-notics-section="read">
+                  Read
+                </button>
+                <button type="button" id="noticsTabSettings" class="notics-nav-btn" data-notics-section="settings">
+                  Settings
                 </button>
               </div>
             </div>
@@ -608,11 +530,11 @@
                 <section id="noticDevicePushCard" class="notics-device-push-card" aria-labelledby="noticDevicePushTitle">
                   <div class="notics-device-push-copy">
                     <div class="notics-device-push-head">
-                      <h4 id="noticDevicePushTitle" class="notics-settings-title">Device &amp; iPhone Lock-Screen Push</h4>
+                      <h4 id="noticDevicePushTitle" class="notics-settings-title">Device &amp; Lock-Screen Push</h4>
                       <span id="noticDevicePushBadge" class="notics-device-badge is-muted">Checking…</span>
                     </div>
                     <p id="noticDevicePushHint" class="notics-settings-sub">
-                      Enable push alerts on this phone or browser so CATs, chats, and arenas arrive even when MMUN is closed.
+                      Enable push alerts on this phone or browser so CATs, TMT drops, chats, and arenas reach your device even when MMUN is closed.
                     </p>
                   </div>
                   <div class="notics-device-push-actions">
@@ -623,71 +545,94 @@
                 </section>
 
                 <div class="notics-settings-grid">
-                  <!-- Master & Channel Toggles -->
+                  <!-- Per-Channel App + Device Controls -->
                   <section class="notics-settings-card" aria-labelledby="noticChannelsTitle">
-                    <h4 id="noticChannelsTitle" class="notics-settings-title">Pop Notification Channels</h4>
-                    <p class="notics-settings-sub">Toggle phone pop alerts independently for each area of MMUN.</p>
+                    <h4 id="noticChannelsTitle" class="notics-settings-title">App &amp; Device Notification Channels</h4>
+                    <p class="notics-settings-sub">Choose what lands inside MMUN Notics vs what gets pushed to your phone or device.</p>
 
                     <label class="notics-setting-row notics-setting-master" for="noticSetMaster">
                       <div class="notics-setting-info">
-                        <strong>Allow Phone Pop Notifications</strong>
+                        <strong>Send Push Notifications to Device</strong>
                         <span>Master switch for lock-screen and top banner pop alerts</span>
                       </div>
                       <input type="checkbox" id="noticSetMaster" class="notics-switch" checked>
                     </label>
 
-                    <label class="notics-setting-row" for="noticSetPosts">
+                    <div class="notics-dual-head" aria-hidden="true">
+                      <span>Channel</span>
+                      <div class="notics-dual-cols">
+                        <span>In-App</span>
+                        <span>Device</span>
+                      </div>
+                    </div>
+
+                    <div class="notics-setting-row notics-dual-row">
                       <div class="notics-setting-info">
                         <strong>Posts</strong>
-                        <span>Likes, comments, replies, and tags on your posts</span>
+                        <span>Likes, comments, replies, and timeline tags</span>
                       </div>
-                      <input type="checkbox" id="noticSetPosts" class="notics-switch" checked>
-                    </label>
+                      <div class="notics-dual-toggles">
+                        <input type="checkbox" id="noticAppPosts" class="notics-switch notics-switch-app" aria-label="Posts in-app notifications" checked>
+                        <input type="checkbox" id="noticSetPosts" class="notics-switch notics-switch-device" aria-label="Posts device push notifications" checked>
+                      </div>
+                    </div>
 
-                    <label class="notics-setting-row" for="noticSetMessages">
+                    <div class="notics-setting-row notics-dual-row">
                       <div class="notics-setting-info">
                         <strong>Messages</strong>
-                        <span>Direct chats, group replies, and unread message pings</span>
+                        <span>Direct chats, group replies, and unread pings</span>
                       </div>
-                      <input type="checkbox" id="noticSetMessages" class="notics-switch" checked>
-                    </label>
+                      <div class="notics-dual-toggles">
+                        <input type="checkbox" id="noticAppMessages" class="notics-switch notics-switch-app" aria-label="Messages in-app notifications" checked>
+                        <input type="checkbox" id="noticSetMessages" class="notics-switch notics-switch-device" aria-label="Messages device push notifications" checked>
+                      </div>
+                    </div>
 
-                    <label class="notics-setting-row" for="noticSetArenas">
+                    <div class="notics-setting-row notics-dual-row">
                       <div class="notics-setting-info">
                         <strong>Arenas</strong>
-                        <span>New campus bashes, invites, and countdown reminders</span>
+                        <span>New campus events, attendee alerts, and likes</span>
                       </div>
-                      <input type="checkbox" id="noticSetArenas" class="notics-switch" checked>
-                    </label>
+                      <div class="notics-dual-toggles">
+                        <input type="checkbox" id="noticAppArenas" class="notics-switch notics-switch-app" aria-label="Arenas in-app notifications" checked>
+                        <input type="checkbox" id="noticSetArenas" class="notics-switch notics-switch-device" aria-label="Arenas device push notifications" checked>
+                      </div>
+                    </div>
 
-                    <label class="notics-setting-row" for="noticSetNounces">
+                    <div class="notics-setting-row notics-dual-row">
                       <div class="notics-setting-info">
                         <strong>Nounces</strong>
-                        <span>Admin announcements, class changes, CATs, and timetables</span>
+                        <span>Class updates, CATs, exams, and timetables</span>
                       </div>
-                      <input type="checkbox" id="noticSetNounces" class="notics-switch" checked>
-                    </label>
+                      <div class="notics-dual-toggles">
+                        <input type="checkbox" id="noticAppNounces" class="notics-switch notics-switch-app" aria-label="Nounces in-app notifications" checked>
+                        <input type="checkbox" id="noticSetNounces" class="notics-switch notics-switch-device" aria-label="Nounces device push notifications" checked>
+                      </div>
+                    </div>
 
-                    <label class="notics-setting-row" for="noticSetNotics">
+                    <div class="notics-setting-row notics-dual-row">
                       <div class="notics-setting-info">
-                        <strong>Notics &amp; Disciples</strong>
-                        <span>New disciples (followers), connection requests, and milestones</span>
+                        <strong>TMT, Jobs &amp; Connections</strong>
+                        <span>TMT walk alerts, Jobs/MABS activity, and new disciples</span>
                       </div>
-                      <input type="checkbox" id="noticSetNotics" class="notics-switch" checked>
-                    </label>
+                      <div class="notics-dual-toggles">
+                        <input type="checkbox" id="noticAppNotics" class="notics-switch notics-switch-app" aria-label="TMT, Jobs & Connections in-app notifications" checked>
+                        <input type="checkbox" id="noticSetNotics" class="notics-switch notics-switch-device" aria-label="TMT, Jobs & Connections device push notifications" checked>
+                      </div>
+                    </div>
                   </section>
 
                   <!-- Delivery & Quiet Controls -->
                   <section class="notics-settings-card" aria-labelledby="noticDeliveryTitle">
                     <h4 id="noticDeliveryTitle" class="notics-settings-title">Delivery &amp; Quiet Controls</h4>
-                    <p class="notics-settings-sub">Fine-tune banner previews, sound, and study-hour muting.</p>
+                    <p class="notics-settings-sub">Fine-tune device pop style, lock-screen previews, theme, and study hours.</p>
 
                     <div class="notics-setting-select-wrap">
                       <label for="noticSetStyle" class="nounce-field-label">Phone Alert Style</label>
                       <select id="noticSetStyle" class="nounce-select-input">
                         <option value="banner-sound">Pop Banner + Sound</option>
                         <option value="banner-silent">Silent Pop Banner</option>
-                        <option value="in-app-only">In-App Feed Only (No Pop)</option>
+                        <option value="in-app-only">In-App Feed Only (No Device Pop)</option>
                       </select>
                     </div>
 
@@ -704,7 +649,7 @@
                     <label class="notics-setting-row" for="noticSetPreview">
                       <div class="notics-setting-info">
                         <strong>Show Preview Text</strong>
-                        <span>Display sender message snippet inside pop notification banners</span>
+                        <span>Display sender message snippet inside device pop banners</span>
                       </div>
                       <input type="checkbox" id="noticSetPreview" class="notics-switch" checked>
                     </label>
@@ -712,7 +657,7 @@
                     <label class="notics-setting-row" for="noticSetQuiet">
                       <div class="notics-setting-info">
                         <strong>Quiet Hours (10:00 PM – 6:30 AM)</strong>
-                        <span>Hold non-urgent pop alerts overnight during sleep &amp; study</span>
+                        <span>Hold non-urgent device push alerts overnight during sleep &amp; study</span>
                       </div>
                       <input type="checkbox" id="noticSetQuiet" class="notics-switch">
                     </label>
@@ -729,28 +674,6 @@
         </div>
       </div>
     </section>
-
-    <div id="feedBackMVP">
-      <h3>NOTE! <span onclick="document.querySelector('#feedBackMVP').style.display='none'">x</span></h3>
-      <div id="x">
-        <h4>MMUN is currently an MVP</h4>
-        <h5>This means some features like this one have been disabled to avoid overwhelming or confusing our users.</h5>
-      </div>
-      <div>
-        <button id="options" onclick="document.getElementById('whatToDo').style.display = 'block'">What was this feature meant to do?</button>
-        <div id="whatToDo" style="display: none">
-          <p>This feature will allow you to post an Arena such as a birthday party or a bash so that other comrades can join you event</p>
-          <p>This feature will also allow you to subscribe to an announcer e.g. your classrep and view announcements from them, or rather become an announcer so people can subscribe to your announcements.</p>
-          <p>We decided to disable this feature for now to avoid overwhelming our users with too many features at once, and to focus on perfecting the core experience of MMUN.</p>
-          <div>
-            <button onclick="document.getElementById('whatToDo').style.display = 'none'">Got it!</button>
-            <button class="voteBtn" id="voteToComeTrue" onclick="document.querySelectorAll('.voteBtn').forEach(btn => btn.style.display='none'); sendfeedback('true','notics');">Bring this feature</button>
-            <button class="voteBtn" id="voteToComeFalse" onclick="document.querySelectorAll('.voteBtn').forEach(btn => btn.style.display='none'); sendfeedback('false','notics');">Don't bring this feature</button>
-            <button class="voteBtn" id="voteToComeNeutral" onclick="document.querySelectorAll('.voteBtn').forEach(btn => btn.style.display='none'); sendfeedback('improve', 'jobs');">Improve current features</button>
-          </div>
-        </div>
-      </div>
-    </div>
 
     <button
       type="button"
@@ -827,7 +750,15 @@
       }
     } catch {}
 
+    let activeTopContainer = "Announcements";
     function showTab(containerId) {
+      if (activeTopContainer === "Notics-BODY" && containerId !== "Notics-BODY") {
+        if (window.Notics && typeof window.Notics.onTabDeactivated === "function") {
+          window.Notics.onTabDeactivated();
+        }
+      }
+      activeTopContainer = containerId;
+
       document.querySelectorAll('.CONTAINER').forEach(el => el.classList.remove('active'));
       const target = document.getElementById(containerId);
       if (target) target.classList.add('active');
@@ -849,14 +780,6 @@
     }
 
     showTab('Announcements');
-
-    function sendfeedback(vote, page) {
-      fetch('/feedback/page/vote', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ voteData: { vote: vote, page: page } })
-      });
-    }
 
     const createArena = document.getElementById('createArenaBtn');
     const arenaMainPage = document.getElementById('arenaMajor2');

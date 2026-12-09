@@ -240,6 +240,24 @@ body {
   background: url("/mediafiles/MMUNlogo_production.png") center / cover no-repeat;
   border: none;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+  transition: 1s ease;
+  animation: rotate ease 2s;
+}
+
+@keyframes rotate {
+  0% {
+    opacity: 0;
+  }
+  50% {
+    scale: 0.8;
+    transform: rotateZ(-35deg);
+  }
+  70% {
+    transform: rotateX(25deg);
+  }
+  100% {
+    opacity: 1;
+  }
 }
 
 #HEADER-APPNAME h2 {

@@ -27,15 +27,16 @@
                 </div>
 
                 <div id="HEADER-BTNS">
-                    <button type="button" onclick="setAndroidHeaderColor('#1B5A1B'); window.location.href='/home'" id="CHATSH-BTN" class="HEADER-BTNS" title="Home" aria-label="Home"><span class="material-symbols-outlined">home</span></button>
-                    <button type="button" onclick="setAndroidHeaderColor('#1D4484'); window.location.href='/interests'" id="INTERESTSH-BTN" class="HEADER-BTNS" title="Interests" aria-label="Interests"><span class="material-symbols-outlined">heart_check</span></button>
-                    <button type="button" onclick="setAndroidHeaderColor('#5B2A90'); window.location.href='/notics'" class="HEADER-BTNS" title="Notics &amp; Arenas" aria-label="Notics"><span class="material-symbols-outlined">notifications</span></button>
-                    <button type="button" onclick="setAndroidHeaderColor('#6B3A9B'); window.location.href='/jobs'" class="HEADER-BTNS" title="Jobs &amp; MABS" aria-label="Jobs"><span class="material-symbols-outlined">business_center</span></button>
-                    <button type="button" onclick="setAndroidHeaderColor('#FF5722'); window.location.href='/tmt'" class="HEADER-BTNS" title="Take Me To" aria-label="Take Me To"><span class="material-symbols-outlined">emoji_people</span></button>
+                    <button type="button" onclick="return window.mmunNavGo ? window.mmunNavGo(this, '/home', '#1B5A1B') : (setAndroidHeaderColor('#1B5A1B'), window.location.href='/home')" id="CHATSH-BTN" class="HEADER-BTNS" data-nav-page="home" title="Home" aria-label="Home"><span class="material-symbols-outlined">home</span></button>
+                    <button type="button" onclick="return window.mmunNavGo ? window.mmunNavGo(this, '/chats', '#651E5E') : (setAndroidHeaderColor('#651E5E'), window.location.href='/chats')" class="HEADER-BTNS" data-nav-page="chats" title="Chats" aria-label="Chats"><span class="material-symbols-outlined" id="chat_bubble">chat_bubble</span></button>
+                    <button type="button" onclick="return window.mmunNavGo ? window.mmunNavGo(this, '/interests', '#7D1404') : (setAndroidHeaderColor('#7D1404'), window.location.href='/interests')" id="INTERESTSH-BTN" class="HEADER-BTNS" data-nav-page="interests" title="Interests" aria-label="Interests"><span class="material-symbols-outlined">heart_check</span></button>
+                    <button type="button" onclick="return window.mmunNavGo ? window.mmunNavGo(this, '/notics', '#5B2A90') : (setAndroidHeaderColor('#5B2A90'), window.location.href='/notics')" class="HEADER-BTNS" data-nav-page="notics" title="Notics &amp; Arenas" aria-label="Notics"><span class="material-symbols-outlined">notifications</span></button>
+                    <button type="button" onclick="return window.mmunNavGo ? window.mmunNavGo(this, '/jobs', '#6B3A9B') : (setAndroidHeaderColor('#6B3A9B'), window.location.href='/jobs')" class="HEADER-BTNS" data-nav-page="jobs" title="Jobs &amp; MABS" aria-label="Jobs"><span class="material-symbols-outlined">business_center</span></button>
+                    <button type="button" onclick="return window.mmunNavGo ? window.mmunNavGo(this, '/tmt', '#FF5722') : (setAndroidHeaderColor('#FF5722'), window.location.href='/tmt')" class="HEADER-BTNS" data-nav-page="tmt" title="Take Me To" aria-label="Take Me To"><span class="material-symbols-outlined">emoji_people</span></button>
                 </div>
 
                 <div id="USER-DETAILS" onclick="window.location.href='/userProfile'" style="cursor:pointer;">
-                    <div id="HEADER-USERNAME"><h3><%=user.username %></h3></div><a href="/userProfile" onclick="event.stopPropagation();">
+                    <a href="/userProfile" onclick="event.stopPropagation();" aria-label="<%= user.username %> profile">
                     <div id="HEADER-PROFILEPIC"  <% if (user.profileLink) {%>style="background: url(<%=user.profileLink%>); background-size: cover;"<%
                       
                     }%>></div></a>
@@ -76,87 +77,126 @@
               </div>
           
               <div id="tab-updates" class="tab-content">
-                <div class="tab-section-header">
-                  <div>
-                    <h2>Updates</h2>
-                    <p class="tab-section-sub">Campus Nounces &amp; Notics</p>
+                <div class="chats-deck-head">
+                  <div class="chats-deck-title-wrap">
+                    <h2 class="chats-deck-title">Updates</h2>
+                    <p class="chats-deck-sub">24h campus drops &amp; statuses</p>
                   </div>
-                  <div class="tab-header-actions">
-                    <button id="refresh-updates-btn" class="tab-action-btn" type="button" title="Refresh updates" aria-label="Refresh updates">
+                  <div class="chats-deck-actions">
+                    <button id="refresh-updates-btn" class="chats-deck-icon-btn" type="button" title="Refresh statuses" aria-label="Refresh statuses">
                       <span class="material-symbols-outlined">refresh</span>
                     </button>
-                    <a href="/notics" class="tab-action-link" title="Open Notics">
-                      <span class="material-symbols-outlined">open_in_new</span>
-                    </a>
+                    <button id="toggle-status-composer-btn" class="chats-deck-cta-btn" type="button">
+                      <span class="material-symbols-outlined">add_circle</span>
+                      <span>Status</span>
+                    </button>
                   </div>
                 </div>
-                <div class="tab-filter-row" id="updates-filter-row">
-                  <button type="button" class="tab-filter-pill active" data-updates-filter="all">All</button>
-                  <button type="button" class="tab-filter-pill" data-updates-filter="nounces">Nounces</button>
-                  <button type="button" class="tab-filter-pill" data-updates-filter="notics">Notics</button>
-                </div>
-                <div id="updates-list" class="updates-placeholder"></div>
-              </div>
-       
-              <div id="tab-communities" class="tab-content">
-                  <div id="communities-header" class="tab-section-header">
-                      <div>
-                        <h2>Conference</h2>
-                        <p class="tab-section-sub">Your groups &amp; campus rooms</p>
-                      </div>
-                  </div>
-                  
-                  <div id="groups-list">
-                      <div id="groups-loader" class="loads" style="display: none;">
-                          <div id="loadB" class="unload"></div>
-                      </div>
-                      <!-- groups appear here -->
-                  </div>
-              
-                  <div id="create-group-modal" class="modal hidden">
-                    <div class="modal-content">
-                      <h3>Create New Group</h3>
-                      
-                      <div class="group-icon-picker">
-                        <div id="icon-preview" class="icon-preview">
-                          <span class="placeholder-icon material-symbols-outlined">group</span>
-                          <img id="preview-img" class="hidden" alt="Group icon preview"/>
-                        </div>
-                        
-                        <label for="group-icon-file" class="btn-upload">
-                          <span class="material-symbols-outlined">photo_camera</span>
-                          Choose picture
-                        </label>
-                        <input type="file" id="group-icon-file" accept="image/*" hidden/>
-                        
-                      </div>
-                  
-                      <input type="text" id="group-name-input" placeholder="Group name" required autofocus/>
-                      
-                      <div class="modal-buttons">
-                        <button id="create-group-cancel" type="button">Cancel</button>
-                        <button id="create-group-submit" type="button">Create</button>
-                      </div>
+
+                <div id="status-composer-drawer" class="status-composer-drawer hidden">
+                  <div id="status-composer-preview" class="status-composer-stage theme-midnight-cyan">
+                    <textarea id="status-text-input" maxlength="500" rows="3" placeholder="Drop a thought, vibe, or snap for 24 hours..."></textarea>
+                    <div id="status-media-preview-wrap" class="status-media-preview-wrap hidden">
+                      <img id="status-media-preview-img" src="" alt="Status preview" />
+                      <button id="status-media-clear-btn" type="button" class="status-media-clear-btn" aria-label="Remove image">✕</button>
                     </div>
                   </div>
-              </div>
-              
-                       
-              <div id="tab-calls" class="tab-content">
-                <div class="tab-section-header">
-                  <div>
-                    <h2>Calls</h2>
-                    <p class="tab-section-sub" id="calls-summary-text">Recent voice &amp; video calls</p>
+                  <div class="status-composer-controls">
+                    <div class="status-theme-swatches" id="status-theme-swatches" role="radiogroup" aria-label="Status mood theme">
+                      <button type="button" class="status-swatch theme-midnight-cyan active" data-bg-theme="midnight-cyan" title="Midnight Cyan" aria-label="Midnight Cyan"></button>
+                      <button type="button" class="status-swatch theme-plum-crimson" data-bg-theme="plum-crimson" title="Plum Crimson" aria-label="Plum Crimson"></button>
+                      <button type="button" class="status-swatch theme-emerald-depths" data-bg-theme="emerald-depths" title="Emerald Depths" aria-label="Emerald Depths"></button>
+                      <button type="button" class="status-swatch theme-solar-amber" data-bg-theme="solar-amber" title="Solar Amber" aria-label="Solar Amber"></button>
+                      <button type="button" class="status-swatch theme-obsidian-neon" data-bg-theme="obsidian-neon" title="Obsidian Neon" aria-label="Obsidian Neon"></button>
+                    </div>
+                    <div class="status-composer-right">
+                      <label for="status-media-input" class="chats-deck-icon-btn" title="Attach photo" aria-label="Attach photo">
+                        <span class="material-symbols-outlined">add_a_photo</span>
+                      </label>
+                      <input type="file" id="status-media-input" accept="image/*" hidden />
+                      <button id="status-post-submit-btn" class="chats-deck-cta-btn" type="button">
+                        <span class="material-symbols-outlined">send</span>
+                        <span>Post</span>
+                      </button>
+                    </div>
                   </div>
-                  <button id="refresh-calls-btn" class="tab-action-btn" type="button" title="Refresh calls" aria-label="Refresh calls">
-                    <span class="material-symbols-outlined">refresh</span>
-                  </button>
+                  <div id="status-composer-error" class="status-composer-error hidden"></div>
                 </div>
-                <div class="tab-filter-row" id="calls-filter-row">
-                  <button type="button" class="tab-filter-pill active" data-calls-filter="all">All</button>
-                  <button type="button" class="tab-filter-pill" data-calls-filter="missed">Missed</button>
+
+                <div id="updates-list" class="updates-stage-list"></div>
+              </div>
+
+              <div id="tab-communities" class="tab-content">
+                <div id="communities-header" class="chats-deck-head">
+                  <div class="chats-deck-title-wrap">
+                    <div class="chats-deck-title-row">
+                      <h2 class="chats-deck-title">Groups</h2>
+                      <span id="conference-count-tag" class="chats-deck-counter">0</span>
+                    </div>
+                    <p class="chats-deck-sub">Campus squads, clubs &amp; study groups</p>
+                  </div>
+                  <div class="chats-deck-actions">
+                    <button id="refresh-groups-btn" class="chats-deck-icon-btn" type="button" title="Refresh groups" aria-label="Refresh groups">
+                      <span class="material-symbols-outlined">refresh</span>
+                    </button>
+                    <button id="open-create-group-btn" class="chats-deck-cta-btn" type="button">
+                      <span class="material-symbols-outlined">group_add</span>
+                      <span>New Group</span>
+                    </button>
+                  </div>
                 </div>
-                <div class="calls-placeholder" id="calls-list"></div>
+
+                <div id="groups-loader" class="deck-loader" style="display: none;">
+                  <div class="deck-loader-spinner"></div>
+                </div>
+                <div id="groups-list" class="conference-stage-list"></div>
+
+                <div id="create-group-modal" class="modal hidden">
+                  <div class="modal-content conf-modal-shell">
+                    <div class="conf-modal-top">
+                      <h3>Create New Group</h3>
+                      <button id="create-group-close-x" type="button" class="chats-deck-icon-btn" aria-label="Close">
+                        <span class="material-symbols-outlined">close</span>
+                      </button>
+                    </div>
+                    <div class="group-icon-picker">
+                      <div id="icon-preview" class="icon-preview">
+                        <span class="placeholder-icon material-symbols-outlined">groups</span>
+                        <img id="preview-img" class="hidden" alt="Group icon preview" />
+                      </div>
+                      <label for="group-icon-file" class="btn-upload">
+                        <span class="material-symbols-outlined">photo_camera</span>
+                        <span>Group Icon</span>
+                      </label>
+                      <input type="file" id="group-icon-file" accept="image/*" hidden />
+                    </div>
+                    <input type="text" id="group-name-input" placeholder="Group name..." maxlength="60" required autofocus />
+                    <div class="modal-buttons">
+                      <button id="create-group-cancel" type="button">Cancel</button>
+                      <button id="create-group-submit" type="button">Create Group</button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div id="tab-calls" class="tab-content">
+                <div class="chats-deck-head">
+                  <div class="chats-deck-title-wrap">
+                    <h2 class="chats-deck-title">Calls</h2>
+                    <p class="chats-deck-sub" id="calls-summary-text">Voice &amp; video history</p>
+                  </div>
+                  <div class="chats-deck-actions">
+                    <button id="refresh-calls-btn" class="chats-deck-icon-btn" type="button" title="Refresh calls" aria-label="Refresh calls">
+                      <span class="material-symbols-outlined">refresh</span>
+                    </button>
+                  </div>
+                </div>
+                <div class="chats-seg-bar" id="calls-filter-row">
+                  <button type="button" class="chats-seg-btn active" data-calls-filter="all">All</button>
+                  <button type="button" class="chats-seg-btn" data-calls-filter="missed">Missed</button>
+                  <button type="button" class="chats-seg-btn" data-calls-filter="video">Video</button>
+                </div>
+                <div class="calls-stage-list" id="calls-list"></div>
               </div>
             </div>
           </section>
@@ -297,7 +337,7 @@
             </div>
           </div>
 
-          <button id="fab-new-group" class="fab" title="New community">
+          <button id="fab-new-group" class="fab" title="New group">
             <span class="material-symbols-outlined">add</span>
         </button>
         
@@ -315,7 +355,7 @@
           
             <button class="nav-item" data-tab="communities">
               <span class="material-symbols-outlined">group</span>
-              <span class="nav-label">Conference</span>
+              <span class="nav-label">Groups</span>
             </button>
           
             <button class="nav-item" data-tab="calls">
@@ -393,6 +433,47 @@
                   <button id="msgOptConfirmNoBtn" type="button" class="msg-confirm-btn no">Cancel</button>
                   <button id="msgOptConfirmYesBtn" type="button" class="msg-confirm-btn yes">Delete</button>
                 </div>
+              </div>
+            </div>
+          </div>
+
+          <div id="status-viewer-modal" class="status-viewer-modal hidden" role="dialog" aria-modal="true" aria-label="Status story viewer">
+            <div class="status-viewer-card" id="status-viewer-stage">
+              <div id="status-viewer-bars" class="status-viewer-bars"></div>
+              <div class="status-viewer-head">
+                <div class="status-viewer-author" id="status-viewer-author">
+                  <div id="status-viewer-avatar" class="status-viewer-avatar"></div>
+                  <div class="status-viewer-meta">
+                    <h4 id="status-viewer-username"></h4>
+                    <span id="status-viewer-time"></span>
+                  </div>
+                </div>
+                <div class="status-viewer-head-actions">
+                  <button id="status-viewer-delete-btn" type="button" class="status-viewer-icon-btn danger hidden" title="Delete status" aria-label="Delete status">
+                    <span class="material-symbols-outlined">delete</span>
+                  </button>
+                  <button id="status-viewer-close-btn" type="button" class="status-viewer-icon-btn" title="Close" aria-label="Close">
+                    <span class="material-symbols-outlined">close</span>
+                  </button>
+                </div>
+              </div>
+
+              <div class="status-viewer-body">
+                <button id="status-viewer-prev-zone" type="button" class="status-tap-zone left" aria-label="Previous status"></button>
+                <button id="status-viewer-next-zone" type="button" class="status-tap-zone right" aria-label="Next status"></button>
+                <img id="status-viewer-img" class="status-viewer-img hidden" src="" alt="Status media" />
+                <p id="status-viewer-text" class="status-viewer-text"></p>
+              </div>
+
+              <div class="status-viewer-foot">
+                <div id="status-viewer-views-chip" class="status-viewer-views-chip hidden">
+                  <span class="material-symbols-outlined">visibility</span>
+                  <span id="status-viewer-views-count">0 views</span>
+                </div>
+                <button id="status-viewer-reply-btn" type="button" class="chats-deck-cta-btn hidden">
+                  <span class="material-symbols-outlined">chat</span>
+                  <span>Message</span>
+                </button>
               </div>
             </div>
           </div>

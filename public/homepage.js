@@ -2383,3 +2383,28 @@ if (window.AndroidInterface && window.AndroidInterface.requestFcmToken) {
 } else {
     console.log("MMUN bridge not detected. User is on a web browser.");
 }
+
+(function initHeaderScrollTray() {
+  const scrollTray = document.getElementById("headerBtnsScroll");
+  if (!scrollTray) return;
+  const syncFade = () => {
+    const atEnd =
+      scrollTray.scrollWidth <= scrollTray.clientWidth + 2 ||
+      scrollTray.scrollLeft + scrollTray.clientWidth >= scrollTray.scrollWidth - 4;
+    scrollTray.classList.toggle("at-end", atEnd);
+  };
+  scrollTray.addEventListener("scroll", syncFade, { passive: true });
+  scrollTray.addEventListener(
+    "wheel",
+    (e) => {
+      if (scrollTray.scrollWidth <= scrollTray.clientWidth) return;
+      if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+        scrollTray.scrollLeft += e.deltaY;
+        e.preventDefault();
+      }
+    },
+    { passive: false },
+  );
+  window.addEventListener("resize", syncFade, { passive: true });
+  syncFade();
+})();

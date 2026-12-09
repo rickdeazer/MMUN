@@ -16,7 +16,7 @@
 
 </head>
 <body>
-    <div id="CHATS-PAGE">
+    <div id="CHATS-PAGE" data-current-user="<%= user.username %>">
 
         <!--Header Starts Here-->
         <section id="HEADER">
@@ -28,15 +28,16 @@
                 </div>
 
                 <div id="HEADER-BTNS">
-                    <button type="button" onclick="setAndroidHeaderColor('#1B5A1B'); window.location.href='/home';" id="CHATSH-BTN" class="HEADER-BTNS" title="Home" aria-label="Home"><span class="material-symbols-outlined">home</span></button>
-                    <button type="button" onclick="setAndroidHeaderColor('#651E5E'); window.location.href='/chats'" id="INTERESTSH-BTN" class="HEADER-BTNS" title="Chats" aria-label="Chats"><span class="material-symbols-outlined" id="chat_bubble">chat_bubble</span></button>
-                    <button type="button" onclick="setAndroidHeaderColor('#5B2A90'); window.location.href='/notics'" class="HEADER-BTNS" title="Notics &amp; Arenas" aria-label="Notics"><span class="material-symbols-outlined">notifications</span></button>
-                    <button type="button" onclick="setAndroidHeaderColor('#6B3A9B'); window.location.href='/jobs'" class="HEADER-BTNS" title="Jobs &amp; MABS" aria-label="Jobs"><span class="material-symbols-outlined">business_center</span></button>
-                    <button type="button" onclick="setAndroidHeaderColor('#FF5722'); window.location.href='/tmt'" class="HEADER-BTNS" title="Take Me To" aria-label="Take Me To"><span class="material-symbols-outlined">emoji_people</span></button>
+                    <button type="button" onclick="return window.mmunNavGo ? window.mmunNavGo(this, '/home', '#1B5A1B') : (setAndroidHeaderColor('#1B5A1B'), window.location.href='/home')" id="CHATSH-BTN" class="HEADER-BTNS" data-nav-page="home" title="Home" aria-label="Home"><span class="material-symbols-outlined">home</span></button>
+                    <button type="button" onclick="return window.mmunNavGo ? window.mmunNavGo(this, '/chats', '#651E5E') : (setAndroidHeaderColor('#651E5E'), window.location.href='/chats')" id="INTERESTSH-BTN" class="HEADER-BTNS" data-nav-page="chats" title="Chats" aria-label="Chats"><span class="material-symbols-outlined" id="chat_bubble">chat_bubble</span></button>
+                    <button type="button" onclick="return window.mmunNavGo ? window.mmunNavGo(this, '/interests', '#7D1404') : (setAndroidHeaderColor('#7D1404'), window.location.href='/interests')" class="HEADER-BTNS" data-nav-page="interests" title="Interests" aria-label="Interests"><span class="material-symbols-outlined">heart_check</span></button>
+                    <button type="button" onclick="return window.mmunNavGo ? window.mmunNavGo(this, '/notics', '#5B2A90') : (setAndroidHeaderColor('#5B2A90'), window.location.href='/notics')" class="HEADER-BTNS" data-nav-page="notics" title="Notics &amp; Arenas" aria-label="Notics"><span class="material-symbols-outlined">notifications</span></button>
+                    <button type="button" onclick="return window.mmunNavGo ? window.mmunNavGo(this, '/jobs', '#6B3A9B') : (setAndroidHeaderColor('#6B3A9B'), window.location.href='/jobs')" class="HEADER-BTNS" data-nav-page="jobs" title="Jobs &amp; MABS" aria-label="Jobs"><span class="material-symbols-outlined">business_center</span></button>
+                    <button type="button" onclick="return window.mmunNavGo ? window.mmunNavGo(this, '/tmt', '#FF5722') : (setAndroidHeaderColor('#FF5722'), window.location.href='/tmt')" class="HEADER-BTNS" data-nav-page="tmt" title="Take Me To" aria-label="Take Me To"><span class="material-symbols-outlined">emoji_people</span></button>
                 </div>
 
                 <div id="USER-DETAILS" onclick="window.location.href='/userProfile'" style="cursor:pointer;">
-                    <div id="HEADER-USERNAME"><h3><%= user.username%></h3></div><a href="/userProfile" onclick="event.stopPropagation();">
+                    <a href="/userProfile" onclick="event.stopPropagation();" aria-label="<%= user.username %> profile">
                     <div id="HEADER-PROFILEPIC"  <% if (user.profileLink) {%>style="background: url(<%=user.profileLink%>); background-size: cover;"<%
                       
                     }%>></div></a>

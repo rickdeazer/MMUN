@@ -79,7 +79,8 @@ function _hideModal(id) {
 const Notics = (() => {
   function _getCurrentUser() {
     const nameEl = document.querySelector("#HEADER-USERNAME h3");
-    return (nameEl?.textContent || "Comrade").trim() || "Comrade";
+    const rootEl = document.querySelector("[data-current-user]");
+    return (nameEl?.textContent || rootEl?.dataset?.currentUser || "Comrade").trim() || "Comrade";
   }
 
   function _keys() {
@@ -115,28 +116,20 @@ const Notics = (() => {
     setTimeout(() => el.remove(), 2900);
   }
 
-  function _partyArenaBannerSvg() {
-    const svg = `
-      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 280">
-        <defs>
-          <linearGradient id="partyBg" x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0%" stop-color="#1e1b4b"/>
-            <stop offset="55%" stop-color="#7c2d12"/>
-            <stop offset="100%" stop-color="#065f46"/>
-          </linearGradient>
-        </defs>
-        <rect width="800" height="280" fill="url(#partyBg)"/>
-        <circle cx="690" cy="65" r="85" fill="#f59e0b" fill-opacity="0.22"/>
-        <circle cx="110" cy="230" r="95" fill="#10b981" fill-opacity="0.2"/>
-        <text x="36" y="74" fill="#fde68a" font-family="system-ui, sans-serif" font-size="16" font-weight="800">CAMPUS ARENA · FRIDAY 8:00 PM</text>
-        <text x="36" y="132" fill="#ffffff" font-family="Georgia, serif" font-size="38" font-weight="700">Neon Rooftop Birthday Bash</text>
-        <text x="36" y="176" fill="#e2e8f0" font-family="system-ui, sans-serif" font-size="20">Student Pavillion Rooftop · Live DJ, Cake &amp; Photo Booth</text>
-        <rect x="36" y="206" width="220" height="40" rx="10" fill="#10b981"/>
-        <text x="58" y="232" fill="#ffffff" font-family="system-ui, sans-serif" font-size="16" font-weight="700">74 Comrades Going</text>
-      </svg>
-    `.trim();
-    return `data:image/svg+xml;charset=UTF-8,${encodeURIComponent(svg)}`;
-  }
+  const CHANNEL_KEYS = ["posts", "messages", "arenas", "nounces", "notics"];
+
+  const PREF_DEFS = [
+    { key: "master", label: "Allow Device Push Notifications", scope: "device" },
+    { key: "posts", label: "Posts Alerts", scope: "both" },
+    { key: "messages", label: "Messages Alerts", scope: "both" },
+    { key: "arenas", label: "Arenas Alerts", scope: "both" },
+    { key: "nounces", label: "Nounces Alerts", scope: "both" },
+    { key: "notics", label: "Notics & Disciples", scope: "both" },
+    { key: "style", label: "Device Alert Style", scope: "device" },
+    { key: "preview", label: "Show Preview Text on Device", scope: "device" },
+    { key: "quiet", label: "Quiet Hours (10 PM - 6:30 AM)", scope: "device" },
+    { key: "mutedMilestones", label: "Mute Milestone Alerts", scope: "app" },
+  ];
 
   const DEFAULT_SETTINGS = {
     master: true,
@@ -145,116 +138,132 @@ const Notics = (() => {
     arenas: true,
     nounces: true,
     notics: true,
+    appChannels: {
+      posts: true,
+      messages: true,
+      arenas: true,
+      nounces: true,
+      notics: true,
+    },
+    deviceChannels: {
+      posts: true,
+      messages: true,
+      arenas: true,
+      nounces: true,
+      notics: true,
+    },
     style: "banner-sound",
     preview: true,
     quiet: false,
+    mutedMilestones: false,
   };
 
-  const SEED_NOTICS = [
-    {
-      id: "nt-arena-birthday",
-      group: "activity",
-      channel: "arenas",
-      kindLabel: "New Arena",
-      kindMod: "is-arena",
-      actor: "Birthday_Parties",
-      headline: "dropped a brand-new Arena!",
-      body: "🎉 Neon Rooftop Birthday Bash is live for Friday 8:00 PM at Student Pavilion — pull up with your squad!",
-      timeLabel: "4 mins ago",
-      avatar: "/mediafiles/boynguitar.png",
-      mediaImage: _partyArenaBannerSvg(),
-      unread: true,
-      joined: false,
-      liked: false,
-      buttons: [
-        { action: "visit-arena", label: "Visit", style: "is-primary" },
-        { action: "join-arena", label: "Join", style: "is-success" },
-        { action: "like-arena", label: "Like", style: "" },
-      ],
-      detail: {
-        title: "Neon Rooftop Birthday Bash",
-        meta: "Hosted by Birthday_Parties · Friday 8:00 PM · Student Pavilion",
-        notes: "Music, free birthday cupcakes, and glow sticks for the first 50 arrivals. Tap Join to reserve your spot.",
-      },
-    },
-    {
-      id: "nt-admin-nounce",
-      group: "activity",
-      channel: "nounces",
-      kindLabel: "EXAM: Official Dispatch",
-      kindMod: "is-admin",
-      actor: "MMUN_Admin",
-      headline: "EXAM: 📋 Clearance & Smart Card dates locked",
-      body: "📣 Heads up! Semester Exam Clearance & Smart Card collection dates just went live — tap to read now.",
-      timeLabel: "18 mins ago",
-      avatar: "/mediafiles/MMUNlogo_production.png",
-      mediaImage: "",
-      unread: true,
-      saved: false,
-      kept: false,
-      buttons: [
-        { action: "view-nounce", label: "Click to View", style: "is-primary" },
-        { action: "save-nounce", label: "Save", style: "" },
-        { action: "keep-nounce", label: "Keep", style: "" },
-      ],
-    },
-    {
-      id: "nt-like-post",
-      group: "social",
-      channel: "posts",
-      kindLabel: "Post Love",
-      kindMod: "",
-      actor: "RickDeazer",
-      headline: "and 14 others liked your post!",
-      body: "🔥 Your post 'Late night Systems revision notes before CAT II' is catching fire on the timeline.",
-      timeLabel: "42 mins ago",
-      avatar: "/mediafiles/boynguitar.png",
-      mediaImage: "/mediafiles/chalk-4829602_1280.jpg",
-      unread: true,
-      likedBack: false,
-      buttons: [
-        { action: "view-post", label: "View Post", style: "is-primary" },
-        { action: "like-back", label: "Send Fire 🔥", style: "" },
-      ],
-      detail: {
-        title: "Your Post: Late night Systems revision notes before CAT II",
-        meta: "15 likes · 6 replies · Shared 4 times",
-        notes: "Top reaction from @RickDeazer: 'These Banker's algorithm steps literally saved my prep!'",
-      },
-    },
-    {
-      id: "nt-new-disciple",
-      group: "social",
-      channel: "notics",
-      kindLabel: "New Disciple",
-      kindMod: "",
-      actor: "Sarah_K",
-      headline: "is now your disciple!",
-      body: "✨ Sarah_K just started following your arenas, posts, and campus drops on MMUN.",
-      timeLabel: "1 hr ago",
-      avatar: "/mediafiles/profileOfagirl.jpg",
-      mediaImage: "",
-      unread: true,
-      followingBack: false,
-      buttons: [
-        { action: "follow-back", label: "Follow Back", style: "is-primary" },
-        { action: "view-profile", label: "View Profile", style: "" },
-      ],
-      detail: {
-        title: "@Sarah_K · Year 2 Applied Computer Science",
-        meta: "128 Disciples · 42 Posts · Active in 3 Arenas",
-        notes: "Follow back to keep tabs on their study notes and campus hangouts.",
-      },
-    },
-  ];
+  function _normalizeSettings(raw) {
+    const src = raw && typeof raw === "object" ? raw : {};
+    const appChannels = { ...DEFAULT_SETTINGS.appChannels };
+    const deviceChannels = { ...DEFAULT_SETTINGS.deviceChannels };
+
+    for (const ch of CHANNEL_KEYS) {
+      if (src.appChannels && typeof src.appChannels[ch] === "boolean") {
+        appChannels[ch] = src.appChannels[ch];
+      }
+      if (src.deviceChannels && typeof src.deviceChannels[ch] === "boolean") {
+        deviceChannels[ch] = src.deviceChannels[ch];
+      } else if (typeof src[ch] === "boolean") {
+        deviceChannels[ch] = src[ch];
+      }
+    }
+
+    if (Array.isArray(src.preferences)) {
+      for (const entry of src.preferences) {
+        if (!entry || !entry.key) continue;
+        if (CHANNEL_KEYS.includes(entry.key)) {
+          if (typeof entry.appEnabled === "boolean") appChannels[entry.key] = entry.appEnabled;
+          if (typeof entry.deviceEnabled === "boolean") deviceChannels[entry.key] = entry.deviceEnabled;
+        }
+      }
+    }
+
+    return {
+      master: src.master !== undefined ? Boolean(src.master) : DEFAULT_SETTINGS.master,
+      posts: deviceChannels.posts,
+      messages: deviceChannels.messages,
+      arenas: deviceChannels.arenas,
+      nounces: deviceChannels.nounces,
+      notics: deviceChannels.notics,
+      appChannels,
+      deviceChannels,
+      style: ["banner-sound", "banner-silent", "in-app-only"].includes(src.style)
+        ? src.style
+        : DEFAULT_SETTINGS.style,
+      preview: src.preview !== undefined ? Boolean(src.preview) : DEFAULT_SETTINGS.preview,
+      quiet: src.quiet !== undefined ? Boolean(src.quiet) : DEFAULT_SETTINGS.quiet,
+      mutedMilestones: Boolean(src.mutedMilestones),
+    };
+  }
+
+  function _buildPreferencesArray(s) {
+    return PREF_DEFS.map((def) => {
+      if (def.key === "style") {
+        const active = s.style !== "in-app-only";
+        return {
+          key: def.key,
+          label: def.label,
+          scope: def.scope,
+          appEnabled: true,
+          deviceEnabled: active,
+          enabled: active,
+          value: s.style || "banner-sound",
+        };
+      }
+      if (CHANNEL_KEYS.includes(def.key)) {
+        const appOn = s.appChannels?.[def.key] !== false;
+        const devOn = s.deviceChannels?.[def.key] !== false;
+        return {
+          key: def.key,
+          label: def.label,
+          scope: def.scope,
+          appEnabled: appOn,
+          deviceEnabled: devOn,
+          enabled: appOn || devOn,
+          value: { app: appOn, device: devOn },
+        };
+      }
+      const val = Boolean(s[def.key]);
+      return {
+        key: def.key,
+        label: def.label,
+        scope: def.scope,
+        appEnabled: def.scope === "app" ? val : true,
+        deviceEnabled: def.scope === "device" ? val : false,
+        enabled: val,
+        value: val,
+      };
+    });
+  }
+
+  function _serviceIcon(item) {
+    const ch = String(item?.channel || "").toLowerCase();
+    const tt = String(item?.targetType || "").toLowerCase();
+    const kl = String(item?.kindLabel || "").toLowerCase();
+    if (tt === "tmt" || kl.includes("tmt")) return "directions_walk";
+    if (tt === "jobs" || kl.includes("job") || kl.includes("mabs")) return "business_center";
+    if (ch === "arenas" || tt === "arena") return "celebration";
+    if (ch === "nounces" || tt === "nounce") return "campaign";
+    if (ch === "messages") return "chat_bubble";
+    if (ch === "posts") return "favorite";
+    if (kl.includes("disciple")) return "person_add";
+    return "notifications_active";
+  }
 
   const state = {
-    activeSection: "all", // "all" | "unread" | "social" | "activity" | "settings"
+    activeSection: "unread", // "unread" | "read" | "settings"
     items: [],
     hasServerItems: false,
-    settings: { ...DEFAULT_SETTINGS },
+    settings: _normalizeSettings(DEFAULT_SETTINGS),
     detailId: null,
     expandedIds: new Map(),
+    viewedUnreadIds: new Set(),
     autoCollapseTimer: null,
     initialized: false,
     isLoading: false,
@@ -278,10 +287,15 @@ const Notics = (() => {
     }
   }
 
+  function _isNoticsBodyActive() {
+    const body = document.getElementById("Notics-BODY");
+    return Boolean(body && body.classList.contains("active"));
+  }
+
   function _loadLocalCache() {
     const keys = _keys();
     const storedSettings = _readJson(keys.settings, null);
-    state.settings = storedSettings ? { ...DEFAULT_SETTINGS, ...storedSettings } : { ...DEFAULT_SETTINGS };
+    state.settings = _normalizeSettings(storedSettings);
 
     const storedItems = _readJson(keys.items, null);
     if (Array.isArray(storedItems)) {
@@ -299,13 +313,55 @@ const Notics = (() => {
     _writeJson(_keys().settings, state.settings);
   }
 
+  function flushViewedUnread(useKeepalive = false) {
+    const ids = Array.from(state.viewedUnreadIds).filter(_isObjectId);
+    if (!ids.length) return;
+    state.viewedUnreadIds.clear();
+
+    const idSet = new Set(ids);
+    let changed = false;
+    state.items.forEach((item) => {
+      if (idSet.has(item.id) && item.unread) {
+        item.unread = false;
+        changed = true;
+      }
+    });
+    if (changed) {
+      _saveItems();
+      _syncUnreadCount();
+    }
+
+    if (useKeepalive) {
+      try {
+        fetch("/api/notics/mark-viewed", {
+          method: "POST",
+          credentials: "same-origin",
+          keepalive: true,
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ ids }),
+        }).catch(() => {});
+      } catch {
+        // ignore keepalive failure on unload
+      }
+      return;
+    }
+
+    _apiJson("/api/notics/mark-viewed", {
+      method: "POST",
+      body: { ids },
+    }).catch(() => {});
+  }
+
   async function refreshFromServer(silent = true) {
     if (state.isLoading) return;
     state.isLoading = true;
+    if (!state.hasServerItems && !state.items.length && state.activeSection !== "settings") {
+      _renderFeed();
+    }
     try {
-      const data = await _apiJson("/api/notics?limit=60");
+      const data = await _apiJson("/api/notics?limit=80");
       if (data?.settings) {
-        state.settings = { ...DEFAULT_SETTINGS, ...data.settings };
+        state.settings = _normalizeSettings(data.settings);
         _saveSettingsLocal();
       }
       if (Array.isArray(data?.items)) {
@@ -318,6 +374,9 @@ const Notics = (() => {
       if (!silent) _toast(err.message || "Could not refresh notifications", "error");
     } finally {
       state.isLoading = false;
+      if (state.activeSection !== "settings") {
+        _renderFeed();
+      }
     }
   }
 
@@ -378,8 +437,9 @@ const Notics = (() => {
           if (state.activeSection !== "settings") {
             _renderFeed();
           }
-          const chEnabled = state.settings[incoming.channel] !== false;
-          if (state.settings.master && chEnabled && state.settings.style !== "in-app-only") {
+          const chKey = incoming.channel || "notics";
+          const deviceChEnabled = state.settings.deviceChannels?.[chKey] !== false;
+          if (state.settings.master && deviceChEnabled && state.settings.style !== "in-app-only") {
             _showPopBanner({
               title: `${incoming.actor} · ${incoming.kindLabel || "Alert"}`,
               body: incoming.body || incoming.headline,
@@ -409,8 +469,8 @@ const Notics = (() => {
   }
 
   function _syncNavAndViews() {
-    if (state.activeSection !== "all" && state.activeSection !== "unread") {
-      state.activeSection = "all";
+    if (!["unread", "read", "settings"].includes(state.activeSection)) {
+      state.activeSection = "unread";
     }
 
     document.querySelectorAll("[data-notics-section]").forEach((btn) => {
@@ -419,11 +479,16 @@ const Notics = (() => {
 
     const feedView = document.getElementById("noticsFeedView");
     const settingsView = document.getElementById("noticsSettingsView");
-    if (feedView) feedView.classList.add("is-visible");
-    if (settingsView) settingsView.classList.remove("is-visible");
+    const showSettings = state.activeSection === "settings";
+    if (feedView) feedView.classList.toggle("is-visible", !showSettings);
+    if (settingsView) settingsView.classList.toggle("is-visible", showSettings);
 
     _syncUnreadCount();
-    _renderFeed();
+    if (showSettings) {
+      _syncSettingsForm();
+    } else {
+      _renderFeed();
+    }
   }
 
   function _renderInlineDetail() {
@@ -502,6 +567,9 @@ const Notics = (() => {
     if (btn) {
       btn.setAttribute("aria-expanded", "false");
       btn.setAttribute("aria-label", "Expand details");
+      btn.setAttribute("title", "Show more");
+      const lbl = btn.querySelector(".notic-expand-label");
+      if (lbl) lbl.textContent = "More";
     }
   }
 
@@ -519,6 +587,9 @@ const Notics = (() => {
     if (btn) {
       btn.setAttribute("aria-expanded", isOpen ? "true" : "false");
       btn.setAttribute("aria-label", isOpen ? "Collapse details" : "Expand details");
+      btn.setAttribute("title", isOpen ? "Hide details" : "Show more");
+      const lbl = btn.querySelector(".notic-expand-label");
+      if (lbl) lbl.textContent = isOpen ? "Less" : "More";
     }
   }
 
@@ -586,18 +657,39 @@ const Notics = (() => {
 
     _renderInlineDetail();
 
-    let pool = state.items;
-    if (state.activeSection === "unread") {
-      pool = state.items.filter((i) => i.unread);
+    if (state.isLoading && !state.hasServerItems && !state.items.length) {
+      listEl.innerHTML = `<div class="loads"><div class="loadB"></div></div>`;
+      return;
     }
 
+    const isReadTab = state.activeSection === "read";
+    const pool = isReadTab
+      ? state.items.filter((i) => !i.unread)
+      : state.items.filter((i) => i.unread);
+
     if (!pool.length) {
-      listEl.innerHTML = `
-        <div class="nounce-empty-state">
-          <div style="font-weight:700;color:var(--n-ink);">All caught up!</div>
-          <div style="font-size:0.86rem;">No notifications in this section right now.</div>
-        </div>`;
+      if (isReadTab) {
+        listEl.innerHTML = `
+          <div class="nounce-empty-state">
+            <div style="font-weight:700;color:var(--n-ink);font-size:0.98rem;">No old notifications yet</div>
+            <div style="font-size:0.84rem;">Notifications you have seen will appear here automatically.</div>
+          </div>`;
+      } else {
+        listEl.innerHTML = `
+          <div class="nounce-empty-state">
+            <div style="font-weight:700;color:var(--n-ink);font-size:0.98rem;">No new notifications</div>
+            <div style="font-size:0.84rem;">Click on Read above to see old notifications.</div>
+            <button type="button" class="notics-empty-read-cta" data-notics-section="read">View Read</button>
+          </div>`;
+      }
       return;
+    }
+
+    // Track shown unread notifications when user is actually viewing Notics -> Unread
+    if (!isReadTab && _isNoticsBodyActive()) {
+      pool.forEach((item) => {
+        if (_isObjectId(item.id)) state.viewedUnreadIds.add(item.id);
+      });
     }
 
     listEl.innerHTML = pool
@@ -606,6 +698,7 @@ const Notics = (() => {
         const actorName = String(item.actor || "").trim();
         const profileAttr = actorName ? ` data-profile-user="${_esc(actorName)}"` : "";
         const profileCls = actorName ? " mmun-profile-link" : "";
+        const previewSnippet = String(item.body || item.detail?.notes || "").trim();
 
         const footerBtns = item.requestStatus
           ? `<span class="nounce-footer-status">${item.requestStatus === "accepted" ? `Connected with ${_esc(item.actor)} ✓` : "Request dismissed"}</span>`
@@ -617,17 +710,28 @@ const Notics = (() => {
               <div class="notic-author-row">
                 <div class="notic-avatar-wrap">
                   <img class="notic-avatar${profileCls}"${profileAttr} src="${_esc(item.avatar)}" alt="${_esc(item.actor)}" onerror="this.onerror=null;this.src='/mediafiles/defaultProfile.png';">
-                  ${item.unread ? `<span class="notic-unread-dot" aria-label="Unread"></span>` : ""}
+                  <span class="notic-service-emblem" aria-hidden="true">
+                    <span class="material-symbols-outlined">${_esc(_serviceIcon(item))}</span>
+                  </span>
                 </div>
                 <div class="notic-meta-col">
+                  <div class="notic-meta-topline">
+                    <span class="notic-kind-label ${_esc(item.kindMod || "")}">${_esc(item.kindLabel)}</span>
+                    <span class="notic-time-compact">· ${_esc(item.timeLabel)}</span>
+                  </div>
                   <div class="notic-title-line">
                     <strong class="${profileCls.trim()}"${profileAttr}>${_esc(item.actor)}</strong>
                     <span class="notic-action-text">${_esc(item.headline)}</span>
                   </div>
+                  ${previewSnippet ? `<div class="notic-preview-snippet">${_esc(previewSnippet)}</div>` : ""}
                 </div>
               </div>
               <div class="notic-top-right">
-                <span class="notic-time-compact">${_esc(item.timeLabel)}</span>
+                ${
+                  item.mediaImage
+                    ? `<img class="notic-collapsed-thumb" src="${_esc(item.mediaImage)}" alt="" loading="lazy">`
+                    : ""
+                }
                 <button
                   type="button"
                   class="notic-expand-btn"
@@ -635,7 +739,14 @@ const Notics = (() => {
                   aria-expanded="${isExpanded ? "true" : "false"}"
                   aria-label="${isExpanded ? "Collapse details" : "Expand details"}"
                   title="${isExpanded ? "Hide details" : "Show more"}"
-                ><span class="notic-expand-chevron" aria-hidden="true">▾</span></button>
+                >
+                  <span class="notic-expand-icon-ring" aria-hidden="true">
+                    <svg class="notic-expand-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+                      <polyline points="6 9 12 15 18 9"></polyline>
+                    </svg>
+                  </span>
+                  <span class="notic-expand-label">${isExpanded ? "Less" : "More"}</span>
+                </button>
               </div>
             </div>
 
@@ -648,7 +759,7 @@ const Notics = (() => {
                   data-toggle-notic-read="${_esc(item.id)}"
                   title="${item.unread ? "Mark as read" : "Mark as unread"}"
                   aria-label="${item.unread ? "Mark as read" : "Mark as unread"}"
-                >${item.unread ? "Mark read" : "Read ✓"}</button>
+                >${item.unread ? "Mark read" : "Mark unread"}</button>
               </div>
 
               ${item.body ? `<div class="notic-card-body">${_esc(item.body)}</div>` : ""}
@@ -670,18 +781,26 @@ const Notics = (() => {
 
   /* ── Settings & Phone Pop Notification Preview ── */
   function _syncSettingsForm() {
-    const s = state.settings;
+    const s = _normalizeSettings(state.settings);
+    state.settings = s;
     const setCheck = (id, val) => {
       const el = document.getElementById(id);
       if (el) el.checked = Boolean(val);
     };
 
     setCheck("noticSetMaster", s.master);
-    setCheck("noticSetPosts", s.posts);
-    setCheck("noticSetMessages", s.messages);
-    setCheck("noticSetArenas", s.arenas);
-    setCheck("noticSetNounces", s.nounces);
-    setCheck("noticSetNotics", s.notics);
+    setCheck("noticAppPosts", s.appChannels.posts);
+    setCheck("noticAppMessages", s.appChannels.messages);
+    setCheck("noticAppArenas", s.appChannels.arenas);
+    setCheck("noticAppNounces", s.appChannels.nounces);
+    setCheck("noticAppNotics", s.appChannels.notics);
+
+    setCheck("noticSetPosts", s.deviceChannels.posts);
+    setCheck("noticSetMessages", s.deviceChannels.messages);
+    setCheck("noticSetArenas", s.deviceChannels.arenas);
+    setCheck("noticSetNounces", s.deviceChannels.nounces);
+    setCheck("noticSetNotics", s.deviceChannels.notics);
+
     setCheck("noticSetPreview", s.preview);
     setCheck("noticSetQuiet", s.quiet);
 
@@ -700,9 +819,7 @@ const Notics = (() => {
 
     ["noticSetPosts", "noticSetMessages", "noticSetArenas", "noticSetNounces", "noticSetNotics"].forEach((id) => {
       const input = document.getElementById(id);
-      const row = input?.closest(".notics-setting-row");
       if (input) input.disabled = !s.master;
-      if (row) row.classList.toggle("is-disabled", !s.master);
     });
 
     _refreshDevicePushUI();
@@ -787,13 +904,17 @@ const Notics = (() => {
 
   async function _persistSettingsToServer(statusEl) {
     _saveSettingsLocal();
+    const payload = {
+      ...state.settings,
+      preferences: _buildPreferencesArray(state.settings),
+    };
     try {
       const res = await _apiJson("/api/notics/settings", {
         method: "PUT",
-        body: state.settings,
+        body: payload,
       });
       if (res?.settings) {
-        state.settings = { ...DEFAULT_SETTINGS, ...res.settings };
+        state.settings = _normalizeSettings(res.settings);
         _saveSettingsLocal();
       }
       if (statusEl) statusEl.textContent = "Synced to your MMUN account";
@@ -826,21 +947,11 @@ const Notics = (() => {
       // fallback to local preview
     }
 
-    const enabledChannels = [
-      s.nounces && { title: "CAT: 🚨 COM 312 Room Locked", body: "Science Complex Hall B · Bring Student ID!", avatar: "/mediafiles/MMUNlogo_production.png" },
-      s.nounces && { title: "Assignment_Classrep: 📚 Lab 4 Due 5 PM", body: "Push final work before the portal closes!", avatar: "/mediafiles/MMUNlogo_production.png" },
-      s.arenas && { title: "Birthday_Parties · New Arena 🎉", body: "Neon Rooftop Birthday Bash drops Friday 8:00 PM!", avatar: "/mediafiles/boynguitar.png" },
-      s.posts && { title: "RickDeazer & 14 others 🔥", body: "Liked your Systems revision post!", avatar: "/mediafiles/boynguitar.png" },
-      s.notics && { title: "New Disciple ✨", body: "Sarah_K just started following you on MMUN!", avatar: "/mediafiles/profileOfagirl.jpg" },
-    ].filter(Boolean);
-
-    if (!enabledChannels.length) {
-      _toast("Enable at least one alert channel (Posts, Messages, Arenas, Nounces, Notics).", "error");
-      return;
-    }
-
-    const sample = enabledChannels[Math.floor(Math.random() * enabledChannels.length)];
-    _showPopBanner(sample);
+    _showPopBanner({
+      title: "MMUN Alert Preview",
+      body: "Device & lock-screen push alerts are active for your enabled channels.",
+      avatar: "/mediafiles/MMUNlogo_production.png",
+    });
   }
 
   /* ── Notification Actions ── */
@@ -1037,20 +1148,14 @@ const Notics = (() => {
     root.addEventListener("click", async (e) => {
       const navBtn = e.target.closest("[data-notics-section]");
       if (navBtn) {
-        state.activeSection = navBtn.dataset.noticsSection === "unread" ? "unread" : "all";
+        const nextSec = ["unread", "read", "settings"].includes(navBtn.dataset.noticsSection)
+          ? navBtn.dataset.noticsSection
+          : "unread";
+        if (state.activeSection === "unread" && nextSec !== "unread") {
+          flushViewedUnread(false);
+        }
+        state.activeSection = nextSec;
         _syncNavAndViews();
-        return;
-      }
-
-      if (e.target.closest("#noticsMarkReadBtn")) {
-        state.items.forEach((i) => {
-          i.unread = false;
-        });
-        _saveItems();
-        _syncUnreadCount();
-        _renderFeed();
-        _apiJson("/api/notics/read-all", { method: "POST", body: {} }).catch(() => {});
-        _toast("All notifications marked as read.", "success");
         return;
       }
 
@@ -1089,7 +1194,7 @@ const Notics = (() => {
       }
 
       if (e.target.closest("#noticsResetSettingsBtn")) {
-        state.settings = { ...DEFAULT_SETTINGS };
+        state.settings = _normalizeSettings(DEFAULT_SETTINGS);
         _syncSettingsForm();
         await _persistSettingsToServer(document.getElementById("noticsSettingsStatus"));
         _toast("Notification settings reset to defaults.", "info");
@@ -1109,6 +1214,11 @@ const Notics = (() => {
         const item = state.items.find((x) => x.id === targetId);
         if (item) {
           item.unread = !item.unread;
+          if (item.unread) {
+            state.viewedUnreadIds.delete(targetId);
+          } else {
+            state.viewedUnreadIds.delete(targetId);
+          }
           _saveItems();
           _syncUnreadCount();
           _renderFeed();
@@ -1136,18 +1246,62 @@ const Notics = (() => {
       }
     });
 
-    const toggleMap = {
-      noticSetMaster: "master",
+    const appToggleMap = {
+      noticAppPosts: "posts",
+      noticAppMessages: "messages",
+      noticAppArenas: "arenas",
+      noticAppNounces: "nounces",
+      noticAppNotics: "notics",
+    };
+
+    Object.entries(appToggleMap).forEach(([elId, chKey]) => {
+      const el = document.getElementById(elId);
+      if (!el) return;
+      el.addEventListener("change", () => {
+        state.settings.appChannels = state.settings.appChannels || {};
+        state.settings.appChannels[chKey] = Boolean(el.checked);
+        _syncSettingsForm();
+        const statusEl = document.getElementById("noticsSettingsStatus");
+        _persistSettingsToServer(statusEl);
+        _toast(
+          `In-app ${chKey} alerts ${el.checked ? "enabled" : "turned off"}.`,
+          "success"
+        );
+      });
+    });
+
+    const deviceChannelMap = {
       noticSetPosts: "posts",
       noticSetMessages: "messages",
       noticSetArenas: "arenas",
       noticSetNounces: "nounces",
       noticSetNotics: "notics",
+    };
+
+    Object.entries(deviceChannelMap).forEach(([elId, chKey]) => {
+      const el = document.getElementById(elId);
+      if (!el) return;
+      el.addEventListener("change", () => {
+        state.settings.deviceChannels = state.settings.deviceChannels || {};
+        state.settings.deviceChannels[chKey] = Boolean(el.checked);
+        state.settings[chKey] = Boolean(el.checked);
+        _syncSettingsForm();
+        const statusEl = document.getElementById("noticsSettingsStatus");
+        _persistSettingsToServer(statusEl);
+        _toast(
+          `Device ${chKey} push ${el.checked ? "enabled" : "turned off"}.`,
+          "success"
+        );
+      });
+    });
+
+    const prefToggleMap = {
+      noticSetMaster: "master",
       noticSetPreview: "preview",
       noticSetQuiet: "quiet",
     };
 
-    Object.entries(toggleMap).forEach(([elId, prop]) => {
+    Object.entries(prefToggleMap).forEach(([elId, prop]) => {
       const el = document.getElementById(elId);
       if (!el) return;
       el.addEventListener("change", () => {
@@ -1156,7 +1310,7 @@ const Notics = (() => {
         const statusEl = document.getElementById("noticsSettingsStatus");
         _persistSettingsToServer(statusEl);
         _toast(
-          `${prop === "master" ? "Phone Pop Alerts" : prop.charAt(0).toUpperCase() + prop.slice(1)} ${el.checked ? "enabled" : "turned off"}.`,
+          `${prop === "master" ? "Device Push" : prop === "preview" ? "Preview Text" : "Quiet Hours"} ${el.checked ? "enabled" : "turned off"}.`,
           "success"
         );
       });
@@ -1170,6 +1324,7 @@ const Notics = (() => {
         _persistSettingsToServer(statusEl);
       });
     }
+
     const masterEl = document.getElementById("noticSetMaster");
     if (masterEl) {
       masterEl.addEventListener("click", () => {
@@ -1185,6 +1340,11 @@ const Notics = (() => {
     }
 
     window.addEventListener("mmun:webpush-updated", _refreshDevicePushUI);
+    window.addEventListener("pagehide", () => {
+      if (_isNoticsBodyActive()) {
+        flushViewedUnread(true);
+      }
+    });
   }
 
   function onTabActivated() {
@@ -1194,6 +1354,10 @@ const Notics = (() => {
       _syncNavAndViews();
       refreshFromServer(true);
     }
+  }
+
+  function onTabDeactivated() {
+    flushViewedUnread(false);
   }
 
   function init() {
@@ -1208,6 +1372,8 @@ const Notics = (() => {
   return {
     init,
     onTabActivated,
+    onTabDeactivated,
+    flushViewedUnread,
     refreshFromServer,
     triggerPopPreview,
     viewArena,
@@ -2158,8 +2324,9 @@ const Nounces = (() => {
   /* ── Current logged-in user identity from header DOM ── */
   function _getCurrentUser() {
     const nameEl = document.querySelector("#HEADER-USERNAME h3");
+    const rootEl = document.querySelector("[data-current-user]");
     const picEl = document.getElementById("HEADER-PROFILEPIC");
-    const username = (nameEl?.textContent || "Comrade").trim() || "Comrade";
+    const username = (nameEl?.textContent || rootEl?.dataset?.currentUser || "Comrade").trim() || "Comrade";
 
     let avatar = "/mediafiles/defaultProfile.png";
     const bg = picEl?.style?.backgroundImage || picEl?.style?.background || "";
@@ -2184,238 +2351,6 @@ const Nounces = (() => {
     };
   }
 
-  /* ── Inline SVG Timetable Illustrations (offline-safe data URIs) ── */
-  function _buildTimetableSvg(heading, subtitle, rows, accentHex) {
-    const rowSvg = rows
-      .map((r, idx) => {
-        const y = 132 + idx * 54;
-        return `
-          <rect x="28" y="${y}" width="744" height="44" rx="8" fill="${idx % 2 === 0 ? "#18252f" : "#121b22"}" stroke="rgba(148,163,184,0.22)" />
-          <text x="44" y="${y + 27}" fill="${accentHex}" font-family="system-ui, -apple-system, sans-serif" font-size="14" font-weight="700">${r.day}</text>
-          <text x="148" y="${y + 27}" fill="#e2e8f0" font-family="system-ui, -apple-system, sans-serif" font-size="14" font-weight="600">${r.unit}</text>
-          <text x="468" y="${y + 27}" fill="#94a3b8" font-family="system-ui, -apple-system, sans-serif" font-size="13">${r.time}</text>
-          <text x="635" y="${y + 27}" fill="#cbd5e1" font-family="system-ui, -apple-system, sans-serif" font-size="13" font-weight="600">${r.hall}</text>
-        `;
-      })
-      .join("");
-
-    const svg = `
-      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 440">
-        <rect width="800" height="440" fill="#0b1116" />
-        <rect x="16" y="16" width="768" height="408" rx="14" fill="#0f172a" stroke="${accentHex}" stroke-width="2" />
-        <rect x="16" y="16" width="768" height="82" rx="14" fill="${accentHex}" fill-opacity="0.16" />
-        <text x="34" y="52" fill="#f8fafc" font-family="Georgia, serif" font-size="22" font-weight="700">${heading}</text>
-        <text x="34" y="78" fill="#cbd5e1" font-family="system-ui, -apple-system, sans-serif" font-size="13">${subtitle}</text>
-        <text x="44" y="118" fill="#94a3b8" font-family="system-ui, -apple-system, sans-serif" font-size="11" font-weight="700">DAY</text>
-        <text x="148" y="118" fill="#94a3b8" font-family="system-ui, -apple-system, sans-serif" font-size="11" font-weight="700">COURSE / SESSION</text>
-        <text x="468" y="118" fill="#94a3b8" font-family="system-ui, -apple-system, sans-serif" font-size="11" font-weight="700">TIME</text>
-        <text x="635" y="118" fill="#94a3b8" font-family="system-ui, -apple-system, sans-serif" font-size="11" font-weight="700">VENUE</text>
-        ${rowSvg}
-      </svg>
-    `.trim();
-
-    return `data:image/svg+xml;charset=UTF-8,${encodeURIComponent(svg)}`;
-  }
-
-  /* ── Static Directory & Seed Data ── */
-  const STATIC_ANNOUNCERS = [
-    {
-      announcerId: "ANN-1042",
-      username: "RickDeazer",
-      role: "BSc Computer Science Year 3 Rep",
-      dept: "School of Information Sciences",
-      avatar: "/mediafiles/boynguitar.png",
-      subscribers: 248,
-    },
-    {
-      announcerId: "ANN-2089",
-      username: "BAIH",
-      role: "Academic Affairs Coordinator",
-      dept: "MMUN Academic Guild",
-      avatar: "/mediafiles/africanGirl.jpg",
-      subscribers: 412,
-    },
-    {
-      announcerId: "ANN-3115",
-      username: "DeanCS",
-      role: "Chair of Computing Department",
-      dept: "Department of Computer Science",
-      avatar: "/mediafiles/MMUNlogo_production.png",
-      subscribers: 865,
-    },
-    {
-      announcerId: "ANN-4077",
-      username: "DrKamau",
-      role: "Senior Lecturer — Systems & Networks",
-      dept: "School of Computing",
-      avatar: "/mediafiles/darkgirl.jpg",
-      subscribers: 319,
-    },
-    {
-      announcerId: "ANN-5018",
-      username: "ExamOffice",
-      role: "University Examinations Secretariat",
-      dept: "Academic Registrar Office",
-      avatar: "/mediafiles/profileOfagirl.jpg",
-      subscribers: 1240,
-    },
-    {
-      announcerId: "ANN-5510",
-      username: "HostelUnion",
-      role: "Student Welfare & Accommodation",
-      dept: "MMUN Students Council",
-      avatar: "/mediafiles/defaultProfile.png",
-      subscribers: 690,
-    },
-  ];
-
-  const SEED_TIMETABLE_CS = _buildTimetableSvg(
-    "BSc Computer Science — Week 8 Master Schedule",
-    "Effective Monday to Friday · Semester II · Issued by ANN-3115",
-    [
-      { day: "MON", unit: "COM 312 · Operating Systems", time: "08:00 - 10:00", hall: "LH 3" },
-      { day: "TUE", unit: "COM 314 · Distributed Computing", time: "10:30 - 12:30", hall: "Lab 2" },
-      { day: "WED", unit: "COM 318 · Compiler Design", time: "14:00 - 16:00", hall: "SCI-204" },
-      { day: "THU", unit: "COM 320 · Software Engineering", time: "09:00 - 11:00", hall: "LH 1" },
-      { day: "FRI", unit: "COM 322 · Machine Learning Seminar", time: "11:00 - 13:00", hall: "Auditorium" },
-    ],
-    "#10b981"
-  );
-
-  const SEED_TIMETABLE_EXAMS = _buildTimetableSvg(
-    "CAT II Block Timetable — Faculty of Science",
-    "Assessment Window: Next Week · Carry Student ID & Clearance Card",
-    [
-      { day: "MON", unit: "MAT 210 · Linear Algebra II", time: "08:30 - 10:00", hall: "Hall B" },
-      { day: "TUE", unit: "COM 312 · Operating Systems CAT", time: "11:00 - 12:30", hall: "Sci-B" },
-      { day: "WED", unit: "STA 205 · Probability Models", time: "14:00 - 15:30", hall: "MPH 1" },
-      { day: "THU", unit: "COM 314 · Distributed Systems CAT", time: "09:00 - 10:30", hall: "Lab 1" },
-      { day: "FRI", unit: "IRD 301 · Research Methods", time: "13:30 - 15:00", hall: "LH 4" },
-    ],
-    "#3b82f6"
-  );
-
-  const SEED_ITEMS = [
-    {
-      id: "nounce-seed-1",
-      type: "class",
-      title: "COM 312 — Operating Systems Makeup Lecture",
-      body: "We will cover Deadlock Avoidance, Banker's Algorithm worked examples, and Memory Paging before next week's CAT. Please review slides 4–7 beforehand.",
-      authorUsername: "DrKamau",
-      authorAvatar: "/mediafiles/darkgirl.jpg",
-      announcerId: "ANN-4077",
-      createdLabel: "35 mins ago",
-      createdAt: Date.now() - 35 * 60 * 1000,
-      meta: {
-        date: "2026-12-07",
-        from: "10:00",
-        to: "12:00",
-        venue: "Lecture Hall 3",
-        lecturer: "Dr. Kamau",
-        cohort: "BSc CS Year 3",
-      },
-      image: "/mediafiles/chalk-4829602_1280.jpg",
-    },
-    {
-      id: "nounce-seed-2",
-      type: "cat",
-      title: "COM 312 & COM 314 Combined CAT II Seating & Rules",
-      body: "Bring your physical Student ID, non-programmable calculator, and blue/black pen. Doors seal 10 minutes before start time; bags stay at the front aisle.",
-      authorUsername: "ExamOffice",
-      authorAvatar: "/mediafiles/profileOfagirl.jpg",
-      announcerId: "ANN-5018",
-      createdLabel: "2 hrs ago",
-      createdAt: Date.now() - 2 * 3600 * 1000,
-      meta: {
-        date: "2026-12-09",
-        time: "11:00",
-        venue: "Science Complex Hall B",
-        duration: "1 hr 30 mins",
-      },
-      image: "",
-    },
-    {
-      id: "nounce-seed-3",
-      type: "reminder",
-      title: "Portal Unit Registration & Fee Clearance Lockout",
-      body: "All continuing students must confirm registered units on the student portal before Friday 5:00 PM so your exam cards generate without manual overrides.",
-      authorUsername: "BAIH",
-      authorAvatar: "/mediafiles/africanGirl.jpg",
-      announcerId: "ANN-2089",
-      createdLabel: "4 hrs ago",
-      createdAt: Date.now() - 4 * 3600 * 1000,
-      meta: {
-        deadline: "2026-12-11T17:00",
-        priority: "Urgent",
-        target: "All Continuing Students",
-      },
-      image: "",
-    },
-    {
-      id: "nounce-seed-4",
-      type: "class",
-      title: "COM 318 — Lab Demo & Group Project Check-in",
-      body: "Groups 1 to 8 will demonstrate their lexical analyzer prototype during the practical session. Ensure one team member pushes the latest commit.",
-      authorUsername: "RickDeazer",
-      authorAvatar: "/mediafiles/boynguitar.png",
-      announcerId: "ANN-1042",
-      createdLabel: "Yesterday",
-      createdAt: Date.now() - 22 * 3600 * 1000,
-      meta: {
-        date: "2026-12-08",
-        from: "14:00",
-        to: "16:00",
-        venue: "Computing Lab 2",
-        lecturer: "Mr. Ochieng",
-        cohort: "CS Year 3 Groups 1–8",
-      },
-      image: "",
-    },
-    {
-      id: "nounce-seed-5",
-      type: "reminder",
-      title: "Hostel Wing B Water Maintenance Notice",
-      body: "Scheduled tank cleaning will run between 9:00 AM and 1:00 PM tomorrow. Residents are advised to store adequate water tonight.",
-      authorUsername: "HostelUnion",
-      authorAvatar: "/mediafiles/defaultProfile.png",
-      announcerId: "ANN-5510",
-      createdLabel: "Yesterday",
-      createdAt: Date.now() - 28 * 3600 * 1000,
-      meta: {
-        deadline: "2026-12-06T13:00",
-        priority: "Important",
-        target: "Wing B Residents",
-      },
-      image: "",
-    },
-    {
-      id: "nounce-tt-1",
-      type: "timetable",
-      title: "BSc Computer Science — Week 8 Lecture Timetable",
-      body: "",
-      authorUsername: "DeanCS",
-      authorAvatar: "/mediafiles/MMUNlogo_production.png",
-      announcerId: "ANN-3115",
-      createdLabel: "Updated today",
-      createdAt: Date.now() - 6 * 3600 * 1000,
-      meta: {},
-      image: SEED_TIMETABLE_CS,
-    },
-    {
-      id: "nounce-tt-2",
-      type: "timetable",
-      title: "Faculty of Science — CAT II Exam Schedule",
-      body: "",
-      authorUsername: "ExamOffice",
-      authorAvatar: "/mediafiles/profileOfagirl.jpg",
-      announcerId: "ANN-5018",
-      createdLabel: "Updated 1d ago",
-      createdAt: Date.now() - 25 * 3600 * 1000,
-      meta: {},
-      image: SEED_TIMETABLE_EXAMS,
-    },
-  ];
-
   /* ── Local State ── */
   const state = {
     activeSection: "announcements", // "announcements" | "saved" | "timetables" | "kept"
@@ -2427,6 +2362,7 @@ const Nounces = (() => {
     announcersDirectory: [],
     items: [],
     hasServerItems: false,
+    isLoading: false,
     savedIds: new Set(),
     keptIds: new Set(),
     expandedDetailIds: new Set(),
@@ -2520,26 +2456,23 @@ const Nounces = (() => {
     state.announcerProfile = _readJson(keys.announcer, null);
 
     const savedSubs = _readJson(keys.subs, null);
-    state.subscriptions = Array.isArray(savedSubs) ? savedSubs : ["ANN-1042", "ANN-2089"];
+    state.subscriptions = Array.isArray(savedSubs) ? savedSubs : [];
 
     const savedSet = _readJson(keys.saved, null);
-    state.savedIds = new Set(Array.isArray(savedSet) ? savedSet : ["nounce-seed-2"]);
+    state.savedIds = new Set(Array.isArray(savedSet) ? savedSet : []);
 
     const keptSet = _readJson(keys.kept, null);
-    state.keptIds = new Set(Array.isArray(keptSet) ? keptSet : ["nounce-seed-1", "nounce-seed-3"]);
+    state.keptIds = new Set(Array.isArray(keptSet) ? keptSet : []);
 
     const customItems = _readJson(keys.items, []);
-    const customList = Array.isArray(customItems) ? customItems : [];
-    const customIds = new Set(customList.map((x) => x.id));
-    const mergedSeeds = SEED_ITEMS.filter((x) => !customIds.has(x.id));
-    state.items = [...customList, ...mergedSeeds].sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+    const customList = Array.isArray(customItems) ? customItems.filter((x) => _isObjectId(x?.id)) : [];
+    state.items = customList.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
   }
 
   function _saveCustomItems() {
     const keys = _keys();
-    const seedIds = new Set(SEED_ITEMS.map((x) => x.id));
-    const customOnly = state.items.filter((x) => !seedIds.has(x.id));
-    _writeJson(keys.items, customOnly);
+    const persistable = state.items.filter((x) => _isObjectId(x?.id));
+    _writeJson(keys.items, persistable);
   }
 
   function _saveFlags() {
@@ -2558,6 +2491,11 @@ const Nounces = (() => {
   }
 
   async function refreshState(silent = true) {
+    if (state.isLoading) return;
+    state.isLoading = true;
+    if (!state.hasServerItems && !state.items.length) {
+      _syncToolbarAndViews();
+    }
     try {
       const data = await _apiJson("/api/nounces/state");
       if (data?.announcerProfile !== undefined) {
@@ -2571,24 +2509,23 @@ const Nounces = (() => {
         state.announcersDirectory = data.announcers;
       }
       if (Array.isArray(data?.items)) {
-        if (data.items.length > 0) {
-          state.hasServerItems = true;
-          const seenIds = new Set();
-          state.items = data.items.filter((item) => {
-            if (!item || !item.id || seenIds.has(item.id)) return false;
-            seenIds.add(item.id);
-            return true;
-          });
-          state.savedIds = new Set(data.savedIds || []);
-          state.keptIds = new Set(data.keptIds || []);
-          _saveFlags();
-        } else if (!state.hasServerItems && !state.items.length) {
-          state.items = [...SEED_ITEMS];
-        }
+        state.hasServerItems = true;
+        const seenIds = new Set();
+        state.items = data.items.filter((item) => {
+          if (!item || !item.id || seenIds.has(item.id)) return false;
+          seenIds.add(item.id);
+          return true;
+        });
+        _saveCustomItems();
+        state.savedIds = new Set(data.savedIds || []);
+        state.keptIds = new Set(data.keptIds || []);
+        _saveFlags();
       }
-      _syncToolbarAndViews();
     } catch (err) {
       if (!silent) showToast(err.message || "Could not load Nounces", "error");
+    } finally {
+      state.isLoading = false;
+      _syncToolbarAndViews();
     }
   }
 
@@ -2608,11 +2545,6 @@ const Nounces = (() => {
         subscribers: 0,
         isSelf: true,
       });
-    }
-    if (map.size === 0) {
-      for (const s of STATIC_ANNOUNCERS) {
-        map.set(s.announcerId, s);
-      }
     }
     return Array.from(map.values());
   }
@@ -3309,6 +3241,10 @@ const Nounces = (() => {
     }
 
     if (!pool.length) {
+      if (state.isLoading && !state.hasServerItems) {
+        listEl.innerHTML = `<div class="loads"><div class="loadB"></div></div>`;
+        return;
+      }
       const emptyCopy =
         state.activeSection === "saved"
           ? "You have not saved any announcements yet."
@@ -3384,7 +3320,6 @@ const Nounces = (() => {
                 </div>
               </div>
               <div class="nounce-head-actions">
-                ${detailsBtnHtml}
                 ${subBtnHtml}
               </div>
             </header>
@@ -3403,6 +3338,7 @@ const Nounces = (() => {
             </div>
 
             <footer class="nounce-card-footer">
+              ${detailsBtnHtml}
               <div class="nounce-footer-actions">
                 <button type="button" class="nounce-action-btn ${isSaved ? "is-saved" : ""}" data-toggle-save="${_esc(item.id)}">
                   ${isSaved ? "Saved ✓" : "Save"}
@@ -3468,6 +3404,10 @@ const Nounces = (() => {
     }
 
     if (!timetables.length) {
+      if (state.isLoading && !state.hasServerItems) {
+        listEl.innerHTML = `<div class="loads"><div class="loadB"></div></div>`;
+        return;
+      }
       listEl.innerHTML = `
         <div class="nounce-empty-state">
           <div style="font-weight:700;color:var(--n-ink);">No timetables found</div>
