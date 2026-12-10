@@ -1,6 +1,6 @@
 import express from "express";
 import upload from "../multer.js";
-import { authenticate } from "../middlewares/validations.js";
+import { authenticate, sanity, sanitizeInputs } from "../middlewares/validations.js";
 import {
   globalLimiter,
   searchLimiter,
@@ -9,13 +9,17 @@ import {
 import {
   activateAnnouncer,
   createNounce,
+  createNounceComment,
   deleteNounce,
+  deleteNounceComment,
   getNouncesState,
+  listNounceComments,
   listNounces,
   listTimetables,
   searchAnnouncers,
   subscribeToAnnouncer,
   toggleKeepNounce,
+  toggleLikeNounceComment,
   toggleSaveNounce,
   unsubscribeFromAnnouncer,
 } from "../Controllers/announcements/nouncesController.js";
@@ -90,37 +94,72 @@ announcementRouter.post(
   "/api/nounces",
   writeLimiter,
   authenticate,
+  sanity,
   handleOptionalImageUpload,
+  sanitizeInputs,
   createNounce,
+);
+announcementRouter.get(
+  "/api/nounces/:id/comments",
+  authenticate,
+  sanity,
+  listNounceComments,
+);
+announcementRouter.post(
+  "/api/nounces/:id/comments",
+  writeLimiter,
+  authenticate,
+  sanity,
+  sanitizeInputs,
+  createNounceComment,
+);
+announcementRouter.post(
+  "/api/nounces/comments/:commentId/like",
+  writeLimiter,
+  authenticate,
+  sanity,
+  toggleLikeNounceComment,
+);
+announcementRouter.delete(
+  "/api/nounces/comments/:commentId",
+  writeLimiter,
+  authenticate,
+  sanity,
+  deleteNounceComment,
 );
 announcementRouter.post(
   "/api/nounces/:id/save",
   writeLimiter,
   authenticate,
+  sanity,
   toggleSaveNounce,
 );
 announcementRouter.delete(
   "/api/nounces/:id/save",
   writeLimiter,
   authenticate,
+  sanity,
   toggleSaveNounce,
 );
 announcementRouter.post(
   "/api/nounces/:id/keep",
   writeLimiter,
   authenticate,
+  sanity,
   toggleKeepNounce,
 );
 announcementRouter.delete(
   "/api/nounces/:id/keep",
   writeLimiter,
   authenticate,
+  sanity,
   toggleKeepNounce,
 );
 announcementRouter.delete(
   "/api/nounces/:id",
   writeLimiter,
   authenticate,
+  sanity,
   deleteNounce,
 );
 

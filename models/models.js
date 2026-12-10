@@ -431,6 +431,15 @@ announcementSchema.index({ announcerId: 1, createdAt: -1 }, { name: "announcemen
 announcementSchema.index({ savedBy: 1, createdAt: -1 }, { name: "announcement_saved_created" });
 announcementSchema.index({ keptBy: 1, createdAt: -1 }, { name: "announcement_kept_created" });
 
+const arenaUpdateSubSchema = new mongoose.Schema(
+  {
+    message: { type: String, required: true, trim: true, maxlength: 500 },
+    author: { type: String, required: true, trim: true },
+    createdAt: { type: Date, default: Date.now },
+  },
+  { _id: false },
+);
+
 const arenaSchema = new mongoose.Schema({
   title: { type: String, required: true, trim: true },
   desc: { type: String, default: "" },
@@ -443,6 +452,20 @@ const arenaSchema = new mongoose.Schema({
   targetAudience: { type: String, default: "" },
   minAttendance: { type: String, default: "" },
   joinBefore: { type: String, default: "" },
+  organizerType: {
+    type: String,
+    enum: ["user", "club", "team", "admin"],
+    default: "user",
+  },
+  organizerName: { type: String, default: "", trim: true, maxlength: 100 },
+  status: {
+    type: String,
+    enum: ["active", "cancelled"],
+    default: "active",
+    index: true,
+  },
+  cancelledReason: { type: String, default: "", trim: true, maxlength: 240 },
+  updates: { type: [arenaUpdateSubSchema], default: [] },
   hasSpecialGuests: { type: Boolean, default: false },
   specialGuests: { type: [String], default: [] },
   host: { type: String, required: true, trim: true },
@@ -451,9 +474,40 @@ const arenaSchema = new mongoose.Schema({
   inspiredBy: [{ type: String }],
   views: { type: Number, default: 0 },
   marketingNotifiedAt: { type: Date, default: null },
+  reminderNearSentAt: { type: Date, default: null },
+  reminderDaySentAt: { type: Date, default: null },
 }, { timestamps: true });
 arenaSchema.index({ marketingNotifiedAt: 1, date: 1, createdAt: -1 }, { name: "arena_marketing_idx" });
+arenaSchema.index({ status: 1, date: 1, reminderNearSentAt: 1, reminderDaySentAt: 1 }, { name: "arena_reminder_scan" });
+arenaSchema.index({ host: 1, createdAt: -1 }, { name: "arena_host_created" });
 arenaSchema.index({ createdAt: -1, _id: -1 }, { name: "arena_created_id" });
+
+const announcementCommentSchema = new mongoose.Schema(
+  {
+    announcementId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Announcement",
+      required: true,
+      index: true,
+    },
+    parentId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "AnnouncementComment",
+      default: null,
+      index: true,
+    },
+    authorUsername: { type: String, required: true, trim: true },
+    authorAvatar: { type: String, default: "/mediafiles/defaultProfile.png" },
+    body: { type: String, required: true, trim: true, maxlength: 1000 },
+    likedBy: { type: [String], default: [] },
+    likesCount: { type: Number, default: 0, min: 0 },
+  },
+  { timestamps: true },
+);
+announcementCommentSchema.index(
+  { announcementId: 1, createdAt: 1 },
+  { name: "announcement_comments_list" },
+);
 
 const timetableSchema = new mongoose.Schema(
   {
@@ -474,6 +528,7 @@ const timetableSchema = new mongoose.Schema(
 );
 
 const Announcement = mongoose.model("Announcement", announcementSchema);
+const AnnouncementComment = mongoose.model("AnnouncementComment", announcementCommentSchema);
 const Announcer = mongoose.model("Announcer", announcerSchema);
 const NoticsSubscription = mongoose.model("NoticsSubscription", noticsSubscribe);
 const Arena = mongoose.model("Arena", arenaSchema);
@@ -911,11 +966,13 @@ const tmtRequestSubSchema = new mongoose.Schema(
     requester: { type: String, required: true, trim: true },
     requesterAvatar: { type: String, default: "/mediafiles/defaultProfile.png" },
     message: { type: String, trim: true, maxlength: 400, default: "" },
+    exactDetails: { type: String, trim: true, maxlength: 300, default: "" },
     status: {
       type: String,
       enum: ["pending", "accepted", "declined"],
       default: "pending",
     },
+    respondedAt: { type: Date, default: null },
     createdAt: { type: Date, default: Date.now },
   },
   { _id: true },
@@ -925,7 +982,7 @@ const tmtPostSchema = new mongoose.Schema(
   {
     mode: {
       type: String,
-      enum: ["tmt", "tyt"],
+      enum: ["tmt", "tyt", "sit"],
       default: "tmt",
       index: true,
     },
@@ -943,7 +1000,15 @@ const tmtPostSchema = new mongoose.Schema(
     },
     roleOption: {
       type: String,
-      enum: ["Only take me", "Take me and sit with me", "Other"],
+      enum: [
+        "Only take me",
+        "Take me and sit with me",
+        "Just sit together",
+        "Study together",
+        "Chat & chill",
+        "Lunch / snacks",
+        "Other",
+      ],
       default: "Only take me",
     },
     customRole: {
@@ -1002,7 +1067,24 @@ const tmtPostSchema = new mongoose.Schema(
   { timestamps: true },
 );
 tmtPostSchema.index({ mode: 1, cancelled: 1, meetupAt: 1 }, { name: "tmt_active_feed" });
+tmtPostSchema.index({ owner: 1, createdAt: -1 }, { name: "tmt_owner_history" });
+tmtPostSchema.index({ "requests.requester": 1, createdAt: -1 }, { name: "tmt_requester_history" });
 const TmtPost = mongoose.model("TmtPost", tmtPostSchema);
+
+const tmtRatingSchema = new mongoose.Schema(
+  {
+    postId: { type: mongoose.Schema.Types.ObjectId, ref: "TmtPost", required: true, index: true },
+    mode: { type: String, enum: ["tmt", "tyt", "sit"], default: "tmt" },
+    targetUser: { type: String, required: true, trim: true, index: true },
+    rater: { type: String, required: true, trim: true, index: true },
+    stars: { type: Number, required: true, min: 1, max: 5 },
+    comment: { type: String, trim: true, maxlength: 320, default: "" },
+  },
+  { timestamps: true, strict: true, strictQuery: true },
+);
+tmtRatingSchema.index({ targetUser: 1, createdAt: -1 }, { name: "tmt_rating_target" });
+tmtRatingSchema.index({ postId: 1, rater: 1, targetUser: 1 }, { unique: true, name: "tmt_unique_pair_rating" });
+const TmtRating = mongoose.model("TmtRating", tmtRatingSchema);
 
 const userStatusSchema = new mongoose.Schema(
   {
@@ -1041,6 +1123,7 @@ export {
   groupMessages,
   CallHistory,
   Announcement,
+  AnnouncementComment,
   Announcer,
   NoticsSubscription,
   Notic,
@@ -1053,5 +1136,6 @@ export {
   JobListing,
   MabsListing,
   TmtPost,
+  TmtRating,
   UserStatus
 };

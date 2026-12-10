@@ -2101,11 +2101,29 @@
   });
 
   els.copyInviteBtn?.addEventListener("click", async () => {
-    const slug = encodeURIComponent(state.group?.name || "group");
-    const link = `${window.location.origin}/groups/join/${groupId}/${slug}`;
+    const groupTitle = state.group?.name || "Group";
+    if (window.MMUNShare) {
+      await window.MMUNShare.shareItem({
+        type: "group",
+        id: groupId,
+        title: groupTitle,
+        text: `Join "${groupTitle}" on MMUN Groups`,
+        triggerEl: els.copyInviteBtn,
+        onDone: (res) => {
+          showToast(
+            res?.method === "copied"
+              ? "Catchy group link copied"
+              : "Group invite ready",
+          );
+        },
+      });
+      return;
+    }
+    const slug = encodeURIComponent(groupTitle.toLowerCase().replace(/[^a-z0-9]+/g, "-") || "group");
+    const link = `${window.location.origin}/modern/group/${groupId}/${slug}`;
     try {
       await navigator.clipboard.writeText(link);
-      showToast("Group invite link copied");
+      showToast("Catchy group link copied");
     } catch {
       showToast(link);
     }

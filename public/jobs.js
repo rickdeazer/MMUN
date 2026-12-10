@@ -11,221 +11,6 @@
 (() => {
   const THEME_MODES = ["purple-dark", "purple-light", "simple-dark", "simple-light"];
 
-  const SEED_JOBS = [
-    {
-      id: "job-stratech-mobile",
-      title: "Mobile App Developer Internship",
-      company: "Stratech Kenya",
-      type: "Internship",
-      workMode: "Hybrid",
-      positions: 2,
-      location: "Nairobi · Remote OK",
-      pay: "KSh 32,000 / mo",
-      deadline: "2026-06-30",
-      postedLabel: "3 days ago",
-      applicants: 142,
-      skills: ["Flutter", "Firebase", "Riverpod"],
-      criteria: "Year 3+ CS/IT student or fresh grad. Must submit an active GitHub repo or Play Store link.",
-      description:
-        "6-month paid internship with a clear path to full-time. Work on real Flutter & Firebase production builds alongside senior mobile engineers.",
-      image: "/Assets/jobs/job_mobile_dev_1796402072854.jpg",
-      owner: "Stratech_Kenya",
-      avatar: "/mediafiles/boynguitar.png",
-      createdAt: 1764800000000,
-    },
-    {
-      id: "job-campusvibe-creator",
-      title: "Social Media Content Creator",
-      company: "CampusVibe Media",
-      type: "Part-time",
-      workMode: "On-Site",
-      positions: 3,
-      location: "On-Campus Preferred",
-      pay: "KSh 800 – 1,200 / reel",
-      deadline: "2026-06-25",
-      postedLabel: "5 days ago",
-      applicants: 87,
-      skills: ["Reels", "TikTok", "Canva", "CapCut"],
-      criteria: "Active campus creator with at least 2 sample short-form reels and smartphone/camera access.",
-      description:
-        "Produce short-form campus reels and event highlights for student brands. Flexible 15–20 hrs/week built around your lecture timetable.",
-      image: "/Assets/jobs/job_content_creator_1796402073898.jpg",
-      owner: "CampusVibe",
-      avatar: "/mediafiles/profileOfagirl.jpg",
-      createdAt: 1764700000000,
-    },
-    {
-      id: "job-moi-ict-attachment",
-      title: "Campus Network & Systems Attachment",
-      company: "Eldoret ICT Lab",
-      type: "Attachment",
-      workMode: "On-Site",
-      positions: 4,
-      location: "Eldoret · On-Site",
-      pay: "KSh 18,000 stipend",
-      deadline: "2026-07-10",
-      postedLabel: "2 days ago",
-      applicants: 54,
-      skills: ["Linux", "MikroTik", "Helpdesk", "LAN"],
-      criteria: "Official university industrial attachment letter required. Basic Linux CLI & Ethernet crimping familiarity.",
-      description:
-        "12-week industrial attachment supporting campus Wi-Fi access points, Ubuntu lab imaging, and student workstation diagnostics.",
-      image: "/Assets/jobs/job_network_lab.jpg",
-      owner: "Eldoret_ICT",
-      avatar: "/mediafiles/MMUNlogo_production.png",
-      createdAt: 1764850000000,
-    },
-    {
-      id: "job-peer-tutor-cs",
-      title: "Algorithms & Discrete Math Peer Tutor",
-      company: "Academic Guild",
-      type: "Campus Gig",
-      workMode: "Flexible",
-      positions: 2,
-      location: "Science Complex / Online",
-      pay: "KSh 650 / hour",
-      deadline: "2026-06-20",
-      postedLabel: "1 day ago",
-      applicants: 29,
-      skills: ["Data Structures", "C++", "Python"],
-      criteria: "Grade A in Data Structures or Discrete Math; available evenings after 4 PM twice weekly.",
-      description:
-        "Lead small-group CAT revision clinics twice a week for 1st and 2nd year Computing cohorts. Evening slots after 4 PM.",
-      image: "/Assets/jobs/job_peer_tutor.jpg",
-      owner: "AcademicGuild",
-      avatar: "/mediafiles/darkgirl.jpg",
-      createdAt: 1764880000000,
-    },
-  ];
-
-  const SEED_MABS = [
-    {
-      id: "mabs-macbook-m1",
-      intent: "For Sale",
-      category: "Electronics",
-      title: "MacBook Air M1 2020 · 16GB / 512GB",
-      price: 95000,
-      negotiable: true,
-      condition: "Like New",
-      location: "Nairobi CBD / Main Gate",
-      description:
-        "Excellent condition, 92% battery health, original MagSafe/USB-C charger and box included. Ready for coding and video editing.",
-      image: "/Assets/jobs/mabs_macbook_air_1796402073527.jpg",
-      seller: "Kiptoo_tech",
-      avatar: "/mediafiles/boynguitar.png",
-      tradesCount: 38,
-      verified: true,
-      status: "Available",
-      createdAt: 1764870000000,
-    },
-    {
-      id: "mabs-wanted-laptop",
-      intent: "Wanted",
-      category: "Electronics",
-      title: "Wanted: Reliable Second-hand Laptop (Core i5+)",
-      price: 45000,
-      negotiable: true,
-      condition: "Any Clean",
-      location: "Nairobi / Main Campus",
-      description:
-        "Need a clean laptop for coursework and Android Studio (minimum i5 8th gen, 8GB RAM, SSD). Cash / M-Pesa ready on inspection.",
-      image: "",
-      seller: "Aisha254",
-      avatar: "/mediafiles/profileOfagirl.jpg",
-      tradesCount: 14,
-      verified: true,
-      status: "Active Request",
-      createdAt: 1764860000000,
-    },
-    {
-      id: "mabs-textbooks-calc",
-      intent: "For Sale",
-      category: "Books",
-      title: "CS & Engineering Textbook Bundle + Casio fx-991EX",
-      price: 3800,
-      negotiable: true,
-      condition: "Used · Clean",
-      location: "Student Centre",
-      description:
-        "Introduction to Algorithms, Engineering Mathematics (Stroud), and genuine Casio fx-991EX scientific calculator. Buy bundle or individual.",
-      image: "/Assets/jobs/mabs_textbooks_calc_1796402073808.jpg",
-      seller: "Brian_O",
-      avatar: "/mediafiles/darkishImagegirl.jpg",
-      tradesCount: 9,
-      verified: true,
-      status: "Available",
-      createdAt: 1764840000000,
-    },
-    {
-      id: "mabs-mini-fridge",
-      intent: "For Sale",
-      category: "Hostel",
-      title: "Compact 45L Dorm Mini Fridge + Electric Kettle",
-      price: 11500,
-      negotiable: true,
-      condition: "Like New",
-      location: "Hostel K · Block B",
-      description:
-        "Graduating clearance deal: low-power 45L bedside mini fridge paired with 1.8L stainless kettle. Whisper-quiet for shared rooms.",
-      image: "/Assets/jobs/mabs_hostel_fridge_1796402074218.jpg",
-      seller: "MercyW",
-      avatar: "/mediafiles/africanGirl.jpg",
-      tradesCount: 21,
-      verified: true,
-      status: "Available",
-      createdAt: 1764830000000,
-    },
-    {
-      id: "mabs-anc-headphones",
-      intent: "For Sale",
-      category: "Electronics",
-      title: "Wireless ANC Study Headphones + USB-C Cable",
-      price: 4200,
-      negotiable: false,
-      condition: "Like New",
-      location: "Library Steps",
-      description:
-        "35-hour battery life, crisp active noise cancellation for quiet library revision and late-night lecture recordings.",
-      image: "/Assets/jobs/mabs_studio_headphones_1796402074074.jpg",
-      seller: "ZedBeats",
-      avatar: "/mediafiles/smiling-cheerful-dark-skinned-young-boy-stylish-spectacles-getting-ready-jump-before-camera.jpg",
-      tradesCount: 16,
-      verified: true,
-      status: "Available",
-      createdAt: 1764820000000,
-    },
-    {
-      id: "mabs-service-printing",
-      intent: "Service",
-      category: "Services",
-      title: "Same-Day Assignment Printing, Binding & OS Setup",
-      price: 150,
-      negotiable: true,
-      condition: "Service",
-      location: "Stage Shops / Hostel Delivery",
-      description:
-        "Spiral binding, color project reports, dual-boot Ubuntu/Windows installs, and SSD upgrades for fellow comrades.",
-      image: "",
-      seller: "TechDesk_KE",
-      avatar: "/mediafiles/defaultProfile.png",
-      tradesCount: 64,
-      verified: true,
-      status: "Open Daily",
-      createdAt: 1764810000000,
-    },
-  ];
-
-  const SEED_APPLICATIONS = [
-    {
-      jobId: "job-stratech-mobile",
-      appliedAt: "2 days ago",
-      status: "Under Review",
-      note: "Shared Flutter campus timetable project repo.",
-    },
-  ];
-
-  const SEED_INTERESTED_MABS = ["mabs-macbook-m1"];
-
   const state = {
     activeTab: "jobs",
     activeSubTab: "sub-listings",
@@ -432,25 +217,35 @@
     const customMabs = _safeReadJson(k.customMabs, []);
     const closedMap = _safeReadJson(k.closedIds, {});
 
-    state.jobs = [...(Array.isArray(customJobs) ? customJobs : []), ...SEED_JOBS].map((j) => ({
-      ...j,
-      closed: Boolean(closedMap[j.id]),
-    }));
+    state.jobs = (Array.isArray(customJobs) ? customJobs : [])
+      .filter((j) => _isObjectId(j?.id) || String(j?.id || "").startsWith("local-job-"))
+      .map((j) => ({
+        ...j,
+        closed: Boolean(closedMap[j.id]),
+      }));
 
-    state.mabs = [...(Array.isArray(customMabs) ? customMabs : []), ...SEED_MABS].map((m) => ({
-      ...m,
-      status: closedMap[m.id] ? "Sold / Closed" : m.status,
-      closed: Boolean(closedMap[m.id]),
-    }));
+    state.mabs = (Array.isArray(customMabs) ? customMabs : [])
+      .filter((m) => _isObjectId(m?.id) || String(m?.id || "").startsWith("local-mabs-"))
+      .map((m) => ({
+        ...m,
+        status: closedMap[m.id] ? "Sold / Closed" : m.status,
+        closed: Boolean(closedMap[m.id]),
+      }));
 
-    const storedApps = _safeReadJson(k.apps, null);
-    state.applications = Array.isArray(storedApps) ? storedApps : [...SEED_APPLICATIONS];
+    const storedApps = _safeReadJson(k.apps, []);
+    state.applications = (Array.isArray(storedApps) ? storedApps : []).filter((a) =>
+      _isObjectId(a?.jobId)
+    );
 
     const storedSaved = _safeReadJson(k.savedJobs, []);
-    state.savedJobIds = new Set(Array.isArray(storedSaved) ? storedSaved : []);
+    state.savedJobIds = new Set(
+      (Array.isArray(storedSaved) ? storedSaved : []).filter((id) => _isObjectId(id))
+    );
 
-    const storedInt = _safeReadJson(k.interestedMabs, null);
-    state.interestedMabsIds = new Set(Array.isArray(storedInt) ? storedInt : SEED_INTERESTED_MABS);
+    const storedInt = _safeReadJson(k.interestedMabs, []);
+    state.interestedMabsIds = new Set(
+      (Array.isArray(storedInt) ? storedInt : []).filter((id) => _isObjectId(id))
+    );
 
     state.offersLog = _safeReadJson(k.offers, {});
   }
@@ -479,47 +274,66 @@
 
       const serverJobs = Array.isArray(data.jobs) ? data.jobs : [];
       const serverMabs = Array.isArray(data.mabs) ? data.mabs : [];
-      const closedMap = _safeReadJson(_keys().closedIds, {});
 
-      const localJobs = _safeReadJson(_keys().customJobs, []).filter((lj) => !_isObjectId(lj.id));
-      const seedJobsFiltered = SEED_JOBS.filter(
-        (sj) => !serverJobs.some((j) => j.id === sj.id)
-      ).map((j) => ({ ...j, closed: Boolean(closedMap[j.id]) }));
+      const localJobs = _safeReadJson(_keys().customJobs, []).filter(
+        (lj) => String(lj?.id || "").startsWith("local-job-")
+      );
+      const localMabs = _safeReadJson(_keys().customMabs, []).filter(
+        (lm) => String(lm?.id || "").startsWith("local-mabs-")
+      );
 
-      const localMabs = _safeReadJson(_keys().customMabs, []).filter((lm) => !_isObjectId(lm.id));
-      const seedMabsFiltered = SEED_MABS.filter(
-        (sm) => !serverMabs.some((m) => m.id === sm.id)
-      ).map((m) => ({
-        ...m,
-        status: closedMap[m.id] ? "Sold / Closed" : m.status,
-        closed: Boolean(closedMap[m.id]),
-      }));
-
-      state.jobs = [...serverJobs, ...localJobs, ...seedJobsFiltered];
-      state.mabs = [...serverMabs, ...localMabs, ...seedMabsFiltered];
+      state.jobs = [...serverJobs, ...localJobs];
+      state.mabs = [...serverMabs, ...localMabs];
 
       if (Array.isArray(data.applications)) {
-        const localSeedApps = _safeReadJson(_keys().apps, []).filter((a) => !_isObjectId(a.jobId));
-        state.applications = [...data.applications, ...localSeedApps];
+        state.applications = data.applications;
       }
       if (Array.isArray(data.savedJobIds)) {
-        const localSeedSaved = _safeReadJson(_keys().savedJobs, []).filter((id) => !_isObjectId(id));
-        state.savedJobIds = new Set([...data.savedJobIds, ...localSeedSaved]);
+        state.savedJobIds = new Set(data.savedJobIds);
       }
       if (Array.isArray(data.interestedMabsIds)) {
-        const localSeedInt = _safeReadJson(_keys().interestedMabs, []).filter((id) => !_isObjectId(id));
-        state.interestedMabsIds = new Set([...data.interestedMabsIds, ...localSeedInt]);
+        state.interestedMabsIds = new Set(data.interestedMabsIds);
       }
       if (data.offersLog && typeof data.offersLog === "object") {
-        state.offersLog = { ..._safeReadJson(_keys().offers, {}), ...data.offersLog };
+        state.offersLog = { ...data.offersLog };
       }
 
       if (state.activeTab === "my-applications") renderApplications();
       else if (state.activeTab === "marketplace") renderMabs();
       else renderJobs();
+
+      _focusPendingSharedListing();
     } catch {
-      // Keep local/seed mode cleanly if DB offline
+      // Keep current live state if server unavailable
     }
+  }
+
+  let pendingSharedTarget = null;
+
+  function _focusPendingSharedListing() {
+    if (!pendingSharedTarget || !pendingSharedTarget.id) return;
+    const { kind, id } = pendingSharedTarget;
+    const isMabs = kind === "mabs";
+    const found = isMabs
+      ? state.mabs.find((m) => String(m.id) === String(id))
+      : state.jobs.find((j) => String(j.id) === String(id));
+    if (!found) return;
+
+    state.expandedCardIds.add(`${kind}:${found.id}`);
+    switchTab(isMabs ? "marketplace" : "jobs");
+
+    requestAnimationFrame(() => {
+      const selector = isMabs
+        ? `.opp-card[data-mabs-id="${found.id}"]`
+        : `.opp-card[data-job-id="${found.id}"]`;
+      const card = document.querySelector(selector);
+      if (card) {
+        card.classList.add("is-shared-focus");
+        card.scrollIntoView({ behavior: "smooth", block: "center" });
+        setTimeout(() => card.classList.remove("is-shared-focus"), 3600);
+      }
+    });
+    pendingSharedTarget = null;
   }
 
   /* ── Media Helpers ────────────────────────────────────── */
@@ -1070,6 +884,16 @@
                 </button>
                 <button
                   type="button"
+                  class="jobs-ghost-btn opp-share-btn"
+                  data-share-job="${_esc(job.id)}"
+                  data-share-title="${_esc(job.title)}"
+                  title="Share job link"
+                  aria-label="Share job link"
+                >
+                  <span class="material-symbols-outlined" aria-hidden="true">ios_share</span>
+                </button>
+                <button
+                  type="button"
                   class="opp-expand-btn"
                   data-toggle-opp-details="${_esc(cardKey)}"
                   aria-expanded="${isExpanded}"
@@ -1205,6 +1029,16 @@
                   data-toggle-interest="${_esc(item.id)}"
                 >
                   ${isInterested ? "Saved ✓" : "Save"}
+                </button>
+                <button
+                  type="button"
+                  class="jobs-ghost-btn opp-share-btn"
+                  data-share-mabs="${_esc(item.id)}"
+                  data-share-title="${_esc(item.title)}"
+                  title="Share MABS listing"
+                  aria-label="Share MABS listing"
+                >
+                  <span class="material-symbols-outlined" aria-hidden="true">ios_share</span>
                 </button>
                 <button
                   type="button"
@@ -1777,6 +1611,46 @@
         return;
       }
 
+      const shareJobBtn = e.target.closest("[data-share-job]");
+      if (shareJobBtn) {
+        e.stopPropagation();
+        const jId = shareJobBtn.dataset.shareJob || "";
+        const jTitle = shareJobBtn.dataset.shareTitle || "Job opportunity on MMUN";
+        if (window.MMUNShare) {
+          await window.MMUNShare.shareItem({
+            type: "job",
+            id: jId,
+            title: jTitle,
+            text: `Check out "${jTitle}" on MMUN Jobs`,
+            triggerEl: shareJobBtn,
+            onDone: (res) => {
+              if (res?.method === "copied") _toast("Catchy job link copied!", "success");
+            },
+          });
+        }
+        return;
+      }
+
+      const shareMabsBtn = e.target.closest("[data-share-mabs]");
+      if (shareMabsBtn) {
+        e.stopPropagation();
+        const mId = shareMabsBtn.dataset.shareMabs || "";
+        const mTitle = shareMabsBtn.dataset.shareTitle || "Campus MABS listing";
+        if (window.MMUNShare) {
+          await window.MMUNShare.shareItem({
+            type: "mabs",
+            id: mId,
+            title: mTitle,
+            text: `Check out "${mTitle}" on MMUN MABS`,
+            triggerEl: shareMabsBtn,
+            onDone: (res) => {
+              if (res?.method === "copied") _toast("Catchy listing link copied!", "success");
+            },
+          });
+        }
+        return;
+      }
+
       const toggleDetailsBtn = e.target.closest("[data-toggle-opp-details]");
       if (toggleDetailsBtn) {
         const cardKey = toggleDetailsBtn.dataset.toggleOppDetails;
@@ -2340,6 +2214,13 @@
     try {
       const params = new URLSearchParams(window.location.search);
       const qTab = String(params.get("tab") || "").trim().toLowerCase();
+      const qJob = String(params.get("job") || "").trim();
+      const qMabs = String(params.get("mabs") || "").trim();
+      if (qMabs) {
+        pendingSharedTarget = { kind: "mabs", id: qMabs };
+      } else if (qJob) {
+        pendingSharedTarget = { kind: "job", id: qJob };
+      }
       if (qTab === "mabs" || qTab === "marketplace" || params.has("mabs")) {
         initialTab = "marketplace";
       } else if (qTab === "applications" || qTab === "my-applications") {

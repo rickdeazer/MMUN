@@ -26,13 +26,40 @@ const authenticate = (req, res, next) => {
   }
 };
 const sanity = (req, res, next) => {
-  let body = req.user.username;
-  const sanitized = sanitize(body);
+  const body = String(req.user?.username || "");
+  const sanitized = sanitize(body, { allowedTags: [], allowedAttributes: {} }).trim();
   if (sanitized) {
     return next();
   }
   res.setHeader("Cache-Control", "no-store");
+  if (req.xhr || String(req.headers.accept || "").includes("application/json")) {
+    return res.status(403).json({ success: false, error: "Violations have been detected" });
+  }
   return res.render("login", { errors: ["violations have been detected"] });
+};
+
+function sanitizeText(value, maxLength = 2000) {
+  if (value === undefined || value === null) return "";
+  const clean = sanitize(String(value), {
+    allowedTags: [],
+    allowedAttributes: {},
+  }).trim();
+  return maxLength > 0 ? clean.slice(0, maxLength) : clean;
+}
+
+const sanitizeInputs = (req, res, next) => {
+  if (req.body && typeof req.body === "object" && !Array.isArray(req.body)) {
+    for (const [key, val] of Object.entries(req.body)) {
+      if (typeof val === "string") {
+        // Preserve base64 data URLs intact while stripping HTML from plain strings
+        if (/^data:image\/[a-z0-9.+-]+;base64,/i.test(val.trim())) {
+          continue;
+        }
+        req.body[key] = sanitize(val, { allowedTags: [], allowedAttributes: {} }).trim();
+      }
+    }
+  }
+  next();
 };
 
 const authenticateOptional = (req, res, next) => {
@@ -52,4 +79,4 @@ const authenticateOptional = (req, res, next) => {
   }
 };
 
-export { authenticate, sanity, authenticateOptional }; 
+export { authenticate, sanity, sanitizeText, sanitizeInputs, authenticateOptional };

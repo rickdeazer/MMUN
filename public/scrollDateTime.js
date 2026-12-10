@@ -122,6 +122,63 @@
     const style = document.createElement("style");
     style.id = STYLE_ID;
     style.textContent = `
+      :root {
+        --sdt-bg: var(--n-input-bg, var(--arena-input-bg, #0f172a));
+        --sdt-ink: var(--n-ink, var(--arena-input-text, #f8fafc));
+        --sdt-muted: var(--n-muted, var(--arena-form-label, #94a3b8));
+        --sdt-scrim: rgba(0, 0, 0, 0.2);
+        --sdt-border: rgba(148, 163, 184, 0.22);
+        --sdt-active-bg: rgba(16, 185, 129, 0.16);
+        --sdt-active-border: rgba(16, 185, 129, 0.34);
+        --sdt-accent: #34d399;
+        --sdt-picker-bg: rgba(148, 163, 184, 0.12);
+      }
+      html.light-mode,
+      html.colorful-light {
+        --sdt-bg: var(--n-input-bg, var(--arena-input-bg, #1e293b));
+        --sdt-ink: var(--n-ink, var(--arena-input-text, #ffffff));
+        --sdt-muted: var(--n-muted, #94a3b8);
+        --sdt-scrim: rgba(15, 23, 42, 0.18);
+        --sdt-border: rgba(148, 163, 184, 0.24);
+        --sdt-active-bg: rgba(16, 185, 129, 0.16);
+        --sdt-active-border: rgba(16, 185, 129, 0.38);
+        --sdt-accent: #10b981;
+        --sdt-picker-bg: rgba(148, 163, 184, 0.14);
+      }
+      html.light-mode .nounces-shell,
+      html.colorful-light .nounces-shell {
+        --sdt-bg: #f4f8f5;
+        --sdt-ink: #0f172a;
+        --sdt-muted: #475569;
+        --sdt-scrim: rgba(15, 23, 42, 0.06);
+        --sdt-border: rgba(15, 23, 42, 0.1);
+        --sdt-active-bg: rgba(5, 150, 105, 0.12);
+        --sdt-active-border: rgba(5, 150, 105, 0.32);
+        --sdt-accent: #059669;
+        --sdt-picker-bg: rgba(15, 23, 42, 0.06);
+      }
+      html.simple-dark {
+        --sdt-bg: #18181b;
+        --sdt-ink: #fafafa;
+        --sdt-muted: #a1a1aa;
+        --sdt-scrim: rgba(0, 0, 0, 0.28);
+        --sdt-border: rgba(255, 255, 255, 0.14);
+        --sdt-active-bg: rgba(255, 255, 255, 0.1);
+        --sdt-active-border: rgba(255, 255, 255, 0.24);
+        --sdt-accent: #fafafa;
+        --sdt-picker-bg: rgba(255, 255, 255, 0.07);
+      }
+      html.simple-light {
+        --sdt-bg: #ffffff;
+        --sdt-ink: #111827;
+        --sdt-muted: #52525b;
+        --sdt-scrim: rgba(17, 24, 39, 0.05);
+        --sdt-border: rgba(17, 24, 39, 0.12);
+        --sdt-active-bg: rgba(17, 24, 39, 0.08);
+        --sdt-active-border: rgba(17, 24, 39, 0.24);
+        --sdt-accent: #111827;
+        --sdt-picker-bg: rgba(17, 24, 39, 0.06);
+      }
       .sdt-wrap {
         position: relative;
         display: flex;
@@ -130,18 +187,20 @@
         min-width: 0;
       }
       .arenaDataField > .sdt-wrap {
-        width: 46%;
-        flex: 0 0 auto;
-        margin: 2px 4px 2px 0;
+        width: 56%;
+        flex: 0 0 56%;
+        margin: 2px 0;
       }
       .arenaDataField .smallTime {
         align-items: center;
-        gap: 4px;
+        gap: 5px;
         flex-wrap: nowrap;
+        width: 56%;
+        flex: 0 0 56%;
       }
       .arenaDataField .smallTime .sdt-wrap {
         flex: 1 1 0;
-        min-width: 82px;
+        min-width: 74px;
       }
       .sdt-native-input {
         position: absolute !important;
@@ -160,17 +219,16 @@
         align-items: stretch;
         width: 100%;
         min-width: 0;
-        border-radius: 9px 12px 8px 10px;
-        border: none;
-        background: var(--n-input-bg, var(--n-surface-alt, var(--j-surface-2, rgba(15, 23, 42, 0.84))));
-        color: var(--n-ink, var(--j-ink, #f8fafc));
+        border-radius: 9px 11px 8px 9px;
+        border: 1px solid var(--sdt-border);
+        background: var(--sdt-bg);
+        color: var(--sdt-ink);
         overflow: hidden;
-        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07);
-        transition: background-color 0.16s ease, box-shadow 0.16s ease;
+        transition: background-color 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease;
       }
       .sdt-shell:focus-within,
       .sdt-shell.is-dragging {
-        box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.28);
+        box-shadow: 0 0 0 2px var(--sdt-active-border);
       }
       .sdt-tracks {
         display: flex;
@@ -181,7 +239,7 @@
         position: relative;
         flex: 1 1 0;
         min-width: 0;
-        height: 62px;
+        height: 60px;
         display: flex;
         flex-direction: column;
         justify-content: center;
@@ -195,17 +253,17 @@
         background:
           linear-gradient(
             to bottom,
-            rgba(0, 0, 0, 0.18) 0%,
+            var(--sdt-scrim) 0%,
             rgba(0, 0, 0, 0) 30%,
             rgba(0, 0, 0, 0) 70%,
-            rgba(0, 0, 0, 0.18) 100%
+            var(--sdt-scrim) 100%
           );
       }
       .sdt-drum + .sdt-drum {
-        border-left: 1px solid var(--n-border, var(--j-border, rgba(148, 163, 184, 0.25)));
+        border-left: 1px solid var(--sdt-border);
       }
       .sdt-drum:hover .sdt-item.is-active {
-        color: var(--n-accent, var(--j-accent, #c084fc));
+        color: var(--sdt-accent);
       }
       .sdt-drum-list {
         display: flex;
@@ -226,25 +284,25 @@
         cursor: pointer;
       }
       .sdt-item.is-edge {
-        font-size: 0.66rem;
+        font-size: 0.65rem;
         font-weight: 500;
-        opacity: 0.54;
-        color: var(--n-muted, var(--j-muted, #94a3b8));
+        opacity: 0.56;
+        color: var(--sdt-muted);
         padding: 1px 0;
       }
       .sdt-item.is-edge:hover {
         opacity: 0.92;
       }
       .sdt-item.is-active {
-        font-size: 0.84rem;
+        font-size: 0.82rem;
         font-weight: 700;
         letter-spacing: -0.01em;
         padding: 3px 6px;
-        border-radius: 7px;
-        background: rgba(168, 85, 247, 0.14);
-        border-top: 1px solid rgba(168, 85, 247, 0.28);
-        border-bottom: 1px solid rgba(168, 85, 247, 0.28);
-        color: var(--n-ink, var(--j-ink, #f8fafc));
+        border-radius: 6px;
+        background: var(--sdt-active-bg);
+        border-top: 1px solid var(--sdt-active-border);
+        border-bottom: 1px solid var(--sdt-active-border);
+        color: var(--sdt-ink);
       }
       .sdt-picker-btn {
         flex: 0 0 30px;
@@ -252,17 +310,17 @@
         align-items: center;
         justify-content: center;
         border: 0;
-        border-left: none;
-        background: rgba(148, 163, 184, 0.09);
-        color: var(--n-muted, var(--j-muted, #94a3b8));
+        border-left: 1px solid var(--sdt-border);
+        background: var(--sdt-picker-bg);
+        color: var(--sdt-muted);
         cursor: pointer;
         padding: 0;
         font-size: 0.95rem;
         transition: background 0.15s ease, color 0.15s ease;
       }
       .sdt-picker-btn:hover {
-        background: rgba(16, 185, 129, 0.16);
-        color: var(--n-accent, var(--j-accent, #10b981));
+        background: var(--sdt-active-bg);
+        color: var(--sdt-accent);
       }
       .sdt-picker-btn .material-symbols-outlined {
         font-size: 16px;
@@ -294,17 +352,22 @@
         text-transform: uppercase;
         opacity: 0.48;
         pointer-events: none;
-        color: var(--n-muted, var(--j-muted, #94a3b8));
+        color: var(--sdt-muted);
       }
       .sdt-wrap.is-compact .sdt-hint-tag {
         display: none;
       }
       @media (max-width: 520px) {
-        .arenaDataField > .sdt-wrap {
-          width: 52%;
+        .arenaDataField:has(.smallTime) {
+          flex-direction: column;
+          align-items: stretch;
+        }
+        .arenaDataField .smallTime {
+          width: 100%;
+          flex: 1 1 auto;
         }
         .sdt-item.is-active {
-          font-size: 0.79rem;
+          font-size: 0.78rem;
         }
       }
     `;

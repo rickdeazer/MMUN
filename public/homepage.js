@@ -1334,18 +1334,36 @@ function attachShareListeners(post) {
   button.addEventListener("click", async function (e) {
     e.preventDefault();
 
-    const postUrl = this.dataset.postUrl;
-    const shareTitle = "Check out this post on MMUN!";
-    const shareText = "Someone shared something interesting on MMUN...";
+    const postId = String(this.dataset.postId || "").trim();
+    const postDesc = String(this.dataset.postDesc || "").trim();
+    const authorName = String(this.dataset.postAuthor || "").trim();
+    const shareTitle = postDesc
+      ? postDesc.slice(0, 72)
+      : authorName
+      ? `${authorName}'s post on MMUN`
+      : "Check out this post on MMUN!";
+    const shareText = postDesc
+      ? `${authorName ? `${authorName}: ` : ""}${postDesc.slice(0, 110)}`
+      : "Check out this post on MMUN";
+    const postUrl = this.dataset.postUrl || `${window.location.origin}/modern/post/${encodeURIComponent(postId)}`;
 
-    // 🚀 1. MMUN Android App (Native Bridge - Best Experience)
-    // This triggers the Android select contact / share sheet instantly
+    if (window.MMUNShare && postId) {
+      await window.MMUNShare.shareItem({
+        type: "post",
+        id: postId,
+        title: shareTitle,
+        text: shareText,
+        fallbackPath: `/modern/post/${encodeURIComponent(postId)}`,
+        triggerEl: this,
+      });
+      return;
+    }
+
     if (window.AndroidInterface && window.AndroidInterface.shareContent) {
       window.AndroidInterface.shareContent(shareTitle, postUrl);
       return;
     }
 
-    // 🌐 2. Browser Web Share API (Standard Mobile Fallback)
     if (navigator.share) {
       try {
         await navigator.share({
@@ -1353,22 +1371,15 @@ function attachShareListeners(post) {
           text: shareText,
           url: postUrl,
         });
-        return; // Success
+        return;
       } catch (err) {
-        // If user didn't just cancel, proceed to copy fallback
-        if (err.name !== "AbortError") {
-          console.warn("Web Share failed:", err);
-        } else {
-          return; // User clicked 'cancel', stop here
-        }
+        if (err.name === "AbortError") return;
       }
     }
 
-    // 📋 3. Final Fallback: Copy link to clipboard
-    // Runs if not in app, not on a share-supported browser, or sharing failed
     if (typeof fallbackCopyLink === "function") {
       fallbackCopyLink(postUrl);
-    } else {
+    } else if (navigator.clipboard?.writeText) {
       navigator.clipboard.writeText(postUrl);
     }
   });
@@ -1755,7 +1766,7 @@ function createPostElement(postData, eagerImages = false) {
         Insights <span class="comment-count">${commentCount}</span>
       </button>
 
-      <button class="share-btn" data-post-id="${postId}" data-post-url="${window.location.origin}/post/${postId}" title="Share this post" style="display:flex;align-items:center;gap:5px;border:none;background:none;cursor:pointer;padding:5px;">
+      <button class="share-btn" data-post-id="${postId}" data-post-author="${String(postData.fromName || "").replace(/"/g, "&quot;")}" data-post-desc="${String(postData.description || "").slice(0, 120).replace(/"/g, "&quot;")}" data-post-url="${window.location.origin}/modern/post/${postId}/${encodeURIComponent(String(postData.description || postData.fromName || "mmun-post").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 48) || "mmun-post")}" title="Share this post" style="display:flex;align-items:center;gap:5px;border:none;background:none;cursor:pointer;padding:5px;">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <circle cx="18" cy="5" r="3"></circle>
           <circle cx="6" cy="12" r="3"></circle>
@@ -2407,4 +2418,82 @@ if (window.AndroidInterface && window.AndroidInterface.requestFcmToken) {
   );
   window.addEventListener("resize", syncFade, { passive: true });
   syncFade();
+})();
+
+(async function handleSharedPostDeepLink() {
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const reqTab = String(params.get("tab") || "").trim().toLowerCase();
+    const sharedPostId = String(params.get("post") || "").trim();
+    const validPostId = /^[a-fA-F0-9]{24}$/.test(sharedPostId) ? sharedPostId : "";
+
+    if (reqTab !== "posts" && !validPostId) return;
+
+    if (postSwitchBtn) {
+      postSwitchBtn.innerHTML = `<span class="material-symbols-outlined post" id="mat2"><img class="imgSvg" src="/Assets/emoji_people_24dp_75FB4C_FILL0_wght400_GRAD0_opsz24.svg" alt=""></span>`;
+      postSwitchText = document.getElementById("mat2");
+    }
+    showPosts();
+
+    if (!validPostId || !postsContainer) return;
+
+    const focusSharedPostEl = (el) => {
+      if (!el) return;
+      el.scrollIntoView({ behavior: "smooth", block: "center" });
+      const prevShadow = el.style.boxShadow;
+      const prevTransition = el.style.transition;
+      el.style.transition = "box-shadow 0.35s ease";
+      el.style.boxShadow = "0 0 0 3px #10b981, 0 18px 38px rgba(16, 185, 129, 0.24)";
+      setTimeout(() => {
+        el.style.boxShadow = prevShadow;
+        el.style.transition = prevTransition;
+      }, 3600);
+    };
+
+    let existing = postsContainer.querySelector(`.POST-ITEM[data-post-id="${validPostId}"]`);
+    if (existing) {
+      focusSharedPostEl(existing);
+      return;
+    }
+
+    const res = await fetch(`/posts/item/${encodeURIComponent(validPostId)}`, {
+      credentials: "same-origin",
+    });
+    if (!res.ok) return;
+    const data = await res.json().catch(() => null);
+    if (!data?.success || !data.post) return;
+
+    existing = postsContainer.querySelector(`.POST-ITEM[data-post-id="${validPostId}"]`);
+    if (existing) {
+      focusSharedPostEl(existing);
+      return;
+    }
+
+    const idStr = String(data.post._id || validPostId);
+    postsFeedState.seenSet.add(idStr);
+    if (!postsFeedState.seenIds.includes(idStr)) {
+      postsFeedState.seenIds.unshift(idStr);
+    }
+
+    const el = createPostElement(data.post, true);
+    const banner = document.getElementById("postsBanner");
+    const sentinel = document.getElementById("postsScrollSentinel");
+    if (banner && banner.parentNode === postsContainer) {
+      banner.insertAdjacentElement("afterend", el);
+    } else if (sentinel && sentinel.parentNode === postsContainer) {
+      postsContainer.insertBefore(el, sentinel);
+    } else {
+      postsContainer.prepend(el);
+    }
+
+    observeThis(el);
+    observePostVisibility(el);
+    attachLikeListeners(el);
+    attachShareListeners(el);
+    attachMoreMenuListeners(el);
+
+    requestAnimationFrame(() => focusSharedPostEl(el));
+  } catch (err) {
+    console.warn("Shared post deep-link skipped:", err);
+  }
 })();

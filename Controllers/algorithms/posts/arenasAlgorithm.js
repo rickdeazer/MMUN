@@ -56,8 +56,9 @@ export function scoreArena(doc, signals = {}, nowMs = Date.now()) {
     }
   }
 
+  const cancelledPenalty = doc?.status === "cancelled" ? -45 : 0;
   const jitter = Math.random() * 2.5;
-  return freshness + engagement + mediaBonus + sameInstitutionBonus + upcomingBonus + jitter;
+  return freshness + engagement + mediaBonus + sameInstitutionBonus + upcomingBonus + cancelledPenalty + jitter;
 }
 
 export function applyArenaHostDiversity(sortedArenas, limit) {
@@ -106,6 +107,13 @@ function formatArenaDoc(doc, currentUsername, hostPicMap = {}) {
         ? [obj.image]
         : [];
   const hostName = obj.host ? String(obj.host).trim() : "";
+  const updates = Array.isArray(obj.updates)
+    ? obj.updates.slice(-10).map((u) => ({
+        message: u.message || "",
+        author: u.author || hostName,
+        createdAt: u.createdAt || null,
+      }))
+    : [];
 
   return {
     _id: String(obj._id),
@@ -121,10 +129,16 @@ function formatArenaDoc(doc, currentUsername, hostPicMap = {}) {
     targetAudience: obj.targetAudience || "",
     minAttendance: obj.minAttendance || "",
     joinBefore: obj.joinBefore || "",
+    organizerType: obj.organizerType || "user",
+    organizerName: obj.organizerName || "",
+    status: obj.status || "active",
+    cancelledReason: obj.cancelledReason || "",
+    updates,
     hasSpecialGuests: Boolean(obj.hasSpecialGuests),
     specialGuests: Array.isArray(obj.specialGuests) ? obj.specialGuests : [],
     host: hostName,
     hostPic: hostPicMap[hostName] || obj.hostPic || "/mediafiles/defaultProfile.png",
+    isHost: Boolean(currentUsername && hostName === currentUsername),
     joinedCount: attendees.length,
     likesCount: inspiredBy.length,
     attendees: attendees.length,
@@ -136,6 +150,8 @@ function formatArenaDoc(doc, currentUsername, hostPicMap = {}) {
     createdAt: obj.createdAt || null,
   };
 }
+
+export { formatArenaDoc };
 
 export async function fetchRankedArenasFeed({
   arenaModel = Arena,
@@ -154,6 +170,8 @@ export async function fetchRankedArenasFeed({
     query.inspiredBy = username;
   } else if (filter === "attending") {
     query.attendees = username;
+  } else if (filter === "hosting") {
+    query.host = username;
   }
 
   const search = String(q || "").trim();
@@ -164,6 +182,7 @@ export async function fetchRankedArenasFeed({
       { desc: rx },
       { venue: rx },
       { host: rx },
+      { organizerName: rx },
       { targetAudience: rx },
       { specialGuests: rx },
     ];

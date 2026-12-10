@@ -12,6 +12,9 @@
 
   <link rel="manifest" href="/manifest.json">
   <link rel="apple-touch-icon" sizes="180x180" href="/icons/mmun-180.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=JetBrains+Mono:wght@500;700&family=Lora:ital,wght@0,500..700;1,400&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">
   <link rel="stylesheet" href="notics.css">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined">
   <script src="https://cdn.tailwindcss.com"></script>
@@ -76,17 +79,19 @@
           <div class="arenas-container">
             <div id="arenaMajor1" class="majorClass">
               <button type="button" id="savedArenasBtn" class="major1btns">Saved</button>
-              <input type="text" id="searchArena" placeholder="Search..">
+              <input type="text" id="searchArena" placeholder="Search arenas..">
               <button type="button" id="attendingArenasBtn" class="major1btns">Attending</button>
-              <button type="button" id="createArenaBtn" class="major1btns">Create</button>
+              <button type="button" id="hostingArenasBtn" class="major1btns">Hosting</button>
+              <button type="button" id="createArenaBtn" class="major1btns" title="Host a new Arena">+ Create</button>
             </div>
 
             <div id="arenaMajor2" class="majorClass">
+              <div id="arenaManageDrawer" class="arena-manage-drawer hidden"></div>
               <div class="dataBlocks" id="arenasFeed"></div>
               <div class="createArena">
                 <div class="createBlocks" id="createBlocks1">
-                  <h3 id="createBlocks11">EASILY CREATE AN ARENA AND WE'LL HOST</h3>
-                  <h2 id="createBlocks12">X</h2>
+                  <h3 id="createBlocks11">HOST AN ARENA EVENT</h3>
+                  <button type="button" id="createBlocks12" aria-label="Close Arena creator">✕</button>
                 </div>
 
                 <div class="createBlocks" id="createBlocks2">
@@ -111,6 +116,19 @@
                   </div>
 
                   <div class="bottomBlock2">
+                    <div class="arenaDataField">
+                      <label for="COrganizerType">Posting As:</label>
+                      <select id="COrganizerType" class="arena-select-input">
+                        <option value="user">Personal / Student</option>
+                        <option value="club">Club / Society</option>
+                        <option value="team">Sports Team</option>
+                        <option value="admin">Official / Admin</option>
+                      </select>
+                    </div>
+                    <div class="arenaDataField">
+                      <label for="COrganizerName">Club / Team / Host Label:</label>
+                      <input type="text" id="COrganizerName" placeholder="Optional — e.g. MMUN Tech Club">
+                    </div>
                     <div class="arenaDataField"><label for="CDate">Date of Event:</label><input type="date" id="CDate"></div>
                     <div class="arenaDataField"><label for="CVenue">Venue/ Where to happen:</label><input type="text" id="CVenue"></div>
                     <div class="arenaDataField">
@@ -124,7 +142,7 @@
                     <div class="arenaDataField"><label for="CTarget">Whom do you target: </label><input id="CTarget" type="text"></div>
                     <div class="arenaDataField"><label for="CMinAttendance">Attendance Cap: MIN</label><input type="text" id="CMinAttendance"></div>
                     <div class="arenaDataField"><label for="CJBefore">Should Join Before:</label><input type="text" id="CJBefore"></div>
-                    <div class="arenaDataField"><label for="CEDetail">Describe the event in detail:</label><input type="text" id="CEDetail"></div>
+                    <div class="arenaDataField arenaDataField-wide"><label for="CEDetail">Event Description:</label><textarea rows="2" id="CEDetail" placeholder="Describe what happens, agenda, or entry details..."></textarea></div>
                   </div>
 
                   <div id="bottomBay5" class="bottomBlocks">
@@ -164,9 +182,8 @@
                 </button>
               </div>
 
-              <button type="button" id="nounceAnnounceBtn" class="nounce-announce-cta" title="Announce or Subscribe">
+              <button type="button" id="nounceAnnounceBtn" class="nounce-announce-cta" title="Announce or Subscribe" aria-label="Announce or Subscribe">
                 <span class="nounce-plus-mark" aria-hidden="true">+</span>
-                <span>Announce</span>
               </button>
             </div>
 
@@ -693,6 +710,7 @@
   <script src="/dist/searchSuggestions.js"></script>
   <script src="/dist/androidHeader.js"></script>
   <script src="/dist/webPushClient.js"></script>
+  <script src="/dist/shareHelper.js"></script>
   <script src="/dist/notics.js"></script>
   <script>
     const THEME_MODES = ['simple-light', 'simple-dark', 'colorful-light', 'colorful-dark'];
@@ -779,22 +797,47 @@
       }
     }
 
-    showTab('Announcements');
+    let initialTabId = 'Announcements';
+    try {
+      const qParams = new URLSearchParams(window.location.search);
+      const requestedTab = String(qParams.get('tab') || '').trim().toLowerCase();
+      if (requestedTab === 'arenas' || qParams.has('arena')) {
+        initialTabId = 'Arenas-BODY';
+      } else if (requestedTab === 'notics') {
+        initialTabId = 'Notics-BODY';
+      }
+    } catch {}
+    showTab(initialTabId);
 
-    const createArena = document.getElementById('createArenaBtn');
+    const createArenaBtn = document.getElementById('createArenaBtn');
+    const arenasContainer = document.querySelector('#Arenas-BODY .arenas-container');
     const arenaMainPage = document.getElementById('arenaMajor2');
     const closeCreatePage = document.getElementById('createBlocks12');
-    if (createArena && arenaMainPage) {
-      createArena.addEventListener('click', () => {
-        const opened = arenaMainPage.classList.toggle('createMode');
-        if (opened && window.SmartDateTime && typeof window.SmartDateTime.applyDefaults === 'function') {
-          window.SmartDateTime.applyDefaults(document.querySelector('.createArena'));
+    window.setArenaCreateMode = function(open) {
+      const shouldOpen = Boolean(open);
+      if (arenasContainer) arenasContainer.classList.toggle('createMode', shouldOpen);
+      if (arenaMainPage) arenaMainPage.classList.toggle('createMode', shouldOpen);
+      if (shouldOpen && window.SmartDateTime && typeof window.SmartDateTime.applyDefaults === 'function') {
+        window.SmartDateTime.applyDefaults(document.querySelector('.createArena'));
+      }
+    };
+    if (createArenaBtn && arenaMainPage) {
+      createArenaBtn.addEventListener('click', () => {
+        if (window.Arenas && typeof window.Arenas.openCreateForm === 'function') {
+          window.Arenas.openCreateForm();
+        } else {
+          const isOpen = arenasContainer?.classList.contains('createMode');
+          window.setArenaCreateMode(!isOpen);
         }
       });
     }
     if (closeCreatePage && arenaMainPage) {
       closeCreatePage.addEventListener('click', () => {
-        arenaMainPage.classList.toggle('createMode');
+        if (window.Arenas && typeof window.Arenas.closeCreateForm === 'function') {
+          window.Arenas.closeCreateForm();
+        } else {
+          window.setArenaCreateMode(false);
+        }
       });
     }
   </script>

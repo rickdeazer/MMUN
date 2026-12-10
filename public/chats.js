@@ -2497,8 +2497,32 @@ async function loadMyGroups() {
         copyBtn?.addEventListener("click", async (e) => {
           e.stopPropagation();
           if (!group._id) return;
-          const inviteUrl = `${window.location.origin}/groups/join/${encodeURIComponent(group._id)}/${encodeURIComponent(group.name || "group")}`;
           const iconEl = copyBtn.querySelector(".material-symbols-outlined");
+          if (window.MMUNShare) {
+            await window.MMUNShare.shareItem({
+              type: "group",
+              id: group._id,
+              title: group.name || "Group",
+              text: `Join "${group.name || "this group"}" on MMUN Groups`,
+              triggerEl: copyBtn,
+              onDone: () => {
+                if (iconEl) {
+                  iconEl.textContent = "check";
+                  setTimeout(() => {
+                    iconEl.textContent = "link";
+                  }, 1600);
+                }
+              },
+            });
+            return;
+          }
+          const slug = encodeURIComponent(
+            String(group.name || "group")
+              .toLowerCase()
+              .replace(/[^a-z0-9]+/g, "-")
+              .replace(/^-+|-+$/g, "") || "group",
+          );
+          const inviteUrl = `${window.location.origin}/modern/group/${encodeURIComponent(group._id)}/${slug}`;
           try {
             if (navigator.clipboard?.writeText) {
               await navigator.clipboard.writeText(inviteUrl);

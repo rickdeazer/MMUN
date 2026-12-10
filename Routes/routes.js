@@ -4,10 +4,9 @@ import {
   feedback,
   Messages, 
   interests, 
-  Arena, 
 } from "../models/models.js";
 import { validateLogin, validateUser } from "../models/validation.js";
-import { authenticate, sanity } from "../middlewares/validations.js";
+import { authenticate, sanity, sanitizeInputs } from "../middlewares/validations.js";
 import upload from "../multer.js";
 import {
   giveEditPage,
@@ -24,15 +23,22 @@ import {
   getPostsFeed,
   markPostsSeen,
 } from "../Controllers/algorithms/posts/postsAlgorithm.js";
-import { getArenasFeed } from "../Controllers/algorithms/posts/arenasAlgorithm.js";
-import { createPostHandler } from "../Controllers/postingController.js";
-import distributeAnnouncementToAll from "../Controllers/notifications_pushers/notificationsDistributor.js";
 import {
-  notifyArenaApplicant,
-  notifyArenaCreated,
-  notifyArenaInspired,
-  notifyInterestSent,
-} from "../Controllers/noticspagecontroller.js";
+  createArena,
+  deleteArena,
+  getArenaAttendees,
+  getArenaDetail,
+  inspireArena,
+  joinArena,
+  leaveArena,
+  listArenas,
+  postArenaAnnouncement,
+  searchArenas,
+  startArenaReminderScheduler,
+  uninspireArena,
+  updateArena,
+} from "../Controllers/arenasController.js";
+import { notifyInterestSent } from "../Controllers/noticspagecontroller.js";
 import {
   sendVerificationCodeHandler,
   verifyCodeHandler,
@@ -43,6 +49,11 @@ import {
   verifyPhoneForReset,
   resetPasswordHandler,
 } from "../Controllers/auth/passwordResetController.js";
+import {
+  getShareLinkHandler,
+  getSharedPostDetail,
+  openModernSharedItem,
+} from "../Controllers/shareController.js";
 import {
   globalLimiter,
   loginLimiter,
@@ -91,6 +102,46 @@ Router.get("/signup", (req, res) => {
   res.render("index", { errors: [] });
 });
 Router.get("/userProfile", authenticate, giveUserProfile);
+
+/* ── Centralized Catchy /modern/... Share & Deep-Link Routes (must precede /modern/:username) ── */
+["arena", "post", "job", "mabs", "group", "tmt"].forEach((shareType) => {
+  const handleModernDeepLink = (req, res, next) => {
+    const cleanId = /^[a-fA-F0-9]{24}$/.test(String(req.params.id || ""))
+      ? String(req.params.id)
+      : "";
+    const slugPart = req.params.slug
+      ? `/${encodeURIComponent(String(req.params.slug).slice(0, 64))}`
+      : "";
+    const takeBack = cleanId
+      ? `modern/${shareType}/${cleanId}${slugPart}`
+      : `modern/${shareType}`;
+    const data = {
+      message: "Please login first to view this shared MMUN item.",
+      redirecting: "login",
+      errorCode: "403",
+    };
+    AuthWalk(req, data, "default", "openModernSharedItem", takeBack);
+    next();
+  };
+
+  Router.get(
+    `/modern/${shareType}/:id`,
+    handleModernDeepLink,
+    authenticate,
+    (req, res) => openModernSharedItem(req, res, shareType),
+  );
+  Router.get(
+    `/modern/${shareType}/:id/:slug`,
+    handleModernDeepLink,
+    authenticate,
+    (req, res) => openModernSharedItem(req, res, shareType),
+  );
+});
+
+Router.get("/share/link", authenticate, sanity, getShareLinkHandler);
+Router.post("/share/link", authenticate, sanity, sanitizeInputs, getShareLinkHandler);
+Router.get("/posts/item/:postId", authenticate, sanity, getSharedPostDetail);
+
 Router.get("/modern/:username",(req,res,next)=> {
   let data = {
           message: `Forbidden access. Please login first. User has set access to this blog, to: [MMUN-USERS-ONLY]`,
@@ -329,70 +380,6 @@ Router.get("/posts",authenticate,(req,res)=>{
 
 
 
-function escapeRegex(value = "") {
-  return String(value).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
-
-function formatArenaDoc(doc, currentUsername, hostPicMap = {}) {
-  const obj = typeof doc.toObject === "function" ? doc.toObject() : doc;
-  const attendees = Array.isArray(obj.attendees) ? obj.attendees : [];
-  const inspiredBy = Array.isArray(obj.inspiredBy) ? obj.inspiredBy : [];
-  const images =
-    Array.isArray(obj.images) && obj.images.length
-      ? obj.images.filter(Boolean)
-      : obj.image
-        ? [obj.image]
-        : [];
-  const hostName = obj.host ? String(obj.host) : "MMUN Host";
-  return {
-    _id: String(obj._id),
-    title: obj.title || "",
-    desc: obj.desc || "",
-    description: obj.desc || "",
-    images,
-    image: images[0] || "",
-    date: obj.date || null,
-    timeFrom: obj.timeFrom || "",
-    timeTo: obj.timeTo || "",
-    venue: obj.venue || "",
-    targetAudience: obj.targetAudience || "",
-    minAttendance: obj.minAttendance || "",
-    joinBefore: obj.joinBefore || "",
-    hasSpecialGuests: Boolean(obj.hasSpecialGuests),
-    specialGuests: Array.isArray(obj.specialGuests) ? obj.specialGuests : [],
-    host: hostName,
-    hostPic: hostPicMap[hostName] || obj.hostPic || "/mediafiles/defaultProfile.png",
-    joinedCount: attendees.length,
-    likesCount: inspiredBy.length,
-    attendees: attendees.length,
-    inspired: inspiredBy.length,
-    hasJoined: currentUsername ? attendees.includes(currentUsername) : false,
-    hasLiked: currentUsername ? inspiredBy.includes(currentUsername) : false,
-    userInspired: currentUsername ? inspiredBy.includes(currentUsername) : false,
-    views: obj.views || 0,
-    createdAt: obj.createdAt || null,
-  };
-}
-
-async function buildHostPicMap(arenas) {
-  const hostNames = [
-    ...new Set(
-      arenas
-        .map((a) => (a.host ? String(a.host).trim() : ""))
-        .filter(Boolean),
-    ),
-  ];
-  if (!hostNames.length) return {};
-  const hosts = await userModel
-    .find({ username: { $in: hostNames } }, { username: 1, profileLink: 1 })
-    .lean();
-  const map = {};
-  for (const h of hosts) {
-    if (h.profileLink) map[h.username] = h.profileLink;
-  }
-  return map;
-}
-
 function handleArenaImagesUpload(req, res, next) {
   upload.array("images", 6)(req, res, (err) => {
     if (err) {
@@ -405,238 +392,53 @@ function handleArenaImagesUpload(req, res, next) {
   });
 }
 
-Router.post("/feed/posts", authenticate, getPostsFeed);
-Router.post("/feed/posts/seen", authenticate, markPostsSeen);
+startArenaReminderScheduler();
 
-Router.get("/arenas", authenticate, getArenasFeed);
+Router.post("/feed/posts", authenticate, sanity, getPostsFeed);
+Router.post("/feed/posts/seen", authenticate, sanity, markPostsSeen);
 
+Router.get("/arenas", authenticate, sanity, listArenas);
 Router.post(
   "/arenas",
   writeLimiter,
   authenticate,
+  sanity,
   handleArenaImagesUpload,
-  createPostHandler({
-    model: Arena,
-    folder: "/arenas",
-    fileNamePrefix: "arena",
-    maxFiles: 6,
-    requiredFields: [
-      { field: "title", label: "Arena title" },
-      {
-        field: "desc",
-        label: "Event description",
-        check: (val, body) => Boolean(String(val || body.description || "").trim()),
-      },
-    ],
-    buildPayload: async (req, uploadedMedia) => {
-      const b = req.body || {};
-      const username = req.user.username.trim();
-      const userDoc = await userModel
-        .findOne({ username }, { profileLink: 1 })
-        .lean();
-
-      const rawGuests = b.specialGuests;
-      const specialGuests = Array.isArray(rawGuests)
-        ? rawGuests.map((g) => String(g).trim()).filter(Boolean)
-        : String(rawGuests || "")
-            .split(",")
-            .map((g) => g.trim())
-            .filter(Boolean);
-
-      const hasSpecialGuests =
-        b.hasSpecialGuests === true ||
-        b.hasSpecialGuests === "true" ||
-        specialGuests.length > 0;
-
-      const parsedDate = b.date ? new Date(b.date) : null;
-      const validDate =
-        parsedDate && !Number.isNaN(parsedDate.getTime()) ? parsedDate : null;
-
-      const imageUrls = uploadedMedia.map((m) => m.url);
-
-      return {
-        title: String(b.title || "").trim(),
-        desc: String(b.desc || b.description || "").trim(),
-        images: imageUrls,
-        image: imageUrls[0] || "",
-        date: validDate,
-        timeFrom: String(b.timeFrom || "").trim(),
-        timeTo: String(b.timeTo || "").trim(),
-        venue: String(b.venue || "").trim(),
-        targetAudience: String(b.targetAudience || "").trim(),
-        minAttendance: String(b.minAttendance || "").trim(),
-        joinBefore: String(b.joinBefore || "").trim(),
-        hasSpecialGuests,
-        specialGuests: hasSpecialGuests ? specialGuests : [],
-        host: username,
-        hostPic: userDoc?.profileLink || req.user.profileLink || "/mediafiles/defaultProfile.png",
-        attendees: [],
-        inspiredBy: [],
-      };
-    },
-    afterCreate: (createdArena) => {
-      distributeAnnouncementToAll(createdArena, {
-        kind: "arena",
-        includeCreator: true,
-        cooldownMs: 0,
-      });
-      notifyArenaCreated(createdArena);
-    },
-    formatResponse: (doc, req) => formatArenaDoc(doc, req.user.username.trim()),
-  }),
+  sanitizeInputs,
+  createArena,
 );
-
-Router.get("/arenas/search", searchLimiter, authenticate, async (req, res) => {
-  try {
-    const username = req.user.username.trim();
-    const { q = "" } = req.query;
-    const search = String(q || "").trim();
-    const query = search
-      ? {
-          $or: [
-            { title: { $regex: escapeRegex(search), $options: "i" } },
-            { desc: { $regex: escapeRegex(search), $options: "i" } },
-            { venue: { $regex: escapeRegex(search), $options: "i" } },
-            { host: { $regex: escapeRegex(search), $options: "i" } },
-          ],
-        }
-      : {};
-    const arenas = await Arena.find(query).sort({ createdAt: -1 }).limit(20).lean();
-    const hostPicMap = await buildHostPicMap(arenas);
-    res.json(arenas.map((a) => formatArenaDoc(a, username, hostPicMap)));
-  } catch (err) {
-    console.error("Arena Search Error:", err);
-    res.status(500).json({ error: "Search failed" });
-  }
-});
-
-const isValidObjectId = (id) => /^[a-fA-F0-9]{24}$/.test(String(id || ""));
-
-Router.get("/arenas/:arenaId", authenticate, async (req, res) => {
-  try {
-    if (!isValidObjectId(req.params.arenaId)) {
-      return res.status(400).json({ error: "Invalid arena ID" });
-    }
-    const username = req.user.username.trim();
-    const arena = await Arena.findByIdAndUpdate(
-      req.params.arenaId,
-      { $inc: { views: 1 } },
-      { new: true },
-    ).lean();
-    if (!arena) return res.status(404).json({ error: "Arena not found" });
-    const hostPicMap = await buildHostPicMap([arena]);
-    res.json(formatArenaDoc(arena, username, hostPicMap));
-  } catch (err) {
-    console.error("Get Arena Detail Error:", err);
-    res.status(500).json({ error: "Could not fetch arena" });
-  }
-});
-
-Router.post("/arenas/:arenaId/join", writeLimiter, authenticate, async (req, res) => {
-  try {
-    if (!isValidObjectId(req.params.arenaId)) {
-      return res.status(400).json({ error: "Invalid arena ID" });
-    }
-    const username = req.user.username.trim();
-    const updated = await Arena.findByIdAndUpdate(
-      req.params.arenaId,
-      { $addToSet: { attendees: username } },
-      { new: true },
-    ).lean();
-    if (!updated) return res.status(404).json({ error: "Arena not found" });
-
-    notifyArenaApplicant({
-      arena: updated,
-      applicantUsername: username,
-      applicantAvatar: req.user.profileLink || "",
-    });
-
-    res.json({
-      message: "Joined",
-      joined: true,
-      joinedCount: (updated.attendees || []).length,
-    });
-  } catch (err) {
-    console.error("Join Arena Error:", err);
-    res.status(500).json({ error: "Could not join arena" });
-  }
-});
-
-Router.delete("/arenas/:arenaId/join", writeLimiter, authenticate, async (req, res) => {
-  try {
-    if (!isValidObjectId(req.params.arenaId)) {
-      return res.status(400).json({ error: "Invalid arena ID" });
-    }
-    const username = req.user.username.trim();
-    const updated = await Arena.findByIdAndUpdate(
-      req.params.arenaId,
-      { $pull: { attendees: username } },
-      { new: true },
-    ).lean();
-    if (!updated) return res.status(404).json({ error: "Arena not found" });
-    res.json({
-      message: "Left",
-      joined: false,
-      joinedCount: (updated.attendees || []).length,
-    });
-  } catch (err) {
-    console.error("Leave Arena Error:", err);
-    res.status(500).json({ error: "Could not leave arena" });
-  }
-});
-
-Router.post("/arenas/:arenaId/inspire", writeLimiter, authenticate, async (req, res) => {
-  try {
-    if (!isValidObjectId(req.params.arenaId)) {
-      return res.status(400).json({ error: "Invalid arena ID" });
-    }
-    const username = req.user.username.trim();
-    const updated = await Arena.findByIdAndUpdate(
-      req.params.arenaId,
-      { $addToSet: { inspiredBy: username } },
-      { new: true },
-    ).lean();
-    if (!updated) return res.status(404).json({ error: "Arena not found" });
-
-    notifyArenaInspired({
-      arena: updated,
-      actorUsername: username,
-      actorAvatar: req.user.profileLink || "",
-    });
-
-    res.json({
-      message: "Inspired",
-      liked: true,
-      likesCount: (updated.inspiredBy || []).length,
-    });
-  } catch (err) {
-    console.error("Inspire Arena Error:", err);
-    res.status(500).json({ error: "Could not inspire" });
-  }
-});
-
-Router.delete("/arenas/:arenaId/inspire", writeLimiter, authenticate, async (req, res) => {
-  try {
-    if (!isValidObjectId(req.params.arenaId)) {
-      return res.status(400).json({ error: "Invalid arena ID" });
-    }
-    const username = req.user.username.trim();
-    const updated = await Arena.findByIdAndUpdate(
-      req.params.arenaId,
-      { $pull: { inspiredBy: username } },
-      { new: true },
-    ).lean();
-    if (!updated) return res.status(404).json({ error: "Arena not found" });
-    res.json({
-      message: "Uninspired",
-      liked: false,
-      likesCount: (updated.inspiredBy || []).length,
-    });
-  } catch (err) {
-    console.error("Uninspire Arena Error:", err);
-    res.status(500).json({ error: "Could not un-inspire" });
-  }
-});
+Router.get("/arenas/search", searchLimiter, authenticate, sanity, searchArenas);
+Router.get("/arenas/:arenaId", authenticate, sanity, getArenaDetail);
+Router.patch(
+  "/arenas/:arenaId",
+  writeLimiter,
+  authenticate,
+  sanity,
+  sanitizeInputs,
+  updateArena,
+);
+Router.put(
+  "/arenas/:arenaId",
+  writeLimiter,
+  authenticate,
+  sanity,
+  sanitizeInputs,
+  updateArena,
+);
+Router.delete("/arenas/:arenaId", writeLimiter, authenticate, sanity, deleteArena);
+Router.get("/arenas/:arenaId/attendees", authenticate, sanity, getArenaAttendees);
+Router.post(
+  "/arenas/:arenaId/announce",
+  writeLimiter,
+  authenticate,
+  sanity,
+  sanitizeInputs,
+  postArenaAnnouncement,
+);
+Router.post("/arenas/:arenaId/join", writeLimiter, authenticate, sanity, joinArena);
+Router.delete("/arenas/:arenaId/join", writeLimiter, authenticate, sanity, leaveArena);
+Router.post("/arenas/:arenaId/inspire", writeLimiter, authenticate, sanity, inspireArena);
+Router.delete("/arenas/:arenaId/inspire", writeLimiter, authenticate, sanity, uninspireArena);
 
 // Announcements, Timetables, Announcer Subscriptions & Notics routes are handled in Routes/announcement_routes.js
 

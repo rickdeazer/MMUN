@@ -6,6 +6,7 @@ import {
   Notic,
   NoticPreference,
   NoticsSubscription,
+  TmtPost,
   followers,
   interests,
   userModel,
@@ -1001,9 +1002,262 @@ export async function notifyArenaInspired({ arena, actorUsername, actorAvatar = 
   }
 }
 
+export async function notifyArenaUpdated({
+  arena,
+  actorUsername = "",
+  summary = "",
+  status = "updated",
+}) {
+  if (!arena || !isDbReady()) return { created: 0, pushed: 0 };
+  try {
+    const host = String(actorUsername || arena.host || "MMUN").trim();
+    const arenaId = String(arena._id || arena.id || "");
+    const title = truncateText(arena.title || "Campus Arena", 58);
+    const attendees = Array.isArray(arena.attendees) ? arena.attendees : [];
+    const recipients = [...new Set(attendees.map((u) => String(u || "").trim()))].filter(
+      (u) => u && u !== host,
+    );
+    if (!recipients.length) return { created: 0, pushed: 0 };
+
+    const isCancelled = status === "cancelled";
+    const isBlast = status === "blast";
+    const dateShort = arena.date
+      ? new Date(arena.date).toLocaleDateString("en-US", {
+          weekday: "short",
+          month: "short",
+          day: "numeric",
+        })
+      : "";
+    const metaLine = [arena.venue, dateShort, arena.timeFrom].filter(Boolean).join(" · ");
+
+    const kindLabel = isCancelled
+      ? "Arena Cancelled ⚠️"
+      : isBlast
+        ? "Host Broadcast 📣"
+        : "Arena Updated ✏️";
+    const headline = isCancelled
+      ? `cancelled "${title}"`
+      : isBlast
+        ? `sent an update for "${title}"`
+        : `updated details for "${title}"`;
+    const body = summary || (metaLine ? `Updated schedule: ${metaLine}` : "Check Arenas for the latest schedule details.");
+
+    return await createNoticAnnouncement({
+      recipients,
+      group: "activity",
+      channel: "arenas",
+      catchyTag: isCancelled ? "ARENA_CANCEL:" : "ARENA_UPDATE:",
+      kindLabel,
+      kindMod: "is-arena",
+      actor: host,
+      actorAvatar: arena.hostPic || "/mediafiles/defaultProfile.png",
+      headline,
+      body,
+      mediaImage: (Array.isArray(arena.images) && arena.images[0]) || arena.image || "",
+      targetType: "arena",
+      targetId: arenaId,
+      targetUrl: "/notics",
+      buttons: [{ action: "visit-arena", label: "View Arena", style: "is-primary" }],
+      detail: {
+        title: `${isCancelled ? "Cancelled: " : ""}${arena.title || "Arena Update"}`,
+        meta: metaLine || `By @${host}`,
+        notes: body,
+      },
+      pushTitle: isCancelled
+        ? `Cancelled: ${title}`
+        : isBlast
+          ? `Update from @${host}: ${title}`
+          : `Updated: ${title}`,
+      pushBody: `${truncateText(body, 110)}`,
+      isHeadsUp: isCancelled || isBlast,
+      dedupeKey: arenaId ? `arena-${status}:${arenaId}:${Date.now()}` : null,
+    });
+  } catch (err) {
+    console.warn("[noticspagecontroller] notifyArenaUpdated warning:", err.message);
+    return { created: 0, pushed: 0 };
+  }
+}
+
+export async function notifyArenaReminder({ arena, stage = "24h" }) {
+  if (!arena || !isDbReady()) return { created: 0, pushed: 0 };
+  try {
+    const host = String(arena.host || "").trim();
+    const arenaId = String(arena._id || arena.id || "");
+    const attendees = Array.isArray(arena.attendees) ? arena.attendees : [];
+    const recipients = [
+      ...new Set([...attendees, host].map((u) => String(u || "").trim()).filter(Boolean)),
+    ];
+    if (!recipients.length) return { created: 0, pushed: 0 };
+
+    const title = truncateText(arena.title || "Upcoming Arena", 56);
+    const isDayOf = stage === "day_of";
+    const dateShort = arena.date
+      ? new Date(arena.date).toLocaleDateString("en-US", {
+          weekday: "short",
+          month: "short",
+          day: "numeric",
+        })
+      : "Soon";
+    const whenText = [dateShort, arena.timeFrom].filter(Boolean).join(" at ");
+    const locText = arena.venue ? ` · 📍 ${arena.venue}` : "";
+
+    return await createNoticAnnouncement({
+      recipients,
+      group: "activity",
+      channel: "arenas",
+      catchyTag: isDayOf ? "ARENA_TODAY:" : "ARENA_SOON:",
+      kindLabel: isDayOf ? "Happening Today 🔔" : "Upcoming Arena ⏰",
+      kindMod: "is-arena",
+      actor: host || "MMUN_Arenas",
+      actorAvatar: arena.hostPic || "/mediafiles/defaultProfile.png",
+      headline: isDayOf
+        ? `"${title}" is happening today!`
+        : `"${title}" is coming up soon!`,
+      body: `⏰ ${whenText}${locText} — ${attendees.length} attending. Get ready!`,
+      mediaImage: (Array.isArray(arena.images) && arena.images[0]) || arena.image || "",
+      targetType: "arena",
+      targetId: arenaId,
+      targetUrl: "/notics",
+      buttons: [{ action: "visit-arena", label: "Open Arena", style: "is-primary" }],
+      detail: {
+        title: arena.title || "Arena Reminder",
+        meta: `${whenText}${locText}`,
+        notes: arena.desc || "Don't forget your Arena RSVP.",
+      },
+      pushTitle: isDayOf ? `🔔 Today: ${title}` : `⏰ Tomorrow: ${title}`,
+      pushBody: `${whenText}${arena.venue ? ` at ${arena.venue}` : ""}. Tap to open Arena details!`,
+      isHeadsUp: isDayOf,
+      dedupeKey: arenaId ? `arena-rem:${arenaId}:${stage}` : null,
+    });
+  } catch (err) {
+    console.warn("[noticspagecontroller] notifyArenaReminder warning:", err.message);
+    return { created: 0, pushed: 0 };
+  }
+}
+
+export async function notifyNounceComment({
+  announcement,
+  comment,
+  actorUsername,
+  actorAvatar = "",
+}) {
+  const author = String(announcement?.authorUsername || "").trim();
+  const actor = String(actorUsername || "").trim();
+  if (!announcement || !comment || !author || !actor || author === actor || !isDbReady()) {
+    return;
+  }
+  try {
+    const annId = String(announcement._id || announcement.id || "");
+    const commentId = String(comment._id || comment.id || "");
+    const title = truncateText(announcement.title || announcement.body || "your announcement", 48);
+    await createNoticAnnouncement({
+      recipients: [author],
+      group: "activity",
+      channel: "nounces",
+      catchyTag: "NOUNCE_COMMENT:",
+      kindLabel: "Nounces Comment 💬",
+      kindMod: "is-admin",
+      actor,
+      actorAvatar: actorAvatar || "/mediafiles/defaultProfile.png",
+      headline: `commented on "${title}"`,
+      body: `💬 "${truncateText(comment.body, 110)}"`,
+      targetType: "nounce",
+      targetId: annId,
+      targetUrl: "/notics?tab=nounces",
+      buttons: [{ action: "view-nounce", label: "View Discussion", style: "is-primary" }],
+      pushTitle: `💬 @${actor} commented on Nounces`,
+      pushBody: `"${truncateText(comment.body, 90)}"`,
+      isHeadsUp: false,
+      dedupeKey: commentId ? `nounce-cmt:${commentId}` : null,
+    });
+  } catch (err) {
+    console.warn("[noticspagecontroller] notifyNounceComment warning:", err.message);
+  }
+}
+
+export async function notifyNounceCommentReply({
+  announcement,
+  parentComment,
+  reply,
+  actorUsername,
+  actorAvatar = "",
+}) {
+  const targetUser = String(parentComment?.authorUsername || "").trim();
+  const actor = String(actorUsername || "").trim();
+  if (!announcement || !reply || !targetUser || !actor || targetUser === actor || !isDbReady()) {
+    return;
+  }
+  try {
+    const annId = String(announcement._id || announcement.id || "");
+    const replyId = String(reply._id || reply.id || "");
+    await createNoticAnnouncement({
+      recipients: [targetUser],
+      group: "activity",
+      channel: "nounces",
+      catchyTag: "NOUNCE_REPLY:",
+      kindLabel: "Nounces Reply ↩️",
+      kindMod: "is-admin",
+      actor,
+      actorAvatar: actorAvatar || "/mediafiles/defaultProfile.png",
+      headline: `replied to your comment on Nounces`,
+      body: `↩️ "${truncateText(reply.body, 110)}"`,
+      targetType: "nounce",
+      targetId: annId,
+      targetUrl: "/notics?tab=nounces",
+      buttons: [{ action: "view-nounce", label: "Open Reply", style: "is-primary" }],
+      pushTitle: `↩️ @${actor} replied to you`,
+      pushBody: `"${truncateText(reply.body, 90)}"`,
+      isHeadsUp: false,
+      dedupeKey: replyId ? `nounce-reply:${replyId}` : null,
+    });
+  } catch (err) {
+    console.warn("[noticspagecontroller] notifyNounceCommentReply warning:", err.message);
+  }
+}
+
+export async function notifyNounceCommentLike({
+  announcement,
+  comment,
+  actorUsername,
+  actorAvatar = "",
+}) {
+  const targetUser = String(comment?.authorUsername || "").trim();
+  const actor = String(actorUsername || "").trim();
+  if (!comment || !targetUser || !actor || targetUser === actor || !isDbReady()) {
+    return;
+  }
+  try {
+    const annId = String(announcement?._id || comment.announcementId || "");
+    const commentId = String(comment._id || comment.id || "");
+    await createNoticAnnouncement({
+      recipients: [targetUser],
+      group: "activity",
+      channel: "nounces",
+      catchyTag: "NOUNCE_LIKE:",
+      kindLabel: "Comment Like ❤️",
+      kindMod: "is-admin",
+      actor,
+      actorAvatar: actorAvatar || "/mediafiles/defaultProfile.png",
+      headline: `liked your Nounces comment`,
+      body: `❤️ "${truncateText(comment.body, 90)}"`,
+      targetType: "nounce",
+      targetId: annId,
+      targetUrl: "/notics?tab=nounces",
+      buttons: [{ action: "view-nounce", label: "View Notice", style: "is-primary" }],
+      pushTitle: `❤️ @${actor} liked your comment`,
+      pushBody: `"${truncateText(comment.body, 80)}"`,
+      isHeadsUp: false,
+      dedupeKey: commentId ? `nounce-cmt-like:${commentId}:${actor}` : null,
+    });
+  } catch (err) {
+    console.warn("[noticspagecontroller] notifyNounceCommentLike warning:", err.message);
+  }
+}
+
 export function buildTmtPostNotificationCopy(tmtDoc) {
   const owner = String(tmtDoc?.owner || "Someone").trim();
-  const mode = tmtDoc?.mode === "tyt" ? "tyt" : "tmt";
+  const mode =
+    tmtDoc?.mode === "tyt" ? "tyt" : tmtDoc?.mode === "sit" ? "sit" : "tmt";
   const destRaw =
     tmtDoc?.destination === "Other" && tmtDoc?.customDestination
       ? String(tmtDoc.customDestination).trim()
@@ -1013,8 +1267,17 @@ export function buildTmtPostNotificationCopy(tmtDoc) {
   const destPhrase = lowerFriendly.has(destRaw) ? destRaw.toLowerCase() : destRaw;
   const timeFormatted = formatTime12(tmtDoc?.meetupTime || "");
   const spot = String(tmtDoc?.meetupSpot || "").trim();
-  const spotPart = spot ? ` Meet at ${spot}.` : "";
-  const timePart = timeFormatted ? ` around ${timeFormatted}` : "";
+  const spotPart = spot ? ` ${mode === "sit" ? "Area" : "Meet at"} ${spot}.` : "";
+  const timePart = timeFormatted
+    ? ` ${mode === "sit" ? "until" : "around"} ${timeFormatted}`
+    : "";
+
+  if (mode === "sit") {
+    const headline = `is at ${destPhrase}${timePart} and wants company — join to sit together?`;
+    const pushTitle = `SIT · ${owner} at ${destRaw}`;
+    const pushBody = `${owner} is sitting at ${destPhrase}${timePart}.${spotPart} Tap to request company!`;
+    return { headline, pushTitle, pushBody };
+  }
 
   if (mode === "tyt") {
     const headline = `is heading to ${destPhrase}${timePart} — want to tag along?`;
@@ -1035,6 +1298,7 @@ export async function notifyTmtPostCreated(tmtDoc) {
   if (!postId) return;
 
   const owner = String(tmtDoc.owner || "").trim();
+  const mode = tmtDoc.mode === "tyt" ? "tyt" : tmtDoc.mode === "sit" ? "sit" : "tmt";
   const uniqueUrl = `/tmt/${encodeURIComponent(postId)}`;
   const destLabel =
     tmtDoc.destination === "Other" && tmtDoc.customDestination
@@ -1043,12 +1307,19 @@ export async function notifyTmtPostCreated(tmtDoc) {
   const copy = buildTmtPostNotificationCopy(tmtDoc);
   const timeFormatted = formatTime12(tmtDoc.meetupTime || "");
   const metaParts = [
-    timeFormatted ? `Time: ${timeFormatted}` : "",
-    tmtDoc.meetupSpot ? `Spot: ${tmtDoc.meetupSpot}` : "",
+    timeFormatted ? `${mode === "sit" ? "Until" : "Time"}: ${timeFormatted}` : "",
+    tmtDoc.meetupSpot ? `${mode === "sit" ? "General Area" : "Spot"}: ${tmtDoc.meetupSpot}` : "",
     tmtDoc.roleOption ? tmtDoc.roleOption : "",
   ]
     .filter(Boolean)
     .join(" · ");
+
+  const tagMap = { tmt: "TMT:", tyt: "TYT:", sit: "SIT:" };
+  const labelMap = {
+    tmt: "Take Me To ✨",
+    tyt: "Take You To 🚶",
+    sit: "Sit With Me 🪑",
+  };
 
   await createNoticAnnouncement({
     broadcast: true,
@@ -1056,8 +1327,8 @@ export async function notifyTmtPostCreated(tmtDoc) {
     limit: 500,
     group: "social",
     channel: "notics",
-    catchyTag: tmtDoc.mode === "tyt" ? "TYT:" : "TMT:",
-    kindLabel: tmtDoc.mode === "tyt" ? "Take You To 🚶" : "Take Me To ✨",
+    catchyTag: tagMap[mode],
+    kindLabel: labelMap[mode],
     kindMod: "is-arena",
     actor: owner,
     actorAvatar: tmtDoc.ownerAvatar || "/mediafiles/defaultProfile.png",
@@ -1068,9 +1339,15 @@ export async function notifyTmtPostCreated(tmtDoc) {
     targetType: "tmt",
     targetId: postId,
     targetUrl: uniqueUrl,
-    buttons: [{ action: "open-tmt", label: "View on TMT", style: "is-primary" }],
+    buttons: [
+      {
+        action: "open-tmt",
+        label: mode === "sit" ? "Ask to Sit" : "View on TMT",
+        style: "is-primary",
+      },
+    ],
     detail: {
-      title: `${tmtDoc.mode === "tyt" ? "TYT" : "TMT"} · ${destLabel}`,
+      title: `${mode.toUpperCase()} · ${destLabel}`,
       meta: metaParts || `Posted by @${owner}`,
       notes: tmtDoc.note || copy.pushBody,
     },
@@ -1090,24 +1367,29 @@ export async function notifyTmtRequest({
   if (!post || !requesterUsername || post.owner === requesterUsername || !isDbReady()) return;
   const postId = String(post._id || post.id || "");
   const uniqueUrl = postId ? `/tmt/${encodeURIComponent(postId)}` : "/tmt";
+  const mode = post.mode === "tyt" ? "tyt" : post.mode === "sit" ? "sit" : "tmt";
   const destLabel =
     post.destination === "Other" && post.customDestination
       ? post.customDestination
       : post.destination;
   const headline =
-    post.mode === "tyt"
-      ? `wants you to take them to ${destLabel}`
-      : `offered to take you to ${destLabel}`;
+    mode === "sit"
+      ? `asked to come sit with you at ${destLabel}`
+      : mode === "tyt"
+        ? `wants you to take them to ${destLabel}`
+        : `offered to take you to ${destLabel}`;
   const body =
     message ||
-    `Meetup at ${formatTime12(post.meetupTime)}${post.meetupSpot ? ` · ${post.meetupSpot}` : ""}`;
+    (mode === "sit"
+      ? `Tap to accept and send @${requesterUsername} your exact spot details at ${destLabel}.`
+      : `Meetup at ${formatTime12(post.meetupTime)}${post.meetupSpot ? ` · ${post.meetupSpot}` : ""}`);
 
   await createNoticAnnouncement({
     recipients: [post.owner],
     group: "social",
     channel: "notics",
-    catchyTag: "TMT_REQ:",
-    kindLabel: "TMT Applicant ✨",
+    catchyTag: mode === "sit" ? "SIT_REQ:" : "TMT_REQ:",
+    kindLabel: mode === "sit" ? "SIT Request 🪑" : "TMT Applicant ✨",
     kindMod: "is-arena",
     actor: requesterUsername,
     actorAvatar: requesterAvatar || "/mediafiles/defaultProfile.png",
@@ -1116,13 +1398,19 @@ export async function notifyTmtRequest({
     targetType: "tmt",
     targetId: postId,
     targetUrl: uniqueUrl,
-    buttons: [{ action: "open-tmt", label: "Respond on TMT", style: "is-primary" }],
+    buttons: [
+      {
+        action: "open-tmt",
+        label: mode === "sit" ? "Send Exact Details" : "Respond on TMT",
+        style: "is-primary",
+      },
+    ],
     detail: {
-      title: `TMT Request · ${destLabel}`,
+      title: `${mode.toUpperCase()} Request · ${destLabel}`,
       meta: `@${requesterUsername} · ${formatTime12(post.meetupTime)}`,
       notes: body,
     },
-    pushTitle: `TMT · @${requesterUsername} responded`,
+    pushTitle: `${mode.toUpperCase()} · @${requesterUsername} applied`,
     pushBody: `@${requesterUsername} ${headline}. ${body}`,
     isHeadsUp: true,
     dedupeKey: postId ? `tmt-req:${postId}:${requesterUsername}` : null,
@@ -1135,28 +1423,43 @@ export async function notifyTmtResponse({
   responderUsername,
   responderAvatar = "",
   status,
+  exactDetails = "",
 }) {
   if (!post || !requesterUsername || requesterUsername === responderUsername || !isDbReady()) return;
   const postId = String(post._id || post.id || "");
   const uniqueUrl = postId ? `/tmt/${encodeURIComponent(postId)}` : "/tmt";
+  const mode = post.mode === "tyt" ? "tyt" : post.mode === "sit" ? "sit" : "tmt";
   const destLabel =
     post.destination === "Other" && post.customDestination
       ? post.customDestination
       : post.destination;
   const accepted = status === "accepted";
+  const cleanExact = String(exactDetails || "").trim();
   const headline = accepted
-    ? `accepted your ${destLabel} request`
+    ? mode === "sit"
+      ? `accepted you to sit together at ${destLabel}`
+      : `accepted your ${destLabel} request`
     : `declined your ${destLabel} request`;
-  const body = accepted
-    ? `Meet at ${formatTime12(post.meetupTime)}${post.meetupSpot ? ` · ${post.meetupSpot}` : ""}`
-    : "Tap to browse other active campus walks on TMT.";
+
+  let body = "Tap to browse other active campus meetups on TMT.";
+  if (accepted) {
+    if (cleanExact) {
+      body = `Exact details: ${cleanExact} (${destLabel} · ${formatTime12(post.meetupTime)})`;
+    } else {
+      body = `Meet at ${formatTime12(post.meetupTime)}${post.meetupSpot ? ` · ${post.meetupSpot}` : ""}`;
+    }
+  }
 
   await createNoticAnnouncement({
     recipients: [requesterUsername],
     group: "social",
     channel: "notics",
-    catchyTag: "TMT_UPDATE:",
-    kindLabel: accepted ? "TMT Accepted ✅" : "TMT Update",
+    catchyTag: mode === "sit" ? "SIT_UPDATE:" : "TMT_UPDATE:",
+    kindLabel: accepted
+      ? mode === "sit"
+        ? "SIT Accepted 🪑"
+        : "TMT Accepted ✅"
+      : `${mode.toUpperCase()} Update`,
     kindMod: "is-arena",
     actor: responderUsername,
     actorAvatar: responderAvatar || "/mediafiles/defaultProfile.png",
@@ -1165,11 +1468,198 @@ export async function notifyTmtResponse({
     targetType: "tmt",
     targetId: postId,
     targetUrl: uniqueUrl,
-    buttons: [{ action: "open-tmt", label: "Open TMT", style: "is-primary" }],
-    pushTitle: accepted ? `TMT Accepted ✅` : `TMT Update`,
+    buttons: [
+      {
+        action: "open-tmt",
+        label: accepted && cleanExact ? "View Exact Spot" : "Open TMT",
+        style: "is-primary",
+      },
+    ],
+    detail: accepted
+      ? {
+          title: `${mode.toUpperCase()} Accepted · ${destLabel}`,
+          meta: `@${responderUsername} · ${formatTime12(post.meetupTime)}`,
+          notes: cleanExact ? `Exact spot details: ${cleanExact}` : body,
+        }
+      : null,
+    pushTitle: accepted
+      ? `${mode.toUpperCase()} Accepted ✅`
+      : `${mode.toUpperCase()} Update`,
     pushBody: `@${responderUsername} ${headline}. ${accepted ? body : ""}`.trim(),
     isHeadsUp: accepted,
     dedupeKey: postId ? `tmt-resp:${postId}:${requesterUsername}:${status}` : null,
+  });
+}
+
+export async function notifyTmtRated({
+  post,
+  targetUser,
+  raterUsername,
+  raterAvatar = "",
+  stars = 5,
+  comment = "",
+}) {
+  if (!targetUser || !raterUsername || targetUser === raterUsername || !isDbReady()) return;
+  const postId = String(post?._id || post?.id || "");
+  const destLabel =
+    post?.destination === "Other" && post?.customDestination
+      ? post.customDestination
+      : post?.destination || "campus";
+  const starStr = "★".repeat(Math.max(1, Math.min(5, Number(stars) || 5)));
+  const cleanComment = String(comment || "").trim();
+
+  await createNoticAnnouncement({
+    recipients: [targetUser],
+    group: "social",
+    channel: "notics",
+    catchyTag: "TMT_RATING:",
+    kindLabel: `Trust Rating ${starStr}`,
+    kindMod: "is-arena",
+    actor: raterUsername,
+    actorAvatar: raterAvatar || "/mediafiles/defaultProfile.png",
+    headline: `rated your ${String(post?.mode || "tmt").toUpperCase()} meetup at ${destLabel} (${stars}/5)`,
+    body: cleanComment
+      ? `"${truncateText(cleanComment, 120)}"`
+      : `Tap to view your TMT trust profile and ratings.`,
+    targetType: "tmt",
+    targetId: postId,
+    targetUrl: `/tmt?profile=${encodeURIComponent(targetUser)}`,
+    buttons: [{ action: "open-tmt", label: "View Trust Profile", style: "is-primary" }],
+    pushTitle: `${starStr} New TMT rating from @${raterUsername}`,
+    pushBody: cleanComment
+      ? `@${raterUsername} rated you ${stars}/5: "${truncateText(cleanComment, 90)}"`
+      : `@${raterUsername} gave you ${stars}/5 stars from your ${destLabel} meetup.`,
+    isHeadsUp: false,
+    dedupeKey: postId ? `tmt-rate:${postId}:${raterUsername}:${targetUser}` : null,
+  });
+}
+
+function getEatDateKey() {
+  try {
+    return new Date().toLocaleDateString("en-CA", { timeZone: "Africa/Nairobi" });
+  } catch {
+    return new Date().toISOString().slice(0, 10);
+  }
+}
+
+export async function dispatchEveningDinnerTmtPrompt() {
+  if (!isDbReady()) return { created: 0, pushed: 0 };
+  const dateKey = getEatDateKey();
+  const startOfDay = new Date(Date.now() - 16 * 60 * 60 * 1000);
+  const activeDinnerOwners = await TmtPost.distinct("owner", {
+    destination: "Dinner",
+    cancelled: { $ne: true },
+    createdAt: { $gte: startOfDay },
+  }).catch(() => []);
+
+  const copies = [
+    {
+      headline: "Evening Dinner Walk: Do you need someone to take you to dinner this evening?",
+      body: "Post your Dinner TMT in just one click — meet a comrade heading out for supper tonight.",
+      pushTitle: "Evening Dinner on MMUN 🍽️",
+      pushBody: "Need someone to take you to dinner this evening? Post with just one click!",
+    },
+    {
+      headline: "Heading out for dinner soon? Find reliable company in one tap.",
+      body: "Do you need someone to take you to dinner this evening? Tap once to post your Dinner walk.",
+      pushTitle: "Don't walk to dinner alone ✨",
+      pushBody: "Do you need someone to take you dinner this evening? Post with just one click on TMT.",
+    },
+    {
+      headline: "Dinner plans tonight? Ask for a campus walk partner in 1 click!",
+      body: "Instant 1-click Dinner posting is ready — launch now and let reliable comrades see your walk.",
+      pushTitle: "Need company for dinner? 🍽️",
+      pushBody: "Need someone to walk you to dinner this evening? Tap to post in one click.",
+    },
+  ];
+  const dayNum = Number(dateKey.split("-")[2] || 1) || 1;
+  const pick = copies[dayNum % copies.length];
+
+  return broadcastNoticAnnouncement({
+    actor: "MMUN",
+    actorAvatar: "/mediafiles/MMUNlogo_production.png",
+    excludeUsernames: activeDinnerOwners,
+    limit: 500,
+    group: "social",
+    channel: "notics",
+    catchyTag: "TMT_DINNER:",
+    kindLabel: "Evening Dinner 🍽️",
+    kindMod: "is-arena",
+    headline: pick.headline,
+    body: pick.body,
+    targetType: "tmt",
+    targetId: "",
+    targetUrl: "/tmt?oneClick=Dinner&mode=tmt",
+    buttons: [{ action: "open-tmt", label: "1-Click Dinner Post", style: "is-primary" }],
+    detail: {
+      title: "1-Click Evening Dinner TMT",
+      meta: "Scheduled Campus Check-in",
+      notes: "Tapping 1-Click Dinner Post immediately publishes a Dinner TMT 30 minutes from now.",
+    },
+    pushTitle: pick.pushTitle,
+    pushBody: pick.pushBody,
+    isHeadsUp: true,
+    dedupeKey: `tmt-evening-dinner:${dateKey}`,
+  });
+}
+
+export async function dispatchSitCompanionshipPrompt(slotTag = "daily") {
+  if (!isDbReady()) return { created: 0, pushed: 0 };
+  const dateKey = getEatDateKey();
+  const activeSitOwners = await TmtPost.distinct("owner", {
+    mode: "sit",
+    cancelled: { $ne: true },
+    meetupAt: { $gt: new Date() },
+  }).catch(() => []);
+
+  const copies = [
+    {
+      headline: "Are you somewhere alone on campus and need some company?",
+      body: "Post where you are sitting on MMUN SIT — accept someone you trust and share your exact spot privately.",
+      pushTitle: "Need some company right now? 🪑",
+      pushBody: "Are you somewhere alone and need some company? Ask for company on MMUN SIT.",
+    },
+    {
+      headline: "Studying at the Library or chilling solo? Invite someone to sit with you!",
+      body: "Drop your general spot on SIT and only reveal your exact seat once you accept a trusted companion.",
+      pushTitle: "Ask for company on MMUN ✨",
+      pushBody: "Sitting solo at the Library or Student Centre? Post on SIT and find good company.",
+    },
+    {
+      headline: "Don't study or wait in silence alone — ask for company on MMUN.",
+      body: "Share where you are sitting now, check applicant ratings first, and send exact details only to who you accept.",
+      pushTitle: "Looking for study or chill company? 🪑",
+      pushBody: "Somewhere alone and need company? Share a SIT post on MMUN in seconds.",
+    },
+  ];
+  const dayNum = (Number(dateKey.split("-")[2] || 1) || 1) + (slotTag === "evening" ? 1 : 0);
+  const pick = copies[dayNum % copies.length];
+
+  return broadcastNoticAnnouncement({
+    actor: "MMUN",
+    actorAvatar: "/mediafiles/MMUNlogo_production.png",
+    excludeUsernames: activeSitOwners,
+    limit: 500,
+    group: "social",
+    channel: "notics",
+    catchyTag: "SIT_COMPANY:",
+    kindLabel: "Sit Together 🪑",
+    kindMod: "is-arena",
+    headline: pick.headline,
+    body: pick.body,
+    targetType: "tmt",
+    targetId: "",
+    targetUrl: "/tmt?mode=sit&openCompose=1",
+    buttons: [{ action: "open-tmt", label: "Ask for Company", style: "is-primary" }],
+    detail: {
+      title: "MMUN SIT · Find Campus Company",
+      meta: "Privacy-first · Exact spot shared only after you accept",
+      notes: "Post your building or area (like Library) and reveal exact seat details privately once you accept someone.",
+    },
+    pushTitle: pick.pushTitle,
+    pushBody: pick.pushBody,
+    isHeadsUp: true,
+    dedupeKey: `tmt-sit-company:${dateKey}:${slotTag}`,
   });
 }
 

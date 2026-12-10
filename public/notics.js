@@ -975,7 +975,11 @@ const Notics = (() => {
       if (typeof window.showTab === "function") {
         window.showTab("Announcements");
       }
-      _toast("Opened Nounces Announcements!", "info");
+      if (item.targetId && window.Nounces && typeof window.Nounces.openPostComments === "function") {
+        window.Nounces.openPostComments(item.targetId);
+      } else if (window.Nounces && typeof window.Nounces.switchSection === "function") {
+        window.Nounces.switchSection("announcements");
+      }
       return;
     }
 
@@ -1388,7 +1392,14 @@ const Arenas = (() => {
   const MAX_IMAGES = 6;
   const ARENA_PAGE_SIZE = 10;
 
-  let activeFilter = "all"; // "all" | "saved" | "attending"
+  let activeFilter = "all"; // "all" | "saved" | "attending" | "hosting"
+  let hostingViewMode = "table"; // "table" | "cards"
+  let pendingSharedArenaId = "";
+  try {
+    const q = new URLSearchParams(window.location.search);
+    const aid = String(q.get("arena") || "").trim();
+    if (/^[a-fA-F0-9]{24}$/.test(aid)) pendingSharedArenaId = aid;
+  } catch {}
   let searchQuery = "";
   let searchTimer = null;
   let arenasList = [];
@@ -1399,6 +1410,10 @@ const Arenas = (() => {
   let selectedFiles = []; // [{ file, objectUrl }]
   let hasSpecialGuests = false;
   let isSubmitting = false;
+  let editingArenaId = null;
+  let pendingDeleteId = null;
+  let openMenuArenaId = null;
+  let manageState = null; // { arenaId, mode: "announce"|"roster"|"cancel", loading, roster, message, reason, error }
 
   function _esc(val) {
     return String(val ?? "")
@@ -1479,22 +1494,57 @@ const Arenas = (() => {
   function _syncFilterButtons() {
     const savedBtn = document.getElementById("savedArenasBtn");
     const attendingBtn = document.getElementById("attendingArenasBtn");
+    const hostingBtn = document.getElementById("hostingArenasBtn");
 
-    if (savedBtn) {
-      const active = activeFilter === "saved";
-      savedBtn.classList.toggle("active", active);
-      savedBtn.style.background = "";
-      savedBtn.style.color = "";
-      savedBtn.style.borderColor = "";
-    }
+    [
+      [savedBtn, "saved"],
+      [attendingBtn, "attending"],
+      [hostingBtn, "hosting"],
+    ].forEach(([btn, mode]) => {
+      if (!btn) return;
+      btn.classList.toggle("active", activeFilter === mode);
+      btn.style.background = "";
+      btn.style.color = "";
+      btn.style.borderColor = "";
+    });
+  }
 
-    if (attendingBtn) {
-      const active = activeFilter === "attending";
-      attendingBtn.classList.toggle("active", active);
-      attendingBtn.style.background = "";
-      attendingBtn.style.color = "";
-      attendingBtn.style.borderColor = "";
+  function _formatOrganizerBadge(arena) {
+    const t = String(arena.organizerType || "user").trim().toLowerCase();
+    const customName = String(arena.organizerName || "").trim();
+    if (t === "admin") {
+      return { cls: "is-admin", label: customName || "Official" };
     }
+    if (t === "club") {
+      return { cls: "is-club", label: customName ? `Club · ${customName}` : "Club / Society" };
+    }
+    if (t === "team") {
+      return { cls: "is-team", label: customName ? `Team · ${customName}` : "Sports Team" };
+    }
+    if (customName) {
+      return { cls: "", label: customName };
+    }
+    return null;
+  }
+
+  function _getArenaStatusBadge(arena) {
+    if (arena.status === "cancelled") {
+      return { cls: "is-cancelled", label: "Cancelled" };
+    }
+    if (!arena.date) return null;
+    const d = new Date(arena.date);
+    if (Number.isNaN(d.getTime())) return null;
+    const now = new Date();
+    const sameDay =
+      d.getFullYear() === now.getFullYear() &&
+      d.getMonth() === now.getMonth() &&
+      d.getDate() === now.getDate();
+    if (sameDay) return { cls: "is-today", label: "Happening Today" };
+    const diffHours = (d.getTime() - now.getTime()) / (1000 * 60 * 60);
+    if (diffHours > 0 && diffHours <= 48) {
+      return { cls: "is-soon", label: "Starting Soon" };
+    }
+    return null;
   }
 
   function _applyCardActionStyles(cardEl, arena) {
@@ -1503,33 +1553,49 @@ const Arenas = (() => {
     const joinedEl = cardEl.querySelector(".JoinedCount");
     const likesEl = cardEl.querySelector(".LikesCount");
 
-    if (joinedEl) joinedEl.textContent = `Joined: ${Number(arena.joinedCount || 0)}`;
-    if (likesEl) likesEl.textContent = `Likes: ${Number(arena.likesCount || 0)}`;
+    if (joinedEl) joinedEl.textContent = `Going: ${Number(arena.joinedCount || 0)}`;
+    if (likesEl) likesEl.textContent = `Hype: ${Number(arena.likesCount || 0)}`;
+
+    const isCancelled = arena.status === "cancelled";
 
     if (joinBtn) {
-      joinBtn.textContent = arena.hasJoined ? "Joined" : "Join";
-      joinBtn.classList.toggle("active-joined", Boolean(arena.hasJoined));
-      joinBtn.style.backgroundColor = arena.hasJoined ? "#059669" : "#2563eb";
-      joinBtn.style.border = arena.hasJoined
-        ? "1px solid rgba(167, 243, 208, 0.55)"
-        : "1px solid rgba(191, 219, 254, 0.45)";
-      joinBtn.style.color = "#ffffff";
+      joinBtn.style.backgroundColor = "";
+      joinBtn.style.border = "";
+      joinBtn.style.color = "";
+      joinBtn.style.opacity = "";
+
+      if (isCancelled && !arena.hasJoined) {
+        joinBtn.disabled = true;
+        joinBtn.classList.remove("active-joined");
+        joinBtn.innerHTML = `<span class="material-symbols-outlined arena-btn-icon" aria-hidden="true">event_busy</span><span>Cancelled</span>`;
+      } else {
+        joinBtn.disabled = false;
+        const joined = Boolean(arena.hasJoined);
+        joinBtn.classList.toggle("active-joined", joined);
+        joinBtn.innerHTML = joined
+          ? `<span class="material-symbols-outlined arena-btn-icon" aria-hidden="true">check_circle</span><span>I'm Going</span>`
+          : `<span class="material-symbols-outlined arena-btn-icon" aria-hidden="true">celebration</span><span>Count Me In</span>`;
+      }
     }
 
     if (likeBtn) {
-      likeBtn.textContent = arena.hasLiked ? "Liked" : "Like";
-      likeBtn.classList.toggle("active-liked", Boolean(arena.hasLiked));
-      likeBtn.style.backgroundColor = arena.hasLiked ? "#dc2626" : "#2563eb";
-      likeBtn.style.border = arena.hasLiked
-        ? "1px solid rgba(254, 202, 202, 0.55)"
-        : "1px solid rgba(191, 219, 254, 0.45)";
-      likeBtn.style.color = "#ffffff";
+      likeBtn.style.backgroundColor = "";
+      likeBtn.style.border = "";
+      likeBtn.style.color = "";
+      const liked = Boolean(arena.hasLiked);
+      likeBtn.classList.toggle("active-liked", liked);
+      likeBtn.innerHTML = liked
+        ? `<span class="material-symbols-outlined arena-btn-icon" aria-hidden="true">favorite</span><span>Hyped!</span>`
+        : `<span class="material-symbols-outlined arena-btn-icon" aria-hidden="true">favorite_border</span><span>Love It</span>`;
     }
   }
 
   function _createArenaCard(arena) {
     const card = document.createElement("div");
     card.className = "dataBlock";
+    if (pendingSharedArenaId && arena._id === pendingSharedArenaId) {
+      card.classList.add("is-shared-focus");
+    }
     card.dataset.arenaId = arena._id;
 
     const hostPic = arena.hostPic || "/mediafiles/defaultProfile.png";
@@ -1561,31 +1627,88 @@ const Arenas = (() => {
       );
     }
 
-    const slidesHtml = images.length
-      ? images
-          .map(
-            (url, idx) =>
-              `<div class="block22 arena-slide" data-image-url="${_esc(url)}" title="View image ${idx + 1}" ` +
-              `style="background: #0f172a url('${_esc(url)}') center center / cover no-repeat; cursor: pointer;"></div>`
-          )
-          .join("")
-      : `<div class="block22 arena-slide-empty" ` +
-        `style="background: linear-gradient(135deg, #065f46, #1d4ed8); display: flex; flex-direction: column; ` +
-        `align-items: center; justify-content: center; padding: 16px; text-align: center; color: #ffffff;">` +
-        `<div style="font-family: Lora, serif; font-size: 1.1rem; font-weight: 700; margin-bottom: 6px;">${_esc(arena.title)}</div>` +
-        `<div style="font-size: 0.85rem; opacity: 0.9;">${_esc(arena.venue || "Venue TBD")} • ${_esc(_formatDate(arena.date))}</div>` +
-        `</div>`;
+    const totalSlides = images.length;
+    const slidesHtml = totalSlides
+      ? `<div class="arena-gallery-stage" data-total-slides="${totalSlides}">
+           ${totalSlides > 1 ? `<div class="arena-gallery-counter" aria-live="polite">1 / ${totalSlides}</div>` : ""}
+           ${totalSlides > 1 ? `<button type="button" class="arena-slide-nav prev" data-slide-dir="-1" aria-label="Previous photo">‹</button>` : ""}
+           <div class="arena-slides-track">
+             ${images
+               .map(
+                 (url, idx) =>
+                   `<div class="block22 arena-slide" data-image-url="${_esc(url)}" data-slide-index="${idx}" title="Tap to inspect photo ${idx + 1}">
+                      <img class="arena-slide-img" src="${_esc(url)}" alt="${_esc(arena.title)} — photo ${idx + 1}" loading="lazy" referrerpolicy="no-referrer" />
+                      <div class="arena-slide-scrim">
+                        <span>${_esc(arena.venue || "Campus Arena")}</span>
+                        <span>${totalSlides > 1 ? `${idx + 1}/${totalSlides}` : "Tap photo"}</span>
+                      </div>
+                    </div>`
+               )
+               .join("")}
+           </div>
+           ${totalSlides > 1 ? `<button type="button" class="arena-slide-nav next" data-slide-dir="1" aria-label="Next photo">›</button>` : ""}
+         </div>`
+      : `<div class="arena-gallery-stage">
+           <div class="arena-poster-fallback">
+             <span class="arena-poster-kicker">MMUN ARENA INVITATION</span>
+             <h4 class="arena-poster-title">${_esc(arena.title)}</h4>
+             <span class="arena-poster-meta">${_esc(arena.venue || "Venue TBD")} · ${_esc(_formatDate(arena.date))}</span>
+           </div>
+         </div>`;
 
     const hostName = String(arena.host || "").trim();
     const hostAttr = hostName ? ` data-profile-user="${_esc(hostName)}"` : "";
     const hostCls = hostName ? " mmun-profile-link" : "";
 
+    const orgBadge = _formatOrganizerBadge(arena);
+    const statusBadge = _getArenaStatusBadge(arena);
+    const badgesHtml =
+      orgBadge || statusBadge
+        ? `<div class="arena-badges-row">` +
+          (orgBadge ? `<span class="arena-org-badge ${orgBadge.cls}">${_esc(orgBadge.label)}</span>` : "") +
+          (statusBadge ? `<span class="arena-status-badge ${statusBadge.cls}">${_esc(statusBadge.label)}</span>` : "") +
+          `</div>`
+        : "";
+
+    const isCancelled = arena.status === "cancelled";
+    const isConfirmDelete = pendingDeleteId === arena._id;
+    const isMenuOpen = openMenuArenaId === arena._id;
+    const hostControlsHtml = arena.isHost
+      ? `<div class="arena-more-wrap">
+           <button type="button" class="arena-more-btn" data-arena-more="${_esc(arena._id)}" aria-label="Manage arena" aria-expanded="${isMenuOpen ? "true" : "false"}" title="Event options">•••</button>
+           <div class="arena-more-menu ${isMenuOpen ? "" : "hidden"}" role="menu">
+             <button type="button" class="arena-more-item" role="menuitem" data-arena-action="edit">Edit Event</button>
+             <button type="button" class="arena-more-item" role="menuitem" data-arena-action="share">Share Event Link</button>
+             <button type="button" class="arena-more-item" role="menuitem" data-arena-action="announce">Send Update</button>
+             <button type="button" class="arena-more-item" role="menuitem" data-arena-action="roster">View Roster</button>
+             <button type="button" class="arena-more-item" role="menuitem" data-arena-action="toggle-cancel">${isCancelled ? "Reopen Event" : "Cancel Event"}</button>
+             <button type="button" class="arena-more-item is-danger ${isConfirmDelete ? "is-confirming" : ""}" role="menuitem" data-arena-action="delete">${isConfirmDelete ? "Confirm Delete?" : "Delete Event"}</button>
+           </div>
+         </div>`
+      : "";
+
+    const updates = Array.isArray(arena.updates) ? arena.updates : [];
+    const latestUpdate = updates.length ? updates[updates.length - 1] : null;
+    const updateStripHtml = isCancelled
+      ? `<div class="arena-updates-strip is-cancelled"><strong>Cancelled:</strong> ${_esc(arena.cancelledReason || latestUpdate?.message || "This event was cancelled by the host.")}</div>`
+      : latestUpdate
+      ? `<div class="arena-updates-strip"><strong>Host Update:</strong> ${_esc(latestUpdate.message)}</div>`
+      : "";
+
     card.innerHTML = `
       <div class="block1">
         <img class="userPic${hostCls}"${hostAttr} src="${_esc(hostPic)}" alt="${_esc(arena.host)}" loading="lazy"
-             style="object-fit: cover; flex-shrink: 0;"
              onerror="this.onerror=null;this.src='/mediafiles/defaultProfile.png';">
-        <h3 class="arenaTitle">${_esc(arena.title)}</h3>
+        <div class="arena-title-wrap">
+          <h3 class="arenaTitle">${_esc(arena.title)}</h3>
+          ${badgesHtml}
+        </div>
+        <div class="arena-header-controls">
+          <button type="button" class="arena-share-icon-btn" data-arena-share="${_esc(arena._id)}" title="Share invitation link" aria-label="Share event">
+            <span class="material-symbols-outlined" aria-hidden="true">share</span>
+          </button>
+          ${hostControlsHtml}
+        </div>
       </div>
       <div class="block2">
         <div class="block21">
@@ -1603,16 +1726,17 @@ const Arenas = (() => {
       </div>
       <div class="block3">
         <div class="block31">
+          ${updateStripHtml}
           <h4 class="arena-description">${_esc(arena.desc || arena.description || "No description provided.")}</h4>
         </div>
         <div class="block32">
           <div class="block321">
-            <h4 class="JoinedCount">Joined: ${Number(arena.joinedCount || 0)}</h4>
-            <h4 class="LikesCount">Likes: ${Number(arena.likesCount || 0)}</h4>
+            <h4 class="JoinedCount">Going: ${Number(arena.joinedCount || 0)}</h4>
+            <h4 class="LikesCount">Hype: ${Number(arena.likesCount || 0)}</h4>
           </div>
           <div class="block322">
-            <button type="button" class="arena-join-btn">${arena.hasJoined ? "Joined" : "Join"}</button>
-            <button type="button" class="arena-like-btn">${arena.hasLiked ? "Liked" : "Like"}</button>
+            <button type="button" class="arena-like-btn"></button>
+            <button type="button" class="arena-join-btn"></button>
           </div>
         </div>
       </div>
@@ -1622,6 +1746,210 @@ const Arenas = (() => {
     return card;
   }
 
+  function _shareArena(arenaId, triggerEl) {
+    const arena = arenasList.find((a) => a._id === arenaId);
+    if (!arena) return;
+    if (window.MMUNShare && typeof window.MMUNShare.shareItem === "function") {
+      window.MMUNShare.shareItem({
+        type: "arena",
+        id: arena._id,
+        title: arena.title,
+        date: arena.date,
+        triggerEl,
+      });
+    } else {
+      const path = `/modern/arena/${arena._id}/${arena.date ? String(arena.date).slice(0, 10) : "upcoming"}`;
+      navigator.clipboard?.writeText(`${window.location.origin}${path}`).catch(() => {});
+      _toast(`Link copied: ${path}`, "success");
+    }
+  }
+
+  function _renderHostingTable(items, feed) {
+    const totalEvents = items.length;
+    const totalJoined = items.reduce((sum, a) => sum + Number(a.joinedCount || 0), 0);
+    const totalLikes = items.reduce((sum, a) => sum + Number(a.likesCount || 0), 0);
+
+    const shell = document.createElement("div");
+    shell.className = "arena-hosting-shell";
+
+    const rowsHtml = items
+      .map((arena) => {
+        const cover = (Array.isArray(arena.images) && arena.images[0]) || arena.image || "";
+        const statusBadge = _getArenaStatusBadge(arena);
+        const statusLabel = statusBadge
+          ? statusBadge.label
+          : "Active";
+        const statusCls = statusBadge ? statusBadge.cls : "";
+        const isCancelled = arena.status === "cancelled";
+        const isConfirmDelete = pendingDeleteId === arena._id;
+        const likes = Number(arena.likesCount || 0);
+        const joined = Number(arena.joinedCount || 0);
+
+        return `
+          <tr data-hosting-arena-id="${_esc(arena._id)}">
+            <td>
+              <div class="arena-table-event-cell">
+                ${
+                  cover
+                    ? `<img class="arena-table-thumb" src="${_esc(cover)}" alt="${_esc(arena.title)}" referrerpolicy="no-referrer" />`
+                    : `<div class="arena-table-thumb-placeholder">${_esc((arena.title || "A").charAt(0).toUpperCase())}</div>`
+                }
+                <div style="min-width:0;">
+                  <span class="arena-table-event-title">${_esc(arena.title)}</span>
+                  <span class="arena-table-event-sub">${_esc(arena.venue || "Venue TBD")}</span>
+                </div>
+              </div>
+            </td>
+            <td style="font-family:'JetBrains Mono',monospace;font-variant-numeric:tabular-nums;white-space:nowrap;">
+              <div>${_esc(_formatDate(arena.date))}</div>
+              <div style="font-size:0.7rem;color:var(--arena-card-muted);">${_esc(_formatTimeRange(arena.timeFrom, arena.timeTo))}</div>
+            </td>
+            <td>
+              <span class="arena-table-status ${statusCls}">
+                <span class="arena-table-status-dot"></span>
+                <span>${_esc(statusLabel)}</span>
+              </span>
+            </td>
+            <td class="arena-td-num">${likes}</td>
+            <td class="arena-td-num">
+              <button type="button" class="arena-tbl-btn" data-host-table-action="roster" data-arena-id="${_esc(arena._id)}" title="View attendees roster">${joined} going</button>
+            </td>
+            <td>
+              <div class="arena-table-actions">
+                <button type="button" class="arena-tbl-btn is-edit" data-host-table-action="edit" data-arena-id="${_esc(arena._id)}">Edit</button>
+                <button type="button" class="arena-tbl-btn" data-host-table-action="share" data-arena-id="${_esc(arena._id)}">Share</button>
+                <button type="button" class="arena-tbl-btn" data-host-table-action="announce" data-arena-id="${_esc(arena._id)}">Update</button>
+                <button type="button" class="arena-tbl-btn" data-host-table-action="toggle-cancel" data-arena-id="${_esc(arena._id)}">${isCancelled ? "Reopen" : "Cancel"}</button>
+                <button type="button" class="arena-tbl-btn is-danger ${isConfirmDelete ? "is-confirming" : ""}" data-host-table-action="delete" data-arena-id="${_esc(arena._id)}">${isConfirmDelete ? "Confirm?" : "Delete"}</button>
+              </div>
+            </td>
+          </tr>
+        `;
+      })
+      .join("");
+
+    shell.innerHTML = `
+      <div class="arena-hosting-head">
+        <div class="arena-hosting-title-block">
+          <h3>My Hosted Arenas</h3>
+          <p>Manage events, inspect attendee counts, edit details, or share invites</p>
+        </div>
+        <div class="arena-hosting-metrics">
+          <div class="arena-host-stat">
+            <span class="arena-host-stat-label">Hosted</span>
+            <span class="arena-host-stat-val">${totalEvents}</span>
+          </div>
+          <div class="arena-host-stat">
+            <span class="arena-host-stat-label">Likes</span>
+            <span class="arena-host-stat-val">${totalLikes}</span>
+          </div>
+          <div class="arena-host-stat">
+            <span class="arena-host-stat-label">Joined</span>
+            <span class="arena-host-stat-val">${totalJoined}</span>
+          </div>
+        </div>
+        <div class="arena-hosting-tools">
+          <button type="button" id="toggleHostingViewBtn" class="arena-view-switch-btn">Card View</button>
+          <button type="button" id="hostingQuickCreateBtn" class="major1btns" style="background:linear-gradient(135deg,#059669,#2563eb);color:#fff;border-color:transparent;">+ New Arena</button>
+        </div>
+      </div>
+      <div class="arena-table-scroll">
+        <table class="arena-hosting-table">
+          <thead>
+            <tr>
+              <th>Arena Event</th>
+              <th>Schedule</th>
+              <th>Status</th>
+              <th class="arena-th-num">Likes</th>
+              <th class="arena-th-num">Joined</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${rowsHtml}
+          </tbody>
+        </table>
+      </div>
+    `;
+
+    feed.appendChild(shell);
+  }
+
+  function _renderManageDrawer() {
+    const drawer = document.getElementById("arenaManageDrawer");
+    if (!drawer) return;
+
+    if (!manageState || !manageState.arenaId) {
+      drawer.classList.add("hidden");
+      drawer.innerHTML = "";
+      return;
+    }
+
+    const arena = arenasList.find((a) => a._id === manageState.arenaId);
+    const title = arena?.title || "Arena Event";
+    drawer.classList.remove("hidden");
+
+    if (manageState.mode === "announce") {
+      drawer.innerHTML = `
+        <div class="arena-manage-head">
+          <h4>Send Live Update — ${_esc(title)}</h4>
+          <button type="button" class="nounce-inline-close" data-close-arena-manage aria-label="Close">✕</button>
+        </div>
+        <form id="arenaUpdateBlastForm" class="arena-manage-form">
+          <textarea id="arenaUpdateBlastInput" maxlength="500" placeholder="Notify joined attendees (e.g. Room moved to Hall B, bring student ID)..." required>${_esc(manageState.message || "")}</textarea>
+          <div style="display:flex;justify-content:flex-end;gap:8px;">
+            <button type="button" class="nounce-ghost-btn" data-close-arena-manage>Cancel</button>
+            <button type="submit" class="nounce-primary-btn" ${manageState.loading ? "disabled" : ""}>${manageState.loading ? "Sending..." : "Notify Attendees"}</button>
+          </div>
+        </form>
+      `;
+    } else if (manageState.mode === "cancel") {
+      drawer.innerHTML = `
+        <div class="arena-manage-head">
+          <h4>Cancel Event — ${_esc(title)}</h4>
+          <button type="button" class="nounce-inline-close" data-close-arena-manage aria-label="Close">✕</button>
+        </div>
+        <form id="arenaCancelForm" class="arena-manage-form">
+          <textarea id="arenaCancelReasonInput" maxlength="240" placeholder="Optional reason shared with joined attendees...">${_esc(manageState.reason || "")}</textarea>
+          <div style="display:flex;justify-content:flex-end;gap:8px;">
+            <button type="button" class="nounce-ghost-btn" data-close-arena-manage>Back</button>
+            <button type="submit" class="nounce-primary-btn" style="background:#dc2626;" ${manageState.loading ? "disabled" : ""}>${manageState.loading ? "Cancelling..." : "Confirm Cancel"}</button>
+          </div>
+        </form>
+      `;
+    } else if (manageState.mode === "roster") {
+      const roster = Array.isArray(manageState.roster) ? manageState.roster : [];
+      const bodyHtml = manageState.loading
+        ? `<div class="loads" style="min-height:60px;"><div class="loadB"></div></div>`
+        : manageState.error
+        ? `<div style="color:#ef4444;font-size:0.84rem;font-weight:600;">${_esc(manageState.error)}</div>`
+        : !roster.length
+        ? `<div style="font-size:0.84rem;opacity:0.8;">No one has joined yet. Share updates or invite classmates!</div>`
+        : `<div class="arena-roster-list">
+            ${roster
+              .map(
+                (u) => `
+                <div class="arena-roster-chip mmun-profile-link" data-profile-user="${_esc(u.username)}">
+                  <img src="${_esc(u.avatar || "/mediafiles/defaultProfile.png")}" alt="${_esc(u.username)}" onerror="this.onerror=null;this.src='/mediafiles/defaultProfile.png';">
+                  <div style="min-width:0;display:flex;flex-direction:column;">
+                    <span>${_esc(u.username)}</span>
+                    ${u.course || u.institution ? `<small style="font-size:0.67rem;opacity:0.75;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${_esc([u.course, u.institution].filter(Boolean).join(" · "))}</small>` : ""}
+                  </div>
+                </div>`
+              )
+              .join("")}
+          </div>`;
+
+      drawer.innerHTML = `
+        <div class="arena-manage-head">
+          <h4>Joined Attendees (${roster.length}) — ${_esc(title)}</h4>
+          <button type="button" class="nounce-inline-close" data-close-arena-manage aria-label="Close">✕</button>
+        </div>
+        ${bodyHtml}
+      `;
+    }
+  }
+
   function _renderFeed(items) {
     const feed = document.getElementById("arenasFeed");
     if (!feed) return;
@@ -1629,23 +1957,37 @@ const Arenas = (() => {
     feed.innerHTML = "";
 
     if (!items || !items.length) {
-      let emptyMsg = "No arenas posted yet. Tap Create to host the first one!";
+      let emptyMsg = "No arenas posted yet. Tap + Create to host the first one!";
       if (searchQuery) {
         emptyMsg = `No arenas matched "${searchQuery}".`;
       } else if (activeFilter === "saved") {
         emptyMsg = "You haven't liked any arenas yet.";
       } else if (activeFilter === "attending") {
         emptyMsg = "You haven't joined any arenas yet.";
+      } else if (activeFilter === "hosting") {
+        emptyMsg = "You haven't hosted any arenas yet. Tap + Create to start one!";
       }
 
       const emptyEl = document.createElement("div");
       emptyEl.className = "arenas-empty-state";
       emptyEl.style.cssText =
-        "grid-column:1 / -1;padding: 40px 20px; text-align: center; color: var(--text-accent); " +
+        "grid-column:1 / -1;padding: 40px 20px; text-align: center; color: var(--arena-card-muted, var(--text-accent)); " +
         "font-family: Lora, serif; font-weight: 600; width: 100%;";
       emptyEl.textContent = emptyMsg;
       feed.appendChild(emptyEl);
       return;
+    }
+
+    if (activeFilter === "hosting" && hostingViewMode === "table") {
+      _renderHostingTable(items, feed);
+      return;
+    }
+
+    if (activeFilter === "hosting") {
+      const switchBar = document.createElement("div");
+      switchBar.style.cssText = "grid-column:1/-1;display:flex;justify-content:flex-end;align-items:center;gap:8px;";
+      switchBar.innerHTML = `<button type="button" id="toggleHostingViewBtn" class="arena-view-switch-btn">Table View</button>`;
+      feed.appendChild(switchBar);
     }
 
     const frag = document.createDocumentFragment();
@@ -1674,6 +2016,10 @@ const Arenas = (() => {
   }
 
   function _appendArenaCards(feed, items) {
+    if (activeFilter === "hosting" && hostingViewMode === "table") {
+      _renderFeed(arenasList);
+      return;
+    }
     const loader = document.getElementById("arenasBottomLoader");
     const frag = document.createDocumentFragment();
     items.forEach((arena) => {
@@ -1720,11 +2066,40 @@ const Arenas = (() => {
           arenasList.push(item);
         }
       }
+
+      if (pendingSharedArenaId) {
+        const targetId = pendingSharedArenaId;
+        if (!seenArenaSet.has(targetId)) {
+          try {
+            const detailRes = await fetch(`/arenas/${encodeURIComponent(targetId)}`);
+            if (detailRes.ok) {
+              const targetArena = await detailRes.json();
+              if (targetArena && targetArena._id) {
+                seenArenaSet.add(String(targetArena._id));
+                seenArenaIds.unshift(String(targetArena._id));
+                arenasList.unshift(targetArena);
+              }
+            }
+          } catch {}
+        }
+      }
+
       _renderFeed(arenasList);
+
+      if (pendingSharedArenaId) {
+        const focusId = pendingSharedArenaId;
+        pendingSharedArenaId = "";
+        requestAnimationFrame(() => {
+          const cardEl = document.querySelector(`.dataBlock[data-arena-id="${focusId}"]`);
+          if (cardEl) {
+            cardEl.scrollIntoView({ behavior: "smooth", block: "center" });
+          }
+        });
+      }
     } catch (err) {
       console.error("Load Arenas Error:", err);
       feed.innerHTML =
-        `<div style="padding:36px 16px;text-align:center;color:#dc2626;font-weight:600;width:100%;">` +
+        `<div style="grid-column:1/-1;padding:36px 16px;text-align:center;color:#dc2626;font-weight:600;width:100%;">` +
         `Could not load arenas right now. Please try again.</div>`;
     } finally {
       isLoadingMoreArenas = false;
@@ -1778,19 +2153,51 @@ const Arenas = (() => {
     }
   }
 
-  function _openImageLightbox(url) {
-    if (!url) return;
+  function _openImageLightbox(url, imagesList = [], startIndex = 0) {
+    if (!url && (!imagesList || !imagesList.length)) return;
+    const gallery = imagesList && imagesList.length ? imagesList : [url];
+    let currentIdx = Math.max(0, Math.min(startIndex, gallery.length - 1));
+
     const html = `
-      <div style="position:relative;max-width:92vw;max-height:88vh;display:flex;align-items:center;justify-content:center;">
+      <div style="position:relative;max-width:92vw;max-height:88vh;display:flex;align-items:center;justify-content:center;gap:10px;">
         <button type="button" id="closeArenaLightboxBtn"
-                style="position:absolute;top:-14px;right:-14px;width:32px;height:32px;border-radius:50%;
+                style="position:absolute;top:-14px;right:-14px;z-index:3;width:32px;height:32px;border-radius:50%;
                        background:#dc2626;color:#fff;border:2px solid #fff;font-weight:bold;cursor:pointer;">✕</button>
-        <img id="arenaLightboxImg" alt="Arena image"
-             style="max-width:90vw;max-height:84vh;border-radius:12px;object-fit:contain;box-shadow:0 16px 48px rgba(0,0,0,0.6);">
+        ${gallery.length > 1 ? `<button type="button" id="prevArenaLightboxBtn" style="width:36px;height:36px;border-radius:50%;border:1px solid rgba(255,255,255,0.35);background:rgba(15,23,42,0.75);color:#fff;font-size:1.1rem;font-weight:800;cursor:pointer;">‹</button>` : ""}
+        <div style="position:relative;display:flex;flex-direction:column;align-items:center;gap:8px;">
+          <img id="arenaLightboxImg" alt="Arena image"
+               style="max-width:86vw;max-height:80vh;border-radius:14px;object-fit:contain;box-shadow:0 16px 48px rgba(0,0,0,0.6);">
+          ${gallery.length > 1 ? `<span id="arenaLightboxCounter" style="font-family:'JetBrains Mono',monospace;font-size:0.78rem;color:#f8fafc;background:rgba(15,23,42,0.72);padding:3px 10px;border-radius:9px;"></span>` : ""}
+        </div>
+        ${gallery.length > 1 ? `<button type="button" id="nextArenaLightboxBtn" style="width:36px;height:36px;border-radius:50%;border:1px solid rgba(255,255,255,0.35);background:rgba(15,23,42,0.75);color:#fff;font-size:1.1rem;font-weight:800;cursor:pointer;">›</button>` : ""}
       </div>`;
     const modal = _makeModal("arena-image-lightbox", html);
+    modal.innerHTML = html;
     const img = modal.querySelector("#arenaLightboxImg");
-    if (img) img.src = url;
+    const counter = modal.querySelector("#arenaLightboxCounter");
+
+    const syncSlide = () => {
+      if (img) img.src = gallery[currentIdx];
+      if (counter) counter.textContent = `${currentIdx + 1} / ${gallery.length}`;
+    };
+    syncSlide();
+
+    const prevBtn = modal.querySelector("#prevArenaLightboxBtn");
+    const nextBtn = modal.querySelector("#nextArenaLightboxBtn");
+    if (prevBtn) {
+      prevBtn.onclick = (ev) => {
+        ev.stopPropagation();
+        currentIdx = (currentIdx - 1 + gallery.length) % gallery.length;
+        syncSlide();
+      };
+    }
+    if (nextBtn) {
+      nextBtn.onclick = (ev) => {
+        ev.stopPropagation();
+        currentIdx = (currentIdx + 1) % gallery.length;
+        syncSlide();
+      };
+    }
     const closeBtn = modal.querySelector("#closeArenaLightboxBtn");
     if (closeBtn) closeBtn.onclick = () => _hideModal("arena-image-lightbox");
     modal.onclick = (e) => {
@@ -1928,8 +2335,18 @@ const Arenas = (() => {
   }
 
   function _resetCreateForm() {
+    editingArenaId = null;
+    const headerTitle = document.getElementById("createBlocks11");
+    const postBtn = document.getElementById("postArenabtn");
+    if (headerTitle) headerTitle.textContent = "HOST AN ARENA EVENT";
+    if (postBtn) postBtn.textContent = "POST";
+
+    const orgTypeEl = document.getElementById("COrganizerType");
+    if (orgTypeEl) orgTypeEl.value = "user";
+
     const ids = [
       "arenaTitle",
+      "COrganizerName",
       "CDate",
       "CVenue",
       "CSpan",
@@ -1960,6 +2377,76 @@ const Arenas = (() => {
     }
   }
 
+  function _toIsoDateInput(dateVal) {
+    if (!dateVal) return "";
+    const d = new Date(dateVal);
+    if (Number.isNaN(d.getTime())) return "";
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, "0");
+    const day = String(d.getDate()).padStart(2, "0");
+    return `${y}-${m}-${day}`;
+  }
+
+  function openCreateForm(editArenaObj = null) {
+    manageState = null;
+    _renderManageDrawer();
+
+    if (editArenaObj && editArenaObj._id) {
+      editingArenaId = editArenaObj._id;
+      const headerTitle = document.getElementById("createBlocks11");
+      const postBtn = document.getElementById("postArenabtn");
+      if (headerTitle) headerTitle.textContent = "EDIT ARENA EVENT";
+      if (postBtn) postBtn.textContent = "SAVE CHANGES";
+
+      const setVal = (id, v) => {
+        const el = document.getElementById(id);
+        if (el) el.value = v ?? "";
+      };
+
+      setVal("arenaTitle", editArenaObj.title || "");
+      setVal("COrganizerType", editArenaObj.organizerType || "user");
+      setVal("COrganizerName", editArenaObj.organizerName || "");
+      setVal("CDate", _toIsoDateInput(editArenaObj.date));
+      setVal("CVenue", editArenaObj.venue || "");
+      setVal("CSpan", editArenaObj.timeFrom || "");
+      setVal("TO", editArenaObj.timeTo || "");
+      setVal("CTarget", editArenaObj.targetAudience || "");
+      setVal("CMinAttendance", editArenaObj.minAttendance || "");
+      setVal("CJBefore", editArenaObj.joinBefore || "");
+      setVal("CEDetail", editArenaObj.desc || editArenaObj.description || "");
+      setVal("specialGs", Array.isArray(editArenaObj.specialGuests) ? editArenaObj.specialGuests.join(", ") : "");
+      _setSpecialGuests(Boolean(editArenaObj.hasSpecialGuests || (editArenaObj.specialGuests || []).length));
+    } else {
+      _resetCreateForm();
+    }
+
+    if (typeof window.setArenaCreateMode === "function") {
+      window.setArenaCreateMode(true);
+    } else {
+      const container = document.querySelector("#Arenas-BODY .arenas-container");
+      const major2 = document.getElementById("arenaMajor2");
+      if (container) container.classList.add("createMode");
+      if (major2) major2.classList.add("createMode");
+    }
+
+    const major2 = document.getElementById("arenaMajor2");
+    if (major2) major2.scrollTop = 0;
+  }
+
+  function closeCreateForm(shouldReset = true) {
+    if (typeof window.setArenaCreateMode === "function") {
+      window.setArenaCreateMode(false);
+    } else {
+      const container = document.querySelector("#Arenas-BODY .arenas-container");
+      const major2 = document.getElementById("arenaMajor2");
+      if (container) container.classList.remove("createMode");
+      if (major2) major2.classList.remove("createMode");
+    }
+    if (shouldReset) {
+      _resetCreateForm();
+    }
+  }
+
   async function submitCreateArena() {
     if (isSubmitting) return;
 
@@ -1981,30 +2468,67 @@ const Arenas = (() => {
       return;
     }
 
-    const fd = new FormData();
-    fd.append("title", title);
-    fd.append("desc", desc);
-    fd.append("date", document.getElementById("CDate")?.value || "");
-    fd.append("venue", (document.getElementById("CVenue")?.value || "").trim());
-    fd.append("timeFrom", document.getElementById("CSpan")?.value || "");
-    fd.append("timeTo", document.getElementById("TO")?.value || "");
-    fd.append("targetAudience", (document.getElementById("CTarget")?.value || "").trim());
-    fd.append("minAttendance", (document.getElementById("CMinAttendance")?.value || "").trim());
-    fd.append("joinBefore", (document.getElementById("CJBefore")?.value || "").trim());
-    fd.append("hasSpecialGuests", String(hasSpecialGuests));
-    fd.append(
-      "specialGuests",
-      hasSpecialGuests ? (document.getElementById("specialGs")?.value || "").trim() : ""
-    );
+    const organizerType = document.getElementById("COrganizerType")?.value || "user";
+    const organizerName = (document.getElementById("COrganizerName")?.value || "").trim();
+    const dateVal = document.getElementById("CDate")?.value || "";
+    const venueVal = (document.getElementById("CVenue")?.value || "").trim();
+    const timeFromVal = document.getElementById("CSpan")?.value || "";
+    const timeToVal = document.getElementById("TO")?.value || "";
+    const targetVal = (document.getElementById("CTarget")?.value || "").trim();
+    const minVal = (document.getElementById("CMinAttendance")?.value || "").trim();
+    const joinBeforeVal = (document.getElementById("CJBefore")?.value || "").trim();
+    const guestsVal = hasSpecialGuests ? (document.getElementById("specialGs")?.value || "").trim() : "";
 
     isSubmitting = true;
     const prevLabel = postBtn ? postBtn.textContent : "POST";
     if (postBtn) {
       postBtn.disabled = true;
-      postBtn.textContent = "POSTING…";
+      postBtn.textContent = editingArenaId ? "SAVING…" : "POSTING…";
     }
 
     try {
+      if (editingArenaId) {
+        const res = await _apiJson(`/arenas/${encodeURIComponent(editingArenaId)}`, {
+          method: "PATCH",
+          body: {
+            title,
+            desc,
+            date: dateVal,
+            venue: venueVal,
+            timeFrom: timeFromVal,
+            timeTo: timeToVal,
+            targetAudience: targetVal,
+            minAttendance: minVal,
+            joinBefore: joinBeforeVal,
+            organizerType,
+            organizerName,
+          },
+        });
+        const updatedArena = res?.arena || res;
+        if (updatedArena && updatedArena._id) {
+          arenasList = arenasList.map((a) => (a._id === updatedArena._id ? updatedArena : a));
+          _renderFeed(arenasList);
+        }
+        closeCreateForm(true);
+        _toast("Arena updated & attendees notified!", "success");
+        return;
+      }
+
+      const fd = new FormData();
+      fd.append("title", title);
+      fd.append("desc", desc);
+      fd.append("date", dateVal);
+      fd.append("venue", venueVal);
+      fd.append("timeFrom", timeFromVal);
+      fd.append("timeTo", timeToVal);
+      fd.append("targetAudience", targetVal);
+      fd.append("minAttendance", minVal);
+      fd.append("joinBefore", joinBeforeVal);
+      fd.append("organizerType", organizerType);
+      fd.append("organizerName", organizerName);
+      fd.append("hasSpecialGuests", String(hasSpecialGuests));
+      fd.append("specialGuests", guestsVal);
+
       const preparedFiles = await Promise.all(
         selectedFiles.map((entry) => _compressImageIfNeeded(entry.file))
       );
@@ -2030,10 +2554,7 @@ const Arenas = (() => {
         throw new Error("Arena was not saved. Please try again.");
       }
 
-      _resetCreateForm();
-
-      const major2 = document.getElementById("arenaMajor2");
-      if (major2) major2.classList.remove("createMode");
+      closeCreateForm(true);
 
       activeFilter = "all";
       searchQuery = "";
@@ -2056,7 +2577,106 @@ const Arenas = (() => {
       isSubmitting = false;
       if (postBtn) {
         postBtn.disabled = false;
-        postBtn.textContent = prevLabel;
+        postBtn.textContent = editingArenaId ? "SAVE CHANGES" : prevLabel === "POSTING…" ? "POST" : prevLabel;
+      }
+    }
+  }
+
+  async function _openRosterDrawer(arenaId) {
+    manageState = { arenaId, mode: "roster", loading: true, roster: [], error: "" };
+    _renderManageDrawer();
+    try {
+      const data = await _apiJson(`/arenas/${encodeURIComponent(arenaId)}/attendees`);
+      if (manageState && manageState.arenaId === arenaId && manageState.mode === "roster") {
+        manageState.loading = false;
+        manageState.roster = Array.isArray(data?.roster) ? data.roster : [];
+        _renderManageDrawer();
+      }
+    } catch (err) {
+      if (manageState && manageState.arenaId === arenaId && manageState.mode === "roster") {
+        manageState.loading = false;
+        manageState.error = err.message || "Could not load attendees.";
+        _renderManageDrawer();
+      }
+    }
+  }
+
+  async function _handleHostAction(action, arenaId, triggerEl = null) {
+    const arena = arenasList.find((a) => a._id === arenaId);
+    if (!arena) return;
+
+    if (action === "share") {
+      _shareArena(arenaId, triggerEl);
+      return;
+    }
+
+    if (action === "edit") {
+      openCreateForm(arena);
+      return;
+    }
+
+    if (action === "announce") {
+      manageState = { arenaId, mode: "announce", loading: false, message: "" };
+      _renderManageDrawer();
+      document.getElementById("arenaUpdateBlastInput")?.focus();
+      return;
+    }
+
+    if (action === "roster") {
+      _openRosterDrawer(arenaId);
+      return;
+    }
+
+    if (action === "toggle-cancel") {
+      if (arena.status === "cancelled") {
+        try {
+          const res = await _apiJson(`/arenas/${encodeURIComponent(arenaId)}`, {
+            method: "PATCH",
+            body: { status: "active" },
+          });
+          if (res?.arena) {
+            arenasList = arenasList.map((a) => (a._id === res.arena._id ? res.arena : a));
+            _renderFeed(arenasList);
+          }
+          _toast("Event reopened & attendees notified.", "success");
+        } catch (err) {
+          _toast(err.message || "Could not reopen event.", "error");
+        }
+      } else {
+        manageState = { arenaId, mode: "cancel", loading: false, reason: "" };
+        _renderManageDrawer();
+        document.getElementById("arenaCancelReasonInput")?.focus();
+      }
+      return;
+    }
+
+    if (action === "delete") {
+      if (pendingDeleteId !== arenaId) {
+        pendingDeleteId = arenaId;
+        openMenuArenaId = arenaId;
+        _renderFeed(arenasList);
+        setTimeout(() => {
+          if (pendingDeleteId === arenaId) {
+            pendingDeleteId = null;
+            _renderFeed(arenasList);
+          }
+        }, 4000);
+        return;
+      }
+
+      try {
+        await _apiJson(`/arenas/${encodeURIComponent(arenaId)}`, { method: "DELETE" });
+        pendingDeleteId = null;
+        openMenuArenaId = null;
+        if (manageState?.arenaId === arenaId) {
+          manageState = null;
+          _renderManageDrawer();
+        }
+        arenasList = arenasList.filter((a) => a._id !== arenaId);
+        _renderFeed(arenasList);
+        _toast("Arena deleted.", "info");
+      } catch (err) {
+        _toast(err.message || "Could not delete arena.", "error");
       }
     }
   }
@@ -2068,6 +2688,9 @@ const Arenas = (() => {
       const res = await fetch(`/arenas/${arenaId}`);
       if (!res.ok) throw new Error("Failed to fetch arena details.");
       const arena = await res.json();
+      const orgBadge = _formatOrganizerBadge(arena);
+      const updates = Array.isArray(arena.updates) ? arena.updates : [];
+      const latestUpdate = updates.length ? updates[updates.length - 1] : null;
 
       const html = `
         <div class="arena-modal">
@@ -2077,8 +2700,10 @@ const Arenas = (() => {
               <button type="button" class="close-btn" onclick="Arenas.closeArenaModal()">✕</button>
             </div>
             <div class="modal-body">
+              ${arena.status === "cancelled" ? `<p style="color:#ef4444;font-weight:700;">Cancelled${arena.cancelledReason ? `: ${_esc(arena.cancelledReason)}` : ""}</p>` : ""}
+              ${latestUpdate && arena.status !== "cancelled" ? `<p style="background:rgba(16,185,129,0.14);padding:7px 9px;border-radius:8px;font-size:0.86rem;"><strong>Latest Update:</strong> ${_esc(latestUpdate.message)}</p>` : ""}
               <p>${_esc(arena.desc || arena.description || "")}</p>
-              <p><strong>Host:</strong> <span${arena.host ? ` class="mmun-profile-link" data-profile-user="${_esc(arena.host)}"` : ""}>${_esc(arena.host || "MMUN Host")}</span></p>
+              <p><strong>Host:</strong> <span${arena.host ? ` class="mmun-profile-link" data-profile-user="${_esc(arena.host)}"` : ""}>${_esc(arena.host || "MMUN Host")}</span>${orgBadge ? ` (${_esc(orgBadge.label)})` : ""}</p>
               <p><strong>Date:</strong> ${_esc(_formatDate(arena.date))} • ${_esc(_formatTimeRange(arena.timeFrom, arena.timeTo))}</p>
               <p><strong>Venue:</strong> ${_esc(arena.venue || "TBD")}</p>
               <p><strong>Attendees:</strong> <span class="attendee-count">${Number(arena.joinedCount ?? arena.attendees ?? 0)}</span></p>
@@ -2086,8 +2711,8 @@ const Arenas = (() => {
             </div>
             <div class="modal-footer">
               <button type="button" class="btn-cancel" onclick="Arenas.closeArenaModal()">Close</button>
-              <button type="button" class="btn-action" onclick="Arenas.joinArena(this, '${_esc(arena._id)}')">
-                ${arena.hasJoined ? "Joined" : "Join Arena"}
+              <button type="button" class="btn-action" ${arena.status === "cancelled" && !arena.hasJoined ? "disabled" : ""} onclick="Arenas.joinArena(this, '${_esc(arena._id)}')">
+                ${arena.status === "cancelled" && !arena.hasJoined ? "Cancelled" : arena.hasJoined ? "Joined" : "Join Arena"}
               </button>
               <button type="button" class="btn-action${arena.hasLiked ? " inspired" : ""}"
                       onclick="Arenas.toggleInspire(this, '${_esc(arena._id)}')">
@@ -2160,10 +2785,87 @@ const Arenas = (() => {
     }
   }
 
+  function _syncMoreMenus() {
+    document.querySelectorAll("#arenasFeed .dataBlock").forEach((card) => {
+      const isOpen = card.dataset.arenaId === openMenuArenaId;
+      const btn = card.querySelector("[data-arena-more]");
+      const menu = card.querySelector(".arena-more-menu");
+      if (btn) btn.setAttribute("aria-expanded", isOpen ? "true" : "false");
+      if (menu) menu.classList.toggle("hidden", !isOpen);
+    });
+  }
+
   function init() {
     const feed = document.getElementById("arenasFeed");
     if (feed && !feed.dataset.wired) {
       feed.addEventListener("click", (e) => {
+        const toggleViewBtn = e.target.closest("#toggleHostingViewBtn");
+        if (toggleViewBtn) {
+          hostingViewMode = hostingViewMode === "table" ? "cards" : "table";
+          _renderFeed(arenasList);
+          return;
+        }
+        const quickCreateBtn = e.target.closest("#hostingQuickCreateBtn");
+        if (quickCreateBtn) {
+          openCreateForm();
+          return;
+        }
+
+        const tableActionBtn = e.target.closest("[data-host-table-action]");
+        if (tableActionBtn) {
+          const action = tableActionBtn.dataset.hostTableAction;
+          const aid = tableActionBtn.dataset.arenaId;
+          if (action && aid) {
+            _handleHostAction(action, aid, tableActionBtn);
+          }
+          return;
+        }
+
+        const cardShareBtn = e.target.closest("[data-arena-share]");
+        if (cardShareBtn) {
+          e.stopPropagation();
+          const aid = cardShareBtn.dataset.arenaShare;
+          if (aid) _shareArena(aid, cardShareBtn);
+          return;
+        }
+
+        const slideNavBtn = e.target.closest(".arena-slide-nav");
+        if (slideNavBtn) {
+          e.stopPropagation();
+          const stage = slideNavBtn.closest(".arena-gallery-stage");
+          const track = stage?.querySelector(".arena-slides-track");
+          if (track) {
+            const dir = Number(slideNavBtn.dataset.slideDir || 1);
+            const width = track.clientWidth || 1;
+            const currentIdx = Math.round(track.scrollLeft / width);
+            const total = Number(stage.dataset.totalSlides || 1);
+            const nextIdx = (currentIdx + dir + total) % total;
+            track.scrollTo({ left: nextIdx * width, behavior: "smooth" });
+            const counter = stage.querySelector(".arena-gallery-counter");
+            if (counter) counter.textContent = `${nextIdx + 1} / ${total}`;
+          }
+          return;
+        }
+
+        const moreBtn = e.target.closest("[data-arena-more]");
+        if (moreBtn) {
+          e.stopPropagation();
+          const targetId = moreBtn.dataset.arenaMore || "";
+          openMenuArenaId = openMenuArenaId === targetId ? null : targetId;
+          _syncMoreMenus();
+          return;
+        }
+        const hostBtn = e.target.closest("[data-arena-action]");
+        if (hostBtn) {
+          const action = hostBtn.dataset.arenaAction;
+          const card = hostBtn.closest(".dataBlock");
+          if (action !== "delete") {
+            openMenuArenaId = null;
+            _syncMoreMenus();
+          }
+          if (card?.dataset.arenaId) _handleHostAction(action, card.dataset.arenaId, hostBtn);
+          return;
+        }
         const joinBtn = e.target.closest(".arena-join-btn");
         if (joinBtn) {
           const card = joinBtn.closest(".dataBlock");
@@ -2178,10 +2880,104 @@ const Arenas = (() => {
         }
         const slide = e.target.closest(".arena-slide");
         if (slide?.dataset.imageUrl) {
-          _openImageLightbox(slide.dataset.imageUrl);
+          const card = slide.closest(".dataBlock");
+          const arena = arenasList.find((a) => a._id === card?.dataset.arenaId);
+          const gallery = Array.isArray(arena?.images) && arena.images.length ? arena.images : [slide.dataset.imageUrl];
+          const idx = Number(slide.dataset.slideIndex || 0);
+          _openImageLightbox(slide.dataset.imageUrl, gallery, idx);
         }
       });
+
+      feed.addEventListener("scroll", (e) => {
+        const track = e.target;
+        if (!track || !track.classList || !track.classList.contains("arena-slides-track")) return;
+        const stage = track.closest(".arena-gallery-stage");
+        const counter = stage?.querySelector(".arena-gallery-counter");
+        if (counter && track.clientWidth > 0) {
+          const total = Number(stage.dataset.totalSlides || 1);
+          const idx = Math.max(0, Math.min(total - 1, Math.round(track.scrollLeft / track.clientWidth)));
+          counter.textContent = `${idx + 1} / ${total}`;
+        }
+      }, true);
+
       feed.dataset.wired = "true";
+    }
+
+    if (!document.body.dataset.arenaMenuOutsideWired) {
+      document.addEventListener("click", (e) => {
+        if (!openMenuArenaId) return;
+        if (!e.target.closest(".arena-more-wrap")) {
+          openMenuArenaId = null;
+          _syncMoreMenus();
+        }
+      });
+      document.body.dataset.arenaMenuOutsideWired = "true";
+    }
+
+    const manageDrawer = document.getElementById("arenaManageDrawer");
+    if (manageDrawer && !manageDrawer.dataset.wired) {
+      manageDrawer.addEventListener("click", (e) => {
+        if (e.target.closest("[data-close-arena-manage]")) {
+          manageState = null;
+          _renderManageDrawer();
+        }
+      });
+      manageDrawer.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        if (!manageState || !manageState.arenaId || manageState.loading) return;
+        const arenaId = manageState.arenaId;
+
+        if (e.target.id === "arenaUpdateBlastForm") {
+          const msg = (document.getElementById("arenaUpdateBlastInput")?.value || "").trim();
+          if (!msg) return;
+          manageState.loading = true;
+          manageState.message = msg;
+          _renderManageDrawer();
+          try {
+            const res = await _apiJson(`/arenas/${encodeURIComponent(arenaId)}/announce`, {
+              method: "POST",
+              body: { message: msg },
+            });
+            if (res?.arena) {
+              arenasList = arenasList.map((a) => (a._id === res.arena._id ? res.arena : a));
+              _renderFeed(arenasList);
+            }
+            manageState = null;
+            _renderManageDrawer();
+            _toast("Update sent to joined attendees!", "success");
+          } catch (err) {
+            manageState.loading = false;
+            _renderManageDrawer();
+            _toast(err.message || "Could not send update.", "error");
+          }
+          return;
+        }
+
+        if (e.target.id === "arenaCancelForm") {
+          const reason = (document.getElementById("arenaCancelReasonInput")?.value || "").trim();
+          manageState.loading = true;
+          manageState.reason = reason;
+          _renderManageDrawer();
+          try {
+            const res = await _apiJson(`/arenas/${encodeURIComponent(arenaId)}`, {
+              method: "PATCH",
+              body: { status: "cancelled", cancelledReason: reason },
+            });
+            if (res?.arena) {
+              arenasList = arenasList.map((a) => (a._id === res.arena._id ? res.arena : a));
+              _renderFeed(arenasList);
+            }
+            manageState = null;
+            _renderManageDrawer();
+            _toast("Event cancelled & attendees notified.", "info");
+          } catch (err) {
+            manageState.loading = false;
+            _renderManageDrawer();
+            _toast(err.message || "Could not cancel event.", "error");
+          }
+        }
+      });
+      manageDrawer.dataset.wired = "true";
     }
 
     const arenaScrollEl = document.getElementById("arenaMajor2");
@@ -2200,6 +2996,7 @@ const Arenas = (() => {
     const savedBtn = document.getElementById("savedArenasBtn");
     if (savedBtn && !savedBtn.dataset.wired) {
       savedBtn.addEventListener("click", () => {
+        closeCreateForm(false);
         activeFilter = activeFilter === "saved" ? "all" : "saved";
         _syncFilterButtons();
         loadArenas();
@@ -2210,11 +3007,23 @@ const Arenas = (() => {
     const attendingBtn = document.getElementById("attendingArenasBtn");
     if (attendingBtn && !attendingBtn.dataset.wired) {
       attendingBtn.addEventListener("click", () => {
+        closeCreateForm(false);
         activeFilter = activeFilter === "attending" ? "all" : "attending";
         _syncFilterButtons();
         loadArenas();
       });
       attendingBtn.dataset.wired = "true";
+    }
+
+    const hostingBtn = document.getElementById("hostingArenasBtn");
+    if (hostingBtn && !hostingBtn.dataset.wired) {
+      hostingBtn.addEventListener("click", () => {
+        closeCreateForm(false);
+        activeFilter = activeFilter === "hosting" ? "all" : "hosting";
+        _syncFilterButtons();
+        loadArenas();
+      });
+      hostingBtn.dataset.wired = "true";
     }
 
     const searchInput = document.getElementById("searchArena");
@@ -2309,6 +3118,8 @@ const Arenas = (() => {
 
   return {
     loadArenas,
+    openCreateForm,
+    closeCreateForm,
     submitCreateArena,
     viewArena,
     closeArenaModal,
@@ -2366,6 +3177,9 @@ const Nounces = (() => {
     savedIds: new Set(),
     keptIds: new Set(),
     expandedDetailIds: new Set(),
+    openCommentIds: new Set(),
+    commentsById: {},
+    pendingCommentDeleteId: null,
     draftImageDataUrl: "",
     selectedFile: null,
     composerPriority: "Normal",
@@ -2563,9 +3377,11 @@ const Nounces = (() => {
     if (announceBtn) {
       const isModeOpen = Boolean(state.activeMode);
       announceBtn.classList.toggle("is-open", isModeOpen);
+      announceBtn.setAttribute("title", isModeOpen ? "Close" : "Announce or Subscribe");
+      announceBtn.setAttribute("aria-label", isModeOpen ? "Close" : "Announce or Subscribe");
       announceBtn.innerHTML = isModeOpen
-        ? `<span aria-hidden="true">✕</span><span>Close</span>`
-        : `<span class="nounce-plus-mark" aria-hidden="true">+</span><span>Announce</span>`;
+        ? `<span aria-hidden="true">✕</span>`
+        : `<span class="nounce-plus-mark" aria-hidden="true">+</span>`;
     }
 
     if (filterStrip) {
@@ -3302,9 +4118,19 @@ const Nounces = (() => {
 
         const titleText = String(item.title || "").trim();
         const bodyText = String(item.body || "").trim();
+        const isCommentsOpen = state.openCommentIds.has(item.id);
+        const commentCount = Number(
+          state.commentsById[item.id]?.totalCount ?? item.commentsCount ?? 0
+        );
+        const cardTypeCls =
+          item.type === "cat" || item.type === "exam"
+            ? "is-type-cat"
+            : item.type === "reminder" || item.type === "assignment"
+            ? "is-type-reminder"
+            : "";
 
         return `
-          <article class="nounce-card ${isDetailsOpen ? "is-details-open" : ""}" data-nounce-id="${_esc(item.id)}">
+          <article class="nounce-card ${cardTypeCls} ${isDetailsOpen ? "is-details-open" : ""}" data-nounce-id="${_esc(item.id)}">
             <header class="nounce-card-head">
               <div class="nounce-author-wrap">
                 <img class="nounce-avatar${authorCls}"${authorAttr} src="${_esc(item.authorAvatar)}" alt="${_esc(item.authorUsername)}" onerror="this.onerror=null;this.src='/mediafiles/defaultProfile.png';">
@@ -3338,7 +4164,13 @@ const Nounces = (() => {
             </div>
 
             <footer class="nounce-card-footer">
-              ${detailsBtnHtml}
+              <div class="nounce-footer-left">
+                ${detailsBtnHtml}
+                <button type="button" class="nounce-action-btn ${isCommentsOpen ? "is-comments-open" : ""}" data-toggle-nounce-comments="${_esc(item.id)}" aria-expanded="${isCommentsOpen ? "true" : "false"}">
+                  <span>Comments</span>
+                  <span class="nounce-comment-count">${commentCount}</span>
+                </button>
+              </div>
               <div class="nounce-footer-actions">
                 <button type="button" class="nounce-action-btn ${isSaved ? "is-saved" : ""}" data-toggle-save="${_esc(item.id)}">
                   ${isSaved ? "Saved ✓" : "Save"}
@@ -3353,9 +4185,264 @@ const Nounces = (() => {
                 }
               </div>
             </footer>
+            <section class="nounce-comments-drawer ${isCommentsOpen ? "" : "hidden"}" data-comments-drawer="${_esc(item.id)}">
+              ${isCommentsOpen ? _buildCommentsDrawerInner(item.id) : ""}
+            </section>
           </article>`;
       })
       .join("");
+  }
+
+  function _renderSingleCommentNode(announcementItem, c, isReply = false) {
+    const canDelete = Boolean(c.isMine || announcementItem?.isMine);
+    const isConfirmDel = state.pendingCommentDeleteId === c.id;
+    const authorCls = c.authorUsername ? " mmun-profile-link" : "";
+    const authorAttr = c.authorUsername ? ` data-profile-user="${_esc(c.authorUsername)}"` : "";
+    const replyMention =
+      isReply && c.replyToUsername
+        ? `<span style="color:var(--n-accent);font-weight:700;">@${_esc(c.replyToUsername)}</span> `
+        : "";
+
+    return `
+      <div class="nounce-comment-row" data-comment-id="${_esc(c.id)}">
+        <img class="nounce-comment-avatar${authorCls}"${authorAttr} src="${_esc(c.authorAvatar || "/mediafiles/defaultProfile.png")}" alt="${_esc(c.authorUsername)}" onerror="this.onerror=null;this.src='/mediafiles/defaultProfile.png';">
+        <div class="nounce-comment-bubble">
+          <div class="nounce-comment-meta">
+            <span class="nounce-comment-author${authorCls}"${authorAttr}>${_esc(c.authorUsername)}</span>
+            <span class="nounce-comment-time">${_esc(c.createdLabel || "Now")}</span>
+          </div>
+          <div class="nounce-comment-text">${replyMention}${_esc(c.body)}</div>
+          <div class="nounce-comment-actions">
+            <button type="button" class="nounce-comment-mini-btn nounce-comment-like-btn ${c.hasLiked ? "is-liked" : ""}" data-like-comment="${_esc(c.id)}" data-nounce-ref="${_esc(announcementItem?.id || "")}">
+              <span>${c.hasLiked ? "♥" : "♡"}</span>
+              <span>${Number(c.likesCount || 0)}</span>
+            </button>
+            <button type="button" class="nounce-comment-mini-btn" data-reply-comment="${_esc(c.id)}" data-reply-user="${_esc(c.authorUsername)}" data-nounce-ref="${_esc(announcementItem?.id || "")}">
+              Reply
+            </button>
+            ${
+              canDelete
+                ? `<button type="button" class="nounce-comment-mini-btn nounce-comment-del-btn" data-delete-comment="${_esc(c.id)}" data-nounce-ref="${_esc(announcementItem?.id || "")}">${isConfirmDel ? "Confirm?" : "Delete"}</button>`
+                : ""
+            }
+          </div>
+        </div>
+      </div>`;
+  }
+
+  function _buildCommentsDrawerInner(announcementId) {
+    const cState = state.commentsById[announcementId] || {
+      loaded: false,
+      loading: false,
+      submitting: false,
+      error: "",
+      comments: [],
+      replyTo: null,
+    };
+    const item = state.items.find((x) => x.id === announcementId);
+
+    const listHtml = cState.loading
+      ? `<div class="loads" style="min-height:46px;"><div class="loadB"></div></div>`
+      : cState.error
+      ? `<div class="nounce-comments-empty" style="color:#ef4444;">${_esc(cState.error)}</div>`
+      : !Array.isArray(cState.comments) || !cState.comments.length
+      ? `<div class="nounce-comments-empty">No comments yet. Start the conversation!</div>`
+      : `<div class="nounce-comments-list">
+          ${cState.comments
+            .map((root) => {
+              const replies = Array.isArray(root.replies) ? root.replies : [];
+              const repliesHtml = replies.length
+                ? `<div class="nounce-comment-replies">${replies
+                    .map((r) => _renderSingleCommentNode(item, r, true))
+                    .join("")}</div>`
+                : "";
+              return `<div class="nounce-comment-item">${_renderSingleCommentNode(item, root, false)}${repliesHtml}</div>`;
+            })
+            .join("")}
+        </div>`;
+
+    const replyingBar = cState.replyTo
+      ? `<div class="nounce-comment-replying-bar">
+           <span>Replying to @${_esc(cState.replyTo.username)}</span>
+           <button type="button" data-cancel-reply="${_esc(announcementId)}" aria-label="Cancel reply">✕</button>
+         </div>`
+      : "";
+
+    return `
+      ${listHtml}
+      ${replyingBar}
+      <form class="nounce-comment-form" data-comment-form="${_esc(announcementId)}">
+        <input type="text" class="nounce-comment-input" maxlength="1000" placeholder="${cState.replyTo ? `Reply to @${_esc(cState.replyTo.username)}...` : "Write a comment..."}" autocomplete="off">
+        <button type="submit" class="nounce-comment-submit" ${cState.submitting ? "disabled" : ""}>${cState.submitting ? "..." : "Post"}</button>
+      </form>
+    `;
+  }
+
+  function _refreshCommentsDrawerUI(announcementId) {
+    const card = document.querySelector(`.nounce-card[data-nounce-id="${announcementId}"]`);
+    if (!card) return;
+    const isOpen = state.openCommentIds.has(announcementId);
+    const btn = card.querySelector(`[data-toggle-nounce-comments="${announcementId}"]`);
+    const drawer = card.querySelector(`[data-comments-drawer="${announcementId}"]`);
+    const countSpan = btn?.querySelector(".nounce-comment-count");
+    const item = state.items.find((x) => x.id === announcementId);
+    const count = Number(state.commentsById[announcementId]?.totalCount ?? item?.commentsCount ?? 0);
+
+    if (item) item.commentsCount = count;
+    if (countSpan) countSpan.textContent = String(count);
+    if (btn) {
+      btn.classList.toggle("is-comments-open", isOpen);
+      btn.setAttribute("aria-expanded", isOpen ? "true" : "false");
+    }
+    if (drawer) {
+      drawer.classList.toggle("hidden", !isOpen);
+      drawer.innerHTML = isOpen ? _buildCommentsDrawerInner(announcementId) : "";
+    }
+  }
+
+  async function _loadCommentsForNounce(announcementId, force = false) {
+    if (!_isObjectId(announcementId)) {
+      state.commentsById[announcementId] = {
+        loaded: true,
+        loading: false,
+        comments: [],
+        totalCount: 0,
+        error: "Comments require a published server post.",
+      };
+      _refreshCommentsDrawerUI(announcementId);
+      return;
+    }
+
+    const prev = state.commentsById[announcementId] || {};
+    if (prev.loading || (prev.loaded && !force)) return;
+
+    state.commentsById[announcementId] = {
+      ...prev,
+      loading: true,
+      error: "",
+      comments: prev.comments || [],
+    };
+    _refreshCommentsDrawerUI(announcementId);
+
+    try {
+      const data = await _apiJson(`/api/nounces/${encodeURIComponent(announcementId)}/comments`);
+      state.commentsById[announcementId] = {
+        loaded: true,
+        loading: false,
+        submitting: false,
+        error: "",
+        comments: Array.isArray(data?.comments) ? data.comments : [],
+        totalCount: Number(data?.totalCount ?? 0),
+        replyTo: prev.replyTo || null,
+      };
+    } catch (err) {
+      state.commentsById[announcementId] = {
+        ...prev,
+        loaded: false,
+        loading: false,
+        submitting: false,
+        error: err.message || "Could not load comments.",
+        comments: prev.comments || [],
+      };
+    }
+    _refreshCommentsDrawerUI(announcementId);
+  }
+
+  async function _submitComment(announcementId, inputEl) {
+    const body = (inputEl?.value || "").trim();
+    if (!body) return;
+    if (!_isObjectId(announcementId)) {
+      showToast("Comments are available on live posts only.", "error");
+      return;
+    }
+
+    const cState = state.commentsById[announcementId] || {
+      loaded: true,
+      loading: false,
+      comments: [],
+      replyTo: null,
+    };
+    if (cState.submitting) return;
+    const parentId = cState.replyTo?.id || null;
+
+    cState.submitting = true;
+    state.commentsById[announcementId] = cState;
+    _refreshCommentsDrawerUI(announcementId);
+
+    try {
+      const data = await _apiJson(`/api/nounces/${encodeURIComponent(announcementId)}/comments`, {
+        method: "POST",
+        body: { body, parentId },
+      });
+      cState.submitting = false;
+      cState.replyTo = null;
+      if (data?.totalCount !== undefined) {
+        cState.totalCount = Number(data.totalCount);
+      }
+      await _loadCommentsForNounce(announcementId, true);
+    } catch (err) {
+      cState.submitting = false;
+      showToast(err.message || "Could not post comment.", "error");
+      _refreshCommentsDrawerUI(announcementId);
+    }
+  }
+
+  async function _toggleCommentLike(announcementId, commentId) {
+    if (!_isObjectId(commentId)) return;
+    const cState = state.commentsById[announcementId];
+    if (!cState) return;
+
+    const findAndUpdate = (list, updater) => {
+      for (const c of list || []) {
+        if (c.id === commentId) {
+          updater(c);
+          return true;
+        }
+        if (c.replies?.length && findAndUpdate(c.replies, updater)) return true;
+      }
+      return false;
+    };
+
+    try {
+      const res = await _apiJson(`/api/nounces/comments/${encodeURIComponent(commentId)}/like`, {
+        method: "POST",
+      });
+      findAndUpdate(cState.comments, (c) => {
+        c.hasLiked = Boolean(res.hasLiked);
+        c.likesCount = Number(res.likesCount ?? c.likesCount ?? 0);
+      });
+      _refreshCommentsDrawerUI(announcementId);
+    } catch (err) {
+      showToast(err.message || "Could not update like.", "error");
+    }
+  }
+
+  async function _deleteComment(announcementId, commentId) {
+    if (!_isObjectId(commentId)) return;
+    if (state.pendingCommentDeleteId !== commentId) {
+      state.pendingCommentDeleteId = commentId;
+      _refreshCommentsDrawerUI(announcementId);
+      setTimeout(() => {
+        if (state.pendingCommentDeleteId === commentId) {
+          state.pendingCommentDeleteId = null;
+          _refreshCommentsDrawerUI(announcementId);
+        }
+      }, 4000);
+      return;
+    }
+
+    state.pendingCommentDeleteId = null;
+    try {
+      const res = await _apiJson(`/api/nounces/comments/${encodeURIComponent(commentId)}`, {
+        method: "DELETE",
+      });
+      if (state.commentsById[announcementId] && res?.totalCount !== undefined) {
+        state.commentsById[announcementId].totalCount = Number(res.totalCount);
+      }
+      await _loadCommentsForNounce(announcementId, true);
+    } catch (err) {
+      showToast(err.message || "Could not delete comment.", "error");
+    }
   }
 
   function _renderTimetables() {
@@ -3706,6 +4793,60 @@ const Nounces = (() => {
         return;
       }
 
+      const commentsToggleBtn = e.target.closest("[data-toggle-nounce-comments]");
+      if (commentsToggleBtn) {
+        const id = commentsToggleBtn.dataset.toggleNounceComments;
+        if (id) {
+          const willOpen = !state.openCommentIds.has(id);
+          if (willOpen) {
+            state.openCommentIds.add(id);
+            _refreshCommentsDrawerUI(id);
+            _loadCommentsForNounce(id, false);
+          } else {
+            state.openCommentIds.delete(id);
+            _refreshCommentsDrawerUI(id);
+          }
+        }
+        return;
+      }
+
+      const likeCommentBtn = e.target.closest("[data-like-comment]");
+      if (likeCommentBtn) {
+        _toggleCommentLike(likeCommentBtn.dataset.nounceRef, likeCommentBtn.dataset.likeComment);
+        return;
+      }
+
+      const replyCommentBtn = e.target.closest("[data-reply-comment]");
+      if (replyCommentBtn) {
+        const announcementId = replyCommentBtn.dataset.nounceRef;
+        const cState = state.commentsById[announcementId];
+        if (cState) {
+          cState.replyTo = {
+            id: replyCommentBtn.dataset.replyComment,
+            username: replyCommentBtn.dataset.replyUser || "Student",
+          };
+          _refreshCommentsDrawerUI(announcementId);
+          document.querySelector(`.nounce-comment-form[data-comment-form="${announcementId}"] .nounce-comment-input`)?.focus();
+        }
+        return;
+      }
+
+      const cancelReplyBtn = e.target.closest("[data-cancel-reply]");
+      if (cancelReplyBtn) {
+        const announcementId = cancelReplyBtn.dataset.cancelReply;
+        if (state.commentsById[announcementId]) {
+          state.commentsById[announcementId].replyTo = null;
+          _refreshCommentsDrawerUI(announcementId);
+        }
+        return;
+      }
+
+      const delCommentBtn = e.target.closest("[data-delete-comment]");
+      if (delCommentBtn) {
+        _deleteComment(delCommentBtn.dataset.nounceRef, delCommentBtn.dataset.deleteComment);
+        return;
+      }
+
       const zoomBtn = e.target.closest("[data-zoom-tt]");
       if (zoomBtn) {
         const ttId = zoomBtn.dataset.zoomTt;
@@ -3717,6 +4858,18 @@ const Nounces = (() => {
       if (e.target.closest("[data-close-tt-zoom]")) {
         state.zoomedTimetableId = null;
         _renderTimetables();
+      }
+    });
+
+    root.addEventListener("submit", (e) => {
+      const commentForm = e.target.closest(".nounce-comment-form[data-comment-form]");
+      if (commentForm) {
+        e.preventDefault();
+        const id = commentForm.dataset.commentForm;
+        const inputEl = commentForm.querySelector(".nounce-comment-input");
+        if (id && inputEl) {
+          _submitComment(id, inputEl);
+        }
       }
     });
 
@@ -3856,11 +5009,37 @@ const Nounces = (() => {
     refreshState(true);
   }
 
+  async function openPostComments(announcementId) {
+    if (!announcementId) return;
+    if (!state.initialized) init();
+    state.activeMode = null;
+    state.activeSection = "announcements";
+    state.categoryFilter = "all";
+    state.searchQuery = "";
+    _syncToolbarAndViews();
+
+    if (!state.hasServerItems || !state.items.some((x) => x.id === announcementId)) {
+      await refreshState(true);
+    }
+
+    state.openCommentIds.add(announcementId);
+    _refreshCommentsDrawerUI(announcementId);
+    await _loadCommentsForNounce(announcementId, true);
+
+    requestAnimationFrame(() => {
+      const card = document.querySelector(`.nounce-card[data-nounce-id="${announcementId}"]`);
+      if (card) {
+        card.scrollIntoView({ behavior: "smooth", block: "center" });
+      }
+    });
+  }
+
   return {
     init,
     onTabActivated,
     refreshState,
     switchSection,
+    openPostComments,
     handleAnnounceButtonClick,
     activateAnnouncer,
     toggleSubscription,

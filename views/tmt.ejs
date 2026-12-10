@@ -8,7 +8,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="MMUN" />
-  <title>Take Me To (TMT &amp; TYT) · MMUN</title>
+  <title>TMT, TYT &amp; SIT · MMUN</title>
 
   <link rel="manifest" href="/manifest.json" />
   <link rel="apple-touch-icon" sizes="180x180" href="/icons/mmun-180.png" />
@@ -91,7 +91,7 @@
           </button>
         </div>
 
-        <div id="USER-DETAILS" onclick="window.location.href='/userProfile'" aria-label="<%= user.username %> profile">
+        <div id="USER-DETAILS" class="tmt-user-trigger" data-tmt-user="<%= user.username %>" aria-label="<%= user.username %> trust profile">
           <div
             id="HEADER-PROFILEPIC"
             <% if (user.profileLink) { %>
@@ -106,8 +106,8 @@
 
     <main class="tmt-workspace">
       <!-- Mode Switch + Primary CTA -->
-      <section class="tmt-subbar" aria-label="TMT and TYT modes">
-        <div class="tmt-mode-tabs" role="tablist" aria-label="TMT or TYT">
+      <section class="tmt-subbar" aria-label="TMT, TYT and SIT modes">
+        <div class="tmt-mode-tabs" role="tablist" aria-label="TMT, TYT or SIT">
           <button type="button" id="tabTmtBtn" class="tmt-mode-tab is-active" data-mode="tmt" role="tab" aria-selected="true">
             <span class="material-symbols-outlined tmt-tab-ico" aria-hidden="true">directions_walk</span>
             <span>TMT</span>
@@ -118,41 +118,56 @@
             <span>TYT</span>
             <span class="tmt-tab-sub">Offering Walk</span>
           </button>
+          <button type="button" id="tabSitBtn" class="tmt-mode-tab" data-mode="sit" role="tab" aria-selected="false">
+            <span class="material-symbols-outlined tmt-tab-ico" aria-hidden="true">event_seat</span>
+            <span>SIT</span>
+            <span class="tmt-tab-sub">Sit Together</span>
+          </button>
         </div>
 
         <button type="button" id="addTmtBtn" class="tmt-post-cta">
           <span class="material-symbols-outlined" aria-hidden="true">add</span>
-          <span>New Trip</span>
+          <span id="addTmtBtnLabel">New Trip</span>
         </button>
       </section>
 
-      <!-- Clean Hero Context & Instant Walk Templates -->
+      <!-- Clean Hero Context & Instant Walk / Sit Templates + History Button -->
       <section class="tmt-hero-card" aria-label="Quick campus companion launcher">
         <div class="tmt-hero-head">
           <div>
-            <h1 id="tmtHeroTitle" class="tmt-hero-title">Campus Walks &amp; Meetups</h1>
+            <h1 id="tmtHeroTitle" class="tmt-hero-title">Take Me To · Campus Walks</h1>
             <p id="tmtHeroDesc" class="tmt-hero-desc">Find someone walking to Dinner, Class, CATs, or Mabs right now—or launch a 1-tap request in 30 mins.</p>
           </div>
-          <div class="tmt-templates-strip" aria-label="Instant 1-tap post">
-            <span class="tmt-templates-label">Instant Post:</span>
-            <button type="button" class="tmt-template-btn" data-quick-template="Dinner">Dinner</button>
-            <button type="button" class="tmt-template-btn" data-quick-template="Lunch">Lunch</button>
-            <button type="button" class="tmt-template-btn" data-quick-template="Breakfast">Breakfast</button>
-            <button type="button" class="tmt-template-btn" data-quick-template="Mabs">Mabs</button>
-            <button type="button" class="tmt-template-btn" data-quick-template="Class">Class</button>
-            <button type="button" class="tmt-template-btn" data-quick-template="CAT">CAT</button>
-            <button type="button" class="tmt-template-btn" data-quick-template="EXAM">EXAM</button>
+          <div class="tmt-templates-strip" id="tmtTemplatesStrip" aria-label="Instant 1-tap post">
+            <span id="tmtTemplatesLabel" class="tmt-templates-label">Instant Post:</span>
+            <button type="button" class="tmt-template-btn" data-quick-template="Dinner" data-template-group="walk">Dinner</button>
+            <button type="button" class="tmt-template-btn" data-quick-template="Lunch" data-template-group="walk">Lunch</button>
+            <button type="button" class="tmt-template-btn" data-quick-template="Breakfast" data-template-group="walk">Breakfast</button>
+            <button type="button" class="tmt-template-btn" data-quick-template="Mabs" data-template-group="walk">Mabs</button>
+            <button type="button" class="tmt-template-btn" data-quick-template="Class" data-template-group="walk">Class</button>
+            <button type="button" class="tmt-template-btn" data-quick-template="CAT" data-template-group="walk">CAT</button>
+            <button type="button" class="tmt-template-btn" data-quick-template="EXAM" data-template-group="walk">EXAM</button>
+            <button type="button" class="tmt-template-btn hidden" data-quick-template="Library" data-template-group="sit">Library</button>
+            <button type="button" class="tmt-template-btn hidden" data-quick-template="Student Centre" data-template-group="sit">Student Centre</button>
+            <button type="button" class="tmt-template-btn hidden" data-quick-template="Cafeteria" data-template-group="sit">Cafeteria</button>
+            <button type="button" class="tmt-template-btn hidden" data-quick-template="Lecture Hall" data-template-group="sit">Lecture Hall</button>
+            <button type="button" class="tmt-template-btn hidden" data-quick-template="Gazebo" data-template-group="sit">Gazebo</button>
+            <button type="button" class="tmt-template-btn hidden" data-quick-template="Lab" data-template-group="sit">Lab</button>
+            <button type="button" id="tmtHistoryBtn" class="tmt-history-btn" aria-pressed="false" title="View old trips, sits &amp; who joined">
+              <span class="material-symbols-outlined" aria-hidden="true">history</span>
+              <span>Old Posts</span>
+            </button>
           </div>
         </div>
 
         <div class="tmt-controls-row">
           <div class="tmt-search-wrap">
             <span class="material-symbols-outlined tmt-search-icon" aria-hidden="true">search</span>
-            <input type="text" id="TMT-SEARCH" placeholder="Search destination, meetup spot, or comrade..." autocomplete="off" />
+            <input type="text" id="TMT-SEARCH" placeholder="Search place, spot, or comrade..." autocomplete="off" />
             <button type="button" id="clearTmtSearch" class="tmt-clear-btn hidden" aria-label="Clear search">✕</button>
           </div>
 
-          <select id="tmtDestFilterSelect" class="tmt-filter-select" aria-label="Filter by destination">
+          <select id="tmtDestFilterSelect" class="tmt-filter-select" aria-label="Filter by place">
             <option value="all">All Places</option>
             <option value="Dinner">Dinner</option>
             <option value="Lunch">Lunch</option>
@@ -161,52 +176,69 @@
             <option value="Class">Class</option>
             <option value="CAT">CAT</option>
             <option value="EXAM">EXAM</option>
+            <option value="Library">Library</option>
+            <option value="Student Centre">Student Centre</option>
+            <option value="Cafeteria">Cafeteria</option>
+            <option value="Lecture Hall">Lecture Hall</option>
+            <option value="Gazebo">Gazebo</option>
+            <option value="Lab">Lab</option>
+            <option value="Hostel">Hostel</option>
             <option value="Other">Other</option>
           </select>
         </div>
       </section>
 
       <!-- Step-by-Step Inline Post Composer -->
-      <section id="tmtComposerPanel" class="tmt-composer hidden" aria-label="Create TMT or TYT post">
+      <section id="tmtComposerPanel" class="tmt-composer hidden" aria-label="Create TMT, TYT, or SIT post">
         <div class="tmt-composer-head">
           <div class="tmt-composer-switch">
             <button type="button" class="tmt-c-mode-btn is-active" data-composer-mode="tmt">TMT · Take Me To</button>
             <button type="button" class="tmt-c-mode-btn" data-composer-mode="tyt">TYT · Take You To</button>
+            <button type="button" class="tmt-c-mode-btn" data-composer-mode="sit">SIT · Sit With Me</button>
           </div>
           <button type="button" id="closeComposerBtn" class="tmt-close-btn" aria-label="Close">
             <span class="material-symbols-outlined">close</span>
           </button>
         </div>
 
-        <!-- STEP 1: Destination + Time -->
+        <!-- STEP 1: Place + Time -->
         <div id="tmtStep1">
-          <div class="tmt-step-kicker">Step 1 of 2 · Destination &amp; Time</div>
+          <div id="tmtStep1Kicker" class="tmt-step-kicker">Step 1 of 2 · Destination &amp; Time</div>
           <h3 id="tmtStep1Prompt" class="tmt-step-title">Where do you want to be taken to?</h3>
           <div class="tmt-dest-grid" id="tmtDestGrid">
-            <button type="button" class="tmt-dest-btn" data-dest="Dinner">Dinner</button>
-            <button type="button" class="tmt-dest-btn" data-dest="Lunch">Lunch</button>
-            <button type="button" class="tmt-dest-btn" data-dest="Breakfast">Breakfast</button>
-            <button type="button" class="tmt-dest-btn" data-dest="Mabs">Mabs</button>
-            <button type="button" class="tmt-dest-btn" data-dest="Class">Class</button>
-            <button type="button" class="tmt-dest-btn" data-dest="CAT">CAT</button>
-            <button type="button" class="tmt-dest-btn" data-dest="EXAM">EXAM</button>
-            <button type="button" class="tmt-dest-btn" data-dest="Other">Other</button>
+            <!-- Walk presets -->
+            <button type="button" class="tmt-dest-btn" data-dest="Dinner" data-dest-group="walk">Dinner</button>
+            <button type="button" class="tmt-dest-btn" data-dest="Lunch" data-dest-group="walk">Lunch</button>
+            <button type="button" class="tmt-dest-btn" data-dest="Breakfast" data-dest-group="walk">Breakfast</button>
+            <button type="button" class="tmt-dest-btn" data-dest="Mabs" data-dest-group="walk">Mabs</button>
+            <button type="button" class="tmt-dest-btn" data-dest="Class" data-dest-group="walk">Class</button>
+            <button type="button" class="tmt-dest-btn" data-dest="CAT" data-dest-group="walk">CAT</button>
+            <button type="button" class="tmt-dest-btn" data-dest="EXAM" data-dest-group="walk">EXAM</button>
+            <!-- SIT presets -->
+            <button type="button" class="tmt-dest-btn hidden" data-dest="Library" data-dest-group="sit">Library</button>
+            <button type="button" class="tmt-dest-btn hidden" data-dest="Student Centre" data-dest-group="sit">Student Centre</button>
+            <button type="button" class="tmt-dest-btn hidden" data-dest="Cafeteria" data-dest-group="sit">Cafeteria</button>
+            <button type="button" class="tmt-dest-btn hidden" data-dest="Lecture Hall" data-dest-group="sit">Lecture Hall</button>
+            <button type="button" class="tmt-dest-btn hidden" data-dest="Gazebo" data-dest-group="sit">Gazebo</button>
+            <button type="button" class="tmt-dest-btn hidden" data-dest="Lab" data-dest-group="sit">Lab</button>
+            <button type="button" class="tmt-dest-btn hidden" data-dest="Hostel" data-dest-group="sit">Hostel</button>
+            <button type="button" class="tmt-dest-btn" data-dest="Other" data-dest-group="both">Other</button>
           </div>
 
           <div class="tmt-field-row is-two">
             <div id="tmtOtherDestWrap" class="tmt-field hidden">
-              <label for="tmtOtherDestInput" class="tmt-label">Custom Place</label>
+              <label for="tmtOtherDestInput" id="tmtOtherDestLabel" class="tmt-label">Custom Place</label>
               <input type="text" id="tmtOtherDestInput" class="tmt-input" placeholder="Type place..." />
             </div>
 
             <div class="tmt-field">
-              <label for="tmtTimeInput" class="tmt-label">Meetup Time</label>
+              <label for="tmtTimeInput" id="tmtTimeLabel" class="tmt-label">Meetup Time</label>
               <input type="time" id="tmtTimeInput" class="tmt-input" />
             </div>
           </div>
 
           <div id="tmtStep1Choice" class="tmt-step-nudge hidden">
-            <span class="tmt-nudge-text">Ready to publish, or add meetup spot &amp; preferences.</span>
+            <span id="tmtStep1NudgeText" class="tmt-nudge-text">Ready to publish, or add meetup spot &amp; preferences.</span>
             <div class="tmt-actions-inline">
               <button type="button" id="tmtAddDetailsBtn" class="tmt-ghost-btn">Next: Details</button>
               <button type="button" id="tmtPostNowBtn" class="tmt-primary-btn">Publish Now</button>
@@ -216,7 +248,7 @@
 
         <!-- STEP 2: Optional Details -->
         <div id="tmtStep2" class="hidden">
-          <div class="tmt-step-kicker">Step 2 of 2 · Meetup Preferences</div>
+          <div id="tmtStep2Kicker" class="tmt-step-kicker">Step 2 of 2 · Meetup Preferences</div>
           <div class="tmt-field-row is-two">
             <div class="tmt-field">
               <label id="tmtRoleQuestion" for="tmtRoleSelect" class="tmt-label">What should the person do?</label>
@@ -228,13 +260,13 @@
             </div>
 
             <div class="tmt-field">
-              <label for="tmtSpotInput" class="tmt-label">Meetup Spot (optional)</label>
+              <label id="tmtSpotLabel" for="tmtSpotInput" class="tmt-label">Meetup Spot (optional)</label>
               <input type="text" id="tmtSpotInput" class="tmt-input" placeholder="e.g. Hostel K gate" />
             </div>
           </div>
 
           <div id="tmtCustomRoleWrap" class="tmt-field hidden">
-            <label for="tmtCustomRoleInput" class="tmt-label">Specify what they should do</label>
+            <label for="tmtCustomRoleInput" class="tmt-label">Specify what you need</label>
             <input type="text" id="tmtCustomRoleInput" class="tmt-input" placeholder="e.g. Walk back together after" />
           </div>
 
@@ -251,6 +283,12 @@
 
         <div id="tmtComposerError" class="tmt-error-text hidden" role="status"></div>
       </section>
+
+      <!-- In-Page User Trust Profile, Companion Ratings & Blog Link -->
+      <section id="tmtUserProfileSection" class="tmt-trust-panel hidden" aria-live="polite"></section>
+
+      <!-- Old Posts / Past Trips & Sits History View -->
+      <section id="tmtHistorySection" class="tmt-history-panel hidden" aria-live="polite"></section>
 
       <!-- Active Feed -->
       <section id="tmt-feed" class="tmt-feed-grid" aria-live="polite"></section>
