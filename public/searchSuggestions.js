@@ -17,29 +17,64 @@
         position: fixed;
         z-index: 10025;
         border-radius: 14px;
-        border: 1px solid rgba(168, 85, 247, 0.35);
-        background: rgba(16, 14, 24, 0.96);
+        border: 1px solid var(--mmun-sg-border, rgba(168, 85, 247, 0.35));
+        background: var(--mmun-sg-bg, rgba(18, 13, 30, 0.96));
         backdrop-filter: blur(14px);
         -webkit-backdrop-filter: blur(14px);
-        color: #f8fafc;
-        box-shadow: 0 18px 42px rgba(0, 0, 0, 0.48);
+        color: var(--mmun-sg-ink, #f8fafc);
+        box-shadow: var(--mmun-sg-shadow, 0 18px 42px rgba(0, 0, 0, 0.48));
         padding: 6px;
         display: none;
         max-height: 280px;
         overflow-y: auto;
       }
+      .mmun-suggest-menu.theme-colorful-dark {
+        --mmun-sg-bg: rgba(24, 12, 39, 0.97);
+        --mmun-sg-ink: #f8fafc;
+        --mmun-sg-border: rgba(16, 185, 129, 0.38);
+        --mmun-sg-hover: rgba(16, 185, 129, 0.18);
+        --mmun-sg-mark: rgba(16, 185, 129, 0.28);
+        --mmun-sg-shadow: 0 18px 42px rgba(6, 2, 16, 0.58);
+      }
+      .mmun-suggest-menu.theme-colorful-light,
       .mmun-suggest-menu.is-light {
-        background: rgba(255, 255, 255, 0.98);
-        color: #0f172a;
-        border-color: rgba(107, 58, 155, 0.25);
-        box-shadow: 0 16px 36px rgba(15, 23, 42, 0.14);
+        --mmun-sg-bg: rgba(246, 253, 248, 0.98);
+        --mmun-sg-ink: #0f2419;
+        --mmun-sg-border: rgba(16, 185, 129, 0.32);
+        --mmun-sg-hover: rgba(16, 185, 129, 0.13);
+        --mmun-sg-mark: rgba(16, 185, 129, 0.24);
+        --mmun-sg-shadow: 0 16px 36px rgba(15, 23, 42, 0.14);
+      }
+      .mmun-suggest-menu.theme-simple-dark {
+        --mmun-sg-bg: #141418;
+        --mmun-sg-ink: #f4f4f5;
+        --mmun-sg-border: rgba(255, 255, 255, 0.18);
+        --mmun-sg-hover: rgba(255, 255, 255, 0.1);
+        --mmun-sg-mark: rgba(255, 255, 255, 0.2);
+        --mmun-sg-shadow: 0 18px 42px rgba(0, 0, 0, 0.65);
+      }
+      .mmun-suggest-menu.theme-simple-light {
+        --mmun-sg-bg: #ffffff;
+        --mmun-sg-ink: #09090b;
+        --mmun-sg-border: rgba(15, 23, 42, 0.18);
+        --mmun-sg-hover: rgba(15, 23, 42, 0.08);
+        --mmun-sg-mark: rgba(37, 99, 235, 0.16);
+        --mmun-sg-shadow: 0 16px 36px rgba(15, 23, 42, 0.14);
+      }
+      .mmun-suggest-menu.theme-tmt-dark {
+        --mmun-sg-bg: rgba(17, 21, 31, 0.97);
+        --mmun-sg-ink: #f8fafc;
+        --mmun-sg-border: rgba(249, 115, 22, 0.36);
+        --mmun-sg-hover: rgba(249, 115, 22, 0.18);
+        --mmun-sg-mark: rgba(249, 115, 22, 0.26);
+        --mmun-sg-shadow: 0 18px 42px rgba(0, 0, 0, 0.55);
       }
       .mmun-suggest-head {
         font-size: 0.68rem;
         font-weight: 700;
         letter-spacing: 0.04em;
         text-transform: uppercase;
-        opacity: 0.6;
+        opacity: 0.62;
         padding: 4px 10px 6px;
       }
       .mmun-suggest-item {
@@ -61,11 +96,7 @@
       }
       .mmun-suggest-item:hover,
       .mmun-suggest-item.is-active {
-        background: rgba(168, 85, 247, 0.2);
-      }
-      .mmun-suggest-menu.is-light .mmun-suggest-item:hover,
-      .mmun-suggest-menu.is-light .mmun-suggest-item.is-active {
-        background: rgba(107, 58, 155, 0.1);
+        background: var(--mmun-sg-hover, rgba(168, 85, 247, 0.2));
       }
       .mmun-suggest-left {
         display: flex;
@@ -87,7 +118,7 @@
         text-overflow: ellipsis;
       }
       .mmun-suggest-label mark {
-        background: rgba(34, 197, 94, 0.24);
+        background: var(--mmun-sg-mark, rgba(34, 197, 94, 0.24));
         color: inherit;
         border-radius: 3px;
         padding: 0 2px;
@@ -102,14 +133,36 @@
     document.head.appendChild(style);
   }
 
-  function isLightModeActive() {
+  function resolveActiveThemeClass() {
     const html = document.documentElement;
-    return (
-      html.classList.contains("simple-light") ||
-      html.classList.contains("purple-light") ||
+    if (html.classList.contains("simple-light")) return "theme-simple-light";
+    if (html.classList.contains("simple-dark")) return "theme-simple-dark";
+    if (
       html.classList.contains("colorful-light") ||
+      html.classList.contains("purple-light") ||
       html.classList.contains("light-mode")
+    ) {
+      return "theme-colorful-light";
+    }
+    if (html.classList.contains("tmt-dark")) return "theme-tmt-dark";
+    return "theme-colorful-dark";
+  }
+
+  function applyThemeToMenu(menu) {
+    if (!menu) return;
+    const themeCls = resolveActiveThemeClass();
+    menu.classList.remove(
+      "is-light",
+      "theme-simple-light",
+      "theme-simple-dark",
+      "theme-colorful-light",
+      "theme-colorful-dark",
+      "theme-tmt-dark"
     );
+    menu.classList.add(themeCls);
+    if (themeCls === "theme-simple-light" || themeCls === "theme-colorful-light") {
+      menu.classList.add("is-light");
+    }
   }
 
   function escapeHtml(v) {
@@ -170,6 +223,17 @@
     return el;
   }
 
+  if (typeof MutationObserver !== "undefined" && !document.documentElement.dataset.mmunSuggestThemeObserved) {
+    document.documentElement.dataset.mmunSuggestThemeObserved = "1";
+    const obs = new MutationObserver(() => {
+      const menu = document.getElementById("mmunUniversalSuggestMenu");
+      if (menu && menu.style.display === "block") {
+        applyThemeToMenu(menu);
+      }
+    });
+    obs.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
+  }
+
   /**
    * Attach live quick-suggestions to any search <input>.
    * @param {Object} opts
@@ -203,7 +267,7 @@
     }
 
     function positionMenu(menu) {
-      const target = opts.anchor || input.closest(".jobs-search-field, .nounce-search-wrap, .nounce-sub-search-box, #bottomSubdiv, .tmt-search-wrap") || input;
+      const target = opts.anchor || input.closest(".arena-search-shell, .jobs-search-field, .nounce-search-wrap, .nounce-sub-search-box, #bottomSubdiv, .tmt-search-wrap") || input;
       const rect = target.getBoundingClientRect();
       const width = Math.max(220, Math.min(window.innerWidth - 20, rect.width));
       const left = Math.max(10, Math.min(rect.left, window.innerWidth - width - 10));
@@ -222,7 +286,7 @@
         return;
       }
 
-      menu.classList.toggle("is-light", isLightModeActive());
+      applyThemeToMenu(menu);
       positionMenu(menu);
 
       const headerLabel = query.trim() ? "Quick matches" : "Quick suggestions";

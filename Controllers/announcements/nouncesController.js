@@ -248,11 +248,14 @@ export async function listNounces(req, res) {
 
     if (section === "timetables") {
       query.type = "timetable";
+    } else if (section === "saved") {
+      query.savedBy = username;
+      if (category !== "all" && VALID_NOUNCE_TYPES.has(category)) {
+        query.type = category;
+      }
     } else {
       query.type = { $ne: "timetable" };
-      if (section === "saved") {
-        query.savedBy = username;
-      } else if (section === "kept") {
+      if (section === "kept") {
         query.keptBy = username;
       }
       if (category !== "all" && VALID_NOUNCE_TYPES.has(category)) {

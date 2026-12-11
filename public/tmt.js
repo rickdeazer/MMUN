@@ -34,6 +34,7 @@
     deepLinkPostId: "",
     pendingOneClick: null,
     pendingOpenCompose: false,
+    pendingHistoryView: false,
     pendingProfileUser: "",
     submitting: false,
     historyLoading: false,
@@ -59,7 +60,6 @@
     tabTytBtn: document.getElementById("tabTytBtn"),
     tabSitBtn: document.getElementById("tabSitBtn"),
     addTmtBtn: document.getElementById("addTmtBtn"),
-    addTmtBtnLabel: document.getElementById("addTmtBtnLabel"),
     heroTitle: document.getElementById("tmtHeroTitle"),
     heroDesc: document.getElementById("tmtHeroDesc"),
     searchInput: document.getElementById("TMT-SEARCH"),
@@ -269,8 +269,10 @@
       btn.classList.toggle("hidden", !show);
     });
 
-    if (els.addTmtBtnLabel) {
-      els.addTmtBtnLabel.textContent = isSit ? "Ask Company" : "New Trip";
+    if (els.addTmtBtn) {
+      const ctaTitle = isSit ? "Ask Company" : "New Trip";
+      els.addTmtBtn.title = ctaTitle;
+      els.addTmtBtn.setAttribute("aria-label", ctaTitle);
     }
 
     if (els.heroTitle && els.heroDesc) {
@@ -1432,6 +1434,20 @@
   }
 
   function parseInitialRouteHints() {
+    const cleanPath = String(window.location.pathname || "")
+      .toLowerCase()
+      .replace(/\/+$/, "");
+
+    if (cleanPath === "/tmt/tmt") {
+      state.activeMode = "tmt";
+    } else if (cleanPath === "/tmt/tyt") {
+      state.activeMode = "tyt";
+    } else if (cleanPath === "/tmt/sit") {
+      state.activeMode = "sit";
+    } else if (cleanPath === "/tmt/history") {
+      state.pendingHistoryView = true;
+    }
+
     const pathMatch = String(window.location.pathname || "").match(
       /^\/tmt\/([a-fA-F0-9]{24})\/?$/
     );
@@ -1446,6 +1462,9 @@
       const mode = String(url.searchParams.get("mode") || "").trim().toLowerCase();
       if (mode === "tmt" || mode === "tyt" || mode === "sit") {
         state.activeMode = mode;
+      }
+      if (url.searchParams.get("view") === "history") {
+        state.pendingHistoryView = true;
       }
       const oneClick = String(url.searchParams.get("oneClick") || "").trim();
       if (oneClick) {
@@ -1531,6 +1550,9 @@
         const oc = state.pendingOneClick;
         state.pendingOneClick = null;
         await handleOneClickTemplate(oc.dest, null, oc.mode);
+      } else if (state.pendingHistoryView) {
+        state.pendingHistoryView = false;
+        await loadHistory(true);
       } else if (state.pendingProfileUser) {
         const uname = state.pendingProfileUser;
         state.pendingProfileUser = "";

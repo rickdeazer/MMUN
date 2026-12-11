@@ -89,6 +89,17 @@
           >
             <img class="imgSvg" src="/Assets/emoji_people_24dp_75FB4C_FILL0_wght400_GRAD0_opsz24.svg" alt="Take Me To" />
           </button>
+          <button
+            type="button"
+            class="HEADER-BTNS mmun-help-nav-btn"
+            data-mmun-help-btn="1"
+            aria-label="Help and Page Guide"
+            aria-expanded="false"
+            title="Help &amp; Quick Navigator"
+            onclick="return window.mmunToggleHelp ? window.mmunToggleHelp(this) : false"
+          >
+            <span class="mmun-help-letter">HELP</span>
+          </button>
         </div>
 
         <div id="USER-DETAILS" class="tmt-user-trigger" data-tmt-user="<%= user.username %>" aria-label="<%= user.username %> trust profile">
@@ -125,9 +136,8 @@
           </button>
         </div>
 
-        <button type="button" id="addTmtBtn" class="tmt-post-cta">
+        <button type="button" id="addTmtBtn" class="tmt-post-cta" title="New Trip" aria-label="New Trip">
           <span class="material-symbols-outlined" aria-hidden="true">add</span>
-          <span id="addTmtBtnLabel">New Trip</span>
         </button>
       </section>
 

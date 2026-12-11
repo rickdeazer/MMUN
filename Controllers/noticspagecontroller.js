@@ -1002,6 +1002,95 @@ export async function notifyArenaInspired({ arena, actorUsername, actorAvatar = 
   }
 }
 
+export async function notifyArenaJoinRequest({ arena, applicantUsername, applicantAvatar = "" }) {
+  const host = String(arena?.host || "").trim();
+  const applicant = String(applicantUsername || "").trim();
+  if (!arena || !host || !applicant || host === applicant || !isDbReady()) return;
+
+  try {
+    let avatar = applicantAvatar;
+    if (!avatar) {
+      const u = await userModel.findOne({ username: applicant }, { profileLink: 1 }).lean();
+      avatar = u?.profileLink || "/mediafiles/defaultProfile.png";
+    }
+    const arenaId = String(arena._id || arena.id || "");
+    const title = truncateText(arena.title || "your Arena", 60);
+
+    await createNoticAnnouncement({
+      recipients: [host],
+      group: "activity",
+      channel: "arenas",
+      catchyTag: "ARENA_REQ:",
+      kindLabel: "Arena Join Request",
+      kindMod: "is-arena",
+      actor: applicant,
+      actorAvatar: avatar,
+      headline: `requested to join "${title}"`,
+      body: `@${applicant} asked for permission to join "${title}". Open your Arena Roster to approve or decline.`,
+      mediaImage: (Array.isArray(arena.images) && arena.images[0]) || arena.image || "",
+      targetType: "arena",
+      targetId: arenaId,
+      targetUrl: "/notics",
+      buttons: [
+        { action: "visit-arena", label: "Review Request", style: "is-primary" },
+        { action: "view-profile", label: "View Profile", style: "" },
+      ],
+      detail: {
+        title: `Join Request · ${title}`,
+        meta: `From @${applicant}`,
+        notes: "Open Hosting -> View Roster in Arenas to accept or decline this request.",
+      },
+      pushTitle: `Arena Join Request`,
+      pushBody: `@${applicant} requested to join "${title}".`,
+      isHeadsUp: true,
+      dedupeKey: arenaId ? `arena-req:${arenaId}:${applicant}:${Date.now()}` : null,
+    });
+  } catch (err) {
+    console.warn("[noticspagecontroller] notifyArenaJoinRequest warning:", err.message);
+  }
+}
+
+export async function notifyArenaJoinDecision({ arena, targetUsername, approved = true }) {
+  const host = String(arena?.host || "MMUN").trim();
+  const target = String(targetUsername || "").trim();
+  if (!arena || !target || target === host || !isDbReady()) return;
+
+  try {
+    const arenaId = String(arena._id || arena.id || "");
+    const title = truncateText(arena.title || "Campus Arena", 60);
+
+    await createNoticAnnouncement({
+      recipients: [target],
+      group: "activity",
+      channel: "arenas",
+      catchyTag: approved ? "ARENA_APPROVED:" : "ARENA_DECLINED:",
+      kindLabel: approved ? "Request Approved" : "Request Update",
+      kindMod: "is-arena",
+      actor: host,
+      actorAvatar: arena.hostPic || "/mediafiles/defaultProfile.png",
+      headline: approved
+        ? `approved your request to join "${title}"!`
+        : `declined your join request for "${title}"`,
+      body: approved
+        ? `Your spot in "${title}" is confirmed! Tap View Arena for venue and schedule details.`
+        : `@${host} did not approve your join request for "${title}".`,
+      mediaImage: (Array.isArray(arena.images) && arena.images[0]) || arena.image || "",
+      targetType: "arena",
+      targetId: arenaId,
+      targetUrl: "/notics",
+      buttons: [{ action: "visit-arena", label: "View Arena", style: "is-primary" }],
+      pushTitle: approved ? `Approved: ${title}` : `Arena Request Update`,
+      pushBody: approved
+        ? `Your request to join "${title}" was approved!`
+        : `@${host} declined your request for "${title}".`,
+      isHeadsUp: approved,
+      dedupeKey: arenaId ? `arena-decision:${arenaId}:${target}:${approved ? "yes" : "no"}:${Date.now()}` : null,
+    });
+  } catch (err) {
+    console.warn("[noticspagecontroller] notifyArenaJoinDecision warning:", err.message);
+  }
+}
+
 export async function notifyArenaUpdated({
   arena,
   actorUsername = "",
@@ -1014,12 +1103,18 @@ export async function notifyArenaUpdated({
     const arenaId = String(arena._id || arena.id || "");
     const title = truncateText(arena.title || "Campus Arena", 58);
     const attendees = Array.isArray(arena.attendees) ? arena.attendees : [];
-    const recipients = [...new Set(attendees.map((u) => String(u || "").trim()))].filter(
+    const inspiredBy = Array.isArray(arena.inspiredBy) ? arena.inspiredBy : [];
+    const joinRequests = Array.isArray(arena.joinRequests) ? arena.joinRequests : [];
+    const isCancelled = status === "cancelled";
+
+    const rawPool = isCancelled
+      ? [...attendees, ...inspiredBy, ...joinRequests]
+      : [...attendees, ...joinRequests];
+    const recipients = [...new Set(rawPool.map((u) => String(u || "").trim()))].filter(
       (u) => u && u !== host,
     );
     if (!recipients.length) return { created: 0, pushed: 0 };
 
-    const isCancelled = status === "cancelled";
     const isBlast = status === "blast";
     const dateShort = arena.date
       ? new Date(arena.date).toLocaleDateString("en-US", {

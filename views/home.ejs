@@ -9,7 +9,7 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="MMUN" />
     <title>MMUN</title>
-    <link rel="stylesheet" href="homepage.css" />
+    <link rel="stylesheet" href="/homepage.css" />
     <link
       rel="stylesheet" 
       href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined"
@@ -241,6 +241,18 @@
                 aria-label="Take Me To"
               >
                 <span class="material-symbols-outlined"><img class="imgSvg" src="/Assets/emoji_people_24dp_75FB4C_FILL0_wght400_GRAD0_opsz24.svg" alt="Take Me To"></span>
+              </button>
+              <button
+                type="button"
+                onclick="return window.mmunToggleHelp ? window.mmunToggleHelp(this) : false"
+                id="HELP-BTN"
+                class="HEADER-BTNS mmun-help-nav-btn"
+                data-mmun-help-btn="1"
+                title="Help &amp; Quick Navigator"
+                aria-label="Help and Page Guide"
+                aria-expanded="false"
+              >
+                <span class="mmun-help-letter">HELP</span>
               </button>
             </div>
           </div>

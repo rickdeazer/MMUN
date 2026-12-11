@@ -33,6 +33,7 @@ import {
   leaveArena,
   listArenas,
   postArenaAnnouncement,
+  respondArenaJoinRequest,
   searchArenas,
   startArenaReminderScheduler,
   uninspireArena,
@@ -54,6 +55,7 @@ import {
   getSharedPostDetail,
   openModernSharedItem,
 } from "../Controllers/shareController.js";
+import { submitHelpSuggestion } from "../Controllers/feedbackController.js";
 import {
   globalLimiter,
   loginLimiter,
@@ -94,6 +96,7 @@ Router.get("/interests", authenticate, (req, res) => {
   res.render("interests", { user: req.user });
 });
 Router.get("/home", authenticate, sanity, unreadFinder);
+Router.get(["/home/posts", "/home/champions", "/home/people"], authenticate, sanity, unreadFinder);
 Router.post("/signup", signupLimiter, upload.single("profilePic"), (req, res) => {
   validateUser(req, res);
 });
@@ -357,10 +360,10 @@ Router.get("/everyone/:username", searchLimiter, authenticate, async (req, res) 
     res.status(500).json({ error: "Search failed" });
   }
 });
-Router.get("/notics",authenticate,(req,res)=>{
-  res.render("notics", {user: req.user})
-})
-Router.get("/tmt", authenticate, (req, res) => {
+Router.get(["/notics", "/notics/arenas", "/notics/nounces", "/notics/notics"], authenticate, (req, res) => {
+  res.render("notics", { user: req.user });
+});
+Router.get(["/tmt", "/tmt/tmt", "/tmt/tyt", "/tmt/sit", "/tmt/history"], authenticate, (req, res) => {
   res.render("tmt", { user: req.user });
 });
 Router.get("/tmt/:id", authenticate, (req, res) => {
@@ -369,9 +372,12 @@ Router.get("/tmt/:id", authenticate, (req, res) => {
   }
   res.render("tmt", { user: req.user });
 });
-Router.get("/jobs",authenticate,(req,res)=>{
-  res.render("jobs", {user: req.user})
-})
+Router.get(["/jobs", "/jobs/jobs", "/jobs/mabs", "/jobs/applications"], authenticate, (req, res) => {
+  res.render("jobs", { user: req.user });
+});
+Router.get("/jobs/tyt", authenticate, (req, res) => {
+  res.redirect("/tmt/tyt");
+});
 Router.get("/posts",authenticate,(req,res)=>{
   res.render("posts",{user: req.user})
 });
@@ -437,6 +443,14 @@ Router.post(
 );
 Router.post("/arenas/:arenaId/join", writeLimiter, authenticate, sanity, joinArena);
 Router.delete("/arenas/:arenaId/join", writeLimiter, authenticate, sanity, leaveArena);
+Router.post(
+  "/arenas/:arenaId/requests/:targetUser",
+  writeLimiter,
+  authenticate,
+  sanity,
+  sanitizeInputs,
+  respondArenaJoinRequest,
+);
 Router.post("/arenas/:arenaId/inspire", writeLimiter, authenticate, sanity, inspireArena);
 Router.delete("/arenas/:arenaId/inspire", writeLimiter, authenticate, sanity, uninspireArena);
 
@@ -459,6 +473,15 @@ Router.post("/feedback/page/vote", writeLimiter, authenticate, async (req,res)=>
     return res.json({response: "<h3 style='color: red'>You had sent your opinion</h3>"});
   }
 });
+
+Router.post(
+  "/feedback/suggestion",
+  writeLimiter,
+  authenticate,
+  sanity,
+  sanitizeInputs,
+  submitHelpSuggestion,
+);
 Router.get("/contacts", (req, res) => {
   res.render("contacts", { user: req.user });
 });

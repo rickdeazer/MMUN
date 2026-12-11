@@ -2212,6 +2212,7 @@
     _wireEvents();
     let initialTab = "jobs";
     try {
+      const cleanPath = String(window.location.pathname || "").toLowerCase().replace(/\/+$/, "");
       const params = new URLSearchParams(window.location.search);
       const qTab = String(params.get("tab") || "").trim().toLowerCase();
       const qJob = String(params.get("job") || "").trim();
@@ -2221,10 +2222,21 @@
       } else if (qJob) {
         pendingSharedTarget = { kind: "job", id: qJob };
       }
-      if (qTab === "mabs" || qTab === "marketplace" || params.has("mabs")) {
+      if (
+        cleanPath === "/jobs/mabs" ||
+        qTab === "mabs" ||
+        qTab === "marketplace" ||
+        params.has("mabs")
+      ) {
         initialTab = "marketplace";
-      } else if (qTab === "applications" || qTab === "my-applications") {
+      } else if (
+        cleanPath === "/jobs/applications" ||
+        qTab === "applications" ||
+        qTab === "my-applications"
+      ) {
         initialTab = "my-applications";
+      } else if (cleanPath === "/jobs/jobs") {
+        initialTab = "jobs";
       }
     } catch {
       initialTab = "jobs";

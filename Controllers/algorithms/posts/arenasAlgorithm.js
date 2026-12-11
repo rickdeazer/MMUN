@@ -99,6 +99,7 @@ export function applyArenaHostDiversity(sortedArenas, limit) {
 function formatArenaDoc(doc, currentUsername, hostPicMap = {}) {
   const obj = typeof doc.toObject === "function" ? doc.toObject() : doc;
   const attendees = Array.isArray(obj.attendees) ? obj.attendees : [];
+  const joinRequests = Array.isArray(obj.joinRequests) ? obj.joinRequests : [];
   const inspiredBy = Array.isArray(obj.inspiredBy) ? obj.inspiredBy : [];
   const images =
     Array.isArray(obj.images) && obj.images.length
@@ -114,6 +115,9 @@ function formatArenaDoc(doc, currentUsername, hostPicMap = {}) {
         createdAt: u.createdAt || null,
       }))
     : [];
+  const rawMode = String(obj.joinMode || "free").trim().toLowerCase();
+  const joinMode = ["free", "amount", "request"].includes(rawMode) ? rawMode : "free";
+  const joinFee = joinMode === "amount" ? String(obj.joinFee || "").trim() : "";
 
   return {
     _id: String(obj._id),
@@ -131,6 +135,8 @@ function formatArenaDoc(doc, currentUsername, hostPicMap = {}) {
     joinBefore: obj.joinBefore || "",
     organizerType: obj.organizerType || "user",
     organizerName: obj.organizerName || "",
+    joinMode,
+    joinFee,
     status: obj.status || "active",
     cancelledReason: obj.cancelledReason || "",
     updates,
@@ -140,10 +146,12 @@ function formatArenaDoc(doc, currentUsername, hostPicMap = {}) {
     hostPic: hostPicMap[hostName] || obj.hostPic || "/mediafiles/defaultProfile.png",
     isHost: Boolean(currentUsername && hostName === currentUsername),
     joinedCount: attendees.length,
+    requestsCount: joinRequests.length,
     likesCount: inspiredBy.length,
     attendees: attendees.length,
     inspired: inspiredBy.length,
     hasJoined: currentUsername ? attendees.includes(currentUsername) : false,
+    hasRequested: currentUsername ? joinRequests.includes(currentUsername) : false,
     hasLiked: currentUsername ? inspiredBy.includes(currentUsername) : false,
     userInspired: currentUsername ? inspiredBy.includes(currentUsername) : false,
     views: obj.views || 0,

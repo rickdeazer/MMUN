@@ -3392,15 +3392,24 @@ document.addEventListener("DOMContentLoaded", () => {
   handleDeepLinkCall();
 
   try {
+    const cleanPath = String(window.location.pathname || "").toLowerCase().replace(/\/+$/, "");
+    const pathTabMap = {
+      "/chats/messages": "chats",
+      "/chats/updates": "updates",
+      "/chats/groups": "communities",
+      "/chats/calls": "calls",
+    };
     const urlParams = new URLSearchParams(window.location.search);
-    const requestedTab = urlParams.get("tab");
+    const requestedTab = pathTabMap[cleanPath] || urlParams.get("tab");
     const hasCallIntent = urlParams.get("room") || urlParams.get("action") || urlParams.get("user") || urlParams.get("callStatus");
     if (!hasCallIntent && requestedTab && ["chats", "updates", "communities", "calls"].includes(requestedTab)) {
       const targetTabBtn = document.querySelector(`.nav-item[data-tab="${requestedTab}"]`);
       if (targetTabBtn) {
         targetTabBtn.click();
       }
-      window.history.replaceState({}, "", "/chats");
+      if (window.location.search) {
+        window.history.replaceState({}, "", cleanPath || "/chats");
+      }
     }
   } catch {
     // ignore invalid query strings

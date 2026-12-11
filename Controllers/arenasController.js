@@ -10,12 +10,15 @@ import {
   notifyArenaApplicant,
   notifyArenaCreated,
   notifyArenaInspired,
+  notifyArenaJoinDecision,
+  notifyArenaJoinRequest,
   notifyArenaReminder,
   notifyArenaUpdated,
 } from "./noticspagecontroller.js";
 import { sanitizeText } from "../middlewares/validations.js";
 
 const VALID_ORGANIZER_TYPES = new Set(["user", "club", "team", "admin"]);
+const VALID_JOIN_MODES = new Set(["free", "amount", "request"]);
 
 function isValidObjectId(id) {
   return /^[a-fA-F0-9]{24}$/.test(String(id || ""));
@@ -134,6 +137,9 @@ export const createArena = createPostHandler({
     }
 
     const organizerName = sanitizeText(b.organizerName, 100);
+    let joinMode = String(b.joinMode || "free").trim().toLowerCase();
+    if (!VALID_JOIN_MODES.has(joinMode)) joinMode = "free";
+    const joinFee = joinMode === "amount" ? sanitizeText(b.joinFee, 40) : "";
     const imageUrls = uploadedMedia.map((m) => m.url);
 
     return {
@@ -150,12 +156,15 @@ export const createArena = createPostHandler({
       joinBefore: sanitizeText(b.joinBefore, 80),
       organizerType,
       organizerName,
+      joinMode,
+      joinFee,
       status: "active",
       hasSpecialGuests,
       specialGuests: hasSpecialGuests ? specialGuests : [],
       host: username,
       hostPic: userDoc?.profileLink || req.user.profileLink || "/mediafiles/defaultProfile.png",
       attendees: [],
+      joinRequests: [],
       inspiredBy: [],
     };
   },
@@ -257,26 +266,32 @@ export async function getArenaAttendees(req, res) {
     }
 
     const attendeesNames = Array.isArray(arena.attendees) ? arena.attendees : [];
-    const users = attendeesNames.length
+    const requestNames = Array.isArray(arena.joinRequests) ? arena.joinRequests : [];
+    const allNames = [...new Set([...attendeesNames, ...requestNames].filter(Boolean))];
+    const users = allNames.length
       ? await userModel
           .find(
-            { username: { $in: attendeesNames } },
+            { username: { $in: allNames } },
             { username: 1, profileLink: 1, Institution: 1, course: 1, year: 1 },
           )
           .lean()
       : [];
     const userMap = new Map(users.map((u) => [u.username, u]));
 
-    const roster = attendeesNames.map((uname) => {
-      const u = userMap.get(uname);
-      return {
-        username: uname,
-        avatar: u?.profileLink || "/mediafiles/defaultProfile.png",
-        institution: u?.Institution || "",
-        course: u?.course || "",
-        year: u?.year || "",
-      };
-    });
+    const mapRoster = (list) =>
+      list.map((uname) => {
+        const u = userMap.get(uname);
+        return {
+          username: uname,
+          avatar: u?.profileLink || "/mediafiles/defaultProfile.png",
+          institution: u?.Institution || "",
+          course: u?.course || "",
+          year: u?.year || "",
+        };
+      });
+
+    const roster = mapRoster(attendeesNames);
+    const pendingRequests = mapRoster(requestNames);
 
     return res.json({
       success: true,
@@ -284,6 +299,7 @@ export async function getArenaAttendees(req, res) {
       title: arena.title,
       count: roster.length,
       roster,
+      pendingRequests,
     });
   } catch (err) {
     console.error("[arenasController] getArenaAttendees error:", err);
@@ -375,6 +391,16 @@ export async function updateArena(req, res) {
     if (typeof b.organizerName === "string") {
       arena.organizerName = sanitizeText(b.organizerName, 100);
     }
+    if (typeof b.joinMode === "string") {
+      const nextMode = b.joinMode.trim().toLowerCase();
+      if (VALID_JOIN_MODES.has(nextMode)) {
+        arena.joinMode = nextMode;
+        if (nextMode !== "amount") arena.joinFee = "";
+      }
+    }
+    if (typeof b.joinFee === "string" && arena.joinMode === "amount") {
+      arena.joinFee = sanitizeText(b.joinFee, 40);
+    }
     if (typeof b.status === "string") {
       const nextStatus = b.status.trim().toLowerCase();
       if (nextStatus === "cancelled" || nextStatus === "active") {
@@ -417,8 +443,9 @@ export async function updateArena(req, res) {
     await arena.save();
     const hostPicMap = await buildHostPicMap([arena]);
 
+    let notified = null;
     if (notifySummary) {
-      notifyArenaUpdated({
+      notified = await notifyArenaUpdated({
         arena,
         actorUsername: username,
         summary: notifySummary,
@@ -429,6 +456,7 @@ export async function updateArena(req, res) {
     return res.json({
       success: true,
       arena: formatArenaDoc(arena, username, hostPicMap),
+      notified,
     });
   } catch (err) {
     console.error("[arenasController] updateArena error:", err);
@@ -519,15 +547,47 @@ export async function joinArena(req, res) {
       return res.status(400).json({ error: "Invalid arena ID" });
     }
     const username = req.user.username.trim();
-    const existing = await Arena.findById(req.params.arenaId, { status: 1 }).lean();
+    const existing = await Arena.findById(req.params.arenaId, {
+      status: 1,
+      joinMode: 1,
+      attendees: 1,
+      host: 1,
+    }).lean();
     if (!existing) return res.status(404).json({ error: "Arena not found" });
     if (existing.status === "cancelled") {
       return res.status(400).json({ error: "This Arena event was cancelled by the host." });
     }
 
+    const alreadyJoined = Array.isArray(existing.attendees) && existing.attendees.includes(username);
+    if (existing.joinMode === "request" && !alreadyJoined && existing.host !== username) {
+      const updatedReq = await Arena.findByIdAndUpdate(
+        req.params.arenaId,
+        { $addToSet: { joinRequests: username } },
+        { new: true },
+      ).lean();
+      if (!updatedReq) return res.status(404).json({ error: "Arena not found" });
+
+      notifyArenaJoinRequest({
+        arena: updatedReq,
+        applicantUsername: username,
+        applicantAvatar: req.user.profileLink || "",
+      });
+
+      return res.json({
+        message: "Join request sent",
+        joined: false,
+        requested: true,
+        joinedCount: (updatedReq.attendees || []).length,
+        requestsCount: (updatedReq.joinRequests || []).length,
+      });
+    }
+
     const updated = await Arena.findByIdAndUpdate(
       req.params.arenaId,
-      { $addToSet: { attendees: username } },
+      {
+        $addToSet: { attendees: username },
+        $pull: { joinRequests: username },
+      },
       { new: true },
     ).lean();
     if (!updated) return res.status(404).json({ error: "Arena not found" });
@@ -541,7 +601,9 @@ export async function joinArena(req, res) {
     return res.json({
       message: "Joined",
       joined: true,
+      requested: false,
       joinedCount: (updated.attendees || []).length,
+      requestsCount: (updated.joinRequests || []).length,
     });
   } catch (err) {
     console.error("[arenasController] joinArena error:", err);
@@ -557,18 +619,70 @@ export async function leaveArena(req, res) {
     const username = req.user.username.trim();
     const updated = await Arena.findByIdAndUpdate(
       req.params.arenaId,
-      { $pull: { attendees: username } },
+      { $pull: { attendees: username, joinRequests: username } },
       { new: true },
     ).lean();
     if (!updated) return res.status(404).json({ error: "Arena not found" });
     return res.json({
       message: "Left",
       joined: false,
+      requested: false,
       joinedCount: (updated.attendees || []).length,
+      requestsCount: (updated.joinRequests || []).length,
     });
   } catch (err) {
     console.error("[arenasController] leaveArena error:", err);
     return res.status(500).json({ error: "Could not leave arena" });
+  }
+}
+
+export async function respondArenaJoinRequest(req, res) {
+  try {
+    if (!isValidObjectId(req.params.arenaId)) {
+      return res.status(400).json({ success: false, error: "Invalid arena ID" });
+    }
+    const username = req.user.username.trim();
+    const targetUser = sanitizeText(req.params.targetUser || "", 80);
+    const decision = String(req.body?.decision || "").trim().toLowerCase();
+    if (!targetUser || !["approve", "decline"].includes(decision)) {
+      return res.status(400).json({ success: false, error: "Invalid request decision." });
+    }
+
+    const arena = await Arena.findById(req.params.arenaId);
+    if (!arena) {
+      return res.status(404).json({ success: false, error: "Arena not found" });
+    }
+    const canManage = await resolveManagerAccess(username, arena);
+    if (!canManage) {
+      return res.status(403).json({ success: false, error: "Only the host can manage join requests." });
+    }
+
+    const updateOp =
+      decision === "approve"
+        ? { $pull: { joinRequests: targetUser }, $addToSet: { attendees: targetUser } }
+        : { $pull: { joinRequests: targetUser } };
+
+    const updated = await Arena.findByIdAndUpdate(req.params.arenaId, updateOp, { new: true }).lean();
+    if (!updated) {
+      return res.status(404).json({ success: false, error: "Arena not found" });
+    }
+
+    await notifyArenaJoinDecision({
+      arena: updated,
+      targetUsername: targetUser,
+      approved: decision === "approve",
+    });
+
+    return res.json({
+      success: true,
+      decision,
+      targetUser,
+      joinedCount: (updated.attendees || []).length,
+      requestsCount: (updated.joinRequests || []).length,
+    });
+  } catch (err) {
+    console.error("[arenasController] respondArenaJoinRequest error:", err);
+    return res.status(500).json({ success: false, error: "Could not process join request" });
   }
 }
 

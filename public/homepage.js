@@ -2422,12 +2422,23 @@ if (window.AndroidInterface && window.AndroidInterface.requestFcmToken) {
 
 (async function handleSharedPostDeepLink() {
   try {
+    const cleanPath = String(window.location.pathname || "").toLowerCase().replace(/\/+$/, "");
     const params = new URLSearchParams(window.location.search);
     const reqTab = String(params.get("tab") || "").trim().toLowerCase();
     const sharedPostId = String(params.get("post") || "").trim();
     const validPostId = /^[a-fA-F0-9]{24}$/.test(sharedPostId) ? sharedPostId : "";
 
-    if (reqTab !== "posts" && !validPostId) return;
+    if (cleanPath === "/home/champions" || reqTab === "champions") {
+      if (typeof showChampions === "function") showChampions();
+      return;
+    }
+    if (cleanPath === "/home/people") {
+      if (typeof showPeople === "function") showPeople();
+      return;
+    }
+
+    const wantsPosts = cleanPath === "/home/posts" || reqTab === "posts" || Boolean(validPostId);
+    if (!wantsPosts) return;
 
     if (postSwitchBtn) {
       postSwitchBtn.innerHTML = `<span class="material-symbols-outlined post" id="mat2"><img class="imgSvg" src="/Assets/emoji_people_24dp_75FB4C_FILL0_wght400_GRAD0_opsz24.svg" alt=""></span>`;

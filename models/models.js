@@ -458,6 +458,12 @@ const arenaSchema = new mongoose.Schema({
     default: "user",
   },
   organizerName: { type: String, default: "", trim: true, maxlength: 100 },
+  joinMode: {
+    type: String,
+    enum: ["free", "amount", "request"],
+    default: "free",
+  },
+  joinFee: { type: String, default: "", trim: true, maxlength: 40 },
   status: {
     type: String,
     enum: ["active", "cancelled"],
@@ -471,6 +477,7 @@ const arenaSchema = new mongoose.Schema({
   host: { type: String, required: true, trim: true },
   hostPic: { type: String, default: "" },
   attendees: [{ type: String }],
+  joinRequests: { type: [String], default: [] },
   inspiredBy: [{ type: String }],
   views: { type: Number, default: 0 },
   marketingNotifiedAt: { type: Date, default: null },

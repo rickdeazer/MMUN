@@ -241,8 +241,577 @@ function setAndroidHeaderColor(hexColor, timing = 800) {
             .HEADER-BTNS.is-nav-loading > * {
                 animation: mmunNavPulse 0.75s ease-in-out infinite;
             }
+            .HEADER-BTNS.mmun-help-nav-btn {
+                width: auto !important;
+                min-width: 54px;
+                padding: 0 11px !important;
+                flex-shrink: 0;
+                font-family: "Work Sans", "Segoe UI", sans-serif;
+                font-weight: 800;
+                font-size: 0.76rem;
+                letter-spacing: 0.04em;
+            }
+            .HEADER-BTNS.mmun-help-nav-btn .mmun-help-letter {
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+                width: auto;
+                height: auto;
+                border-radius: 0;
+                line-height: 1;
+                color: #75FB4C;
+                font-weight: 800;
+                white-space: nowrap;
+            }
+            .HEADER-BTNS.mmun-help-nav-btn.is-help-open {
+                box-shadow: 0 0 0 2px rgba(74, 222, 128, 0.78), 0 6px 14px rgba(0, 0, 0, 0.28) !important;
+                transform: translateY(-1px);
+            }
+            #mmunHelpPopover {
+                --mh-red: #dc2626;
+                --mh-green: #16a34a;
+                --mh-orange: #ea580c;
+                --mh-blue: #2563eb;
+                --mh-bg: #ffffff;
+                --mh-surface: #f8fafc;
+                --mh-surface-hover: #eff6ff;
+                --mh-border: rgba(15, 23, 42, 0.12);
+                --mh-ink: #0f172a;
+                --mh-muted: #475569;
+                --mh-accent: #2563eb;
+                --mh-accent-ink: #ffffff;
+                --mh-pill: rgba(37, 99, 235, 0.1);
+                --mh-pill-ink: #1d4ed8;
+                --mh-shadow: 0 20px 46px rgba(15, 23, 42, 0.22), 0 6px 16px rgba(15, 23, 42, 0.08);
+                position: fixed;
+                z-index: 2147482500;
+                width: min(404px, calc(100vw - 20px));
+                max-height: min(78vh, 580px);
+                display: flex;
+                flex-direction: column;
+                border-radius: 18px;
+                border: 1px solid var(--mh-border);
+                background: var(--mh-bg);
+                color: var(--mh-ink);
+                box-shadow: var(--mh-shadow);
+                overflow: hidden;
+                font-family: "Work Sans", "Segoe UI", sans-serif;
+                color-scheme: light;
+                animation: mmunHelpPopIn 0.16s cubic-bezier(0.2, 0.8, 0.2, 1);
+            }
+            #mmunHelpPopover.hidden {
+                display: none !important;
+            }
+            .mmun-help-brand-stripe {
+                height: 4px;
+                width: 100%;
+                flex-shrink: 0;
+                background: linear-gradient(
+                    90deg,
+                    #dc2626 0% 25%,
+                    #16a34a 25% 50%,
+                    #ea580c 50% 75%,
+                    #2563eb 75% 100%
+                );
+            }
+            @keyframes mmunHelpPopIn {
+                from { opacity: 0; transform: translateY(-6px) scale(0.97); }
+                to { opacity: 1; transform: translateY(0) scale(1); }
+            }
+            .mmun-help-head {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                gap: 8px;
+                padding: 12px 14px 10px;
+                background: linear-gradient(135deg, rgba(37, 99, 235, 0.06), rgba(22, 163, 74, 0.06) 55%, rgba(234, 88, 12, 0.06));
+                border-bottom: 1px solid var(--mh-border);
+            }
+            .mmun-help-title-wrap strong {
+                display: block;
+                font-size: 0.9rem;
+                font-weight: 800;
+                letter-spacing: 0.015em;
+                line-height: 1.25;
+                color: #0f172a;
+            }
+            .mmun-help-title-wrap span {
+                display: block;
+                font-size: 0.73rem;
+                color: var(--mh-muted);
+                margin-top: 2px;
+            }
+            .mmun-help-brand-dots {
+                display: inline-flex;
+                align-items: center;
+                gap: 4px;
+                margin-top: 5px;
+            }
+            .mmun-help-brand-dots i {
+                display: inline-block;
+                width: 14px;
+                height: 4px;
+                border-radius: 999px;
+            }
+            .mmun-help-close {
+                width: 30px;
+                height: 30px;
+                border-radius: 9px;
+                border: 1px solid rgba(220, 38, 38, 0.25);
+                background: #fef2f2;
+                color: #dc2626;
+                cursor: pointer;
+                font-size: 0.88rem;
+                font-weight: 800;
+                flex-shrink: 0;
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+            }
+            .mmun-help-close:hover {
+                background: #dc2626;
+                color: #ffffff;
+            }
+            .mmun-help-body {
+                padding: 11px 12px 13px;
+                overflow-y: auto;
+                display: flex;
+                flex-direction: column;
+                gap: 10px;
+                background: #ffffff;
+            }
+            .mmun-help-search-row,
+            .mmun-help-feedback-row {
+                display: flex;
+                align-items: center;
+                gap: 6px;
+            }
+            .mmun-help-input {
+                flex: 1 1 auto;
+                min-width: 0;
+                height: 36px;
+                padding: 0 10px;
+                border-radius: 10px;
+                border: 1.5px solid rgba(15, 23, 42, 0.14);
+                background: #ffffff;
+                color: #0f172a;
+                font-size: 0.82rem;
+                outline: none;
+            }
+            .mmun-help-input::placeholder {
+                color: #64748b;
+            }
+            .mmun-help-input:focus {
+                border-color: var(--mh-blue);
+                box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.14);
+            }
+            .mmun-help-btn {
+                flex-shrink: 0;
+                height: 36px;
+                padding: 0 12px;
+                border-radius: 10px;
+                border: none;
+                background: var(--mh-blue);
+                color: #ffffff;
+                font-size: 0.78rem;
+                font-weight: 700;
+                cursor: pointer;
+                transition: filter 0.14s ease, transform 0.12s ease;
+            }
+            .mmun-help-btn:hover {
+                filter: brightness(1.06);
+            }
+            .mmun-help-btn:disabled {
+                opacity: 0.6;
+                cursor: wait;
+            }
+            #mmunHelpFeedbackBtn {
+                background: var(--mh-green);
+                color: #ffffff;
+            }
+            .mmun-help-feedback-box {
+                padding: 9px 10px;
+                border-radius: 12px;
+                background: #fff7ed;
+                border: 1px solid rgba(234, 88, 12, 0.26);
+                display: flex;
+                flex-direction: column;
+                gap: 6px;
+            }
+            .mmun-help-feedback-label {
+                font-size: 0.74rem;
+                font-weight: 800;
+                color: #c2410c;
+            }
+            .mmun-help-feedback-status {
+                font-size: 0.73rem;
+                min-height: 0;
+                color: var(--mh-muted);
+            }
+            .mmun-help-feedback-status.is-ok {
+                color: #15803d;
+                font-weight: 600;
+            }
+            .mmun-help-feedback-status.is-err {
+                color: #dc2626;
+                font-weight: 600;
+            }
+            .mmun-help-section-label {
+                font-size: 0.71rem;
+                font-weight: 800;
+                text-transform: uppercase;
+                letter-spacing: 0.055em;
+                color: #1d4ed8;
+                margin-top: 2px;
+            }
+            .mmun-help-results,
+            .mmun-help-legend {
+                display: flex;
+                flex-direction: column;
+                gap: 6px;
+            }
+            .mmun-help-item {
+                width: 100%;
+                text-align: left;
+                border: 1px solid rgba(15, 23, 42, 0.1);
+                border-radius: 12px;
+                padding: 8px 10px;
+                background: #f8fafc;
+                color: var(--mh-ink);
+                display: flex;
+                align-items: center;
+                gap: 10px;
+                cursor: pointer;
+                transition: background 0.14s ease, border-color 0.14s ease, transform 0.14s ease;
+            }
+            .mmun-help-item:hover {
+                background: #eff6ff;
+                border-color: #2563eb;
+                transform: translateY(-1px);
+            }
+            .mmun-help-item:nth-child(4n+1) .mmun-help-item-icon {
+                background: #2563eb;
+                border-color: #1d4ed8;
+                color: #ffffff;
+            }
+            .mmun-help-item:nth-child(4n+2) .mmun-help-item-icon {
+                background: #16a34a;
+                border-color: #15803d;
+                color: #ffffff;
+            }
+            .mmun-help-item:nth-child(4n+3) .mmun-help-item-icon {
+                background: #ea580c;
+                border-color: #c2410c;
+                color: #ffffff;
+            }
+            .mmun-help-item:nth-child(4n+4) .mmun-help-item-icon {
+                background: #dc2626;
+                border-color: #b91c1c;
+                color: #ffffff;
+            }
+            .mmun-help-item-icon {
+                width: 32px;
+                height: 32px;
+                border-radius: 10px;
+                background: #2563eb;
+                border: 1px solid #1d4ed8;
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+                flex-shrink: 0;
+                font-size: 0.86rem;
+                font-weight: 800;
+                color: #ffffff;
+            }
+            .mmun-help-item-icon img {
+                width: 18px;
+                height: 18px;
+                object-fit: contain;
+                filter: brightness(0) invert(1);
+            }
+            .mmun-help-item-copy {
+                flex: 1 1 auto;
+                min-width: 0;
+            }
+            .mmun-help-item-top {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                gap: 6px;
+            }
+            .mmun-help-item-title {
+                font-size: 0.81rem;
+                font-weight: 800;
+                color: #0f172a;
+                white-space: nowrap;
+                overflow: hidden;
+                text-overflow: ellipsis;
+            }
+            .mmun-help-item-path {
+                font-size: 0.68rem;
+                font-family: ui-monospace, monospace;
+                padding: 1px 6px;
+                border-radius: 999px;
+                background: rgba(37, 99, 235, 0.1);
+                color: #1d4ed8;
+                font-weight: 700;
+                flex-shrink: 0;
+            }
+            .mmun-help-item-desc {
+                margin: 2px 0 0;
+                font-size: 0.73rem;
+                color: #475569;
+                line-height: 1.32;
+            }
+            .mmun-help-empty {
+                font-size: 0.76rem;
+                color: #dc2626;
+                background: #fef2f2;
+                border: 1px solid rgba(220, 38, 38, 0.2);
+                border-radius: 10px;
+                padding: 8px 10px;
+                text-align: center;
+            }
+            @media (prefers-reduced-motion: reduce) {
+                #mmunHelpPopover { animation: none; }
+                .mmun-help-item { transition: none; }
+            }
         `;
         document.head.appendChild(style);
+    }
+
+    const MMUN_HELP_TOP_BUTTONS = [
+        {
+            navPage: "home",
+            title: "Home",
+            url: "/home",
+            color: "#1B5A1B",
+            icon: "/Assets/home_24GREEN.svg",
+            desc: "Campus people, student posts, and top champions.",
+        },
+        {
+            navPage: "chats",
+            title: "Chats",
+            url: "/chats",
+            color: "#651E5E",
+            icon: "/Assets/chat_24dpGREEN.svg",
+            desc: "Direct messages, group chats, statuses, and calls.",
+        },
+        {
+            navPage: "interests",
+            title: "Interests",
+            url: "/interests",
+            color: "#7D1404",
+            icon: "/Assets/heart_smile_24dp_75FB4C_FILL0_wght400_GRAD0_opsz24.svg",
+            desc: "Incoming and sent connection requests.",
+        },
+        {
+            navPage: "notics",
+            title: "Notics & Arenas",
+            url: "/notics",
+            color: "#5B2A90",
+            icon: "/Assets/notifications_24dp_75FB4C_FILL0_wght400_GRAD0_opsz24.svg",
+            desc: "Nounces, Arenas events, and campus alerts.",
+        },
+        {
+            navPage: "jobs",
+            title: "Jobs & MABS",
+            url: "/jobs",
+            color: "#6B3A9B",
+            icon: "/Assets/business_center_24dp_75FB4C_FILL0_wght400_GRAD0_opsz24.svg",
+            desc: "Student jobs, gigs, and MABS marketplace.",
+        },
+        {
+            navPage: "tmt",
+            title: "TMT · TYT · SIT",
+            url: "/tmt",
+            color: "#FF5722",
+            icon: "/Assets/emoji_people_24dp_75FB4C_FILL0_wght400_GRAD0_opsz24.svg",
+            desc: "Walk companions, offers, and campus sit-togethers.",
+        },
+    ];
+
+    const MMUN_HELP_INDEX = [
+        {
+            title: "Arenas (Events & Meetups)",
+            url: "/notics/arenas",
+            navPage: "notics",
+            color: "#5B2A90",
+            icon: "/Assets/notifications_24dp_75FB4C_FILL0_wght400_GRAD0_opsz24.svg",
+            desc: "Browse, join, host, or edit campus events and meetups.",
+            keywords: "arena arenas event meetup host attendees hosting join create invite club",
+        },
+        {
+            title: "Nounces (Announcements)",
+            url: "/notics/nounces",
+            navPage: "notics",
+            color: "#5B2A90",
+            icon: "/Assets/notifications_24dp_75FB4C_FILL0_wght400_GRAD0_opsz24.svg",
+            desc: "Official notices, timetables, comments, and announcer channels.",
+            keywords: "nounces announcements notice timetable subscribe comments announcer",
+        },
+        {
+            title: "Notics (App Notifications)",
+            url: "/notics/notics",
+            navPage: "notics",
+            color: "#5B2A90",
+            icon: "/Assets/notifications_24dp_75FB4C_FILL0_wght400_GRAD0_opsz24.svg",
+            desc: "All your app notifications and quiet-hours notification settings.",
+            keywords: "notics notifications alerts push quiet hours banner sound settings",
+        },
+        {
+            title: "TMT (Take Me To · Walks)",
+            url: "/tmt/tmt",
+            navPage: "tmt",
+            color: "#FF5722",
+            icon: "/Assets/emoji_people_24dp_75FB4C_FILL0_wght400_GRAD0_opsz24.svg",
+            desc: "Ask someone to walk with you to Dinner, Class, CAT, or Exam.",
+            keywords: "tmt take me to dinner lunch breakfast class cat exam walk trip companion",
+        },
+        {
+            title: "TYT (Take You To · Offer Walk)",
+            url: "/jobs/tyt",
+            navPage: "tmt",
+            color: "#FF5722",
+            icon: "/Assets/emoji_people_24dp_75FB4C_FILL0_wght400_GRAD0_opsz24.svg",
+            desc: "Offer to escort or accompany a student safely on campus.",
+            keywords: "tyt take you to offer walk escort companion apply help someone",
+        },
+        {
+            title: "SIT (Sit Together)",
+            url: "/tmt/sit",
+            navPage: "tmt",
+            color: "#FF5722",
+            icon: "/Assets/emoji_people_24dp_75FB4C_FILL0_wght400_GRAD0_opsz24.svg",
+            desc: "Share your Library, Student Centre, Gazebo, or Lab spot for company.",
+            keywords: "sit company library student centre cafeteria gazebo lab lecture hall alone study spot",
+        },
+        {
+            title: "TMT Old Posts & Trust History",
+            url: "/tmt/history",
+            navPage: "tmt",
+            color: "#FF5722",
+            icon: "/Assets/emoji_people_24dp_75FB4C_FILL0_wght400_GRAD0_opsz24.svg",
+            desc: "View expired trips/sits, who joined, and companion star ratings.",
+            keywords: "old posts history past trips ratings trust stars review",
+        },
+        {
+            title: "Jobs Board",
+            url: "/jobs/jobs",
+            navPage: "jobs",
+            color: "#6B3A9B",
+            icon: "/Assets/business_center_24dp_75FB4C_FILL0_wght400_GRAD0_opsz24.svg",
+            desc: "Campus gigs, internships, freelance roles, and job posting.",
+            keywords: "jobs gigs work internship hire apply career",
+        },
+        {
+            title: "MABS (Campus Marketplace)",
+            url: "/jobs/mabs",
+            navPage: "jobs",
+            color: "#6B3A9B",
+            icon: "/Assets/business_center_24dp_75FB4C_FILL0_wght400_GRAD0_opsz24.svg",
+            desc: "Buy, sell, or swap student items and services on campus.",
+            keywords: "mabs marketplace shop buy sell books electronics hostel items",
+        },
+        {
+            title: "My Jobs & MABS Workspace",
+            url: "/jobs/applications",
+            navPage: "jobs",
+            color: "#6B3A9B",
+            icon: "/Assets/business_center_24dp_75FB4C_FILL0_wght400_GRAD0_opsz24.svg",
+            desc: "Manage your listings, applications, saved jobs, and buyers.",
+            keywords: "my workspace applications saved listings applicants seller buyer",
+        },
+        {
+            title: "Messages (Direct Chats)",
+            url: "/chats/messages",
+            navPage: "chats",
+            color: "#651E5E",
+            icon: "/Assets/chat_24dpGREEN.svg",
+            desc: "Chat one-on-one with your accepted connections.",
+            keywords: "messages dm chat inbox contacts voice note image",
+        },
+        {
+            title: "Groups (Group Chats)",
+            url: "/chats/groups",
+            navPage: "chats",
+            color: "#651E5E",
+            icon: "/Assets/chat_24dpGREEN.svg",
+            desc: "Join or create group chats with custom themes, admins, and calls.",
+            keywords: "groups communities group chat themes admins invite ban call",
+        },
+        {
+            title: "Updates (Campus Statuses)",
+            url: "/chats/updates",
+            navPage: "chats",
+            color: "#651E5E",
+            icon: "/Assets/chat_24dpGREEN.svg",
+            desc: "Post and view 24-hour photo and text status updates.",
+            keywords: "updates status stories 24h views",
+        },
+        {
+            title: "Calls (Voice & Video)",
+            url: "/chats/calls",
+            navPage: "chats",
+            color: "#651E5E",
+            icon: "/Assets/chat_24dpGREEN.svg",
+            desc: "Start audio or video calls and inspect call history.",
+            keywords: "calls voice audio video call history missed",
+        },
+        {
+            title: "Home · Posts Feed",
+            url: "/home/posts",
+            navPage: "home",
+            color: "#1B5A1B",
+            icon: "/Assets/postsHomePage.svg",
+            desc: "View campus photo/video posts, like, comment, and share.",
+            keywords: "home posts feed photos videos share like comment create post",
+        },
+        {
+            title: "Home · People Explorer",
+            url: "/home/people",
+            navPage: "home",
+            color: "#1B5A1B",
+            icon: "/Assets/home_24GREEN.svg",
+            desc: "Discover fellow students by course, year, and interests.",
+            keywords: "people explore discover students filter course year search user",
+        },
+        {
+            title: "Home · Champions",
+            url: "/home/champions",
+            navPage: "home",
+            color: "#1B5A1B",
+            icon: "/Assets/home_24GREEN.svg",
+            desc: "See top trending and most-liked students on campus.",
+            keywords: "champions top students leaderboard liked popular",
+        },
+        {
+            title: "Interests (Received & Sent)",
+            url: "/interests",
+            navPage: "interests",
+            color: "#7D1404",
+            icon: "/Assets/heart_smile_24dp_75FB4C_FILL0_wght400_GRAD0_opsz24.svg",
+            desc: "Accept or decline incoming interests and inspect sent ones.",
+            keywords: "interests match crush received sent accept decline profile",
+        },
+        {
+            title: "My Blog & Profile",
+            url: "/userProfile",
+            navPage: "",
+            color: "#1B5A1B",
+            icon: "",
+            desc: "Edit your profile bio, photos, course, year, and theme.",
+            keywords: "profile blog account edit photos bio course year theme",
+        },
+    ];
+
+    function escHelp(text) {
+        return String(text || "")
+            .replace(/&/g, "&amp;")
+            .replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;")
+            .replace(/"/g, "&quot;")
+            .replace(/'/g, "&#39;");
     }
 
     function detectCurrentNavPage() {
@@ -266,8 +835,298 @@ function setAndroidHeaderColor(hexColor, timing = 800) {
         });
     }
 
+    let helpPopoverEl = null;
+    let helpAnchorBtn = null;
+
+    function navigateHelpTarget(item) {
+        const url = String(item?.url || "").trim();
+        if (!url.startsWith("/") || url.startsWith("//")) return;
+        closeHelpPopover();
+        if (typeof window.mmunNavGo === "function") {
+            const matchedNavBtn = item.navPage
+                ? document.querySelector(`#HEADER-BTNS .HEADER-BTNS[data-nav-page="${item.navPage}"]`)
+                : null;
+            if (url === window.location.pathname && matchedNavBtn) {
+                window.mmunNavGo(matchedNavBtn, url, item.color);
+                return;
+            }
+            if (item.color) setAndroidHeaderColor(item.color);
+            if (matchedNavBtn && matchedNavBtn.classList) {
+                matchedNavBtn.classList.add("is-nav-loading");
+            }
+            window.location.assign(url);
+            return;
+        }
+        window.location.assign(url);
+    }
+
+    function renderHelpItemHtml(item, idx, isLegend) {
+        const iconMarkup = item.icon
+            ? `<img src="${escHelp(item.icon)}" alt="" />`
+            : `<span>${escHelp((item.title || "M")[0].toUpperCase())}</span>`;
+        const shortPath = isLegend ? "" : `<span class="mmun-help-item-path">${escHelp(item.url)}</span>`;
+        return `
+            <button type="button" class="mmun-help-item" data-help-url="${escHelp(item.url)}" data-help-idx="${idx}" data-help-group="${isLegend ? "legend" : "search"}">
+                <span class="mmun-help-item-icon">${iconMarkup}</span>
+                <span class="mmun-help-item-copy">
+                    <span class="mmun-help-item-top">
+                        <span class="mmun-help-item-title">${escHelp(item.title)}</span>
+                        ${shortPath}
+                    </span>
+                    <p class="mmun-help-item-desc">${escHelp(item.desc)}</p>
+                </span>
+            </button>
+        `;
+    }
+
+    function searchHelpIndex(rawQuery) {
+        const q = String(rawQuery || "").trim().toLowerCase();
+        if (!q) return [];
+        const tokens = q.split(/\s+/).filter(Boolean);
+        return MMUN_HELP_INDEX.map((item) => {
+            const hay = `${item.title} ${item.url} ${item.desc} ${item.keywords}`.toLowerCase();
+            let score = 0;
+            if (item.title.toLowerCase().includes(q)) score += 6;
+            if (item.url.toLowerCase().includes(q)) score += 5;
+            for (const tk of tokens) {
+                if (!hay.includes(tk)) return null;
+                score += item.title.toLowerCase().startsWith(tk) ? 3 : 1;
+            }
+            return { item, score };
+        })
+            .filter(Boolean)
+            .sort((a, b) => b.score - a.score)
+            .slice(0, 8)
+            .map((x) => x.item);
+    }
+
+    function updateHelpSearchResults(query) {
+        if (!helpPopoverEl) return;
+        const wrap = helpPopoverEl.querySelector("#mmunHelpSearchResultsWrap");
+        const list = helpPopoverEl.querySelector("#mmunHelpSearchResults");
+        if (!wrap || !list) return;
+        const q = String(query || "").trim();
+        if (!q) {
+            wrap.classList.add("hidden");
+            list.innerHTML = "";
+            return;
+        }
+        const matches = searchHelpIndex(q);
+        wrap.classList.remove("hidden");
+        if (!matches.length) {
+            list.innerHTML = `<div class="mmun-help-empty">No matching feature found. Try "Arenas", "SIT", "TYT", "Groups", or "MABS".</div>`;
+            return;
+        }
+        list.innerHTML = matches.map((m) => renderHelpItemHtml(m, MMUN_HELP_INDEX.indexOf(m), false)).join("");
+    }
+
+    function positionHelpPopover() {
+        if (!helpPopoverEl || helpPopoverEl.classList.contains("hidden")) return;
+        const margin = 10;
+        const vw = window.innerWidth;
+        const vh = window.innerHeight;
+        const popW = Math.min(390, vw - margin * 2);
+        const anchorRect = helpAnchorBtn
+            ? helpAnchorBtn.getBoundingClientRect()
+            : { top: 8, bottom: 56, right: vw - 16, left: vw - 56 };
+        let left = anchorRect.right - popW;
+        if (left < margin) left = margin;
+        if (left + popW > vw - margin) left = vw - popW - margin;
+        let top = Math.max(54, anchorRect.bottom + 8);
+        if (top > vh - 180) top = margin;
+        helpPopoverEl.style.left = `${Math.round(left)}px`;
+        helpPopoverEl.style.top = `${Math.round(top)}px`;
+    }
+
+    function closeHelpPopover() {
+        if (helpPopoverEl) helpPopoverEl.classList.add("hidden");
+        document.querySelectorAll("[data-mmun-help-btn].is-help-open").forEach((b) => {
+            b.classList.remove("is-help-open");
+            b.setAttribute("aria-expanded", "false");
+        });
+    }
+
+    function ensureHelpPopover() {
+        if (helpPopoverEl && document.body.contains(helpPopoverEl)) return helpPopoverEl;
+        helpPopoverEl = document.createElement("aside");
+        helpPopoverEl.id = "mmunHelpPopover";
+        helpPopoverEl.className = "hidden";
+        helpPopoverEl.setAttribute("role", "dialog");
+        helpPopoverEl.setAttribute("aria-label", "MMUN Help and Quick Navigator");
+        helpPopoverEl.innerHTML = `
+            <div class="mmun-help-brand-stripe" aria-hidden="true"></div>
+            <div class="mmun-help-head">
+                <div class="mmun-help-title-wrap">
+                    <strong>WELCOME: MMUN EASY HELP PAGE</strong>
+                    <span>Find any section, learn top-bar icons, or share feedback</span>
+                </div>
+                <button type="button" id="mmunHelpCloseBtn" class="mmun-help-close" aria-label="Close help">✕</button>
+            </div>
+            <div class="mmun-help-body">
+                <div class="mmun-help-search-row">
+                    <input type="search" id="mmunHelpSearchInput" class="mmun-help-input" placeholder="Search features (e.g. SIT, Arenas, TYT, Groups)..." autocomplete="off" />
+                    <button type="button" id="mmunHelpSearchBtn" class="mmun-help-btn">Search</button>
+                </div>
+
+                <div id="mmunHelpSearchResultsWrap" class="hidden">
+                    <div class="mmun-help-section-label">Direct Jump Suggestions</div>
+                    <div id="mmunHelpSearchResults" class="mmun-help-results"></div>
+                </div>
+
+                <form id="mmunHelpFeedbackForm" class="mmun-help-feedback-box">
+                    <label for="mmunHelpFeedbackInput" class="mmun-help-feedback-label">Suggest an idea or report an issue</label>
+                    <div class="mmun-help-feedback-row">
+                        <input type="text" id="mmunHelpFeedbackInput" class="mmun-help-input" maxlength="800" placeholder="Share a suggestion with MMUN..." autocomplete="off" />
+                        <button type="submit" id="mmunHelpFeedbackBtn" class="mmun-help-btn">Send</button>
+                    </div>
+                    <div id="mmunHelpFeedbackStatus" class="mmun-help-feedback-status" aria-live="polite"></div>
+                </form>
+
+                <div>
+                    <div class="mmun-help-section-label">Top Bar Buttons</div>
+                    <div id="mmunHelpLegend" class="mmun-help-legend">
+                        ${MMUN_HELP_TOP_BUTTONS.map((b, i) => renderHelpItemHtml(b, i, true)).join("")}
+                    </div>
+                </div>
+            </div>
+        `;
+        document.body.appendChild(helpPopoverEl);
+
+        const searchInput = helpPopoverEl.querySelector("#mmunHelpSearchInput");
+        const searchBtn = helpPopoverEl.querySelector("#mmunHelpSearchBtn");
+        const closeBtn = helpPopoverEl.querySelector("#mmunHelpCloseBtn");
+        const feedbackForm = helpPopoverEl.querySelector("#mmunHelpFeedbackForm");
+        const feedbackInput = helpPopoverEl.querySelector("#mmunHelpFeedbackInput");
+        const feedbackBtn = helpPopoverEl.querySelector("#mmunHelpFeedbackBtn");
+        const feedbackStatus = helpPopoverEl.querySelector("#mmunHelpFeedbackStatus");
+
+        closeBtn?.addEventListener("click", closeHelpPopover);
+
+        searchInput?.addEventListener("input", (e) => {
+            updateHelpSearchResults(e.target.value);
+        });
+        searchInput?.addEventListener("keydown", (e) => {
+            if (e.key === "Enter") {
+                e.preventDefault();
+                updateHelpSearchResults(searchInput.value);
+            }
+        });
+        searchBtn?.addEventListener("click", () => {
+            updateHelpSearchResults(searchInput ? searchInput.value : "");
+        });
+
+        helpPopoverEl.addEventListener("click", (e) => {
+            const row = e.target.closest(".mmun-help-item");
+            if (!row) return;
+            const grp = row.dataset.helpGroup;
+            const idx = Number(row.dataset.helpIdx);
+            const item = grp === "legend" ? MMUN_HELP_TOP_BUTTONS[idx] : MMUN_HELP_INDEX[idx];
+            if (item) navigateHelpTarget(item);
+        });
+
+        feedbackForm?.addEventListener("submit", async (e) => {
+            e.preventDefault();
+            const text = String(feedbackInput?.value || "").trim();
+            if (text.length < 2) {
+                if (feedbackStatus) {
+                    feedbackStatus.className = "mmun-help-feedback-status is-err";
+                    feedbackStatus.textContent = "Please type a short suggestion first.";
+                }
+                feedbackInput?.focus();
+                return;
+            }
+            if (feedbackBtn) feedbackBtn.disabled = true;
+            if (feedbackStatus) {
+                feedbackStatus.className = "mmun-help-feedback-status";
+                feedbackStatus.textContent = "Sending suggestion...";
+            }
+            try {
+                const res = await fetch("/feedback/suggestion", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    credentials: "same-origin",
+                    body: JSON.stringify({
+                        page: window.location.pathname || "/help",
+                        suggestion: text,
+                    }),
+                });
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok || !data.success) {
+                    throw new Error(data.error || "Could not send suggestion.");
+                }
+                if (feedbackInput) feedbackInput.value = "";
+                if (feedbackStatus) {
+                    feedbackStatus.className = "mmun-help-feedback-status is-ok";
+                    feedbackStatus.textContent = data.message || "Suggestion saved!";
+                }
+            } catch (err) {
+                if (feedbackStatus) {
+                    feedbackStatus.className = "mmun-help-feedback-status is-err";
+                    feedbackStatus.textContent = err.message || "Failed to send suggestion.";
+                }
+            } finally {
+                if (feedbackBtn) feedbackBtn.disabled = false;
+            }
+        });
+
+        return helpPopoverEl;
+    }
+
+    window.mmunToggleHelp = function (btnEl) {
+        const pop = ensureHelpPopover();
+        const isCurrentlyOpen = !pop.classList.contains("hidden");
+        if (isCurrentlyOpen) {
+            closeHelpPopover();
+            return false;
+        }
+        helpAnchorBtn = btnEl || document.querySelector("[data-mmun-help-btn]");
+        if (helpAnchorBtn) {
+            helpAnchorBtn.classList.add("is-help-open");
+            helpAnchorBtn.setAttribute("aria-expanded", "true");
+        }
+        pop.classList.remove("hidden");
+        positionHelpPopover();
+        const searchInput = pop.querySelector("#mmunHelpSearchInput");
+        if (searchInput) {
+            requestAnimationFrame(() => searchInput.focus());
+        }
+        return false;
+    };
+
+    document.addEventListener("pointerdown", (e) => {
+        if (!helpPopoverEl || helpPopoverEl.classList.contains("hidden")) return;
+        if (helpPopoverEl.contains(e.target)) return;
+        if (e.target.closest("[data-mmun-help-btn]")) return;
+        closeHelpPopover();
+    });
+
+    document.addEventListener("keydown", (e) => {
+        if (e.key === "Escape") closeHelpPopover();
+    });
+
+    window.addEventListener("resize", positionHelpPopover, { passive: true });
+
+    function ensureHelpHeaderButton() {
+        const container =
+            document.getElementById("headerBtnsScroll") ||
+            document.getElementById("HEADER-BTNS");
+        if (!container) return;
+        if (container.querySelector("[data-mmun-help-btn]")) return;
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "HEADER-BTNS mmun-help-nav-btn";
+        btn.setAttribute("data-mmun-help-btn", "1");
+        btn.setAttribute("aria-label", "Help and Page Guide");
+        btn.setAttribute("aria-expanded", "false");
+        btn.title = "Help & Quick Navigator";
+        btn.innerHTML = '<span class="mmun-help-letter">HELP</span>';
+        btn.addEventListener("click", () => window.mmunToggleHelp(btn));
+        container.appendChild(btn);
+    }
+
     function setupHeaderBar() {
         injectNavStyles();
+        ensureHelpHeaderButton();
         const currentPage = detectCurrentNavPage();
         if (currentPage) {
             const btns = document.querySelectorAll("#HEADER-BTNS .HEADER-BTNS[data-nav-page]");

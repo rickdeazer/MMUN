@@ -52,7 +52,11 @@ const chatsRouter = express.Router();
 chatsRouter.use(globalLimiter);
 
 /* ── Chats & Messages ─────────────────────────────────────────── */
-chatsRouter.get("/chats", authenticate, renderChatsPage);
+chatsRouter.get(
+  ["/chats", "/chats/messages", "/chats/updates", "/chats/groups", "/chats/calls"],
+  authenticate,
+  renderChatsPage,
+);
 chatsRouter.get("/chatspage", authenticate, renderChatspage);
 chatsRouter.get("/chats/contacts", authenticate, getChatContacts);
 chatsRouter.get("/chats/main", authenticate, getMainChatUser);

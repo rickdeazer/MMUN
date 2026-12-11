@@ -15,7 +15,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=JetBrains+Mono:wght@500;700&family=Lora:ital,wght@0,500..700;1,400&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">
-  <link rel="stylesheet" href="notics.css">
+  <link rel="stylesheet" href="/notics.css">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined">
   <script src="https://cdn.tailwindcss.com"></script>
 </head>
@@ -46,6 +46,9 @@
           </button>
           <button type="button" onclick="return window.mmunNavGo ? window.mmunNavGo(this, '/tmt', '#FF5722') : (setAndroidHeaderColor('#FF5722'), window.location.href='/tmt')" class="HEADER-BTNS" data-nav-page="tmt" aria-label="Take Me To" title="Take Me To">
             <img class="imgSvg" src="/Assets/emoji_people_24dp_75FB4C_FILL0_wght400_GRAD0_opsz24.svg" alt="Take Me To">
+          </button>
+          <button type="button" onclick="return window.mmunToggleHelp ? window.mmunToggleHelp(this) : false" class="HEADER-BTNS mmun-help-nav-btn" data-mmun-help-btn="1" aria-label="Help and Page Guide" aria-expanded="false" title="Help &amp; Quick Navigator">
+            <span class="mmun-help-letter">HELP</span>
           </button>
         </div>
 
@@ -79,7 +82,13 @@
           <div class="arenas-container">
             <div id="arenaMajor1" class="majorClass">
               <button type="button" id="savedArenasBtn" class="major1btns">Saved</button>
-              <input type="text" id="searchArena" placeholder="Search arenas..">
+              <div id="arenaSearchShell" class="arena-search-shell">
+                <button type="button" id="arenaSearchToggleBtn" class="major1btns arena-search-toggle" aria-label="Search arenas" aria-expanded="false" title="Search arenas">
+                  <span class="material-symbols-outlined" aria-hidden="true">search</span>
+                </button>
+                <input type="text" id="searchArena" placeholder="Search arenas.." aria-label="Search arenas">
+                <button type="button" id="clearArenaSearchBtn" class="arena-search-clear hidden" aria-label="Clear arena search" title="Clear">✕</button>
+              </div>
               <button type="button" id="attendingArenasBtn" class="major1btns">Attending</button>
               <button type="button" id="hostingArenasBtn" class="major1btns">Hosting</button>
               <button type="button" id="createArenaBtn" class="major1btns" title="Host a new Arena">+ Create</button>
@@ -142,6 +151,18 @@
                     <div class="arenaDataField"><label for="CTarget">Whom do you target: </label><input id="CTarget" type="text"></div>
                     <div class="arenaDataField"><label for="CMinAttendance">Attendance Cap: MIN</label><input type="text" id="CMinAttendance"></div>
                     <div class="arenaDataField"><label for="CJBefore">Should Join Before:</label><input type="text" id="CJBefore"></div>
+                    <div class="arenaDataField">
+                      <label for="CJoinMode">Users will join for?</label>
+                      <select id="CJoinMode" class="arena-select-input">
+                        <option value="free">Free (Join for free)</option>
+                        <option value="amount">Paid Amount (e.g. 100)</option>
+                        <option value="request">Host Permission (Request to join)</option>
+                      </select>
+                    </div>
+                    <div class="arenaDataField hidden" id="CJoinFeeWrap">
+                      <label for="CJoinFee">Join Amount:</label>
+                      <input type="text" id="CJoinFee" maxlength="40" placeholder="e.g. 100 or KES 200">
+                    </div>
                     <div class="arenaDataField arenaDataField-wide"><label for="CEDetail">Event Description:</label><textarea rows="2" id="CEDetail" placeholder="Describe what happens, agenda, or entry details..."></textarea></div>
                   </div>
 
@@ -510,7 +531,10 @@
             <!-- Sub-Sections Navigation Toolbar -->
             <div id="noticsMajor1" class="notics-toolbar" role="toolbar" aria-label="Notics sub-sections">
               <div class="notics-nav-group">
-                <button type="button" id="noticsTabUnread" class="notics-nav-btn is-active" data-notics-section="unread">
+                <button type="button" id="noticsTabToday" class="notics-nav-btn is-active" data-notics-section="today">
+                  Today <span id="noticsTodayBadge" class="notics-count-tag is-zero">0</span>
+                </button>
+                <button type="button" id="noticsTabUnread" class="notics-nav-btn" data-notics-section="unread">
                   Unread <span id="noticsUnreadCount" class="notics-count-tag is-zero">0</span>
                 </button>
                 <button type="button" id="noticsTabRead" class="notics-nav-btn" data-notics-section="read">
@@ -799,12 +823,15 @@
 
     let initialTabId = 'Announcements';
     try {
+      const pathLower = String(window.location.pathname || '').toLowerCase();
       const qParams = new URLSearchParams(window.location.search);
       const requestedTab = String(qParams.get('tab') || '').trim().toLowerCase();
-      if (requestedTab === 'arenas' || qParams.has('arena')) {
+      if (pathLower.startsWith('/notics/arenas') || requestedTab === 'arenas' || qParams.has('arena')) {
         initialTabId = 'Arenas-BODY';
-      } else if (requestedTab === 'notics') {
+      } else if (pathLower.startsWith('/notics/notics') || requestedTab === 'notics') {
         initialTabId = 'Notics-BODY';
+      } else if (pathLower.startsWith('/notics/nounces') || requestedTab === 'nounces' || requestedTab === 'announcements') {
+        initialTabId = 'Announcements';
       }
     } catch {}
     showTab(initialTabId);

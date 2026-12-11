@@ -257,7 +257,7 @@ const Notics = (() => {
   }
 
   const state = {
-    activeSection: "unread", // "unread" | "read" | "settings"
+    activeSection: "today", // "today" | "unread" | "read" | "settings"
     items: [],
     hasServerItems: false,
     settings: _normalizeSettings(DEFAULT_SETTINGS),
@@ -459,6 +459,40 @@ const Notics = (() => {
     }
   }
 
+  function _getDateGroupInfo(createdAtVal) {
+    const ts = Number(createdAtVal) || Date.now();
+    const d = new Date(ts);
+    const now = new Date();
+    const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+    const itemDayStart = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+    const diffDays = Math.round((todayStart - itemDayStart) / 86400000);
+
+    if (diffDays <= 0) {
+      return { key: "today", label: "Today" };
+    }
+    if (diffDays === 1) {
+      return { key: "day_1", label: "Yesterday · 1 day ago" };
+    }
+    if (diffDays === 2) {
+      return { key: "day_2", label: "2 days ago" };
+    }
+    if (diffDays === 3) {
+      return { key: "day_3", label: "3 days ago" };
+    }
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, "0");
+    const day = String(d.getDate()).padStart(2, "0");
+    return {
+      key: `date_${y}-${m}-${day}`,
+      label: d.toLocaleDateString(undefined, {
+        weekday: "short",
+        month: "short",
+        day: "numeric",
+        year: "numeric",
+      }),
+    };
+  }
+
   function _syncUnreadCount() {
     const unread = state.items.filter((i) => i.unread).length;
     const badge = document.getElementById("noticsUnreadCount");
@@ -466,11 +500,17 @@ const Notics = (() => {
       badge.textContent = String(unread);
       badge.classList.toggle("is-zero", unread === 0);
     }
+    const todayCount = state.items.filter((i) => _getDateGroupInfo(i.createdAt).key === "today").length;
+    const todayBadge = document.getElementById("noticsTodayBadge");
+    if (todayBadge) {
+      todayBadge.textContent = String(todayCount);
+      todayBadge.classList.toggle("is-zero", todayCount === 0);
+    }
   }
 
   function _syncNavAndViews() {
-    if (!["unread", "read", "settings"].includes(state.activeSection)) {
-      state.activeSection = "unread";
+    if (!["today", "unread", "read", "settings"].includes(state.activeSection)) {
+      state.activeSection = "today";
     }
 
     document.querySelectorAll("[data-notics-section]").forEach((btn) => {
@@ -651,6 +691,88 @@ const Notics = (() => {
     });
   }
 
+  function _renderNoticCardMarkup(item) {
+    const isExpanded = state.expandedIds.has(item.id);
+    const actorName = String(item.actor || "").trim();
+    const profileAttr = actorName ? ` data-profile-user="${_esc(actorName)}"` : "";
+    const profileCls = actorName ? " mmun-profile-link" : "";
+    const previewSnippet = String(item.body || item.detail?.notes || "").trim();
+
+    const footerBtns = item.requestStatus
+      ? `<span class="nounce-footer-status">${item.requestStatus === "accepted" ? `Connected with ${_esc(item.actor)} ✓` : "Request dismissed"}</span>`
+      : (item.buttons || []).map((b) => _renderButtonMarkup(item, b)).join("");
+
+    return `
+      <article class="notic-card ${item.unread ? "is-unread" : ""} ${isExpanded ? "is-expanded" : ""}" data-notic-id="${_esc(item.id)}">
+        <div class="notic-card-header">
+          <div class="notic-author-row">
+            <div class="notic-avatar-wrap">
+              <img class="notic-avatar${profileCls}"${profileAttr} src="${_esc(item.avatar)}" alt="${_esc(item.actor)}" onerror="this.onerror=null;this.src='/mediafiles/defaultProfile.png';">
+              <span class="notic-service-emblem" aria-hidden="true">
+                <span class="material-symbols-outlined">${_esc(_serviceIcon(item))}</span>
+              </span>
+            </div>
+            <div class="notic-meta-col">
+              <div class="notic-meta-topline">
+                <span class="notic-kind-label ${_esc(item.kindMod || "")}">${_esc(item.kindLabel)}</span>
+                <span class="notic-time-compact">· ${_esc(item.timeLabel)}</span>
+              </div>
+              <div class="notic-title-line">
+                <strong class="${profileCls.trim()}"${profileAttr}>${_esc(item.actor)}</strong>
+                <span class="notic-action-text">${_esc(item.headline)}</span>
+              </div>
+              ${previewSnippet ? `<div class="notic-preview-snippet">${_esc(previewSnippet)}</div>` : ""}
+            </div>
+          </div>
+          <div class="notic-top-right">
+            ${
+              item.mediaImage
+                ? `<img class="notic-collapsed-thumb" src="${_esc(item.mediaImage)}" alt="" loading="lazy">`
+                : ""
+            }
+            <button
+              type="button"
+              class="notic-expand-btn"
+              data-toggle-notic-expand="${_esc(item.id)}"
+              aria-expanded="${isExpanded ? "true" : "false"}"
+              aria-label="${isExpanded ? "Collapse details" : "Expand details"}"
+              title="${isExpanded ? "Hide details" : "Show more"}"
+            >
+              <span class="notic-expand-icon-ring" aria-hidden="true">
+                <svg class="notic-expand-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+                  <polyline points="6 9 12 15 18 9"></polyline>
+                </svg>
+              </span>
+              <span class="notic-expand-label">${isExpanded ? "Less" : "More"}</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="notic-card-extra">
+          <div class="notic-extra-meta">
+            <span class="notic-kind-label ${_esc(item.kindMod || "")}">${_esc(item.kindLabel)}</span>
+            <button
+              type="button"
+              class="notic-read-toggle"
+              data-toggle-notic-read="${_esc(item.id)}"
+              title="${item.unread ? "Mark as read" : "Mark as unread"}"
+              aria-label="${item.unread ? "Mark as read" : "Mark as unread"}"
+            >${item.unread ? "Mark read" : "Mark unread"}</button>
+          </div>
+
+          ${item.body ? `<div class="notic-card-body">${_esc(item.body)}</div>` : ""}
+
+          ${
+            item.mediaImage
+              ? `<div class="notic-media-preview"><img src="${_esc(item.mediaImage)}" alt="${_esc(item.actor)} preview" loading="lazy"></div>`
+              : ""
+          }
+
+          ${footerBtns ? `<div class="notic-card-footer">${footerBtns}</div>` : ""}
+        </div>
+      </article>`;
+  }
+
   function _renderFeed() {
     const listEl = document.getElementById("noticsFeedList");
     if (!listEl) return;
@@ -662,13 +784,27 @@ const Notics = (() => {
       return;
     }
 
-    const isReadTab = state.activeSection === "read";
-    const pool = isReadTab
-      ? state.items.filter((i) => !i.unread)
-      : state.items.filter((i) => i.unread);
+    const sec = state.activeSection;
+    const sorted = [...state.items].sort((a, b) => (Number(b.createdAt) || 0) - (Number(a.createdAt) || 0));
+    const pool =
+      sec === "today"
+        ? sorted.filter((i) => _getDateGroupInfo(i.createdAt).key === "today")
+        : sec === "read"
+        ? sorted.filter((i) => !i.unread)
+        : sorted.filter((i) => i.unread);
 
     if (!pool.length) {
-      if (isReadTab) {
+      if (sec === "today") {
+        listEl.innerHTML = `
+          <div class="nounce-empty-state">
+            <div style="font-weight:700;color:var(--n-ink);font-size:0.98rem;">No notifications today yet</div>
+            <div style="font-size:0.84rem;">You can inspect older alerts under Unread or Read.</div>
+            <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:6px;">
+              <button type="button" class="notics-empty-read-cta" data-notics-section="unread">View Unread</button>
+              <button type="button" class="notics-empty-read-cta" data-notics-section="read">View Read</button>
+            </div>
+          </div>`;
+      } else if (sec === "read") {
         listEl.innerHTML = `
           <div class="nounce-empty-state">
             <div style="font-weight:700;color:var(--n-ink);font-size:0.98rem;">No old notifications yet</div>
@@ -677,104 +813,47 @@ const Notics = (() => {
       } else {
         listEl.innerHTML = `
           <div class="nounce-empty-state">
-            <div style="font-weight:700;color:var(--n-ink);font-size:0.98rem;">No new notifications</div>
-            <div style="font-size:0.84rem;">Click on Read above to see old notifications.</div>
-            <button type="button" class="notics-empty-read-cta" data-notics-section="read">View Read</button>
+            <div style="font-weight:700;color:var(--n-ink);font-size:0.98rem;">No unread notifications</div>
+            <div style="font-size:0.84rem;">Check Today or Read to browse recent alerts.</div>
+            <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:6px;">
+              <button type="button" class="notics-empty-read-cta" data-notics-section="today">View Today</button>
+              <button type="button" class="notics-empty-read-cta" data-notics-section="read">View Read</button>
+            </div>
           </div>`;
       }
       return;
     }
 
-    // Track shown unread notifications when user is actually viewing Notics -> Unread
-    if (!isReadTab && _isNoticsBodyActive()) {
+    // Track shown unread notifications when user is actually viewing Today or Unread
+    if ((sec === "today" || sec === "unread") && _isNoticsBodyActive()) {
       pool.forEach((item) => {
-        if (_isObjectId(item.id)) state.viewedUnreadIds.add(item.id);
+        if (item.unread && _isObjectId(item.id)) state.viewedUnreadIds.add(item.id);
       });
     }
 
-    listEl.innerHTML = pool
-      .map((item) => {
-        const isExpanded = state.expandedIds.has(item.id);
-        const actorName = String(item.actor || "").trim();
-        const profileAttr = actorName ? ` data-profile-user="${_esc(actorName)}"` : "";
-        const profileCls = actorName ? " mmun-profile-link" : "";
-        const previewSnippet = String(item.body || item.detail?.notes || "").trim();
-
-        const footerBtns = item.requestStatus
-          ? `<span class="nounce-footer-status">${item.requestStatus === "accepted" ? `Connected with ${_esc(item.actor)} ✓` : "Request dismissed"}</span>`
-          : (item.buttons || []).map((b) => _renderButtonMarkup(item, b)).join("");
-
-        return `
-          <article class="notic-card ${item.unread ? "is-unread" : ""} ${isExpanded ? "is-expanded" : ""}" data-notic-id="${_esc(item.id)}">
-            <div class="notic-card-header">
-              <div class="notic-author-row">
-                <div class="notic-avatar-wrap">
-                  <img class="notic-avatar${profileCls}"${profileAttr} src="${_esc(item.avatar)}" alt="${_esc(item.actor)}" onerror="this.onerror=null;this.src='/mediafiles/defaultProfile.png';">
-                  <span class="notic-service-emblem" aria-hidden="true">
-                    <span class="material-symbols-outlined">${_esc(_serviceIcon(item))}</span>
-                  </span>
-                </div>
-                <div class="notic-meta-col">
-                  <div class="notic-meta-topline">
-                    <span class="notic-kind-label ${_esc(item.kindMod || "")}">${_esc(item.kindLabel)}</span>
-                    <span class="notic-time-compact">· ${_esc(item.timeLabel)}</span>
-                  </div>
-                  <div class="notic-title-line">
-                    <strong class="${profileCls.trim()}"${profileAttr}>${_esc(item.actor)}</strong>
-                    <span class="notic-action-text">${_esc(item.headline)}</span>
-                  </div>
-                  ${previewSnippet ? `<div class="notic-preview-snippet">${_esc(previewSnippet)}</div>` : ""}
-                </div>
-              </div>
-              <div class="notic-top-right">
-                ${
-                  item.mediaImage
-                    ? `<img class="notic-collapsed-thumb" src="${_esc(item.mediaImage)}" alt="" loading="lazy">`
-                    : ""
-                }
-                <button
-                  type="button"
-                  class="notic-expand-btn"
-                  data-toggle-notic-expand="${_esc(item.id)}"
-                  aria-expanded="${isExpanded ? "true" : "false"}"
-                  aria-label="${isExpanded ? "Collapse details" : "Expand details"}"
-                  title="${isExpanded ? "Hide details" : "Show more"}"
-                >
-                  <span class="notic-expand-icon-ring" aria-hidden="true">
-                    <svg class="notic-expand-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
-                      <polyline points="6 9 12 15 18 9"></polyline>
-                    </svg>
-                  </span>
-                  <span class="notic-expand-label">${isExpanded ? "Less" : "More"}</span>
-                </button>
-              </div>
-            </div>
-
-            <div class="notic-card-extra">
-              <div class="notic-extra-meta">
-                <span class="notic-kind-label ${_esc(item.kindMod || "")}">${_esc(item.kindLabel)}</span>
-                <button
-                  type="button"
-                  class="notic-read-toggle"
-                  data-toggle-notic-read="${_esc(item.id)}"
-                  title="${item.unread ? "Mark as read" : "Mark as unread"}"
-                  aria-label="${item.unread ? "Mark as read" : "Mark as unread"}"
-                >${item.unread ? "Mark read" : "Mark unread"}</button>
-              </div>
-
-              ${item.body ? `<div class="notic-card-body">${_esc(item.body)}</div>` : ""}
-
-              ${
-                item.mediaImage
-                  ? `<div class="notic-media-preview"><img src="${_esc(item.mediaImage)}" alt="${_esc(item.actor)} preview" loading="lazy"></div>`
-                  : ""
-              }
-
-              ${footerBtns ? `<div class="notic-card-footer">${footerBtns}</div>` : ""}
-            </div>
-          </article>`;
-      })
-      .join("");
+    if (sec === "today") {
+      listEl.innerHTML = pool.map(_renderNoticCardMarkup).join("");
+    } else {
+      const groups = [];
+      const groupMap = new Map();
+      for (const item of pool) {
+        const info = _getDateGroupInfo(item.createdAt);
+        let grp = groupMap.get(info.key);
+        if (!grp) {
+          grp = { label: info.label, items: [] };
+          groupMap.set(info.key, grp);
+          groups.push(grp);
+        }
+        grp.items.push(item);
+      }
+      listEl.innerHTML = groups
+        .map(
+          (grp) =>
+            `<div class="notics-date-group-header"><span>${_esc(grp.label)}</span></div>` +
+            grp.items.map(_renderNoticCardMarkup).join("")
+        )
+        .join("");
+    }
 
     _setupAutoCollapse();
   }
@@ -1152,10 +1231,10 @@ const Notics = (() => {
     root.addEventListener("click", async (e) => {
       const navBtn = e.target.closest("[data-notics-section]");
       if (navBtn) {
-        const nextSec = ["unread", "read", "settings"].includes(navBtn.dataset.noticsSection)
+        const nextSec = ["today", "unread", "read", "settings"].includes(navBtn.dataset.noticsSection)
           ? navBtn.dataset.noticsSection
-          : "unread";
-        if (state.activeSection === "unread" && nextSec !== "unread") {
+          : "today";
+        if ((state.activeSection === "unread" || state.activeSection === "today") && nextSec !== state.activeSection) {
           flushViewedUnread(false);
         }
         state.activeSection = nextSec;
@@ -1411,7 +1490,6 @@ const Arenas = (() => {
   let hasSpecialGuests = false;
   let isSubmitting = false;
   let editingArenaId = null;
-  let pendingDeleteId = null;
   let openMenuArenaId = null;
   let manageState = null; // { arenaId, mode: "announce"|"roster"|"cancel", loading, roster, message, reason, error }
 
@@ -1564,17 +1642,31 @@ const Arenas = (() => {
       joinBtn.style.color = "";
       joinBtn.style.opacity = "";
 
+      const mode = String(arena.joinMode || "free").toLowerCase();
+      const fee = String(arena.joinFee || "").trim();
+      const requested = Boolean(arena.hasRequested);
+
       if (isCancelled && !arena.hasJoined) {
         joinBtn.disabled = true;
-        joinBtn.classList.remove("active-joined");
+        joinBtn.classList.remove("active-joined", "active-requested");
         joinBtn.innerHTML = `<span class="material-symbols-outlined arena-btn-icon" aria-hidden="true">event_busy</span><span>Cancelled</span>`;
+      } else if (arena.hasJoined) {
+        joinBtn.disabled = false;
+        joinBtn.classList.add("active-joined");
+        joinBtn.classList.remove("active-requested");
+        joinBtn.innerHTML = `<span class="material-symbols-outlined arena-btn-icon" aria-hidden="true">check_circle</span><span>I'm Going</span>`;
+      } else if (mode === "request") {
+        joinBtn.disabled = false;
+        joinBtn.classList.remove("active-joined");
+        joinBtn.classList.toggle("active-requested", requested);
+        joinBtn.innerHTML = requested
+          ? `<span class="material-symbols-outlined arena-btn-icon" aria-hidden="true">hourglass_top</span><span>Requested ✓</span>`
+          : `<span class="material-symbols-outlined arena-btn-icon" aria-hidden="true">person_add</span><span>Request to join</span>`;
       } else {
         joinBtn.disabled = false;
-        const joined = Boolean(arena.hasJoined);
-        joinBtn.classList.toggle("active-joined", joined);
-        joinBtn.innerHTML = joined
-          ? `<span class="material-symbols-outlined arena-btn-icon" aria-hidden="true">check_circle</span><span>I'm Going</span>`
-          : `<span class="material-symbols-outlined arena-btn-icon" aria-hidden="true">celebration</span><span>Count Me In</span>`;
+        joinBtn.classList.remove("active-joined", "active-requested");
+        const labelText = mode === "amount" && fee ? `Join for ${fee}` : "Join for free";
+        joinBtn.innerHTML = `<span class="material-symbols-outlined arena-btn-icon" aria-hidden="true">celebration</span><span>${_esc(labelText)}</span>`;
       }
     }
 
@@ -1671,18 +1763,17 @@ const Arenas = (() => {
         : "";
 
     const isCancelled = arena.status === "cancelled";
-    const isConfirmDelete = pendingDeleteId === arena._id;
     const isMenuOpen = openMenuArenaId === arena._id;
     const hostControlsHtml = arena.isHost
       ? `<div class="arena-more-wrap">
            <button type="button" class="arena-more-btn" data-arena-more="${_esc(arena._id)}" aria-label="Manage arena" aria-expanded="${isMenuOpen ? "true" : "false"}" title="Event options">•••</button>
            <div class="arena-more-menu ${isMenuOpen ? "" : "hidden"}" role="menu">
              <button type="button" class="arena-more-item" role="menuitem" data-arena-action="edit">Edit Event</button>
-             <button type="button" class="arena-more-item" role="menuitem" data-arena-action="share">Share Event Link</button>
+             <button type="button" class="arena-more-item" role="menuitem" data-arena-action="copy-link">Copy Event Link</button>
              <button type="button" class="arena-more-item" role="menuitem" data-arena-action="announce">Send Update</button>
              <button type="button" class="arena-more-item" role="menuitem" data-arena-action="roster">View Roster</button>
              <button type="button" class="arena-more-item" role="menuitem" data-arena-action="toggle-cancel">${isCancelled ? "Reopen Event" : "Cancel Event"}</button>
-             <button type="button" class="arena-more-item is-danger ${isConfirmDelete ? "is-confirming" : ""}" role="menuitem" data-arena-action="delete">${isConfirmDelete ? "Confirm Delete?" : "Delete Event"}</button>
+             <button type="button" class="arena-more-item is-danger" role="menuitem" data-arena-action="delete">Delete Event</button>
            </div>
          </div>`
       : "";
@@ -1781,7 +1872,6 @@ const Arenas = (() => {
           : "Active";
         const statusCls = statusBadge ? statusBadge.cls : "";
         const isCancelled = arena.status === "cancelled";
-        const isConfirmDelete = pendingDeleteId === arena._id;
         const likes = Number(arena.likesCount || 0);
         const joined = Number(arena.joinedCount || 0);
 
@@ -1820,7 +1910,7 @@ const Arenas = (() => {
                 <button type="button" class="arena-tbl-btn" data-host-table-action="share" data-arena-id="${_esc(arena._id)}">Share</button>
                 <button type="button" class="arena-tbl-btn" data-host-table-action="announce" data-arena-id="${_esc(arena._id)}">Update</button>
                 <button type="button" class="arena-tbl-btn" data-host-table-action="toggle-cancel" data-arena-id="${_esc(arena._id)}">${isCancelled ? "Reopen" : "Cancel"}</button>
-                <button type="button" class="arena-tbl-btn is-danger ${isConfirmDelete ? "is-confirming" : ""}" data-host-table-action="delete" data-arena-id="${_esc(arena._id)}">${isConfirmDelete ? "Confirm?" : "Delete"}</button>
+                <button type="button" class="arena-tbl-btn is-danger" data-host-table-action="delete" data-arena-id="${_esc(arena._id)}">Delete</button>
               </div>
             </td>
           </tr>
@@ -1919,30 +2009,60 @@ const Arenas = (() => {
       `;
     } else if (manageState.mode === "roster") {
       const roster = Array.isArray(manageState.roster) ? manageState.roster : [];
+      const pending = Array.isArray(manageState.pendingRequests) ? manageState.pendingRequests : [];
+
+      const pendingHtml = pending.length
+        ? `<div style="font-size:0.74rem;font-weight:800;letter-spacing:0.04em;text-transform:uppercase;color:#ea580c;margin-top:2px;">Join Requests (${pending.length})</div>
+           <div class="arena-roster-reqs">
+             ${pending
+               .map(
+                 (u) => `
+                 <div class="arena-roster-req-card">
+                   <div style="display:flex;align-items:center;gap:8px;min-width:0;" class="mmun-profile-link" data-profile-user="${_esc(u.username)}">
+                     <img src="${_esc(u.avatar || "/mediafiles/defaultProfile.png")}" alt="${_esc(u.username)}" style="width:32px;height:32px;border-radius:50%;object-fit:cover;flex-shrink:0;" onerror="this.onerror=null;this.src='/mediafiles/defaultProfile.png';">
+                     <div style="min-width:0;">
+                       <div style="font-size:0.8rem;font-weight:700;color:var(--arena-card-ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${_esc(u.username)}</div>
+                       ${u.course || u.institution ? `<div style="font-size:0.68rem;opacity:0.75;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${_esc([u.course, u.institution].filter(Boolean).join(" · "))}</div>` : ""}
+                     </div>
+                   </div>
+                   <div class="arena-roster-req-actions">
+                     <button type="button" class="arena-req-decision-btn is-approve" data-arena-req-decision="approve" data-arena-id="${_esc(manageState.arenaId)}" data-req-user="${_esc(u.username)}">Approve</button>
+                     <button type="button" class="arena-req-decision-btn is-decline" data-arena-req-decision="decline" data-arena-id="${_esc(manageState.arenaId)}" data-req-user="${_esc(u.username)}">Decline</button>
+                   </div>
+                 </div>`
+               )
+               .join("")}
+           </div>`
+        : "";
+
       const bodyHtml = manageState.loading
         ? `<div class="loads" style="min-height:60px;"><div class="loadB"></div></div>`
         : manageState.error
         ? `<div style="color:#ef4444;font-size:0.84rem;font-weight:600;">${_esc(manageState.error)}</div>`
-        : !roster.length
-        ? `<div style="font-size:0.84rem;opacity:0.8;">No one has joined yet. Share updates or invite classmates!</div>`
-        : `<div class="arena-roster-list">
-            ${roster
-              .map(
-                (u) => `
-                <div class="arena-roster-chip mmun-profile-link" data-profile-user="${_esc(u.username)}">
-                  <img src="${_esc(u.avatar || "/mediafiles/defaultProfile.png")}" alt="${_esc(u.username)}" onerror="this.onerror=null;this.src='/mediafiles/defaultProfile.png';">
-                  <div style="min-width:0;display:flex;flex-direction:column;">
-                    <span>${_esc(u.username)}</span>
-                    ${u.course || u.institution ? `<small style="font-size:0.67rem;opacity:0.75;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${_esc([u.course, u.institution].filter(Boolean).join(" · "))}</small>` : ""}
-                  </div>
+        : `
+          ${pendingHtml}
+          ${
+            !roster.length
+              ? `<div style="font-size:0.84rem;opacity:0.8;">No confirmed attendees yet.</div>`
+              : `<div class="arena-roster-list">
+                  ${roster
+                    .map(
+                      (u) => `
+                      <div class="arena-roster-chip mmun-profile-link" data-profile-user="${_esc(u.username)}">
+                        <img src="${_esc(u.avatar || "/mediafiles/defaultProfile.png")}" alt="${_esc(u.username)}" onerror="this.onerror=null;this.src='/mediafiles/defaultProfile.png';">
+                        <div style="min-width:0;display:flex;flex-direction:column;">
+                          <span>${_esc(u.username)}</span>
+                          ${u.course || u.institution ? `<small style="font-size:0.67rem;opacity:0.75;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${_esc([u.course, u.institution].filter(Boolean).join(" · "))}</small>` : ""}
+                        </div>
+                      </div>`
+                    )
+                    .join("")}
                 </div>`
-              )
-              .join("")}
-          </div>`;
+          }`;
 
       drawer.innerHTML = `
         <div class="arena-manage-head">
-          <h4>Joined Attendees (${roster.length}) — ${_esc(title)}</h4>
+          <h4>Joined Attendees (${roster.length})${pending.length ? ` · ${pending.length} Pending` : ""} — ${_esc(title)}</h4>
           <button type="button" class="nounce-inline-close" data-close-arena-manage aria-label="Close">✕</button>
         </div>
         ${bodyHtml}
@@ -2210,16 +2330,19 @@ const Arenas = (() => {
     const arena = arenasList.find((a) => a._id === arenaId);
     if (!arena || btn.disabled) return;
 
-    const currentlyJoined = Boolean(arena.hasJoined);
+    const currentlyActive = Boolean(arena.hasJoined || arena.hasRequested);
+    const wasRequested = Boolean(arena.hasRequested);
     btn.disabled = true;
 
     try {
-      const data = currentlyJoined
+      const data = currentlyActive
         ? await _del(`/arenas/${arenaId}/join`)
         : await _post(`/arenas/${arenaId}/join`);
 
       arena.hasJoined = Boolean(data.joined);
+      arena.hasRequested = Boolean(data.requested);
       arena.joinedCount = Number(data.joinedCount ?? arena.joinedCount ?? 0);
+      arena.requestsCount = Number(data.requestsCount ?? arena.requestsCount ?? 0);
       arena.attendees = arena.joinedCount;
 
       if (activeFilter === "attending" && !arena.hasJoined) {
@@ -2228,10 +2351,19 @@ const Arenas = (() => {
       } else {
         _applyCardActionStyles(cardEl, arena);
       }
-      _toast(arena.hasJoined ? "Joined arena!" : "Left arena.", "info");
+
+      if (arena.hasRequested) {
+        _toast("Join request sent to host!", "success");
+      } else if (arena.hasJoined) {
+        _toast("Joined arena!", "success");
+      } else if (wasRequested) {
+        _toast("Join request withdrawn.", "info");
+      } else {
+        _toast("Left arena.", "info");
+      }
     } catch (err) {
       console.error("Toggle Join Error:", err);
-      _toast("Could not update attendance.", "error");
+      _toast(err?.message || "Could not update attendance.", "error");
     } finally {
       btn.disabled = false;
     }
@@ -2334,6 +2466,14 @@ const Arenas = (() => {
     }
   }
 
+  function _syncJoinModeInput() {
+    const modeEl = document.getElementById("CJoinMode");
+    const feeWrap = document.getElementById("CJoinFeeWrap");
+    if (!modeEl || !feeWrap) return;
+    const isAmount = modeEl.value === "amount";
+    feeWrap.classList.toggle("hidden", !isAmount);
+  }
+
   function _resetCreateForm() {
     editingArenaId = null;
     const headerTitle = document.getElementById("createBlocks11");
@@ -2343,6 +2483,9 @@ const Arenas = (() => {
 
     const orgTypeEl = document.getElementById("COrganizerType");
     if (orgTypeEl) orgTypeEl.value = "user";
+    const joinModeEl = document.getElementById("CJoinMode");
+    if (joinModeEl) joinModeEl.value = "free";
+    _syncJoinModeInput();
 
     const ids = [
       "arenaTitle",
@@ -2354,6 +2497,7 @@ const Arenas = (() => {
       "CTarget",
       "CMinAttendance",
       "CJBefore",
+      "CJoinFee",
       "CEDetail",
       "specialGs",
     ];
@@ -2413,6 +2557,9 @@ const Arenas = (() => {
       setVal("CTarget", editArenaObj.targetAudience || "");
       setVal("CMinAttendance", editArenaObj.minAttendance || "");
       setVal("CJBefore", editArenaObj.joinBefore || "");
+      setVal("CJoinMode", editArenaObj.joinMode || "free");
+      setVal("CJoinFee", editArenaObj.joinFee || "");
+      _syncJoinModeInput();
       setVal("CEDetail", editArenaObj.desc || editArenaObj.description || "");
       setVal("specialGs", Array.isArray(editArenaObj.specialGuests) ? editArenaObj.specialGuests.join(", ") : "");
       _setSpecialGuests(Boolean(editArenaObj.hasSpecialGuests || (editArenaObj.specialGuests || []).length));
@@ -2477,6 +2624,13 @@ const Arenas = (() => {
     const targetVal = (document.getElementById("CTarget")?.value || "").trim();
     const minVal = (document.getElementById("CMinAttendance")?.value || "").trim();
     const joinBeforeVal = (document.getElementById("CJBefore")?.value || "").trim();
+    const joinModeVal = document.getElementById("CJoinMode")?.value || "free";
+    const joinFeeVal = joinModeVal === "amount" ? (document.getElementById("CJoinFee")?.value || "").trim() : "";
+    if (joinModeVal === "amount" && !joinFeeVal) {
+      _toast("Please enter the join amount (e.g. 100).", "error");
+      document.getElementById("CJoinFee")?.focus();
+      return;
+    }
     const guestsVal = hasSpecialGuests ? (document.getElementById("specialGs")?.value || "").trim() : "";
 
     isSubmitting = true;
@@ -2500,6 +2654,8 @@ const Arenas = (() => {
             targetAudience: targetVal,
             minAttendance: minVal,
             joinBefore: joinBeforeVal,
+            joinMode: joinModeVal,
+            joinFee: joinFeeVal,
             organizerType,
             organizerName,
           },
@@ -2524,6 +2680,8 @@ const Arenas = (() => {
       fd.append("targetAudience", targetVal);
       fd.append("minAttendance", minVal);
       fd.append("joinBefore", joinBeforeVal);
+      fd.append("joinMode", joinModeVal);
+      fd.append("joinFee", joinFeeVal);
       fd.append("organizerType", organizerType);
       fd.append("organizerName", organizerName);
       fd.append("hasSpecialGuests", String(hasSpecialGuests));
@@ -2583,13 +2741,14 @@ const Arenas = (() => {
   }
 
   async function _openRosterDrawer(arenaId) {
-    manageState = { arenaId, mode: "roster", loading: true, roster: [], error: "" };
+    manageState = { arenaId, mode: "roster", loading: true, roster: [], pendingRequests: [], error: "" };
     _renderManageDrawer();
     try {
       const data = await _apiJson(`/arenas/${encodeURIComponent(arenaId)}/attendees`);
       if (manageState && manageState.arenaId === arenaId && manageState.mode === "roster") {
         manageState.loading = false;
         manageState.roster = Array.isArray(data?.roster) ? data.roster : [];
+        manageState.pendingRequests = Array.isArray(data?.pendingRequests) ? data.pendingRequests : [];
         _renderManageDrawer();
       }
     } catch (err) {
@@ -2601,12 +2760,39 @@ const Arenas = (() => {
     }
   }
 
+  async function _copyArenaLink(arena) {
+    const dateSlug = arena?.date ? String(arena.date).slice(0, 10) : "upcoming";
+    const fullUrl = `${window.location.origin}/modern/arena/${arena._id}/${dateSlug}`;
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(fullUrl);
+      } else {
+        const ta = document.createElement("textarea");
+        ta.value = fullUrl;
+        ta.style.position = "fixed";
+        ta.style.opacity = "0";
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand("copy");
+        ta.remove();
+      }
+      _toast("Event link copied!", "success");
+    } catch {
+      _toast(`Link ready: /modern/arena/${arena._id}/${dateSlug}`, "info");
+    }
+  }
+
   async function _handleHostAction(action, arenaId, triggerEl = null) {
     const arena = arenasList.find((a) => a._id === arenaId);
     if (!arena) return;
 
     if (action === "share") {
       _shareArena(arenaId, triggerEl);
+      return;
+    }
+
+    if (action === "copy-link") {
+      _copyArenaLink(arena);
       return;
     }
 
@@ -2651,34 +2837,102 @@ const Arenas = (() => {
     }
 
     if (action === "delete") {
-      if (pendingDeleteId !== arenaId) {
-        pendingDeleteId = arenaId;
-        openMenuArenaId = arenaId;
-        _renderFeed(arenasList);
-        setTimeout(() => {
-          if (pendingDeleteId === arenaId) {
-            pendingDeleteId = null;
-            _renderFeed(arenasList);
-          }
-        }, 4000);
-        return;
-      }
+      _openDeleteConfirmPopover(arena, triggerEl);
+    }
+  }
 
+  function _closeDeleteConfirmPopover() {
+    const existing = document.getElementById("arenaDeleteConfirmPopover");
+    if (existing) existing.remove();
+  }
+
+  async function _executeArenaDelete(arenaId) {
+    await _apiJson(`/arenas/${encodeURIComponent(arenaId)}`, { method: "DELETE" });
+    _closeDeleteConfirmPopover();
+    openMenuArenaId = null;
+    if (manageState?.arenaId === arenaId) {
+      manageState = null;
+      _renderManageDrawer();
+    }
+    arenasList = arenasList.filter((a) => a._id !== arenaId);
+    _renderFeed(arenasList);
+    _toast("Arena deleted.", "info");
+  }
+
+  function _openDeleteConfirmPopover(arena, triggerEl) {
+    _closeDeleteConfirmPopover();
+    if (!arena || !arena._id) return;
+
+    const pop = document.createElement("div");
+    pop.id = "arenaDeleteConfirmPopover";
+    pop.className = "arena-delete-popover";
+    pop.setAttribute("role", "alertdialog");
+    pop.setAttribute("aria-label", "Confirm arena deletion");
+
+    pop.innerHTML = `
+      <p class="arena-delete-popover-title">Delete "${_esc(arena.title || "this arena")}"?</p>
+      <p class="arena-delete-popover-sub">This removes it permanently for attendees.</p>
+      <div class="arena-delete-popover-actions">
+        <button type="button" class="arena-del-pop-btn" data-pop-cancel>Cancel</button>
+        <button type="button" class="arena-del-pop-btn is-confirm" data-pop-confirm>Delete</button>
+      </div>
+    `;
+    document.body.appendChild(pop);
+
+    const rect = triggerEl && typeof triggerEl.getBoundingClientRect === "function"
+      ? triggerEl.getBoundingClientRect()
+      : { top: window.innerHeight / 2, bottom: window.innerHeight / 2, left: window.innerWidth / 2, right: window.innerWidth / 2 };
+
+    const popRect = pop.getBoundingClientRect();
+    const popW = popRect.width || 256;
+    const popH = popRect.height || 108;
+
+    let left = Math.min(Math.max(12, rect.right - popW), window.innerWidth - popW - 12);
+    let top = rect.bottom + 8;
+    if (top + popH > window.innerHeight - 12) {
+      top = Math.max(12, rect.top - popH - 8);
+    }
+    pop.style.left = `${left}px`;
+    pop.style.top = `${top}px`;
+
+    const cancelBtn = pop.querySelector("[data-pop-cancel]");
+    const confirmBtn = pop.querySelector("[data-pop-confirm]");
+    cancelBtn?.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      _closeDeleteConfirmPopover();
+    });
+    confirmBtn?.addEventListener("click", async (ev) => {
+      ev.stopPropagation();
+      confirmBtn.disabled = true;
+      confirmBtn.textContent = "Deleting…";
       try {
-        await _apiJson(`/arenas/${encodeURIComponent(arenaId)}`, { method: "DELETE" });
-        pendingDeleteId = null;
-        openMenuArenaId = null;
-        if (manageState?.arenaId === arenaId) {
-          manageState = null;
-          _renderManageDrawer();
-        }
-        arenasList = arenasList.filter((a) => a._id !== arenaId);
-        _renderFeed(arenasList);
-        _toast("Arena deleted.", "info");
+        await _executeArenaDelete(arena._id);
       } catch (err) {
         _toast(err.message || "Could not delete arena.", "error");
+        confirmBtn.disabled = false;
+        confirmBtn.textContent = "Delete";
       }
-    }
+    });
+
+    requestAnimationFrame(() => {
+      const onOutside = (ev) => {
+        if (!pop.isConnected) {
+          document.removeEventListener("pointerdown", onOutside, true);
+          return;
+        }
+        if (pop.contains(ev.target)) return;
+        _closeDeleteConfirmPopover();
+        document.removeEventListener("pointerdown", onOutside, true);
+      };
+      const onEsc = (ev) => {
+        if (ev.key === "Escape") {
+          _closeDeleteConfirmPopover();
+          document.removeEventListener("keydown", onEsc, true);
+        }
+      };
+      document.addEventListener("pointerdown", onOutside, true);
+      document.addEventListener("keydown", onEsc, true);
+    });
   }
 
   /* ── Compatibility modal helpers (called by Notics notifications) ── */
@@ -2857,12 +3111,11 @@ const Arenas = (() => {
         }
         const hostBtn = e.target.closest("[data-arena-action]");
         if (hostBtn) {
+          e.stopPropagation();
           const action = hostBtn.dataset.arenaAction;
           const card = hostBtn.closest(".dataBlock");
-          if (action !== "delete") {
-            openMenuArenaId = null;
-            _syncMoreMenus();
-          }
+          openMenuArenaId = null;
+          _syncMoreMenus();
           if (card?.dataset.arenaId) _handleHostAction(action, card.dataset.arenaId, hostBtn);
           return;
         }
@@ -2916,10 +3169,45 @@ const Arenas = (() => {
 
     const manageDrawer = document.getElementById("arenaManageDrawer");
     if (manageDrawer && !manageDrawer.dataset.wired) {
-      manageDrawer.addEventListener("click", (e) => {
+      manageDrawer.addEventListener("click", async (e) => {
         if (e.target.closest("[data-close-arena-manage]")) {
           manageState = null;
           _renderManageDrawer();
+          return;
+        }
+        const decBtn = e.target.closest("[data-arena-req-decision]");
+        if (decBtn) {
+          const decision = decBtn.dataset.arenaReqDecision;
+          const aid = decBtn.dataset.arenaId;
+          const targetUser = decBtn.dataset.reqUser;
+          if (!aid || !targetUser || !decision || decBtn.disabled) return;
+          decBtn.disabled = true;
+          try {
+            const res = await _apiJson(
+              `/arenas/${encodeURIComponent(aid)}/requests/${encodeURIComponent(targetUser)}`,
+              { method: "POST", body: { decision } }
+            );
+            const targetArena = arenasList.find((a) => a._id === aid);
+            if (targetArena && res?.joinedCount !== undefined) {
+              targetArena.joinedCount = Number(res.joinedCount);
+              targetArena.attendees = targetArena.joinedCount;
+              targetArena.requestsCount = Number(res.requestsCount ?? targetArena.requestsCount ?? 0);
+              const cardEl = document.querySelector(`.dataBlock[data-arena-id="${aid}"]`);
+              if (cardEl) _applyCardActionStyles(cardEl, targetArena);
+            }
+            if (manageState && manageState.arenaId === aid && manageState.mode === "roster") {
+              await _openRosterDrawer(aid);
+            }
+            _toast(
+              decision === "approve"
+                ? `Approved @${targetUser} — notification sent!`
+                : `Declined @${targetUser}'s request.`,
+              decision === "approve" ? "success" : "info"
+            );
+          } catch (err) {
+            _toast(err.message || "Could not process request.", "error");
+            decBtn.disabled = false;
+          }
         }
       });
       manageDrawer.addEventListener("submit", async (e) => {
@@ -3026,18 +3314,79 @@ const Arenas = (() => {
       hostingBtn.dataset.wired = "true";
     }
 
+    const searchShell = document.getElementById("arenaSearchShell");
+    const searchToggleBtn = document.getElementById("arenaSearchToggleBtn");
+    const clearArenaBtn = document.getElementById("clearArenaSearchBtn");
     const searchInput = document.getElementById("searchArena");
+
+    const syncSearchShellState = (open) => {
+      if (!searchShell) return;
+      searchShell.classList.toggle("is-open", open);
+      if (searchToggleBtn) {
+        searchToggleBtn.setAttribute("aria-expanded", open ? "true" : "false");
+      }
+      if (clearArenaBtn && searchInput) {
+        clearArenaBtn.classList.toggle("hidden", !searchInput.value.trim());
+      }
+    };
+
+    if (searchToggleBtn && searchInput && !searchToggleBtn.dataset.wired) {
+      searchToggleBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const isOpen = searchShell?.classList.contains("is-open");
+        if (!isOpen) {
+          syncSearchShellState(true);
+          searchShell?.scrollIntoView({ behavior: "smooth", inline: "nearest", block: "nearest" });
+          requestAnimationFrame(() => {
+            searchInput.focus();
+            setTimeout(() => searchInput.focus(), 140);
+          });
+        } else if (!searchInput.value.trim()) {
+          syncSearchShellState(false);
+        } else {
+          searchInput.focus();
+        }
+      });
+      searchToggleBtn.dataset.wired = "true";
+    }
+
+    if (clearArenaBtn && searchInput && !clearArenaBtn.dataset.wired) {
+      clearArenaBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        clearTimeout(searchTimer);
+        searchInput.value = "";
+        searchQuery = "";
+        syncSearchShellState(false);
+        loadArenas();
+      });
+      clearArenaBtn.dataset.wired = "true";
+    }
+
     if (searchInput && !searchInput.dataset.wired) {
       searchInput.addEventListener("input", () => {
+        if (clearArenaBtn) {
+          clearArenaBtn.classList.toggle("hidden", !searchInput.value.trim());
+        }
         clearTimeout(searchTimer);
         searchTimer = setTimeout(() => {
           searchQuery = searchInput.value.trim();
           loadArenas();
         }, 300);
       });
+      searchInput.addEventListener("blur", () => {
+        setTimeout(() => {
+          if (!searchInput.value.trim() && document.activeElement !== searchInput) {
+            const menu = document.getElementById("mmunUniversalSuggestMenu");
+            if (!menu || menu.style.display !== "block") {
+              syncSearchShellState(false);
+            }
+          }
+        }, 160);
+      });
       if (window.MMUNSearchSuggest) {
         window.MMUNSearchSuggest.attach({
           input: searchInput,
+          anchor: searchShell || searchInput,
           getSuggestions: () => {
             const suggestions = [];
             arenasList.forEach((a) => {
@@ -3050,6 +3399,7 @@ const Arenas = (() => {
           onSelect: (item) => {
             clearTimeout(searchTimer);
             searchQuery = item.value.trim();
+            syncSearchShellState(true);
             loadArenas();
           },
         });
@@ -3109,6 +3459,13 @@ const Arenas = (() => {
       postBtn.addEventListener("click", submitCreateArena);
       postBtn.dataset.wired = "true";
     }
+
+    const joinModeSelect = document.getElementById("CJoinMode");
+    if (joinModeSelect && !joinModeSelect.dataset.wired) {
+      joinModeSelect.addEventListener("change", _syncJoinModeInput);
+      joinModeSelect.dataset.wired = "true";
+    }
+    _syncJoinModeInput();
 
     _setSpecialGuests(false);
     _renderImagePreviews();
@@ -4013,7 +4370,7 @@ const Nounces = (() => {
     let basePool = nonTimetables;
 
     if (state.activeSection === "saved") {
-      basePool = nonTimetables.filter((i) => state.savedIds.has(i.id));
+      basePool = state.items.filter((i) => state.savedIds.has(i.id));
     } else if (state.activeSection === "kept") {
       basePool = nonTimetables.filter((i) => state.keptIds.has(i.id));
     }
@@ -4063,7 +4420,7 @@ const Nounces = (() => {
       }
       const emptyCopy =
         state.activeSection === "saved"
-          ? "You have not saved any announcements yet."
+          ? "You have not saved any announcements or timetables yet."
           : state.activeSection === "kept"
           ? "You have not kept any announcements yet."
           : "No announcements matched your filter.";
@@ -4166,10 +4523,14 @@ const Nounces = (() => {
             <footer class="nounce-card-footer">
               <div class="nounce-footer-left">
                 ${detailsBtnHtml}
-                <button type="button" class="nounce-action-btn ${isCommentsOpen ? "is-comments-open" : ""}" data-toggle-nounce-comments="${_esc(item.id)}" aria-expanded="${isCommentsOpen ? "true" : "false"}">
-                  <span>Comments</span>
-                  <span class="nounce-comment-count">${commentCount}</span>
-                </button>
+                ${
+                  item.type === "timetable"
+                    ? `<button type="button" class="nounce-action-btn" data-open-saved-tt="${_esc(item.id)}">Open Timetable</button>`
+                    : `<button type="button" class="nounce-action-btn ${isCommentsOpen ? "is-comments-open" : ""}" data-toggle-nounce-comments="${_esc(item.id)}" aria-expanded="${isCommentsOpen ? "true" : "false"}">
+                         <span>Comments</span>
+                         <span class="nounce-comment-count">${commentCount}</span>
+                       </button>`
+                }
               </div>
               <div class="nounce-footer-actions">
                 <button type="button" class="nounce-action-btn ${isSaved ? "is-saved" : ""}" data-toggle-save="${_esc(item.id)}">
@@ -4474,6 +4835,7 @@ const Nounces = (() => {
       const zAuthor = String(zoomedItem.authorUsername || "").trim();
       const zAttr = zAuthor ? ` data-profile-user="${_esc(zAuthor)}"` : "";
       const zCls = zAuthor ? " mmun-profile-link" : "";
+      const zSaved = state.savedIds.has(zoomedItem.id);
       zoomEl.classList.remove("hidden");
       zoomEl.innerHTML = `
         <div class="nounce-zoom-bar">
@@ -4481,7 +4843,12 @@ const Nounces = (() => {
             <strong style="font-size:0.95rem;color:var(--n-ink);">${_esc(zoomedItem.title)}</strong>
             <div style="font-size:0.76rem;color:var(--n-muted);"><span class="${zCls.trim()}"${zAttr}>${_esc(zoomedItem.authorUsername)}</span> · ${_esc(zoomedItem.createdLabel)}</div>
           </div>
-          <button type="button" class="nounce-inline-close" data-close-tt-zoom aria-label="Close expanded timetable">✕</button>
+          <div class="nounce-tt-actions">
+            <button type="button" class="nounce-action-btn ${zSaved ? "is-saved" : ""}" data-toggle-save="${_esc(zoomedItem.id)}">
+              ${zSaved ? "Saved ✓" : "Save"}
+            </button>
+            <button type="button" class="nounce-inline-close" data-close-tt-zoom aria-label="Close expanded timetable">✕</button>
+          </div>
         </div>
         <img class="nounce-zoom-img" src="${_esc(zoomedItem.image)}" alt="${_esc(zoomedItem.title)}">
       `;
@@ -4518,6 +4885,7 @@ const Nounces = (() => {
           const tAuthor = String(t.authorUsername || "").trim();
           const tAttr = tAuthor ? ` data-profile-user="${_esc(tAuthor)}"` : "";
           const tCls = tAuthor ? " mmun-profile-link" : "";
+          const tSaved = state.savedIds.has(t.id);
           return `
         <article class="nounce-timetable-card" data-tt-id="${_esc(t.id)}">
           <div class="nounce-timetable-media" data-zoom-tt="${_esc(t.id)}" title="Expand timetable">
@@ -4528,9 +4896,14 @@ const Nounces = (() => {
               <h4 class="nounce-timetable-title">${_esc(t.title)}</h4>
               <div class="nounce-meta-line"><span class="${tCls.trim()}"${tAttr}>${_esc(t.authorUsername)}</span> · ${_esc(t.createdLabel)}</div>
             </div>
-            <button type="button" class="nounce-ghost-btn" data-zoom-tt="${_esc(t.id)}">
-              Expand
-            </button>
+            <div class="nounce-tt-actions">
+              <button type="button" class="nounce-action-btn ${tSaved ? "is-saved" : ""}" data-toggle-save="${_esc(t.id)}">
+                ${tSaved ? "Saved ✓" : "Save"}
+              </button>
+              <button type="button" class="nounce-ghost-btn" data-zoom-tt="${_esc(t.id)}">
+                Expand
+              </button>
+            </div>
           </div>
         </article>`;
         }
@@ -4545,6 +4918,7 @@ const Nounces = (() => {
     else state.savedIds.add(id);
     _saveFlags();
     _renderFeed();
+    if (state.activeSection === "timetables") _renderTimetables();
 
     if (_isObjectId(id)) {
       try {
@@ -4556,6 +4930,7 @@ const Nounces = (() => {
         else state.savedIds.delete(id);
         _saveFlags();
         _renderFeed();
+        if (state.activeSection === "timetables") _renderTimetables();
         showToast(err.message || "Could not update Saved state", "error");
         return;
       }
@@ -4852,6 +5227,15 @@ const Nounces = (() => {
         const ttId = zoomBtn.dataset.zoomTt;
         state.zoomedTimetableId = state.zoomedTimetableId === ttId ? null : ttId;
         _renderTimetables();
+        return;
+      }
+
+      const openSavedTtBtn = e.target.closest("[data-open-saved-tt]");
+      if (openSavedTtBtn) {
+        const ttId = openSavedTtBtn.dataset.openSavedTt;
+        state.activeSection = "timetables";
+        state.zoomedTimetableId = ttId || null;
+        _syncToolbarAndViews();
         return;
       }
 
