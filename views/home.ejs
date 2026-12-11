@@ -244,6 +244,17 @@
               </button>
               <button
                 type="button"
+                onclick="return window.mmunNavGo ? window.mmunNavGo(this, '/files', '#0F766E') : (setAndroidHeaderColor('#0F766E'), window.location.href='/files')"
+                id="FILES-BTN"
+                class="HEADER-BTNS"
+                data-nav-page="files"
+                title="Files &amp; Notes"
+                aria-label="Files and Notes"
+              >
+                <span class="material-symbols-outlined"><img class="imgSvg" src="/Assets/folder_notes_24dp_75FB4C.svg" alt="Files"></span>
+              </button>
+              <button
+                type="button"
                 onclick="return window.mmunToggleHelp ? window.mmunToggleHelp(this) : false"
                 id="HELP-BTN"
                 class="HEADER-BTNS mmun-help-nav-btn"

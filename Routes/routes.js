@@ -16,7 +16,6 @@ import {
   interestGiver,
   unreadFinder,
 } from "../middlewares/giver.js";
-import { sendPushNotification, getUserPushTokens } from "../Controllers/pushNotificationService.js";
 import {AuthWalk} from "../Controllers/AuthWalkThrough.js";
 import { getHomeFeed } from "../Controllers/feedController.js";
 import {
@@ -39,7 +38,7 @@ import {
   uninspireArena,
   updateArena,
 } from "../Controllers/arenasController.js";
-import { notifyInterestSent } from "../Controllers/noticspagecontroller.js";
+import { notifyInterestSent, notifyProfileLiked } from "../Controllers/noticspagecontroller.js";
 import {
   sendVerificationCodeHandler,
   verifyCodeHandler,
@@ -107,7 +106,7 @@ Router.get("/signup", (req, res) => {
 Router.get("/userProfile", authenticate, giveUserProfile);
 
 /* ── Centralized Catchy /modern/... Share & Deep-Link Routes (must precede /modern/:username) ── */
-["arena", "post", "job", "mabs", "group", "tmt"].forEach((shareType) => {
+["arena", "post", "job", "mabs", "group", "tmt", "file"].forEach((shareType) => {
   const handleModernDeepLink = (req, res, next) => {
     const cleanId = /^[a-fA-F0-9]{24}$/.test(String(req.params.id || ""))
       ? String(req.params.id)
@@ -221,23 +220,9 @@ Router.post("/sendInterest", writeLimiter, authenticate, async (req, res) => {
     to: req.body.foreignUser,
     status: "pending",
   });
-  if(savedInterest){
-      notifyInterestSent(req.user.username, req.body.foreignUser, req.user.profileLink);
-      const targetUserToken = await userModel.findOne({ username: req.body.foreignUser }, { fcmToken: 1, webFcmTokens: 1 }).lean();
-      const recipientTokens = getUserPushTokens(targetUserToken);
-      if(recipientTokens.length){
-          sendPushNotification(
-              "msg",
-              recipientTokens, 
-              "MMUN, new interest", 
-              `${req.user.username} is interested in you!`, 
-              `https://${APP_URL}/interests`,
-              false,
-              req.user.profileLink ? [req.user.profileLink] : []
-          );
-      };
-          
-    }
+  if (savedInterest) {
+    notifyInterestSent(req.user.username, req.body.foreignUser, req.user.profileLink);
+  }
 });
 Router.post("/getStatus", authenticate, async (req, res) => {
   const status = await interests.findOne({
@@ -284,18 +269,7 @@ Router.post("/likeUserProfile", writeLimiter, authenticate, async (req, res) => 
         },
         { new: true },
       );
-      const likeTokens = getUserPushTokens(record);
-      if (likeTokens.length) {
-        sendPushNotification(
-          "msg",
-          likeTokens,
-          `MMUN `,
-          `${mainUser} liked your profile.`,
-          `https://${APP_URL}/modern/${mainUser}`,
-          false,
-          req.user.profileLink ? [req.user.profileLink] : []
-        );
-      }
+      notifyProfileLiked(mainUser, viewedUser, req.user.profileLink);
       res.json({
         status: "success"
       });

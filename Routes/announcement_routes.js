@@ -33,6 +33,7 @@ import {
   markViewedNotics,
   setNoticReadState,
   testPushNotification,
+  triggerScheduledNotifications,
   updateNoticSettings,
 } from "../Controllers/noticspagecontroller.js";
 
@@ -261,6 +262,12 @@ announcementRouter.post(
   writeLimiter,
   authenticate,
   testPushNotification,
+);
+announcementRouter.post(
+  "/api/notics/dispatch-scheduled",
+  writeLimiter,
+  authenticate,
+  triggerScheduledNotifications,
 );
 
 export { announcementRouter };

@@ -6,10 +6,12 @@ import {
   JobListing,
   MabsListing,
   Posts,
+  StudyFile,
   TmtPost,
   postComments,
   userModel,
 } from "../models/models.js";
+import { buildViewerContext, canUserAccessFile } from "./files/fileHelpers.js";
 
 const VALID_SHARE_TYPES = new Set([
   "arena",
@@ -18,6 +20,7 @@ const VALID_SHARE_TYPES = new Set([
   "mabs",
   "group",
   "tmt",
+  "file",
   "user",
 ]);
 
@@ -89,6 +92,7 @@ export async function buildShareMetadata({
   titleHint = "",
   dateHint = "",
   origin = "",
+  viewerUsername = "",
 }) {
   const cleanType = String(type || "").trim().toLowerCase();
   if (!VALID_SHARE_TYPES.has(cleanType)) {
@@ -204,6 +208,35 @@ export async function buildShareMetadata({
     path = `/modern/tmt/${cleanId}/${slug}`;
     shareTitle = `${dest} · MMUN Take Me To`;
     shareText = `Join this MMUN trip to ${dest}!`;
+  } else if (cleanType === "file") {
+    const studyFile = await StudyFile.findById(cleanId, {
+      title: 1,
+      slug: 1,
+      unitCode: 1,
+      fileTypeLabel: 1,
+      owner: 1,
+      visibility: 1,
+      courseNormalized: 1,
+      yearNormalized: 1,
+    }).lean();
+    if (!studyFile) {
+      return { ok: false, status: 404, error: "File not found." };
+    }
+    if (viewerUsername) {
+      const userDoc = await userModel
+        .findOne({ username: viewerUsername }, { username: 1, Role: 1, course: 1, year: 1 })
+        .lean();
+      const viewer = buildViewerContext(userDoc, viewerUsername);
+      if (!canUserAccessFile(studyFile, viewer)) {
+        return { ok: false, status: 403, error: "You cannot share a restricted file from another class." };
+      }
+    }
+    const title = sanitizePlain(studyFile.title || titleHint || "Campus Notes", 100);
+    const unit = sanitizePlain(studyFile.unitCode || "", 24);
+    const slug = studyFile.slug || slugifyShareSegment(`${unit} ${title}`, 56) || "study-notes";
+    path = `/modern/file/${cleanId}/${slug}`;
+    shareTitle = `${title}${unit ? ` (${unit})` : ""} · MMUN Files`;
+    shareText = `Download ${title}${studyFile.fileTypeLabel ? ` (${studyFile.fileTypeLabel})` : ""} on MMUN Files.`;
   }
 
   return {
@@ -232,6 +265,7 @@ export async function getShareLinkHandler(req, res) {
       titleHint,
       dateHint,
       origin,
+      viewerUsername: String(req.user?.username || "").trim(),
     });
 
     if (!payload.ok) {
@@ -270,6 +304,7 @@ export async function openModernSharedItem(req, res, typeOverride = "") {
       if (itemType === "mabs") return res.redirect("/jobs?tab=mabs");
       if (itemType === "group") return res.redirect("/chats?tab=communities");
       if (itemType === "tmt") return res.redirect("/tmt");
+      if (itemType === "file") return res.redirect("/files");
       return res.redirect("/home");
     }
 
@@ -287,6 +322,14 @@ export async function openModernSharedItem(req, res, typeOverride = "") {
     }
     if (itemType === "tmt") {
       return res.redirect(`/tmt/${encodeURIComponent(cleanId)}`);
+    }
+    if (itemType === "file") {
+      const slugParam = slugifyShareSegment(String(req.params.slug || ""), 80);
+      return res.redirect(
+        slugParam
+          ? `/files/${encodeURIComponent(cleanId)}/${encodeURIComponent(slugParam)}`
+          : `/files/${encodeURIComponent(cleanId)}`,
+      );
     }
     if (itemType === "group") {
       const username = String(req.user?.username || "").trim();

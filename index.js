@@ -33,6 +33,7 @@ import { jobsRouter } from "./Routes/jobs_routes.js";
 import { tmtRouter } from "./Routes/tmt_routes.js";
 import { applyRouter } from "./Routes/mmun-apply-routes.js";
 import { chatsRouter } from "./Routes/chatsrouter.js";
+import { filesRouter } from "./Routes/files_routes.js";
 import { authenticate } from "./middlewares/validations.js";
 import upload, { imagekit } from "./multer.js";
 import { Console } from "console";
@@ -77,6 +78,7 @@ app.use("/", jobsRouter);
 app.use("/", tmtRouter);
 app.use("/", applyRouter);
 app.use("/", chatsRouter);
+app.use("/", filesRouter);
 app.set("x-powered-by", false);
 app.set("env", process.env.NODE_ENV);
 app.get("/firebase-messaging-sw.js", (req, res) => {

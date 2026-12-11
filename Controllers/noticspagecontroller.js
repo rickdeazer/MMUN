@@ -6,6 +6,8 @@ import {
   Notic,
   NoticPreference,
   NoticsSubscription,
+  Posts,
+  StudyFile,
   TmtPost,
   followers,
   interests,
@@ -16,6 +18,8 @@ import {
   sendBatchPushNotification,
   sendPushNotification,
 } from "./pushNotificationService.js";
+import { streamMarketingNotification } from "./notifications_pushers/notificationsDistributor.js";
+import { normalizeCourse, normalizeYear } from "./files/fileHelpers.js";
 
 /* ══════════════════════════════════════════════════════════════
    CENTRALIZED NOTICS PAGE CONTROLLER (Controllers/noticspagecontroller.js)
@@ -2116,6 +2120,447 @@ export async function notifyInterestSent(fromUsername, toUsername, fromAvatar = 
     });
   } catch (err) {
     console.warn("[noticspagecontroller] notifyInterestSent warning:", err.message);
+  }
+}
+
+export async function notifyProfileLiked(fromUsername, toUsername, fromAvatar = "") {
+  if (!fromUsername || !toUsername || fromUsername === toUsername) return;
+  try {
+    await createNoticAnnouncement({
+      recipients: [toUsername],
+      group: "social",
+      channel: "notics",
+      catchyTag: "PROFILE:",
+      kindLabel: "Profile Like",
+      kindMod: "",
+      actor: fromUsername,
+      actorAvatar: fromAvatar || "/mediafiles/defaultProfile.png",
+      headline: "liked your profile.",
+      body: `@${fromUsername} liked your profile on MMUN.`,
+      targetType: "profile",
+      targetId: fromUsername,
+      targetUrl: `/modern/${encodeURIComponent(fromUsername)}`,
+      pushTitle: "MMUN",
+      pushBody: `${fromUsername} liked your profile.`,
+      isHeadsUp: false,
+      dedupeKey: `profile-like:${fromUsername}:${toUsername}`,
+    });
+  } catch (err) {
+    console.warn("[noticspagecontroller] notifyProfileLiked warning:", err.message);
+  }
+}
+
+function buildStudyFileTargetUrl(fileDoc) {
+  const id = String(fileDoc?._id || fileDoc?.id || "").trim();
+  const slug = String(fileDoc?.slug || "").trim();
+  if (!id) return "/files";
+  return slug ? `/files/${encodeURIComponent(id)}/${encodeURIComponent(slug)}` : `/files/${encodeURIComponent(id)}`;
+}
+
+function shortStudyPreview(text, maxLen = 110) {
+  const clean = String(text || "").replace(/\s+/g, " ").trim();
+  if (!clean) return "";
+  return clean.length <= maxLen ? clean : `${clean.slice(0, maxLen - 1).trimEnd()}…`;
+}
+
+export async function notifyStudyFileUploaded(fileDoc) {
+  if (!fileDoc || !isDbReady()) return { created: 0, pushed: 0 };
+  try {
+    const owner = String(fileDoc.owner || "").trim();
+    if (!owner) return { created: 0, pushed: 0 };
+
+    const title = shortStudyPreview(fileDoc.title || fileDoc.originalFileName || "New study notes", 65);
+    const unitCode = String(fileDoc.unitCode || "").trim();
+    const extLabel = String(fileDoc.fileTypeLabel || fileDoc.extension || "DOC").toUpperCase();
+    const sourceType = String(fileDoc.sourceType || "student").trim();
+    const visibility = String(fileDoc.visibility || "course_year").trim();
+    const courseNorm = String(fileDoc.courseNormalized || normalizeCourse(fileDoc.course || "")).trim();
+    const yearNorm = String(fileDoc.yearNormalized || normalizeYear(fileDoc.year || "")).trim();
+    const institution = String(fileDoc.institution || "").trim();
+    const targetUrl = buildStudyFileTargetUrl(fileDoc);
+    const actorAvatar = fileDoc.ownerAvatar || "/mediafiles/defaultProfile.png";
+
+    const rolePrefix =
+      sourceType === "lecturer"
+        ? "Lecturer Notes"
+        : sourceType === "official"
+          ? "Official Document"
+          : sourceType === "class_rep"
+            ? "Class Rep Notes"
+            : "New Notes";
+    const headerSuffix = unitCode ? ` · ${unitCode}` : "";
+    const metaParts = [fileDoc.course, visibility === "course_year" ? fileDoc.year : "", extLabel].filter(Boolean);
+    const body = shortStudyPreview(
+      fileDoc.description || (metaParts.length ? `${metaParts.join(" · ")} — tap to view or download.` : "Tap to view or download."),
+      120,
+    );
+    const basePayload = {
+      group: "campus",
+      channel: "notics",
+      catchyTag: "NOTES:",
+      kindLabel: rolePrefix,
+      kindMod: sourceType === "lecturer" ? "is-urgent" : "",
+      actor: owner,
+      actorAvatar,
+      headline: `shared "${title}"${headerSuffix}`,
+      body,
+      targetType: "study_file",
+      targetId: String(fileDoc._id || ""),
+      targetUrl,
+      pushTitle: `${rolePrefix}${headerSuffix}`,
+      pushBody: `@${owner} shared "${title}" (${extLabel})`,
+      isHeadsUp: sourceType === "lecturer" || sourceType === "official",
+      dedupeKey: `study-file-upload:${String(fileDoc._id || "")}`,
+    };
+
+    if (visibility === "public") {
+      return await broadcastNoticAnnouncement({
+        ...basePayload,
+        excludeUsernames: [owner],
+        institution,
+        limit: 500,
+      });
+    }
+
+    if (!courseNorm) return { created: 0, pushed: 0 };
+
+    const candidateQuery = {
+      username: { $ne: owner },
+      course: { $type: "string", $ne: "" },
+    };
+    const candidates = await userModel
+      .find(candidateQuery, { _id: 0, username: 1, course: 1, year: 1 })
+      .sort({ lastSeen: -1, updatedAt: -1 })
+      .limit(1500)
+      .lean();
+
+    const recipients = [];
+    for (const u of candidates) {
+      if (!u.username) continue;
+      if (normalizeCourse(u.course) !== courseNorm) continue;
+      if (visibility === "course_year" && yearNorm && normalizeYear(u.year) !== yearNorm) continue;
+      recipients.push(u.username);
+    }
+
+    if (!recipients.length) return { created: 0, pushed: 0 };
+
+    let totalCreated = 0;
+    let totalPushed = 0;
+    const BATCH_SIZE = 250;
+    for (let i = 0; i < recipients.length; i += BATCH_SIZE) {
+      const stats = await dispatchNotic({
+        ...basePayload,
+        recipients: recipients.slice(i, i + BATCH_SIZE),
+      });
+      totalCreated += stats.created;
+      totalPushed += stats.pushed;
+    }
+
+    return { created: totalCreated, pushed: totalPushed };
+  } catch (err) {
+    console.warn("[noticspagecontroller] notifyStudyFileUploaded warning:", err.message);
+    return { created: 0, pushed: 0 };
+  }
+}
+
+export async function notifyStudyFileComment({
+  fileDoc,
+  commentAuthor,
+  commentAuthorAvatar = "",
+  commentText = "",
+  isReply = false,
+  replyToAuthor = "",
+}) {
+  if (!fileDoc || !commentAuthor) return;
+  try {
+    const fileId = String(fileDoc._id || fileDoc.id || "").trim();
+    const owner = String(fileDoc.owner || "").trim();
+    const replyTarget = String(replyToAuthor || "").trim();
+    const title = shortStudyPreview(fileDoc.title || "your notes", 52);
+    const snippet = shortStudyPreview(commentText, 110);
+    const targetUrl = buildStudyFileTargetUrl(fileDoc);
+    const avatar = commentAuthorAvatar || "/mediafiles/defaultProfile.png";
+
+    if (isReply && replyTarget && replyTarget !== commentAuthor) {
+      await createNoticAnnouncement({
+        recipients: [replyTarget],
+        group: "social",
+        channel: "notics",
+        catchyTag: "REPLY:",
+        kindLabel: "Notes Reply",
+        actor: commentAuthor,
+        actorAvatar: avatar,
+        headline: `replied to your comment on "${title}"`,
+        body: snippet || "Tap to view the thread.",
+        targetType: "study_file",
+        targetId: fileId,
+        targetUrl,
+        pushTitle: `@${commentAuthor} replied to you`,
+        pushBody: snippet || `Replied on "${title}"`,
+        isHeadsUp: false,
+      });
+    }
+
+    if (owner && owner !== commentAuthor && (!isReply || owner !== replyTarget)) {
+      await createNoticAnnouncement({
+        recipients: [owner],
+        group: "social",
+        channel: "notics",
+        catchyTag: "COMMENT:",
+        kindLabel: "Notes Comment",
+        actor: commentAuthor,
+        actorAvatar: avatar,
+        headline: `commented on "${title}"`,
+        body: snippet || "Tap to open the discussion.",
+        targetType: "study_file",
+        targetId: fileId,
+        targetUrl,
+        pushTitle: `New comment on "${title}"`,
+        pushBody: `@${commentAuthor}: ${snippet}`,
+        isHeadsUp: false,
+      });
+    }
+  } catch (err) {
+    console.warn("[noticspagecontroller] notifyStudyFileComment warning:", err.message);
+  }
+}
+
+export async function notifyStudyFileThanked({ fileDoc, actorUsername, actorAvatar = "" }) {
+  if (!fileDoc || !actorUsername) return;
+  const owner = String(fileDoc.owner || "").trim();
+  if (!owner || owner === actorUsername) return;
+  try {
+    const fileId = String(fileDoc._id || fileDoc.id || "").trim();
+    const title = shortStudyPreview(fileDoc.title || "your notes", 55);
+    await createNoticAnnouncement({
+      recipients: [owner],
+      group: "social",
+      channel: "notics",
+      catchyTag: "THANKS:",
+      kindLabel: "Notes Thanks",
+      actor: actorUsername,
+      actorAvatar: actorAvatar || "/mediafiles/defaultProfile.png",
+      headline: `thanked you for "${title}"`,
+      body: `@${actorUsername} found your shared notes helpful.`,
+      targetType: "study_file",
+      targetId: fileId,
+      targetUrl: buildStudyFileTargetUrl(fileDoc),
+      pushTitle: "Your notes helped someone",
+      pushBody: `@${actorUsername} thanked you for "${title}"`,
+      isHeadsUp: false,
+      dedupeKey: `study-file-thank:${fileId}:${actorUsername}`,
+    });
+  } catch (err) {
+    console.warn("[noticspagecontroller] notifyStudyFileThanked warning:", err.message);
+  }
+}
+
+const SCHEDULED_MARKETING_COOLDOWN_MS = 6 * 60 * 60 * 1000;
+const SCHEDULED_SKIP_ACTIVE_MINUTES = 20;
+let scheduledMarketingRunning = false;
+
+function formatShortCampusDate(val) {
+  if (!val) return "";
+  const d = new Date(val);
+  if (Number.isNaN(d.getTime())) return "";
+  return d.toLocaleDateString("en-US", {
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+  });
+}
+
+async function pickSmartMarketingTarget() {
+  const now = new Date();
+  const in48h = new Date(now.getTime() + 48 * 60 * 60 * 1000);
+  const last24h = new Date(now.getTime() - 24 * 60 * 60 * 1000);
+
+  // 1. Upcoming Arenas in the next 48 hours not yet promoted
+  const upcomingArenas = await Arena.find(
+    { marketingNotifiedAt: null, date: { $gte: now, $lte: in48h } },
+    { _id: 1, title: 1, desc: 1, venue: 1, date: 1, images: 1, image: 1, host: 1, hostPic: 1, attendees: 1, inspiredBy: 1 },
+  )
+    .sort({ date: 1 })
+    .limit(5)
+    .lean();
+
+  if (upcomingArenas.length) {
+    upcomingArenas.sort(
+      (a, b) =>
+        (b.attendees?.length || 0) + (b.inspiredBy?.length || 0) -
+        ((a.attendees?.length || 0) + (a.inspiredBy?.length || 0)),
+    );
+    const arena = upcomingArenas[0];
+    const imgs = Array.isArray(arena.images) && arena.images.length
+      ? arena.images.filter(Boolean)
+      : arena.image
+        ? [arena.image]
+        : arena.hostPic
+          ? [arena.hostPic]
+          : [];
+    const when = formatShortCampusDate(arena.date);
+    const meta = [arena.venue, when].filter(Boolean).join(" • ");
+    const desc = shortStudyPreview(arena.desc, 95);
+    return {
+      Model: Arena,
+      docId: arena._id,
+      title: `Coming Up: ${shortStudyPreview(arena.title, 55)}`,
+      message: [meta, desc].filter(Boolean).join(" — ") || "Don't miss this upcoming Arena on MMUN!",
+      redirectUrl: buildTargetUrl("/notics/arenas"),
+      isHeadsUp: true,
+      images: imgs,
+      excludeUsernames: [arena.host, ...(arena.attendees || [])].filter(Boolean),
+    };
+  }
+
+  // 2. Un-promoted Arena created in last 24h
+  const recentArenas = await Arena.find(
+    { marketingNotifiedAt: null, createdAt: { $gte: last24h } },
+    { _id: 1, title: 1, desc: 1, venue: 1, date: 1, images: 1, image: 1, host: 1, hostPic: 1, attendees: 1, inspiredBy: 1 },
+  )
+    .sort({ createdAt: -1 })
+    .limit(5)
+    .lean();
+
+  if (recentArenas.length) {
+    recentArenas.sort(
+      (a, b) =>
+        (b.attendees?.length || 0) + (b.inspiredBy?.length || 0) -
+        ((a.attendees?.length || 0) + (a.inspiredBy?.length || 0)),
+    );
+    const arena = recentArenas[0];
+    const imgs = Array.isArray(arena.images) && arena.images.length
+      ? arena.images.filter(Boolean)
+      : arena.image
+        ? [arena.image]
+        : arena.hostPic
+          ? [arena.hostPic]
+          : [];
+    const desc = shortStudyPreview(arena.desc, 100);
+    return {
+      Model: Arena,
+      docId: arena._id,
+      title: `Trending Arena: ${shortStudyPreview(arena.title, 50)}`,
+      message: [arena.venue, desc].filter(Boolean).join(" — ") || `Check out ${arena.host || "this"} Arena on MMUN!`,
+      redirectUrl: buildTargetUrl("/notics/arenas"),
+      isHeadsUp: true,
+      images: imgs,
+      excludeUsernames: [arena.host, ...(arena.attendees || [])].filter(Boolean),
+    };
+  }
+
+  // 3. Un-promoted Post from last 24h
+  const recentPosts = await Posts.find(
+    { marketingNotifiedAt: null, date: { $gte: last24h } },
+    { _id: 1, fromName: 1, fromPic: 1, description: 1, mediaLinks: 1, mediaTypes: 1, likes: 1 },
+  )
+    .sort({ likes: -1, date: -1 })
+    .limit(10)
+    .lean();
+
+  if (recentPosts.length) {
+    const chosen = recentPosts.find((p) => String(p.description || "").trim().length > 10) || recentPosts[0];
+    const mediaLinks = Array.isArray(chosen.mediaLinks) ? chosen.mediaLinks : [];
+    const mediaTypes = Array.isArray(chosen.mediaTypes) ? chosen.mediaTypes : [];
+    const imgs = mediaLinks.filter((url, idx) => url && mediaTypes[idx] !== "video");
+    if (!imgs.length && chosen.fromPic) imgs.push(chosen.fromPic);
+    const author = String(chosen.fromName || "MMUN").trim();
+    const desc = shortStudyPreview(chosen.description, 120);
+    return {
+      Model: Posts,
+      docId: chosen._id,
+      title: imgs.length > 1 ? `${author} posted ${imgs.length} photos` : `Catch up with ${author}`,
+      message: desc || "New moments on MMUN — tap to see what everyone is talking about!",
+      redirectUrl: buildTargetUrl("/home"),
+      isHeadsUp: false,
+      images: imgs,
+      excludeUsernames: author ? [author] : [],
+    };
+  }
+
+  // 4. Un-promoted public campus-wide study file from last 24h
+  const recentPublicFile = await StudyFile.findOne(
+    { visibility: "public", marketingNotifiedAt: null, createdAt: { $gte: last24h } },
+    { _id: 1, slug: 1, title: 1, unitCode: 1, description: 1, owner: 1, ownerAvatar: 1, fileTypeLabel: 1, sourceType: 1 },
+  )
+    .sort({ likesCount: -1, downloadsCount: -1, createdAt: -1 })
+    .lean();
+
+  if (recentPublicFile) {
+    const unitTag = recentPublicFile.unitCode ? ` (${recentPublicFile.unitCode})` : "";
+    const title = shortStudyPreview(recentPublicFile.title || "New campus notes", 54);
+    const desc = shortStudyPreview(recentPublicFile.description, 100);
+    return {
+      Model: StudyFile,
+      docId: recentPublicFile._id,
+      title: `Study Notes${unitTag}: ${title}`,
+      message: desc || `Shared by @${recentPublicFile.owner} — open Files & Notes to read or download.`,
+      redirectUrl: buildTargetUrl(buildStudyFileTargetUrl(recentPublicFile)),
+      isHeadsUp: recentPublicFile.sourceType === "lecturer" || recentPublicFile.sourceType === "official",
+      images: recentPublicFile.ownerAvatar ? [recentPublicFile.ownerAvatar] : [],
+      excludeUsernames: recentPublicFile.owner ? [recentPublicFile.owner] : [],
+    };
+  }
+
+  return null;
+}
+
+/**
+ * Centralized scheduled highlight dispatcher invoked by the cron job or admin route.
+ */
+export async function dispatchScheduledMarketingNotification({ ignoreQuietHours = false } = {}) {
+  if (scheduledMarketingRunning || !isDbReady()) {
+    return { skipped: true, totalSent: 0, totalEligible: 0, staleCount: 0 };
+  }
+
+  if (!ignoreQuietHours && isInsideQuietHours()) {
+    return { skipped: true, reason: "quiet-hours", totalSent: 0, totalEligible: 0, staleCount: 0 };
+  }
+
+  scheduledMarketingRunning = true;
+  try {
+    const target = await pickSmartMarketingTarget();
+    if (!target) {
+      return { skipped: true, reason: "no-target", totalSent: 0, totalEligible: 0, staleCount: 0 };
+    }
+
+    const stats = await streamMarketingNotification({
+      title: target.title,
+      message: target.message,
+      redirectUrl: target.redirectUrl,
+      isHeadsUp: target.isHeadsUp,
+      images: target.images,
+      excludeUsernames: target.excludeUsernames,
+      cooldownMs: SCHEDULED_MARKETING_COOLDOWN_MS,
+      skipActiveMinutes: SCHEDULED_SKIP_ACTIVE_MINUTES,
+    });
+
+    await target.Model.updateOne(
+      { _id: target.docId },
+      { $set: { marketingNotifiedAt: new Date() } },
+    );
+
+    return { skipped: false, ...stats };
+  } catch (err) {
+    console.error("[noticspagecontroller] dispatchScheduledMarketingNotification error:", err.message);
+    return { skipped: false, error: err.message, totalSent: 0, totalEligible: 0, staleCount: 0 };
+  } finally {
+    scheduledMarketingRunning = false;
+  }
+}
+
+export async function triggerScheduledNotifications(req, res) {
+  try {
+    const role = String(req.user?.Role || "").trim();
+    if (role !== "Admin" && role !== "Founder") {
+      return res.status(403).json({ success: false, error: "Only admins can trigger scheduled notifications." });
+    }
+    const ignoreQuietHours = req.body?.ignoreQuietHours === true;
+    const stats = await dispatchScheduledMarketingNotification({ ignoreQuietHours });
+    return res.json({ success: true, ...stats });
+  } catch (err) {
+    console.error("[noticspagecontroller] triggerScheduledNotifications error:", err);
+    return res.status(500).json({ success: false, error: "Could not dispatch scheduled notifications." });
   }
 }
 

@@ -1,0 +1,366 @@
+<!DOCTYPE html>
+<html lang="en" class="colorful-light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#1D4ED8" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="MMUN" />
+  <title><%= pageTitle || "Files & Notes · MMUN" %></title>
+
+  <link rel="manifest" href="/manifest.json" />
+  <link rel="apple-touch-icon" sizes="180x180" href="/icons/mmun-180.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=JetBrains+Mono:wght@400;500;600;700&family=Lora:ital,wght@0,400..700;1,400..700&family=Offside&family=Oleo+Script:wght@400;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Trade+Winds&family=Work+Sans:ital,wght@0,400..700;1,400..700&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined" />
+  <link rel="stylesheet" href="/files.css" />
+</head>
+<body>
+  <div
+    id="notesHubPage"
+    data-current-user="<%= user.username %>"
+    data-user-course="<%= user.course %>"
+    data-user-year="<%= user.year %>"
+    data-user-year-display="<%= user.yearDisplay %>"
+    data-user-role="<%= user.Role %>"
+    data-auto-identity="<%= autoIdentityLabel %>"
+    data-has-course="<%= hasCourse ? '1' : '0' %>"
+    data-has-year="<%= hasYear ? '1' : '0' %>"
+    data-focus-file="<%= focusFileId %>"
+    data-initial-tab="<%= initialTab %>"
+  >
+    <!--Header Starts Here (copied directly from Chats)-->
+    <section id="HEADER">
+      <!--Header Top Div Begins Here-->
+      <div id="HEADER-TOP-DIV">
+        <div id="APP-DETAILS" onclick="window.location.href='/home'" style="cursor:pointer;">
+          <div id="HEADER-LOGO" aria-label="Go Home"></div>
+          <div id="HEADER-APPNAME"><h2>MMUN</h2></div>
+        </div>
+
+        <div id="HEADER-BTNS">
+          <button type="button" onclick="return window.mmunNavGo ? window.mmunNavGo(this, '/home', '#1B5A1B') : (setAndroidHeaderColor('#1B5A1B'), window.location.href='/home')" id="CHATSH-BTN" class="HEADER-BTNS" data-nav-page="home" title="Home" aria-label="Home"><span class="material-symbols-outlined">home</span></button>
+          <button type="button" onclick="return window.mmunNavGo ? window.mmunNavGo(this, '/chats', '#651E5E') : (setAndroidHeaderColor('#651E5E'), window.location.href='/chats')" class="HEADER-BTNS" data-nav-page="chats" title="Chats" aria-label="Chats"><span class="material-symbols-outlined" id="chat_bubble">chat_bubble</span></button>
+          <button type="button" onclick="return window.mmunNavGo ? window.mmunNavGo(this, '/interests', '#7D1404') : (setAndroidHeaderColor('#7D1404'), window.location.href='/interests')" id="INTERESTSH-BTN" class="HEADER-BTNS" data-nav-page="interests" title="Interests" aria-label="Interests"><span class="material-symbols-outlined">heart_check</span></button>
+          <button type="button" onclick="return window.mmunNavGo ? window.mmunNavGo(this, '/notics', '#5B2A90') : (setAndroidHeaderColor('#5B2A90'), window.location.href='/notics')" class="HEADER-BTNS" data-nav-page="notics" title="Notics &amp; Arenas" aria-label="Notics"><span class="material-symbols-outlined">notifications</span></button>
+          <button type="button" onclick="return window.mmunNavGo ? window.mmunNavGo(this, '/jobs', '#6B3A9B') : (setAndroidHeaderColor('#6B3A9B'), window.location.href='/jobs')" class="HEADER-BTNS" data-nav-page="jobs" title="Jobs &amp; MABS" aria-label="Jobs"><span class="material-symbols-outlined">business_center</span></button>
+          <button type="button" onclick="return window.mmunNavGo ? window.mmunNavGo(this, '/tmt', '#FF5722') : (setAndroidHeaderColor('#FF5722'), window.location.href='/tmt')" class="HEADER-BTNS" data-nav-page="tmt" title="Take Me To" aria-label="Take Me To"><span class="material-symbols-outlined">emoji_people</span></button>
+          <button type="button" onclick="return window.mmunNavGo ? window.mmunNavGo(this, '/files', '#1D4ED8') : (setAndroidHeaderColor('#1D4ED8'), window.location.href='/files')" class="HEADER-BTNS is-current-nav" data-nav-page="files" aria-current="page" title="Files &amp; Notes" aria-label="Files and Notes"><span class="material-symbols-outlined">folder_open</span></button>
+          <button type="button" onclick="return window.mmunToggleHelp ? window.mmunToggleHelp(this) : false" class="HEADER-BTNS mmun-help-nav-btn" data-mmun-help-btn="1" title="Help &amp; Quick Navigator" aria-label="Help and Page Guide" aria-expanded="false"><span class="mmun-help-letter">HELP</span></button>
+        </div>
+
+        <div id="USER-DETAILS" onclick="window.location.href='/userProfile'" style="cursor:pointer;">
+          <a href="/userProfile" onclick="event.stopPropagation();" aria-label="<%= user.username %> profile">
+            <div
+              id="HEADER-PROFILEPIC"
+              <% if (user.profileLink) { %>
+                style="background-image: url('<%= user.profileLink %>'); background-size: cover; background-position: center;"
+              <% } else { %>
+                style="background-image: url('/mediafiles/defaultProfile.png'); background-size: cover; background-position: center;"
+              <% } %>
+            ></div>
+          </a>
+        </div>
+      </div>
+    </section>
+
+    <main id="notesMainShell">
+      <!-- COMPACT EDITORIAL INTRO -->
+      <section class="notes-intro">
+        <div class="notes-intro-top">
+          <h1 class="notes-heading">Files &amp; Notes</h1>
+          <button type="button" id="openUploadDrawerBtn" class="notes-primary-btn notes-share-trigger" aria-expanded="false">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 16V4" /><path d="m7 9 5-5 5 5" /><path d="M4 20h16" />
+            </svg>
+            <span>Share notes</span>
+          </button>
+        </div>
+        <p class="notes-subheading">
+          <% if (user.course || user.yearDisplay) { %>
+            Showing notes for <strong><%= [user.course, user.yearDisplay].filter(Boolean).join(" · ") %></strong> and campus-wide uploads
+          <% } else { %>
+            Share lecture slides, handouts, and revision notes with your class
+          <% } %>
+        </p>
+      </section>
+
+      <!-- SEARCH & VIEW TABS (TRANSPARENT, SEAMLESS ON CANVAS) -->
+      <section id="notes-toolbar" class="notes-toolbar" aria-label="Search and filter notes">
+        <div class="notes-search-row">
+          <div class="notes-search-field" id="notesSearchBox">
+            <svg class="notes-search-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" />
+            </svg>
+            <input
+              type="search"
+              id="notesSearchInput"
+              placeholder="Search title, unit code, topic, file type, or uploader..."
+              autocomplete="off"
+              role="combobox"
+              aria-autocomplete="list"
+              aria-expanded="false"
+              aria-controls="notesSuggestionsMenu"
+            />
+            <button type="button" id="clearSearchBtn" class="notes-icon-btn hidden" aria-label="Clear search">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+                <path d="M18 6 6 18M6 6l12 12" />
+              </svg>
+            </button>
+            <div id="notesSuggestionsMenu" class="notes-suggestions hidden" role="listbox" aria-label="Note suggestions"></div>
+          </div>
+
+          <button type="button" id="toggleFiltersBtn" class="notes-filter-toggle" aria-expanded="false" aria-controls="notesFilterDrawer" title="Filter and sort">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+              <path d="M3 6h18M7 12h10M10 18h4" />
+            </svg>
+            <span>Filter</span>
+          </button>
+        </div>
+
+        <!-- DEFAULT VISIBLE QUICK TIME FILTER STRIP -->
+        <div id="notesTimeStrip" class="notes-time-strip" role="group" aria-label="Filter by upload time">
+          <button type="button" class="notes-time-btn" data-time-filter="today" aria-pressed="false">Today</button>
+          <button type="button" class="notes-time-btn" data-time-filter="yesterday" aria-pressed="false">Yesterday</button>
+          <button type="button" class="notes-time-btn" data-time-filter="week" aria-pressed="false">This week</button>
+          <select id="filterTimeSelect" class="notes-time-select" aria-label="Filter by time range">
+            <option value="all">Time</option>
+            <option value="today">Today</option>
+            <option value="yesterday">Yesterday</option>
+            <option value="week">This week</option>
+            <option value="month">Past 30 days</option>
+            <option value="half_year">Past 6 months</option>
+            <option value="older">Older</option>
+          </select>
+        </div>
+
+        <div id="notesFilterDrawer" class="notes-filter-drawer hidden" aria-label="More filter options">
+          <label class="notes-filter-col">
+            <span class="notes-filter-label">Format</span>
+            <select id="filterFormatSelect" aria-label="Filter by format">
+              <option value="all">All</option>
+              <option value="pdf">PDF</option>
+              <option value="doc">Word</option>
+              <option value="ppt">Slides</option>
+              <option value="sheet">Sheets</option>
+              <option value="text">Text</option>
+              <option value="other">Other</option>
+            </select>
+          </label>
+          <label class="notes-filter-col">
+            <span class="notes-filter-label">Source</span>
+            <select id="filterSourceSelect" aria-label="Filter by source">
+              <option value="all">All</option>
+              <option value="lecturer">Lecturers</option>
+              <option value="official">Official</option>
+              <option value="class_rep">Class Reps</option>
+              <option value="student">Students</option>
+            </select>
+          </label>
+          <label class="notes-filter-col">
+            <span class="notes-filter-label">Course</span>
+            <select id="filterCourseSelect" aria-label="Filter by course">
+              <option value="all">All</option>
+              <% (Array.isArray(availableCourses) ? availableCourses : []).forEach(function(courseName) { %>
+                <option value="<%= courseName %>"><%= courseName %></option>
+              <% }); %>
+            </select>
+          </label>
+          <label class="notes-filter-col">
+            <span class="notes-filter-label">Sort</span>
+            <select id="sortFilesSelect" aria-label="Sort notes">
+              <option value="newest">Newest</option>
+              <option value="downloads">Popular</option>
+              <option value="name">A–Z</option>
+              <option value="size">Largest</option>
+              <option value="oldest">Oldest</option>
+            </select>
+          </label>
+        </div>
+
+        <nav class="notes-tabs" id="notesTabsBar" role="tablist" aria-label="Note sections">
+          <button type="button" class="notes-tab is-active" role="tab" aria-selected="true" data-tab="all">
+            All <span class="notes-tab-count" data-count-for="all"></span>
+          </button>
+          <button type="button" class="notes-tab" role="tab" aria-selected="false" data-tab="my_class">
+            My Class <span class="notes-tab-count" data-count-for="my_class"></span>
+          </button>
+          <button type="button" class="notes-tab" role="tab" aria-selected="false" data-tab="lecturers">
+            Lecturers <span class="notes-tab-count" data-count-for="lecturers"></span>
+          </button>
+          <button type="button" class="notes-tab" role="tab" aria-selected="false" data-tab="saved">
+            Saved <span class="notes-tab-count" data-count-for="saved"></span>
+          </button>
+          <button type="button" class="notes-tab" role="tab" aria-selected="false" data-tab="mine">
+            My Uploads <span class="notes-tab-count" data-count-for="mine"></span>
+          </button>
+        </nav>
+      </section>
+
+      <!-- INLINE UPLOAD / EDIT DRAWER (COURSE, YEAR & ROLE AUTO-FILLED FROM PROFILE) -->
+      <section id="noteComposerDrawer" class="notes-composer hidden" aria-label="Share or edit notes">
+        <div class="notes-composer-head">
+          <div>
+            <h2 id="composerHeading">Share notes</h2>
+            <p id="composerSubheading">
+              <% if (autoIdentityLabel) { %>
+                Using your profile: <strong><%= autoIdentityLabel %></strong>
+              <% } else { %>
+                Add your course &amp; year in your <a href="/userProfile" class="notes-inline-link">profile</a> before sharing class notes.
+              <% } %>
+            </p>
+          </div>
+          <button type="button" id="closeUploadDrawerBtn" class="notes-icon-btn" aria-label="Close share form">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+              <path d="M18 6 6 18M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
+
+        <form id="noteComposerForm" novalidate>
+          <input type="hidden" id="editingFileId" value="" />
+
+          <div id="fileDropGroup" class="notes-drop-wrap">
+            <label for="noteFileInput" id="noteDropZone" class="notes-dropzone">
+              <input type="file" id="noteFileInput" name="file" accept="<%= allowedAccept %>" />
+              <span class="notes-drop-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                  <path d="M14 2v6h6" />
+                  <path d="M12 18v-6" />
+                  <path d="m9 15 3-3 3 3" />
+                </svg>
+              </span>
+              <span class="notes-drop-title" id="selectedFileName">Choose a document or drop it here</span>
+              <span class="notes-drop-meta" id="selectedFileMeta">Up to <%= maxSizeLabel %> · Study docs only (no APKs or executables)</span>
+            </label>
+          </div>
+
+          <div class="notes-form-grid">
+            <label class="notes-field notes-field-wide">
+              <span>Title</span>
+              <input type="text" id="noteTitleInput" name="title" maxlength="140" placeholder="e.g. Data Structures — Week 4 Trees &amp; Heaps" required />
+            </label>
+
+            <label class="notes-field">
+              <span>Unit code (optional)</span>
+              <input type="text" id="noteUnitInput" name="unitCode" maxlength="32" placeholder="e.g. COM 212" />
+            </label>
+
+            <label class="notes-field">
+              <span>Who can view</span>
+              <select id="noteVisibilitySelect" name="visibility">
+                <option value="course_year">My class (<%= [user.course, user.yearDisplay].filter(Boolean).join(" · ") || "same course & year" %>)</option>
+                <option value="course">Entire course (<%= user.course || "all years" %>)</option>
+                <option value="public">Campus-wide</option>
+              </select>
+            </label>
+
+            <label class="notes-field notes-field-wide">
+              <span>Summary or topics covered</span>
+              <textarea id="noteDescInput" name="description" rows="2" maxlength="1200" placeholder="Key chapters, exam tips, or what changed in this version..."></textarea>
+            </label>
+
+            <label class="notes-field notes-field-wide">
+              <span>Keywords (optional, separated by commas)</span>
+              <input type="text" id="noteTagsInput" name="tags" maxlength="180" placeholder="e.g. binary trees, cat 1, past paper" />
+            </label>
+          </div>
+
+          <p id="composerFeedback" class="notes-feedback hidden" role="status"></p>
+
+          <div class="notes-composer-actions">
+            <button type="button" id="cancelComposerBtn" class="notes-ghost-btn">Cancel</button>
+            <button type="submit" id="submitNoteBtn" class="notes-primary-btn">Share notes</button>
+          </div>
+        </form>
+      </section>
+
+      <!-- SHARED / DEEP-LINK NOTICE BANNER -->
+      <div id="sharedFileNotice" class="notes-shared-banner hidden" role="status"></div>
+
+      <!-- NOTES THIN-ROW LIST / MY UPLOADS MANAGEMENT TABLE -->
+      <section id="notesFeedList" class="notes-list" aria-live="polite"></section>
+
+      <div id="loadMoreWrap" class="notes-load-more hidden">
+        <button type="button" id="loadMoreBtn" class="notes-ghost-btn">Load more notes</button>
+      </div>
+    </main>
+
+    <!-- INLINE DOCUMENT PREVIEW MODAL (PDF / TXT / CSV / MD) -->
+    <div id="filePreviewModal" class="notes-preview-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="previewModalTitle">
+      <div class="notes-preview-sheet">
+        <div class="notes-preview-bar">
+          <div class="notes-preview-meta">
+            <strong id="previewModalTitle">Document preview</strong>
+            <span id="previewModalSub"></span>
+          </div>
+          <div class="notes-preview-actions">
+            <a id="previewDownloadLink" class="notes-primary-btn notes-btn-sm" href="#" download>Download</a>
+            <button type="button" id="closePreviewBtn" class="notes-icon-btn" aria-label="Close preview">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+                <path d="M18 6 6 18M6 6l12 12" />
+              </svg>
+            </button>
+          </div>
+        </div>
+        <iframe id="filePreviewFrame" title="Document preview" class="notes-preview-frame"></iframe>
+      </div>
+    </div>
+
+    <!-- FIRST-TIME DOWNLOAD SAFETY ALERT DIALOG -->
+    <div id="firstDownloadAlertModal" class="notes-alert-backdrop hidden" role="alertdialog" aria-modal="true" aria-labelledby="firstDownloadTitle" aria-describedby="firstDownloadBody">
+      <div class="notes-alert-card">
+        <div class="notes-alert-head">
+          <span class="notes-alert-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+              <path d="M12 8v4" />
+              <path d="M12 16h.01" />
+            </svg>
+          </span>
+          <h3 id="firstDownloadTitle">Heads up before downloading</h3>
+        </div>
+        <p id="firstDownloadBody">
+          This file will be saved to your device. Only open documents from lecturers or classmates you trust. This quick notice is only shown once.
+        </p>
+        <div id="firstDownloadMeta" class="notes-alert-meta"></div>
+        <div class="notes-alert-actions">
+          <button type="button" id="cancelFirstDownloadBtn" class="notes-alert-cancel notes-btn-sm">Cancel</button>
+          <button type="button" id="proceedFirstDownloadBtn" class="notes-danger-btn notes-btn-sm">Continue download</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ANCHORED DELETE CONFIRM POPOVER (NON-OBSCURING) -->
+    <div id="deleteConfirmPopover" class="notes-confirm-popover hidden" role="dialog" aria-label="Confirm delete">
+      <p id="deleteConfirmMessage">Delete this file permanently?</p>
+      <div class="notes-confirm-actions">
+        <button type="button" id="cancelDeleteBtn" class="notes-ghost-btn notes-btn-xs">Cancel</button>
+        <button type="button" id="confirmDeleteBtn" class="notes-danger-btn notes-btn-xs">Delete</button>
+      </div>
+    </div>
+
+    <!-- TOAST -->
+    <div id="notesToast" class="notes-toast hidden" role="status" aria-live="polite"></div>
+
+    <!-- THEME SWITCHER -->
+    <button type="button" id="themeToggleBtn" aria-label="Switch theme" title="Switch theme">
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
+      </svg>
+    </button>
+  </div>
+
+  <script src="/dist/uploadWithProgress.js"></script>
+  <script src="/dist/shareHelper.js"></script>
+  <script src="/dist/androidHeader.js"></script>
+  <script src="/dist/files.js"></script>
+</body>
+</html>

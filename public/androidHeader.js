@@ -629,9 +629,53 @@ function setAndroidHeaderColor(hexColor, timing = 800) {
             icon: "/Assets/emoji_people_24dp_75FB4C_FILL0_wght400_GRAD0_opsz24.svg",
             desc: "Walk companions, offers, and campus sit-togethers.",
         },
+        {
+            navPage: "files",
+            title: "Files & Notes",
+            url: "/files",
+            color: "#0F766E",
+            icon: "/Assets/folder_notes_24dp_75FB4C.svg",
+            desc: "Share and download class notes, PDFs, slides, and handouts.",
+        },
     ];
 
     const MMUN_HELP_INDEX = [
+        {
+            title: "Files & Notes Hub",
+            url: "/files",
+            navPage: "files",
+            color: "#0F766E",
+            icon: "/Assets/folder_notes_24dp_75FB4C.svg",
+            desc: "Browse, search, share, and download PDFs, Word docs, slides, and past papers.",
+            keywords: "files notes pdf doc docx ppt pptx slides handouts past papers download upload study course year revision",
+        },
+        {
+            title: "My Class Notes",
+            url: "/files?tab=my_class",
+            navPage: "files",
+            color: "#0F766E",
+            icon: "/Assets/folder_notes_24dp_75FB4C.svg",
+            desc: "Notes shared privately for classmates in your exact course and year.",
+            keywords: "my class notes course year classmates private restricted computer science unit",
+        },
+        {
+            title: "Lecturer & Official Notes",
+            url: "/files?tab=lecturers",
+            navPage: "files",
+            color: "#0F766E",
+            icon: "/Assets/folder_notes_24dp_75FB4C.svg",
+            desc: "Course materials uploaded directly by verified lecturers and departments.",
+            keywords: "lecturer official department handout lecture slides syllabus notes",
+        },
+        {
+            title: "Saved Notes",
+            url: "/files?tab=saved",
+            navPage: "files",
+            color: "#0F766E",
+            icon: "/Assets/folder_notes_24dp_75FB4C.svg",
+            desc: "Quickly reopen study files and notes you bookmarked for revision.",
+            keywords: "saved notes bookmarks revision files library",
+        },
         {
             title: "Arenas (Events & Meetups)",
             url: "/notics/arenas",
@@ -822,6 +866,7 @@ function setAndroidHeaderColor(hexColor, timing = 800) {
         if (path.startsWith("/notics") || path.startsWith("/arenas") || path.startsWith("/nounces")) return "notics";
         if (path.startsWith("/jobs") || path.startsWith("/mabs")) return "jobs";
         if (path.startsWith("/tmt")) return "tmt";
+        if (path.startsWith("/files") || path.startsWith("/modern/file")) return "files";
         return "";
     }
 
@@ -914,7 +959,7 @@ function setAndroidHeaderColor(hexColor, timing = 800) {
         const matches = searchHelpIndex(q);
         wrap.classList.remove("hidden");
         if (!matches.length) {
-            list.innerHTML = `<div class="mmun-help-empty">No matching feature found. Try "Arenas", "SIT", "TYT", "Groups", or "MABS".</div>`;
+            list.innerHTML = `<div class="mmun-help-empty">No matching feature found. Try "Files", "Notes", "Arenas", "SIT", "Groups", or "MABS".</div>`;
             return;
         }
         list.innerHTML = matches.map((m) => renderHelpItemHtml(m, MMUN_HELP_INDEX.indexOf(m), false)).join("");
@@ -964,7 +1009,7 @@ function setAndroidHeaderColor(hexColor, timing = 800) {
             </div>
             <div class="mmun-help-body">
                 <div class="mmun-help-search-row">
-                    <input type="search" id="mmunHelpSearchInput" class="mmun-help-input" placeholder="Search features (e.g. SIT, Arenas, TYT, Groups)..." autocomplete="off" />
+                    <input type="search" id="mmunHelpSearchInput" class="mmun-help-input" placeholder="Search features (e.g. Files, SIT, Arenas, Groups)..." autocomplete="off" />
                     <button type="button" id="mmunHelpSearchBtn" class="mmun-help-btn">Search</button>
                 </div>
 

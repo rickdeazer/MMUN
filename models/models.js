@@ -1117,6 +1117,90 @@ userStatusSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0, name: "user_st
 userStatusSchema.index({ username: 1, createdAt: -1 }, { name: "user_status_author_created" });
 const UserStatus = mongoose.model("UserStatus", userStatusSchema);
 
+const studyFileSchema = new mongoose.Schema(
+  {
+    title: { type: String, required: true, trim: true, maxlength: 140 },
+    slug: { type: String, required: true, trim: true, maxlength: 120, index: true },
+    description: { type: String, default: "", trim: true, maxlength: 1200 },
+    unitCode: { type: String, default: "", trim: true, maxlength: 32, index: true },
+    semester: { type: String, default: "", trim: true, maxlength: 40 },
+    tags: { type: [String], default: [] },
+    originalFileName: { type: String, required: true, trim: true, maxlength: 220 },
+    safeFileName: { type: String, required: true, trim: true, maxlength: 220 },
+    extension: { type: String, required: true, trim: true, lowercase: true, maxlength: 12, index: true },
+    fileCategory: {
+      type: String,
+      enum: ["pdf", "doc", "ppt", "sheet", "text", "other"],
+      default: "other",
+      index: true,
+    },
+    fileTypeLabel: { type: String, required: true, trim: true, maxlength: 16 },
+    mimeType: { type: String, required: true, trim: true, maxlength: 140 },
+    sizeBytes: { type: Number, required: true, min: 1 },
+    fileUrl: { type: String, required: true, trim: true, maxlength: 1000 },
+    imagekitFileId: { type: String, default: "", trim: true, maxlength: 160 },
+    owner: { type: String, required: true, trim: true, index: true },
+    ownerAvatar: { type: String, default: "/mediafiles/defaultProfile.png", trim: true },
+    ownerRole: { type: String, default: "Student", trim: true, maxlength: 40 },
+    sourceType: {
+      type: String,
+      enum: ["lecturer", "official", "class_rep", "student"],
+      default: "student",
+      index: true,
+    },
+    visibility: {
+      type: String,
+      enum: ["course_year", "course", "public"],
+      default: "course_year",
+      index: true,
+    },
+    course: { type: String, default: "", trim: true, maxlength: 120 },
+    courseNormalized: { type: String, default: "", trim: true, lowercase: true, maxlength: 120, index: true },
+    year: { type: String, default: "", trim: true, maxlength: 32 },
+    yearNormalized: { type: String, default: "", trim: true, lowercase: true, maxlength: 32, index: true },
+    institution: { type: String, default: "", trim: true, maxlength: 140 },
+    downloadsCount: { type: Number, default: 0, min: 0 },
+    savedBy: { type: [String], default: [], index: true },
+    likesCount: { type: Number, default: 0, min: 0 },
+    likedBy: { type: [String], default: [] },
+    commentsCount: { type: Number, default: 0, min: 0 },
+    marketingNotifiedAt: { type: Date, default: null, index: true },
+  },
+  { timestamps: true, strict: true, strictQuery: true },
+);
+studyFileSchema.index(
+  { visibility: 1, courseNormalized: 1, yearNormalized: 1, createdAt: -1 },
+  { name: "study_file_scope_created" },
+);
+studyFileSchema.index({ owner: 1, createdAt: -1 }, { name: "study_file_owner_created" });
+studyFileSchema.index({ sourceType: 1, createdAt: -1 }, { name: "study_file_source_created" });
+studyFileSchema.index({ downloadsCount: -1, createdAt: -1 }, { name: "study_file_popular" });
+const StudyFile = mongoose.model("StudyFile", studyFileSchema);
+
+const studyFileCommentSchema = new mongoose.Schema(
+  {
+    fileId: { type: mongoose.Schema.Types.ObjectId, ref: "StudyFile", required: true, index: true },
+    parentId: { type: mongoose.Schema.Types.ObjectId, ref: "StudyFileComment", default: null, index: true },
+    replyToAuthor: { type: String, default: "", trim: true, maxlength: 80 },
+    author: { type: String, required: true, trim: true, index: true },
+    authorAvatar: { type: String, default: "/mediafiles/defaultProfile.png", trim: true },
+    sourceType: {
+      type: String,
+      enum: ["lecturer", "official", "class_rep", "student"],
+      default: "student",
+    },
+    text: { type: String, required: true, trim: true, maxlength: 600 },
+    likedBy: { type: [String], default: [] },
+    likesCount: { type: Number, default: 0, min: 0 },
+    isPinned: { type: Boolean, default: false },
+    isEdited: { type: Boolean, default: false },
+    editedAt: { type: Date, default: null },
+  },
+  { timestamps: true, strict: true, strictQuery: true },
+);
+studyFileCommentSchema.index({ fileId: 1, parentId: 1, createdAt: 1 }, { name: "study_file_comment_thread" });
+const StudyFileComment = mongoose.model("StudyFileComment", studyFileCommentSchema);
+
 export {
   userModel,
   Messages,
@@ -1144,5 +1228,7 @@ export {
   MabsListing,
   TmtPost,
   TmtRating,
-  UserStatus
+  UserStatus,
+  StudyFile,
+  StudyFileComment,
 };

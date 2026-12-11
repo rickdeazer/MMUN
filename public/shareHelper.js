@@ -52,6 +52,9 @@
     } else if (t === "tmt") {
       const slug = _slugify(title || "trip", 44) || "trip";
       path = `/modern/tmt/${cleanId}/${slug}`;
+    } else if (t === "file") {
+      const slug = _slugify(title || "study-notes", 56) || "study-notes";
+      path = `/modern/file/${cleanId}/${slug}`;
     } else {
       path = "/home";
     }

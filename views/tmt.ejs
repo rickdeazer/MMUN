@@ -91,6 +91,16 @@
           </button>
           <button
             type="button"
+            class="HEADER-BTNS"
+            data-nav-page="files"
+            aria-label="Files and Notes"
+            title="Files &amp; Notes"
+            onclick="return window.mmunNavGo ? window.mmunNavGo(this, '/files', '#0F766E') : (setAndroidHeaderColor('#0F766E'), window.location.href='/files')"
+          >
+            <img class="imgSvg" src="/Assets/folder_notes_24dp_75FB4C.svg" alt="Files" />
+          </button>
+          <button
+            type="button"
             class="HEADER-BTNS mmun-help-nav-btn"
             data-mmun-help-btn="1"
             aria-label="Help and Page Guide"
