@@ -83,7 +83,11 @@ const findUser = async (username, password, fcmToken) => {
     const updates = User?.updatesIndexes || "";
     const correctPassword = await bcrypt.compare(password, User.password);
     if (correctPassword) {
-     await userModel.updateOne({username},{$set: {updatedAt: new Date()}});
+      const loginNow = new Date();
+      await userModel.updateOne(
+        { username },
+        { $set: { updatedAt: loginNow, lastLogin: loginNow, lastSeen: loginNow } },
+      );
       return {
         statusCode: 200,
         status: "success",

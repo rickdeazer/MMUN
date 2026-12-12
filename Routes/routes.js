@@ -55,6 +55,7 @@ import {
   openModernSharedItem,
 } from "../Controllers/shareController.js";
 import { submitHelpSuggestion } from "../Controllers/feedbackController.js";
+import { notifyFeedbackThankYou } from "../Controllers/noticspagecontroller.js";
 import {
   globalLimiter,
   loginLimiter,
@@ -430,21 +431,35 @@ Router.delete("/arenas/:arenaId/inspire", writeLimiter, authenticate, sanity, un
 
 // Announcements, Timetables, Announcer Subscriptions & Notics routes are handled in Routes/announcement_routes.js
 
-Router.post("/feedback/page/vote", writeLimiter, authenticate, async (req,res)=>{
-  const { vote, page } = req.body.voteData;
-  const statusOfVote = await feedback.find({ username: req.user.username, page });
-  if (!statusOfVote.length){
-    feedback.create({
-    page,
-    vote,
-    username: req.user.username.trim()
-  }).catch(err => {
+Router.post("/feedback/page/vote", writeLimiter, authenticate, async (req, res) => {
+  try {
+    const { vote, page } = req.body?.voteData || {};
+    const username = String(req.user?.username || "").trim();
+    if (!username || typeof page !== "string" || typeof vote !== "string") {
+      return res.status(400).json({ response: "Invalid feedback payload" });
+    }
+    const statusOfVote = await feedback.find({ username, page });
+    if (!statusOfVote.length) {
+      const created = await feedback.create({
+        page,
+        vote,
+        username,
+      });
+      const feedbackId = created?._id ? String(created._id) : "";
+      setImmediate(() => {
+        notifyFeedbackThankYou({
+          username,
+          page,
+          vote,
+          feedbackId,
+        }).catch(() => {});
+      });
+      return res.json({ response: "<p style='color: green'>You feedback has been recorded</p>" });
+    }
+    return res.json({ response: "<h3 style='color: red'>You had sent your opinion</h3>" });
+  } catch (err) {
     console.error("Error saving feedback:", err);
-    return res.json({ response: "Could not save feedback" });
-  });
-  return res.json({response: "<p style='color: green'>You feedback has been recorded</p>"});
-  } else {
-    return res.json({response: "<h3 style='color: red'>You had sent your opinion</h3>"});
+    return res.status(500).json({ response: "Could not save feedback" });
   }
 });
 

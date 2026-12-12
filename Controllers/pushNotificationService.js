@@ -1,5 +1,5 @@
 import admin from 'firebase-admin';
-import { userModel } from '../models/models.js';
+import { PushDeliveryLog, userModel } from '../models/models.js';
 
 let firebaseReady = false;
 try {
@@ -23,6 +23,103 @@ const STALE_TOKEN_CODES = new Set([
     "messaging/registration-token-not-registered",
     "messaging/invalid-registration-token",
 ]);
+
+function isFirebasePushReady() {
+    return Boolean(firebaseReady);
+}
+
+/**
+ * Classifies FCM tokens into Android (`userModel.fcmToken`) vs Web (`userModel.webFcmTokens`)
+ * and writes an immutable delivery log entry off the hot path.
+ */
+function recordPushDelivery({
+    type = "msg",
+    title = "",
+    message = "",
+    redirectUrl = "",
+    isHeadsUp = false,
+    deliveredTokens = [],
+    failedTokens = [],
+    staleCount = 0,
+    errorSummary = "",
+}) {
+    const cleanDelivered = Array.isArray(deliveredTokens) ? deliveredTokens.filter(Boolean) : [];
+    const cleanFailed = Array.isArray(failedTokens) ? failedTokens.filter(Boolean) : [];
+    const allTokens = [...new Set([...cleanDelivered, ...cleanFailed])];
+    if (!allTokens.length) return;
+
+    setImmediate(async () => {
+        try {
+            const androidSet = new Set();
+            const webSet = new Set();
+            const users = await userModel
+                .find(
+                    {
+                        $or: [
+                            { fcmToken: { $in: allTokens } },
+                            { webFcmTokens: { $in: allTokens } },
+                        ],
+                    },
+                    { _id: 0, fcmToken: 1, webFcmTokens: 1 },
+                )
+                .lean();
+
+            for (const u of users) {
+                if (typeof u.fcmToken === "string" && u.fcmToken.trim()) {
+                    androidSet.add(u.fcmToken.trim());
+                }
+                if (Array.isArray(u.webFcmTokens)) {
+                    for (const wt of u.webFcmTokens) {
+                        if (typeof wt === "string" && wt.trim()) {
+                            webSet.add(wt.trim());
+                        }
+                    }
+                }
+            }
+
+            let androidDelivered = 0;
+            let webDelivered = 0;
+            let unknownDelivered = 0;
+            for (const t of cleanDelivered) {
+                if (androidSet.has(t)) androidDelivered += 1;
+                else if (webSet.has(t)) webDelivered += 1;
+                else unknownDelivered += 1;
+            }
+
+            let androidFailed = 0;
+            let webFailed = 0;
+            let unknownFailed = 0;
+            for (const t of cleanFailed) {
+                if (androidSet.has(t)) androidFailed += 1;
+                else if (webSet.has(t)) webFailed += 1;
+                else unknownFailed += 1;
+            }
+
+            await PushDeliveryLog.create({
+                type: String(type || "msg").slice(0, 24),
+                title: String(title || "").slice(0, 160),
+                message: String(message || "").slice(0, 260),
+                redirectUrl: String(redirectUrl || "").slice(0, 300),
+                isHeadsUp: Boolean(isHeadsUp),
+                totalTokens: cleanDelivered.length + cleanFailed.length,
+                sentCount: cleanDelivered.length,
+                failureCount: cleanFailed.length,
+                staleCount: Number(staleCount || 0),
+                androidTargeted: androidDelivered + androidFailed,
+                androidDelivered,
+                androidFailed,
+                webTargeted: webDelivered + webFailed,
+                webDelivered,
+                webFailed,
+                unknownDelivered,
+                unknownFailed,
+                errorSummary: String(errorSummary || "").slice(0, 200),
+            });
+        } catch (logErr) {
+            console.warn("[pushNotificationService] delivery log warning:", logErr.message);
+        }
+    });
+}
 
 function normalizeImages(images, appUrl = process.env.PRODUCTION_URL) {
     const rawList = Array.isArray(images)
@@ -253,11 +350,30 @@ async function sendPushNotification(
     try {
         const response = await admin.messaging().send(payload);
         console.log(`✅ [${String(type).toUpperCase()}] Data-Notification Sent! ID:`, response);
+        recordPushDelivery({
+            type,
+            title,
+            message,
+            redirectUrl,
+            isHeadsUp,
+            deliveredTokens: [token],
+        });
         return true;
     } catch (error) {
-        if (STALE_TOKEN_CODES.has(error?.code)) {
+        const isStale = STALE_TOKEN_CODES.has(error?.code);
+        if (isStale) {
             pruneStaleTokens([token]);
         }
+        recordPushDelivery({
+            type,
+            title,
+            message,
+            redirectUrl,
+            isHeadsUp,
+            failedTokens: [token],
+            staleCount: isStale ? 1 : 0,
+            errorSummary: error?.code || error?.message || "send-failed",
+        });
         console.error("FCM error: ❌ Failed to send:", error.message);
         return false;
     }
@@ -309,6 +425,8 @@ async function sendBatchPushNotification({
     );
     const staleTokens = [];
     const deliveredTokens = [];
+    const failedTokens = [];
+    let firstError = "";
     let sentCount = 0;
     let failureCount = 0;
 
@@ -325,12 +443,20 @@ async function sendBatchPushNotification({
             batchRes.responses.forEach((resp, idx) => {
                 if (resp.success) {
                     deliveredTokens.push(chunk[idx]);
-                } else if (STALE_TOKEN_CODES.has(resp.error?.code)) {
-                    staleTokens.push(chunk[idx]);
+                } else {
+                    failedTokens.push(chunk[idx]);
+                    if (!firstError && (resp.error?.code || resp.error?.message)) {
+                        firstError = resp.error.code || resp.error.message;
+                    }
+                    if (STALE_TOKEN_CODES.has(resp.error?.code)) {
+                        staleTokens.push(chunk[idx]);
+                    }
                 }
             });
         } catch (err) {
             failureCount += chunk.length;
+            failedTokens.push(...chunk);
+            if (!firstError) firstError = err.message || "batch-error";
             console.error("FCM multicast batch error:", err.message);
         }
     }
@@ -338,6 +464,18 @@ async function sendBatchPushNotification({
     if (staleTokens.length) {
         await pruneStaleTokens(staleTokens);
     }
+
+    recordPushDelivery({
+        type,
+        title,
+        message,
+        redirectUrl,
+        isHeadsUp,
+        deliveredTokens,
+        failedTokens,
+        staleCount: staleTokens.length,
+        errorSummary: firstError,
+    });
 
     return {
         sentCount,
@@ -354,6 +492,7 @@ export {
     normalizeImages,
     getUserPushTokens,
     getFirebasePublicConfig,
+    isFirebasePushReady,
 };
 
 /*

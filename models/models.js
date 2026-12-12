@@ -89,6 +89,7 @@ const userSchema = new mongoose.Schema(
     blogTitle: { type: String },  
     likedArray: {type: Array, default:['Person']},
     lastSeen: {type: Date},
+    lastLogin: { type: Date, default: null, index: true },
     tribe: { type: String },
     tribePublic: { type: Boolean, default: true },
     relationship: { type: String, default: "Single" },
@@ -367,7 +368,11 @@ const feedbackSchema = new mongoose.Schema({
   vote: {type: String, enum: ['true', 'false', 'improve'], required: true},
   ownOopinion: {type: String, default: "null"},
   time: {type: Date, default: Date.now},
-  username: {type: String, required: true}
+  username: {type: String, required: true},
+  adminReply: { type: String, default: "", trim: true, maxlength: 1000 },
+  repliedBy: { type: String, default: "", trim: true, maxlength: 80 },
+  repliedAt: { type: Date, default: null },
+  replyCount: { type: Number, default: 0, min: 0 },
 },{strict:true, strictQuery:true, timestamps: true});
 const feedback = mongoose.model("feedback", feedbackSchema);
 
@@ -1201,6 +1206,116 @@ const studyFileCommentSchema = new mongoose.Schema(
 studyFileCommentSchema.index({ fileId: 1, parentId: 1, createdAt: 1 }, { name: "study_file_comment_thread" });
 const StudyFileComment = mongoose.model("StudyFileComment", studyFileCommentSchema);
 
+const pushDeliveryLogSchema = new mongoose.Schema(
+  {
+    type: { type: String, default: "msg", trim: true, maxlength: 24, index: true },
+    title: { type: String, default: "", trim: true, maxlength: 160 },
+    message: { type: String, default: "", trim: true, maxlength: 260 },
+    redirectUrl: { type: String, default: "", trim: true, maxlength: 300 },
+    isHeadsUp: { type: Boolean, default: false },
+    totalTokens: { type: Number, default: 0, min: 0 },
+    sentCount: { type: Number, default: 0, min: 0 },
+    failureCount: { type: Number, default: 0, min: 0 },
+    staleCount: { type: Number, default: 0, min: 0 },
+    androidTargeted: { type: Number, default: 0, min: 0 },
+    androidDelivered: { type: Number, default: 0, min: 0 },
+    androidFailed: { type: Number, default: 0, min: 0 },
+    webTargeted: { type: Number, default: 0, min: 0 },
+    webDelivered: { type: Number, default: 0, min: 0 },
+    webFailed: { type: Number, default: 0, min: 0 },
+    unknownDelivered: { type: Number, default: 0, min: 0 },
+    unknownFailed: { type: Number, default: 0, min: 0 },
+    errorSummary: { type: String, default: "", trim: true, maxlength: 200 },
+    createdAt: { type: Date, default: Date.now, expires: 60 * 60 * 24 * 90 },
+  },
+  { strict: true, strictQuery: true },
+);
+pushDeliveryLogSchema.index({ createdAt: -1 }, { name: "push_log_created_desc" });
+const PushDeliveryLog = mongoose.model("PushDeliveryLog", pushDeliveryLogSchema);
+
+const adminCredentialSchema = new mongoose.Schema(
+  {
+    singletonKey: { type: String, required: true, unique: true, default: "primary" },
+    username: { type: String, required: true, trim: true, maxlength: 64 },
+    passwordHash: { type: String, required: true },
+    claimedByIp: { type: String, default: "", trim: true, maxlength: 64 },
+  },
+  { timestamps: true, strict: true, strictQuery: true },
+);
+const AdminCredential = mongoose.model("AdminCredential", adminCredentialSchema);
+
+const adminUserSchema = new mongoose.Schema(
+  {
+    username: { type: String, required: true, trim: true, maxlength: 40 },
+    usernameLower: { type: String, required: true, unique: true, index: true, trim: true, lowercase: true, maxlength: 40 },
+    displayName: { type: String, default: "", trim: true, maxlength: 80 },
+    passwordHash: { type: String, required: true, select: false },
+    level: {
+      type: String,
+      enum: ["Viewer", "Analyst", "Support", "Moderator", "Operator", "Super Admin", "Custom"],
+      default: "Viewer",
+    },
+    permissions: { type: [String], default: [] },
+    isActive: { type: Boolean, default: true, index: true },
+    tokenVersion: { type: Number, default: 1, min: 1 },
+    notes: { type: String, default: "", trim: true, maxlength: 240 },
+    createdBy: { type: String, default: "admin", trim: true, maxlength: 64 },
+    lastLogin: { type: Date, default: null },
+  },
+  { timestamps: true, strict: true, strictQuery: true },
+);
+const AdminUser = mongoose.model("AdminUser", adminUserSchema);
+
+const adminAuditChangeSchema = new mongoose.Schema(
+  {
+    field: { type: String, required: true, trim: true, maxlength: 80, immutable: true },
+    before: { type: mongoose.Schema.Types.Mixed, default: null, immutable: true },
+    after: { type: mongoose.Schema.Types.Mixed, default: null, immutable: true },
+  },
+  { _id: false },
+);
+
+const adminAuditLogSchema = new mongoose.Schema(
+  {
+    event: { type: String, required: true, trim: true, maxlength: 64, index: true, immutable: true },
+    actor: { type: String, default: "anonymous", trim: true, maxlength: 64, immutable: true },
+    ip: { type: String, default: "unknown", trim: true, maxlength: 64, immutable: true },
+    status: { type: String, enum: ["ok", "denied", "error"], default: "ok", immutable: true },
+    collectionName: { type: String, default: "", trim: true, maxlength: 64, immutable: true },
+    documentId: { type: String, default: "", trim: true, maxlength: 64, immutable: true },
+    changes: { type: [adminAuditChangeSchema], default: [], immutable: true },
+    detail: { type: String, default: "", trim: true, maxlength: 500, immutable: true },
+    createdAt: { type: Date, default: Date.now, immutable: true },
+  },
+  { strict: true, strictQuery: true },
+);
+adminAuditLogSchema.index({ createdAt: -1 }, { name: "admin_audit_created_desc" });
+
+function rejectAuditMutation() {
+  return Promise.reject(new Error("AdminAuditLog is append-only and read-only."));
+}
+for (const hook of [
+  "updateOne",
+  "updateMany",
+  "findOneAndUpdate",
+  "findByIdAndUpdate",
+  "replaceOne",
+  "findOneAndReplace",
+  "deleteOne",
+  "deleteMany",
+  "findOneAndDelete",
+  "findByIdAndDelete",
+]) {
+  adminAuditLogSchema.pre(hook, rejectAuditMutation);
+}
+adminAuditLogSchema.pre("save", function guardAuditSave() {
+  if (!this.isNew) {
+    throw new Error("AdminAuditLog records cannot be modified once created.");
+  }
+});
+
+const AdminAuditLog = mongoose.model("AdminAuditLog", adminAuditLogSchema);
+
 export {
   userModel,
   Messages,
@@ -1231,4 +1346,8 @@ export {
   UserStatus,
   StudyFile,
   StudyFileComment,
+  PushDeliveryLog,
+  AdminCredential,
+  AdminUser,
+  AdminAuditLog,
 };

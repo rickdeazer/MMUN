@@ -664,6 +664,10 @@ body {
   align-self: center;
   width: 100%;
   position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  margin: 0 auto;
   background: url("/mediafiles/signupBackground1.jpg");
   background-position: 0% 0%;
   background-size: cover;
@@ -811,6 +815,14 @@ body {
   cursor: pointer;
   scroll-snap-align: start;
   transition: transform 0.2s ease;
+}
+.HEADER-BTNS .home-files-icon {
+  color: #75fb4c;
+  font-size: 24px;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
 }
 .HEADER-BTNS a {
   text-decoration: none;
@@ -2236,13 +2248,15 @@ body {
   #HEADER-BTNS {
     margin-right: 6px;
   }
-  .imgSvg {
+  .imgSvg,
+  .HEADER-BTNS .home-files-icon {
     scale: 1.1;
     padding-right: 0px;
   }
 }
 @media (min-width: 405px) {
-  .imgSvg {
+  .imgSvg,
+  .HEADER-BTNS .home-files-icon {
     scale: 1.18;
   }
   .header-btns-pinned,
@@ -2266,6 +2280,40 @@ body {
   }
   #HEADER-BOTTOM-DIV {
     padding-bottom: 5px;
+  }
+}
+@media (min-width: 680px) {
+  #HEADER-TOP-DIV {
+    width: 100%;
+    padding: 0 12px;
+    box-sizing: border-box;
+    justify-content: space-between;
+  }
+  #APP-DETAILS,
+  #USER-DETAILS {
+    width: 64px;
+    flex: 0 0 64px;
+    padding: 0;
+  }
+  #HEADER-LOGO {
+    margin-left: 0;
+  }
+  #HEADER-BTNS {
+    flex: 1 1 auto;
+    justify-content: center;
+    margin: 0;
+  }
+  .header-btns-scroll {
+    flex: 0 1 auto;
+    justify-content: center;
+    padding: 0;
+  }
+}
+@media (min-width: 1000px) {
+  .header-btns-scroll {
+    overflow: visible;
+    -webkit-mask-image: none;
+    mask-image: none;
   }
 }
 .viewer-img {

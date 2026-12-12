@@ -1,0 +1,1138 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="robots" content="noindex, nofollow, noarchive, nosnippet" />
+  <meta name="referrer" content="no-referrer" />
+  <title>MMUN Operations Console</title>
+  <script>try{var t=localStorage.getItem("mmun_c_tone");if(t)document.documentElement.setAttribute("data-theme",t);}catch(e){}</script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="/admin.css" />
+</head>
+<body
+  class="console-body"
+  data-base-path="<%= basePath %>"
+  data-page="dashboard"
+  data-admin-user="<%= adminUsername %>"
+  data-admin-role="<%= adminRole %>"
+  data-admin-root="<%= adminIsRoot ? '1' : '0' %>"
+  data-admin-permissions="<%= adminPermissionsJson %>"
+  data-timezone="<%= timeZone %>"
+>
+  <div id="sidebarBackdrop" class="sidebar-backdrop" hidden></div>
+
+  <aside id="adminSidebar" class="console-sidebar" aria-label="Console sections">
+    <div class="sidebar-head">
+      <span class="brand-mark">MMUN</span>
+      <span class="brand-sub">Admin</span>
+    </div>
+
+    <nav class="sidebar-nav">
+      <button type="button" class="nav-item is-active" data-section="overview" data-perm="overview">Overview &amp; Visits</button>
+      <button type="button" class="nav-item" data-section="analytics" data-perm="analytics">Database Charts</button>
+      <button type="button" class="nav-item" data-section="deep-query" data-perm="deep_query">Deep Query</button>
+      <button type="button" class="nav-item" data-section="interests" data-perm="interests">Interests</button>
+      <button type="button" class="nav-item" data-section="push" data-perm="push_view">Push Deliveries</button>
+      <button type="button" class="nav-item" data-section="users" data-perm="users_view">Users &amp; Roles</button>
+      <button type="button" class="nav-item" data-section="feedback" data-perm="feedback_view">Feedback &amp; Queue</button>
+      <button type="button" class="nav-item" data-section="content" data-perm="content_view">Content &amp; Files</button>
+      <button type="button" class="nav-item" data-section="explorer" data-perm="explorer_read">Database Explorer</button>
+      <button type="button" class="nav-item" data-section="team" data-perm="manage_admins">Admin Team</button>
+      <button type="button" class="nav-item" data-section="system" data-perm="system_view">System &amp; Security</button>
+    </nav>
+
+    <div class="sidebar-foot">
+      <div class="operator-name"><%= adminUsername %></div>
+      <div class="operator-role"><%= adminRole %></div>
+    </div>
+  </aside>
+
+  <div class="console-main">
+    <header class="console-topbar">
+      <div class="topbar-left">
+        <button id="menuToggleBtn" type="button" class="btn-ghost mobile-only" aria-label="Toggle menu">
+          Menu
+        </button>
+        <h1 id="activeSectionTitle" class="topbar-title">Overview &amp; Visits</h1>
+      </div>
+      <div class="topbar-right">
+        <button id="toneDot" type="button" class="tone-dot" tabindex="-1"></button>
+        <div id="auditControlWrap" class="action-menu-wrap">
+          <button id="auditModeBtn" type="button" class="btn-secondary" aria-expanded="false">
+            Audit Mode
+          </button>
+          <div id="auditActiveBar" class="audit-active-bar" hidden>
+            <span id="auditCountdownLabel" class="audit-timer">AUDIT · 10:00</span>
+            <button id="auditLockBtn" type="button" class="btn-ghost audit-lock-btn">Lock</button>
+          </div>
+          <div id="auditPopover" class="popover-panel" hidden>
+            <div id="auditStepGate" class="popover-group">
+              <div class="popover-label">Write Access Locked</div>
+              <div class="cell-sub">PUT and PATCH edits stay blocked until unlocked (10 min window).</div>
+              <button id="revealAuditInputBtn" type="button" class="btn-primary full-width">
+                Enter Audit Password
+              </button>
+            </div>
+            <form id="auditUnlockForm" class="popover-group" autocomplete="off" hidden>
+              <label class="popover-label" for="auditPassInput">Audit Password</label>
+              <input
+                id="auditPassInput"
+                type="password"
+                class="control-input"
+                maxlength="200"
+                required
+                autocomplete="off"
+                placeholder="Secret + date code"
+              />
+              <div id="auditUnlockError" class="cell-sub tone-err" hidden></div>
+              <button id="auditUnlockSubmitBtn" type="submit" class="btn-primary full-width">
+                Unlock (10 min)
+              </button>
+            </form>
+          </div>
+        </div>
+        <span id="serverClockLabel" class="mono-meta desktop-clock"><%= serverClock %></span>
+        <button id="refreshBtn" type="button" class="btn-secondary">Refresh</button>
+        <button id="signOutBtn" type="button" class="btn-ghost">Sign Out</button>
+      </div>
+    </header>
+
+    <div id="consoleToast" class="console-toast" role="status" aria-live="polite" hidden></div>
+
+    <main class="console-content">
+      <!-- OVERVIEW -->
+      <section id="section-overview" class="console-section">
+        <div class="section-bar">
+          <h2 class="section-heading">Trends (<%= timeZone %>)</h2>
+          <div class="bar-controls">
+            <label class="sr-only" for="visitDaysSelect">Date range</label>
+            <select id="visitDaysSelect" class="control-select">
+              <option value="7">Last 7 days</option>
+              <option value="14" selected>Last 14 days</option>
+              <option value="30">Last 30 days</option>
+              <option value="90">Last 90 days</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="chart-grid">
+          <div class="chart-frame">
+            <div class="chart-head">
+              <span class="chart-title">Daily Active Visits &amp; Signups</span>
+              <button type="button" class="scale-toggle" data-scale-key="visits">Lin</button>
+            </div>
+            <div class="chart-canvas-wrap">
+              <canvas id="visitsTrendChart"></canvas>
+            </div>
+          </div>
+
+          <div class="chart-frame">
+            <div class="chart-head">
+              <span class="chart-title">Total User Growth</span>
+              <button type="button" class="scale-toggle" data-scale-key="growth">Lin</button>
+            </div>
+            <div class="chart-canvas-wrap">
+              <canvas id="userGrowthChart"></canvas>
+            </div>
+          </div>
+        </div>
+
+        <div class="chart-frame chart-full">
+          <div class="chart-head">
+            <span class="chart-title">Daily Platform Activity (Posts, Messages, Interests, Files, Notices)</span>
+            <button type="button" class="scale-toggle" data-scale-key="activity">Lin</button>
+          </div>
+          <div class="chart-canvas-wrap">
+            <canvas id="platformActivityChart"></canvas>
+          </div>
+        </div>
+
+        <div class="section-bar">
+          <h2 class="section-heading">System Summary</h2>
+        </div>
+        <div class="table-frame">
+          <table id="summaryTable" class="data-table">
+            <thead>
+              <tr>
+                <th>Metric</th>
+                <th class="num">Value</th>
+                <th>Breakdown</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><td colspan="3" class="empty-cell">Loading summary…</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="section-bar">
+          <h2 class="section-heading">Daily App Visits Breakdown</h2>
+        </div>
+        <div class="table-frame">
+          <table id="dailyVisitsTable" class="data-table">
+            <thead>
+              <tr>
+                <th>Date</th>
+                <th>Day</th>
+                <th class="num">Active (lastSeen)</th>
+                <th class="num">Password Sign-Ins</th>
+                <th class="num">Profile Updates</th>
+                <th class="num">New Signups</th>
+                <th class="num">Total Users</th>
+                <th class="num">% Active</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><td colspan="8" class="empty-cell">Loading daily visits…</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="section-bar">
+          <h2 class="section-heading">Recently Active Accounts</h2>
+        </div>
+        <div class="table-frame">
+          <table id="recentLoginsTable" class="data-table">
+            <thead>
+              <tr>
+                <th>Username</th>
+                <th>Role</th>
+                <th>Push Devices</th>
+                <th class="num">Last Seen</th>
+                <th class="num">Last Login</th>
+                <th class="num">Updated</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><td colspan="6" class="empty-cell">Loading recent accounts…</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- DATABASE CHARTS -->
+      <section id="section-analytics" class="console-section" hidden>
+        <div class="section-bar">
+          <h2 id="analyticsTotalHeading" class="section-heading">All Collections Volume</h2>
+          <span class="mono-meta">Click any bar to open in Explorer</span>
+        </div>
+        <div class="chart-frame chart-full">
+          <div class="chart-head">
+            <span class="chart-title">Records per Schema</span>
+            <button type="button" class="scale-toggle" data-scale-key="collections">Lin</button>
+          </div>
+          <div class="chart-canvas-wrap is-tall">
+            <canvas id="allCollectionsChart"></canvas>
+          </div>
+        </div>
+
+        <div class="section-bar">
+          <h2 class="section-heading">Users Demographics &amp; Reach</h2>
+        </div>
+        <div class="chart-grid">
+          <div class="chart-frame">
+            <div class="chart-head"><span class="chart-title">Users by Role</span></div>
+            <div class="chart-canvas-wrap"><canvas id="usersRoleChart"></canvas></div>
+          </div>
+          <div class="chart-frame">
+            <div class="chart-head"><span class="chart-title">Push Device Coverage</span></div>
+            <div class="chart-canvas-wrap"><canvas id="usersPushChart"></canvas></div>
+          </div>
+          <div class="chart-frame">
+            <div class="chart-head"><span class="chart-title">Users by Gender</span></div>
+            <div class="chart-canvas-wrap"><canvas id="usersGenderChart"></canvas></div>
+          </div>
+          <div class="chart-frame">
+            <div class="chart-head"><span class="chart-title">Users by Year of Study</span></div>
+            <div class="chart-canvas-wrap"><canvas id="usersYearChart"></canvas></div>
+          </div>
+          <div class="chart-frame">
+            <div class="chart-head"><span class="chart-title">Top Courses</span></div>
+            <div class="chart-canvas-wrap"><canvas id="usersCourseChart"></canvas></div>
+          </div>
+          <div class="chart-frame">
+            <div class="chart-head"><span class="chart-title">Top Institutions</span></div>
+            <div class="chart-canvas-wrap"><canvas id="usersInstitutionChart"></canvas></div>
+          </div>
+          <div class="chart-frame">
+            <div class="chart-head"><span class="chart-title">Relationship Status</span></div>
+            <div class="chart-canvas-wrap"><canvas id="usersRelationshipChart"></canvas></div>
+          </div>
+          <div class="chart-frame">
+            <div class="chart-head"><span class="chart-title">Email Verification</span></div>
+            <div class="chart-canvas-wrap"><canvas id="usersVerifiedChart"></canvas></div>
+          </div>
+        </div>
+
+        <div class="section-bar">
+          <h2 class="section-heading">Campus Modules &amp; Messaging</h2>
+        </div>
+        <div class="chart-grid">
+          <div class="chart-frame">
+            <div class="chart-head"><span class="chart-title">Study Files by Format</span></div>
+            <div class="chart-canvas-wrap"><canvas id="filesCategoryChart"></canvas></div>
+          </div>
+          <div class="chart-frame">
+            <div class="chart-head"><span class="chart-title">Study Files by Source</span></div>
+            <div class="chart-canvas-wrap"><canvas id="filesSourceChart"></canvas></div>
+          </div>
+          <div class="chart-frame">
+            <div class="chart-head"><span class="chart-title">Announcements by Type</span></div>
+            <div class="chart-canvas-wrap"><canvas id="announcementsTypeChart"></canvas></div>
+          </div>
+          <div class="chart-frame">
+            <div class="chart-head"><span class="chart-title">Call History by Status</span></div>
+            <div class="chart-canvas-wrap"><canvas id="callsStatusChart"></canvas></div>
+          </div>
+          <div class="chart-frame">
+            <div class="chart-head"><span class="chart-title">MABS Marketplace by Intent</span></div>
+            <div class="chart-canvas-wrap"><canvas id="mabsIntentChart"></canvas></div>
+          </div>
+          <div class="chart-frame">
+            <div class="chart-head"><span class="chart-title">Job Listings by Type</span></div>
+            <div class="chart-canvas-wrap"><canvas id="jobsTypeChart"></canvas></div>
+          </div>
+          <div class="chart-frame">
+            <div class="chart-head"><span class="chart-title">TMT Posts by Mode &amp; Arenas</span></div>
+            <div class="chart-canvas-wrap"><canvas id="tmtModeChart"></canvas></div>
+          </div>
+          <div class="chart-frame">
+            <div class="chart-head"><span class="chart-title">TMT Star Ratings</span></div>
+            <div class="chart-canvas-wrap"><canvas id="tmtRatingsChart"></canvas></div>
+          </div>
+          <div class="chart-frame">
+            <div class="chart-head"><span class="chart-title">In-App Notifications by Channel</span></div>
+            <div class="chart-canvas-wrap"><canvas id="noticsChannelChart"></canvas></div>
+          </div>
+          <div class="chart-frame">
+            <div class="chart-head"><span class="chart-title">Notification Preference Styles</span></div>
+            <div class="chart-canvas-wrap"><canvas id="noticStyleChart"></canvas></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- DEEP QUERY -->
+      <section id="section-deep-query" class="console-section" hidden>
+        <div class="section-bar">
+          <h2 class="section-heading">Slice &amp; Inspect System Spread</h2>
+          <span id="dqScopeSummary" class="mono-meta">All users · All time</span>
+        </div>
+
+        <form id="deepQueryForm" class="dq-filter-bar" autocomplete="off">
+          <div class="dq-filter-grid">
+            <label class="dq-filter-field">
+              <span>Institution</span>
+              <input id="dqInstitutionInput" type="search" class="control-input" list="dqInstitutionList" placeholder="Any institution" maxlength="120" />
+              <datalist id="dqInstitutionList"></datalist>
+            </label>
+            <label class="dq-filter-field">
+              <span>Course</span>
+              <input id="dqCourseInput" type="search" class="control-input" list="dqCourseList" placeholder="Any course" maxlength="120" />
+              <datalist id="dqCourseList"></datalist>
+            </label>
+            <label class="dq-filter-field">
+              <span>Year</span>
+              <select id="dqYearSelect" class="control-select">
+                <option value="">Any year</option>
+              </select>
+            </label>
+            <label class="dq-filter-field">
+              <span>Username</span>
+              <input id="dqUsernameInput" type="search" class="control-input" placeholder="Exact or partial" maxlength="64" />
+            </label>
+            <label class="dq-filter-field">
+              <span>Role</span>
+              <select id="dqRoleSelect" class="control-select">
+                <option value="all">Any role</option>
+              </select>
+            </label>
+            <label class="dq-filter-field">
+              <span>Gender</span>
+              <select id="dqGenderSelect" class="control-select">
+                <option value="all">Any gender</option>
+              </select>
+            </label>
+            <label class="dq-filter-field">
+              <span>Activity Window</span>
+              <select id="dqDaysSelect" class="control-select">
+                <option value="all" selected>All time</option>
+                <option value="7">Last 7 days</option>
+                <option value="14">Last 14 days</option>
+                <option value="30">Last 30 days</option>
+                <option value="90">Last 90 days</option>
+                <option value="365">Last 365 days</option>
+              </select>
+            </label>
+            <div class="dq-filter-actions">
+              <button id="dqRunBtn" type="submit" class="btn-primary">Run Query</button>
+              <button id="dqResetBtn" type="button" class="btn-ghost">Reset</button>
+            </div>
+          </div>
+        </form>
+
+        <div id="dqSingleUserWrap" hidden>
+          <div class="section-bar">
+            <h2 id="dqSingleUserHeading" class="section-heading">User Profile</h2>
+            <button id="dqMessageUserBtn" type="button" class="btn-secondary" hidden>Message User</button>
+          </div>
+          <div class="table-frame">
+            <table id="dqSingleUserTable" class="data-table">
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="section-bar">
+          <h2 class="section-heading">Selection Summary</h2>
+        </div>
+        <div class="table-frame">
+          <table id="dqSummaryTable" class="data-table">
+            <thead>
+              <tr>
+                <th>Metric</th>
+                <th class="num">Value</th>
+                <th>Context</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><td colspan="3" class="empty-cell">Loading query overview…</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="chart-grid chart-grid-wide">
+          <div class="chart-frame">
+            <div class="chart-head">
+              <span class="chart-title">Records Across System Modules</span>
+              <button type="button" class="scale-toggle" data-scale-key="dqSpread">Lin</button>
+            </div>
+            <div class="chart-canvas-wrap is-tall">
+              <canvas id="dqSpreadChart"></canvas>
+            </div>
+          </div>
+          <div class="chart-frame">
+            <div class="chart-head">
+              <span id="dqTimelineTitle" class="chart-title">Daily Activity (Last 30d)</span>
+              <button type="button" class="scale-toggle" data-scale-key="dqTimeline">Lin</button>
+            </div>
+            <div class="chart-canvas-wrap is-tall">
+              <canvas id="dqTimelineChart"></canvas>
+            </div>
+          </div>
+        </div>
+
+        <div class="section-bar">
+          <h2 class="section-heading">Module Spread Breakdown</h2>
+        </div>
+        <div class="table-frame">
+          <table id="dqSpreadTable" class="data-table">
+            <thead>
+              <tr>
+                <th>Module</th>
+                <th class="num">Selection</th>
+                <th class="num">Platform Total</th>
+                <th class="num">Share</th>
+                <th>Notes</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><td colspan="5" class="empty-cell">Run a query to inspect data spread.</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div id="dqDemographicsWrap">
+          <div class="section-bar">
+            <h2 class="section-heading">Cohort Breakdown</h2>
+          </div>
+          <div class="chart-grid">
+            <div class="chart-frame">
+              <div class="chart-head"><span class="chart-title">By Year</span></div>
+              <div class="chart-canvas-wrap is-compact"><canvas id="dqYearChart"></canvas></div>
+            </div>
+            <div class="chart-frame">
+              <div class="chart-head"><span class="chart-title">By Course</span></div>
+              <div class="chart-canvas-wrap is-compact"><canvas id="dqCourseChart"></canvas></div>
+            </div>
+            <div class="chart-frame">
+              <div class="chart-head"><span class="chart-title">By Gender</span></div>
+              <div class="chart-canvas-wrap is-compact"><canvas id="dqGenderChart"></canvas></div>
+            </div>
+            <div class="chart-frame">
+              <div class="chart-head"><span class="chart-title">Push Device Reach</span></div>
+              <div class="chart-canvas-wrap is-compact"><canvas id="dqPushChart"></canvas></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="section-bar">
+          <h2 class="section-heading">Top Active Users in Selection</h2>
+          <span class="mono-meta">Click a row to drill into that user</span>
+        </div>
+        <div class="table-frame">
+          <table id="dqContributorsTable" class="data-table">
+            <thead>
+              <tr>
+                <th>Username</th>
+                <th>Course / Year</th>
+                <th class="num">Posts</th>
+                <th class="num">Files</th>
+                <th class="num">DMs</th>
+                <th class="num">Group Msgs</th>
+                <th class="num">Interests</th>
+                <th class="num">Total</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><td colspan="8" class="empty-cell">No activity in selection.</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="section-bar">
+          <h2 class="section-heading">Recent Activity Sample</h2>
+        </div>
+        <div class="table-frame">
+          <table id="dqRecentActivityTable" class="data-table">
+            <thead>
+              <tr>
+                <th>Type</th>
+                <th>User</th>
+                <th>Summary</th>
+                <th>Meta</th>
+                <th class="num">Time</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><td colspan="5" class="empty-cell">No recent activity.</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="section-bar">
+          <h2 id="dqUsersHeading" class="section-heading">Matched Users</h2>
+          <span class="mono-meta">Click any user to isolate</span>
+        </div>
+        <div class="table-frame">
+          <table id="dqUsersTable" class="data-table">
+            <thead>
+              <tr>
+                <th>Username</th>
+                <th>Role</th>
+                <th>Institution</th>
+                <th>Course</th>
+                <th>Year</th>
+                <th>Devices</th>
+                <th class="num">Last Seen</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><td colspan="7" class="empty-cell">No users matched.</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="table-pager">
+          <span id="dqUsersPagerLabel" class="mono-meta">Page 1</span>
+          <div class="bar-controls">
+            <button id="dqUsersPrevBtn" type="button" class="btn-ghost" disabled>Previous</button>
+            <button id="dqUsersNextBtn" type="button" class="btn-ghost" disabled>Next</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- INTERESTS -->
+      <section id="section-interests" class="console-section" hidden>
+        <div class="section-bar">
+          <h2 class="section-heading">Interests Over Time</h2>
+          <div class="bar-controls">
+            <select id="interestsDaysSelect" class="control-select" aria-label="Interests range">
+              <option value="7">Last 7 days</option>
+              <option value="14">Last 14 days</option>
+              <option value="30" selected>Last 30 days</option>
+              <option value="90">Last 90 days</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="chart-grid chart-grid-wide">
+          <div class="chart-frame">
+            <div class="chart-head">
+              <span class="chart-title">Sent Over Time by Status</span>
+              <button type="button" class="scale-toggle" data-scale-key="interests">Lin</button>
+            </div>
+            <div class="chart-canvas-wrap"><canvas id="interestsTrendChart"></canvas></div>
+          </div>
+          <div class="chart-frame">
+            <div class="chart-head"><span class="chart-title">Status Breakdown</span></div>
+            <div class="chart-canvas-wrap"><canvas id="interestsStatusChart"></canvas></div>
+          </div>
+        </div>
+
+        <div class="split-tables">
+          <div>
+            <div class="section-bar"><h2 class="section-heading">Summary</h2></div>
+            <div class="table-frame">
+              <table id="interestsSummaryTable" class="data-table">
+                <thead>
+                  <tr><th>Metric</th><th class="num">Value</th></tr>
+                </thead>
+                <tbody><tr><td colspan="2" class="empty-cell">Loading…</td></tr></tbody>
+              </table>
+            </div>
+          </div>
+          <div>
+            <div class="section-bar"><h2 class="section-heading">Top Senders</h2></div>
+            <div class="table-frame">
+              <table id="topInterestSendersTable" class="data-table">
+                <thead>
+                  <tr><th>Username</th><th class="num">Sent</th></tr>
+                </thead>
+                <tbody><tr><td colspan="2" class="empty-cell">Loading…</td></tr></tbody>
+              </table>
+            </div>
+          </div>
+          <div>
+            <div class="section-bar"><h2 class="section-heading">Top Receivers</h2></div>
+            <div class="table-frame">
+              <table id="topInterestReceiversTable" class="data-table">
+                <thead>
+                  <tr><th>Username</th><th class="num">Received</th></tr>
+                </thead>
+                <tbody><tr><td colspan="2" class="empty-cell">Loading…</td></tr></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <div class="section-bar">
+          <h2 id="interestsCountHeading" class="section-heading">Interests Log</h2>
+          <div class="bar-controls wrap-controls">
+            <input
+              id="interestsSearchInput"
+              type="search"
+              class="control-input"
+              placeholder="Search sender or recipient…"
+              maxlength="80"
+            />
+            <select id="interestsStatusFilter" class="control-select" aria-label="Filter status">
+              <option value="all">All statuses</option>
+            </select>
+          </div>
+        </div>
+        <div class="table-frame">
+          <table id="interestsDirectoryTable" class="data-table">
+            <thead>
+              <tr>
+                <th>From</th>
+                <th>To</th>
+                <th>Status</th>
+                <th>Time Label</th>
+                <th class="num">Recorded</th>
+                <th class="num">Updated</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><td colspan="6" class="empty-cell">Loading interests…</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="table-pager">
+          <span id="interestsPagerLabel" class="mono-meta">Page 1</span>
+          <div class="bar-controls">
+            <button id="interestsPrevBtn" type="button" class="btn-ghost" disabled>Previous</button>
+            <button id="interestsNextBtn" type="button" class="btn-ghost" disabled>Next</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- PUSH DELIVERIES -->
+      <section id="section-push" class="console-section" hidden>
+        <div class="section-bar">
+          <h2 class="section-heading">Delivery Totals</h2>
+          <div class="bar-controls">
+            <select id="pushDaysSelect" class="control-select" aria-label="Push timeframe">
+              <option value="1">Last 24 hours</option>
+              <option value="7">Last 7 days</option>
+              <option value="30" selected>Last 30 days</option>
+              <option value="90">Last 90 days</option>
+            </select>
+            <div class="action-menu-wrap">
+              <button id="pushActionsBtn" type="button" class="btn-secondary" aria-expanded="false">
+                Actions …
+              </button>
+              <div id="pushActionsPanel" class="popover-panel" hidden>
+                <div class="popover-group">
+                  <div class="popover-label">Direct Notification</div>
+                  <button id="openDirectPushBtn" type="button" class="btn-primary full-width">
+                    Message a User
+                  </button>
+                </div>
+                <div class="popover-divider"></div>
+                <div class="popover-group">
+                  <div class="popover-label">Scheduled Push</div>
+                  <label class="check-row">
+                    <input id="ignoreQuietHoursCheck" type="checkbox" />
+                    <span>Bypass quiet hours</span>
+                  </label>
+                  <button id="runScheduledPushBtn" type="button" class="btn-secondary full-width">
+                    Run Scheduled Push
+                  </button>
+                </div>
+                <div class="popover-divider"></div>
+                <form id="testPushForm" class="popover-group">
+                  <label class="popover-label" for="testPushUsername">Send Test Push</label>
+                  <input
+                    id="testPushUsername"
+                    type="text"
+                    class="control-input"
+                    placeholder="Exact username"
+                    maxlength="64"
+                    required
+                  />
+                  <button id="sendTestPushBtn" type="submit" class="btn-secondary full-width">
+                    Send Test
+                  </button>
+                </form>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="chart-frame chart-full">
+          <div class="chart-head">
+            <span class="chart-title">Android &amp; Web Deliveries Over Time</span>
+            <button type="button" class="scale-toggle" data-scale-key="push">Lin</button>
+          </div>
+          <div class="chart-canvas-wrap"><canvas id="pushTrendChart"></canvas></div>
+        </div>
+
+        <div class="table-frame">
+          <table id="pushTotalsTable" class="data-table">
+            <thead>
+              <tr>
+                <th>Channel</th>
+                <th class="num">Registered Users</th>
+                <th class="num">Targeted</th>
+                <th class="num">Delivered</th>
+                <th class="num">Failed</th>
+                <th class="num">Success Rate</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><td colspan="6" class="empty-cell">Loading delivery totals…</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="section-bar">
+          <h2 class="section-heading">Dispatch Log</h2>
+          <div class="bar-controls wrap-controls">
+            <input
+              id="pushSearchInput"
+              type="search"
+              class="control-input"
+              placeholder="Filter title, body, error…"
+              maxlength="80"
+            />
+            <select id="pushTypeSelect" class="control-select" aria-label="Push type">
+              <option value="all">All types</option>
+            </select>
+            <select id="pushStatusSelect" class="control-select" aria-label="Push status">
+              <option value="all">All results</option>
+              <option value="delivered">Delivered &gt; 0</option>
+              <option value="failed">Has failures</option>
+              <option value="android">Android targeted</option>
+              <option value="web">Web targeted</option>
+            </select>
+          </div>
+        </div>
+        <div class="table-frame">
+          <table id="pushDeliveryTable" class="data-table">
+            <thead>
+              <tr>
+                <th>Time</th>
+                <th>Type</th>
+                <th>Notification</th>
+                <th class="num">Android (OK/Fail)</th>
+                <th class="num">Web (OK/Fail)</th>
+                <th class="num">Stale</th>
+                <th>Error</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><td colspan="7" class="empty-cell">Loading dispatch log…</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- USERS & ROLES -->
+      <section id="section-users" class="console-section" hidden>
+        <div class="section-bar">
+          <h2 id="usersCountHeading" class="section-heading">Users Directory</h2>
+          <div class="bar-controls wrap-controls">
+            <input
+              id="userSearchInput"
+              type="search"
+              class="control-input"
+              placeholder="Search username or email…"
+              maxlength="80"
+            />
+            <select id="userRoleFilter" class="control-select" aria-label="Filter role">
+              <option value="all">All roles</option>
+              <option value="Student">Student</option>
+              <option value="Class Rep">Class Rep</option>
+              <option value="Lecturer">Lecturer</option>
+              <option value="Official">Official</option>
+              <option value="Admin">Admin</option>
+              <option value="Founder">Founder</option>
+            </select>
+            <select id="userPushFilter" class="control-select" aria-label="Filter push device">
+              <option value="all">All devices</option>
+              <option value="android">Android token</option>
+              <option value="web">Web token</option>
+              <option value="none">No push token</option>
+            </select>
+            <select id="userSortSelect" class="control-select" aria-label="Sort users">
+              <option value="lastSeen">Sort: Last seen</option>
+              <option value="lastLogin">Sort: Last login</option>
+              <option value="createdAt">Sort: Newest</option>
+              <option value="username">Sort: Username</option>
+            </select>
+          </div>
+        </div>
+        <div class="table-frame">
+          <table id="usersDirectoryTable" class="data-table">
+            <thead>
+              <tr>
+                <th>Username</th>
+                <th>Email</th>
+                <th>Role</th>
+                <th>Devices</th>
+                <th class="num">Last Seen</th>
+                <th class="num">Last Login</th>
+                <th class="num">Joined</th>
+                <th class="num"></th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><td colspan="8" class="empty-cell">Loading users…</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="table-pager">
+          <span id="usersPagerLabel" class="mono-meta">Page 1</span>
+          <div class="bar-controls">
+            <button id="usersPrevBtn" type="button" class="btn-ghost" disabled>Previous</button>
+            <button id="usersNextBtn" type="button" class="btn-ghost" disabled>Next</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- FEEDBACK & QUEUE -->
+      <section id="section-feedback" class="console-section" hidden>
+        <div class="chart-grid">
+          <div class="chart-frame">
+            <div class="chart-head"><span class="chart-title">Feedback by Response Type</span></div>
+            <div class="chart-canvas-wrap is-compact"><canvas id="feedbackVoteChart"></canvas></div>
+          </div>
+          <div class="chart-frame">
+            <div class="chart-head"><span class="chart-title">Top Pages Receiving Feedback</span></div>
+            <div class="chart-canvas-wrap is-compact"><canvas id="feedbackPageChart"></canvas></div>
+          </div>
+        </div>
+
+        <div class="section-bar">
+          <h2 class="section-heading">HELP &amp; Page Feedback</h2>
+          <div class="bar-controls wrap-controls">
+            <input
+              id="feedbackSearchInput"
+              type="search"
+              class="control-input"
+              placeholder="Search user, page, message…"
+              maxlength="80"
+            />
+            <select id="feedbackModeFilter" class="control-select" aria-label="Filter feedback">
+              <option value="all">All entries</option>
+              <option value="help">HELP page</option>
+              <option value="with-text">With written message</option>
+              <option value="unreplied">Unreplied</option>
+              <option value="replied">Replied</option>
+            </select>
+            <select id="feedbackVoteFilter" class="control-select" aria-label="Filter vote">
+              <option value="all">All votes</option>
+              <option value="improve">Improve / Suggestion</option>
+              <option value="true">Helpful (Yes)</option>
+              <option value="false">Not helpful (No)</option>
+            </select>
+          </div>
+        </div>
+        <div class="table-frame">
+          <table id="feedbackQueueTable" class="data-table">
+            <thead>
+              <tr>
+                <th>User</th>
+                <th>Page</th>
+                <th>Vote</th>
+                <th>Message</th>
+                <th>Push</th>
+                <th>Reply</th>
+                <th class="num">Submitted</th>
+                <th class="num"></th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><td colspan="8" class="empty-cell">Loading feedback…</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="section-bar">
+          <h2 class="section-heading">Team Applications</h2>
+        </div>
+        <div class="table-frame">
+          <table id="applicationsTable" class="data-table">
+            <thead>
+              <tr>
+                <th>Applicant</th>
+                <th>Contact</th>
+                <th>Role</th>
+                <th>Status</th>
+                <th class="num">Submitted</th>
+                <th class="num"></th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><td colspan="6" class="empty-cell">Loading applications…</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- CONTENT & FILES -->
+      <section id="section-content" class="console-section" hidden>
+        <div class="section-bar">
+          <h2 class="section-heading">Collection Inventory</h2>
+        </div>
+        <div class="table-frame">
+          <table id="contentInventoryTable" class="data-table">
+            <thead>
+              <tr>
+                <th>Collection</th>
+                <th class="num">Records</th>
+                <th>Notes</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><td colspan="3" class="empty-cell">Loading inventory…</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="section-bar">
+          <h2 class="section-heading">Recent Study Files</h2>
+        </div>
+        <div class="table-frame">
+          <table id="recentFilesTable" class="data-table">
+            <thead>
+              <tr>
+                <th>Title</th>
+                <th>Uploader</th>
+                <th>Course</th>
+                <th>Type</th>
+                <th class="num">Size</th>
+                <th class="num">Downloads</th>
+                <th class="num">Uploaded</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><td colspan="7" class="empty-cell">Loading study files…</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="section-bar">
+          <h2 class="section-heading">Recent Feed Posts</h2>
+        </div>
+        <div class="table-frame">
+          <table id="recentPostsTable" class="data-table">
+            <thead>
+              <tr>
+                <th>Author</th>
+                <th>Description</th>
+                <th>Media</th>
+                <th class="num">Likes / Replies</th>
+                <th class="num">Push Sent</th>
+                <th class="num">Created</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><td colspan="6" class="empty-cell">Loading posts…</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- DATABASE EXPLORER -->
+      <section id="section-explorer" class="console-section" hidden>
+        <div class="section-bar">
+          <h2 id="explorerHeading" class="section-heading">Database Explorer</h2>
+          <div class="bar-controls wrap-controls">
+            <select id="explorerCollectionSelect" class="control-select" aria-label="Select collection"></select>
+            <input
+              id="explorerSearchInput"
+              type="search"
+              class="control-input"
+              placeholder="Search records…"
+              maxlength="80"
+            />
+          </div>
+        </div>
+        <div class="table-frame">
+          <table id="explorerTable" class="data-table">
+            <thead><tr><th>Loading…</th></tr></thead>
+            <tbody><tr><td class="empty-cell">Select a collection to inspect.</td></tr></tbody>
+          </table>
+        </div>
+        <div class="table-pager">
+          <span id="explorerPagerLabel" class="mono-meta">Page 1</span>
+          <div class="bar-controls">
+            <button id="explorerPrevBtn" type="button" class="btn-ghost" disabled>Previous</button>
+            <button id="explorerNextBtn" type="button" class="btn-ghost" disabled>Next</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- ADMIN TEAM -->
+      <section id="section-team" class="console-section" hidden>
+        <div class="section-bar">
+          <h2 id="teamCountHeading" class="section-heading">Delegated Admin Accounts</h2>
+          <div class="bar-controls">
+            <span id="teamLockHint" class="mono-meta">Unlock Audit Mode to add or edit accounts</span>
+            <button id="openCreateAdminBtn" type="button" class="btn-primary" disabled>New Admin User</button>
+          </div>
+        </div>
+        <div class="table-frame">
+          <table id="adminTeamTable" class="data-table">
+            <thead>
+              <tr>
+                <th>Username</th>
+                <th>Level</th>
+                <th>Permissions</th>
+                <th>Status</th>
+                <th>Created By</th>
+                <th class="num">Last Login</th>
+                <th class="num"></th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><td colspan="7" class="empty-cell">Loading admin team…</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="section-bar">
+          <h2 class="section-heading">Permission Level Presets</h2>
+        </div>
+        <div class="table-frame">
+          <table id="adminPresetsTable" class="data-table">
+            <thead>
+              <tr>
+                <th>Level</th>
+                <th class="num">Count</th>
+                <th>Included Permissions</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><td colspan="3" class="empty-cell">Loading presets…</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- SYSTEM & SECURITY -->
+      <section id="section-system" class="console-section" hidden>
+        <div class="section-bar">
+          <h2 class="section-heading">Runtime Diagnostics</h2>
+        </div>
+        <div class="table-frame">
+          <table id="systemDiagnosticsTable" class="data-table">
+            <thead>
+              <tr>
+                <th>Component</th>
+                <th>Value</th>
+                <th>Details</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><td colspan="3" class="empty-cell">Loading diagnostics…</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="section-bar">
+          <h2 class="section-heading">Rotating Path Slot Layout</h2>
+        </div>
+        <div class="table-frame">
+          <table id="gateSlotsTable" class="data-table">
+            <thead>
+              <tr>
+                <th>Slot</th>
+                <th>Rule</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><td colspan="2" class="empty-cell">Loading slot layout…</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="section-bar">
+          <h2 class="section-heading">Admin Audit Log</h2>
+          <span class="mono-meta">Read-only · Append-only · Click row for field diff</span>
+        </div>
+        <div class="table-frame">
+          <table id="auditLogTable" class="data-table">
+            <thead>
+              <tr>
+                <th>Time</th>
+                <th>Event</th>
+                <th>Actor</th>
+                <th>Status</th>
+                <th>Target</th>
+                <th>Changes / Detail</th>
+                <th class="num"></th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><td colspan="7" class="empty-cell">Loading audit log…</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Shared Slide-Over Drawer (Feedback reply, Direct push, Application details, Record JSON) -->
+  <div id="drawerBackdrop" class="sidebar-backdrop" hidden></div>
+  <aside id="consoleDrawer" class="console-drawer" aria-hidden="true" hidden>
+    <header class="drawer-head">
+      <div class="drawer-titles">
+        <h2 id="drawerTitle" class="drawer-title">Details</h2>
+        <div id="drawerSubtitle" class="mono-meta"></div>
+      </div>
+      <button id="drawerCloseBtn" type="button" class="btn-ghost" aria-label="Close">×</button>
+    </header>
+    <div id="drawerBody" class="drawer-body"></div>
+  </aside>
+
+  <script src="<%= basePath %>/vendor/chart.js" defer></script>
+  <script src="/dist/admin.js" defer></script>
+</body>
+</html>

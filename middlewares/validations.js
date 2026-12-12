@@ -1,5 +1,29 @@
 import jwt from "jsonwebtoken";
 import sanitize from "sanitize-html";
+import { userModel } from "../models/models.js";
+
+const LAST_SEEN_THROTTLE_MS = 5 * 60 * 1000; // Update at most once every 5 minutes per user
+const LAST_SEEN_MAX_KEYS = 10000;
+const lastSeenCache = new Map();
+
+function touchUserLastSeen(username) {
+  const clean = String(username || "").trim();
+  if (!clean) return;
+  const now = Date.now();
+  const prev = lastSeenCache.get(clean);
+  if (prev && now - prev < LAST_SEEN_THROTTLE_MS) return;
+  if (lastSeenCache.size >= LAST_SEEN_MAX_KEYS) {
+    const oldest = lastSeenCache.keys().next().value;
+    if (oldest !== undefined) lastSeenCache.delete(oldest);
+  }
+  lastSeenCache.set(clean, now);
+  setImmediate(() => {
+    userModel
+      .updateOne({ username: clean }, { $set: { lastSeen: new Date(now) } })
+      .catch(() => {});
+  });
+}
+
 const authenticate = (req, res, next) => {
   const token = req.cookies.token;
   let page = req.redirectOnError || "login";
@@ -19,6 +43,7 @@ const authenticate = (req, res, next) => {
     user.fcmToken = user.fcmToken || null;
     req.fcmToken = user.fcmToken && user.fcmToken.trim();
     req.user = user;
+    touchUserLastSeen(user.username);
     next();
   } catch (error) {
     res.setHeader("Cache-Control", "no-store");

@@ -1,5 +1,6 @@
 import sanitize from "sanitize-html";
 import { feedback } from "../models/models.js";
+import { notifyFeedbackThankYou } from "./noticspagecontroller.js";
 
 function cleanPlainText(value, maxLen = 1000) {
   return sanitize(String(value || ""), {
@@ -40,10 +41,21 @@ export async function submitHelpSuggestion(req, res) {
       username,
     });
 
+    const feedbackId = created?._id ? String(created._id) : "";
+    setImmediate(() => {
+      notifyFeedbackThankYou({
+        username,
+        page: cleanPage,
+        vote: "improve",
+        suggestion: cleanSuggestion,
+        feedbackId,
+      }).catch(() => {});
+    });
+
     return res.status(201).json({
       success: true,
       message: "Suggestion saved. Thank you for helping improve MMUN!",
-      id: created?._id ? String(created._id) : undefined,
+      id: feedbackId || undefined,
     });
   } catch (err) {
     console.error("[feedback] submitHelpSuggestion error:", err);

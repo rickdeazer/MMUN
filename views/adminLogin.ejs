@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="robots" content="noindex, nofollow, noarchive, nosnippet" />
+  <meta name="referrer" content="no-referrer" />
+  <title>MMUN Console — Sign In</title>
+  <script>try{var t=localStorage.getItem("mmun_c_tone");if(t)document.documentElement.setAttribute("data-theme",t);}catch(e){}</script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="/admin.css" />
+</head>
+<body class="console-auth-body" data-base-path="<%= basePath %>" data-page="login">
+  <main class="auth-shell">
+    <header class="auth-header">
+      <div class="brand-mark">MMUN</div>
+      <span class="mono-meta"><%= serverClock %></span>
+    </header>
+
+    <section class="auth-panel" aria-labelledby="authHeading">
+      <h1 id="authHeading" class="auth-title">
+        <%= needsBootstrap ? "Initialize Console Access" : "Console Sign In" %>
+      </h1>
+      <p class="auth-subtitle">
+        <%= needsBootstrap
+          ? "No admin account exists yet. Create the primary credential to lock setup."
+          : "Enter your admin username and passcode." %>
+      </p>
+
+      <% if (!dbReady) { %>
+        <div class="inline-notice is-warn" role="status">
+          Database is still connecting. Environment credentials still work immediately.
+        </div>
+      <% } %>
+
+      <div id="authFeedback" class="inline-notice" role="alert" hidden></div>
+
+      <% if (needsBootstrap) { %>
+        <form id="adminSetupForm" class="auth-form" autocomplete="off" novalidate>
+          <div class="field-group">
+            <label for="setupUsername">Username</label>
+            <input
+              id="setupUsername"
+              name="username"
+              type="text"
+              minlength="3"
+              maxlength="40"
+              required
+              autocomplete="username"
+              placeholder="e.g. founder"
+            />
+          </div>
+          <div class="field-group">
+            <label for="setupPassword">Passcode</label>
+            <input
+              id="setupPassword"
+              name="password"
+              type="password"
+              minlength="10"
+              maxlength="128"
+              required
+              autocomplete="new-password"
+              placeholder="Minimum 10 characters"
+            />
+          </div>
+          <div class="field-group">
+            <label for="setupPasswordConfirm">Confirm Passcode</label>
+            <input
+              id="setupPasswordConfirm"
+              name="passwordConfirm"
+              type="password"
+              minlength="10"
+              maxlength="128"
+              required
+              autocomplete="new-password"
+              placeholder="Repeat passcode"
+            />
+          </div>
+          <button id="authSubmitBtn" type="submit" class="btn-primary">Create &amp; Sign In</button>
+        </form>
+      <% } else { %>
+        <form id="adminLoginForm" class="auth-form" autocomplete="on" novalidate>
+          <div class="field-group">
+            <label for="loginUsername">Username</label>
+            <input
+              id="loginUsername"
+              name="username"
+              type="text"
+              maxlength="80"
+              required
+              autocomplete="username"
+              autofocus
+            />
+          </div>
+          <div class="field-group">
+            <label for="loginPassword">Passcode</label>
+            <input
+              id="loginPassword"
+              name="password"
+              type="password"
+              maxlength="160"
+              required
+              autocomplete="current-password"
+            />
+          </div>
+          <button id="authSubmitBtn" type="submit" class="btn-primary">Sign In</button>
+        </form>
+      <% } %>
+    </section>
+
+    <footer class="auth-footer">
+      <div class="footer-left">
+        <button id="toneDot" type="button" class="tone-dot" tabindex="-1"></button>
+        <span>Gate verified</span>
+      </div>
+      <span class="mono-meta"><%= timeZone %></span>
+    </footer>
+  </main>
+
+  <script src="/dist/admin.js" defer></script>
+</body>
+</html>

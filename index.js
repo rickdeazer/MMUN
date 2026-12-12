@@ -34,6 +34,7 @@ import { tmtRouter } from "./Routes/tmt_routes.js";
 import { applyRouter } from "./Routes/mmun-apply-routes.js";
 import { chatsRouter } from "./Routes/chatsrouter.js";
 import { filesRouter } from "./Routes/files_routes.js";
+import { adminRouter } from "./Routes/admin_routes.js";
 import { authenticate } from "./middlewares/validations.js";
 import upload, { imagekit } from "./multer.js";
 import { Console } from "console";
@@ -101,6 +102,7 @@ app.use(express.static("public"));
 app.use("/", express.static("html"));
 app.use("/mediafiles", express.static("mediafiles"));
 app.use("/uploads", express.static("uploads"));
+app.use("/", adminRouter);
 app.set("view engine", "ejs");
 connectionDb();
 

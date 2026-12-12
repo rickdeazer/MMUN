@@ -488,9 +488,11 @@ export async function dispatchNotic({
   isMilestone = false,
   dedupeKey = null,
   sendPush = true,
+  allowSelf = false,
+  bypassPreferences = false,
 }) {
   if (!isDbReady()) {
-    return { created: 0, pushed: 0 };
+    return { created: 0, pushed: 0, reason: "Database offline" };
   }
 
   const cleanActor = String(actor || "MMUN").trim();
@@ -498,12 +500,12 @@ export async function dispatchNotic({
     ...new Set(
       (Array.isArray(recipients) ? recipients : [recipients])
         .map((u) => String(u || "").trim())
-        .filter((u) => u && u !== cleanActor),
+        .filter((u) => u && (allowSelf || u.toLowerCase() !== cleanActor.toLowerCase())),
     ),
   ];
 
   if (!cleanRecipients.length || !headline) {
-    return { created: 0, pushed: 0 };
+    return { created: 0, pushed: 0, reason: "No eligible recipient" };
   }
 
   const [prefsDocs, usersDocs] = await Promise.all([
@@ -527,16 +529,18 @@ export async function dispatchNotic({
     }
   }
 
-  const activeRecipients = cleanRecipients.filter((uname) => {
-    const p = prefMap.get(uname);
-    if (!p) return true;
-    if (isMilestone && p.mutedMilestones) return false;
-    if (p.appChannels && p.appChannels[channel] === false) return false;
-    return true;
-  });
+  const activeRecipients = bypassPreferences
+    ? cleanRecipients
+    : cleanRecipients.filter((uname) => {
+        const p = prefMap.get(uname);
+        if (!p) return true;
+        if (isMilestone && p.mutedMilestones) return false;
+        if (p.appChannels && p.appChannels[channel] === false) return false;
+        return true;
+      });
 
   if (!activeRecipients.length) {
-    return { created: 0, pushed: 0 };
+    return { created: 0, pushed: 0, reason: "Blocked by recipient notification preferences" };
   }
 
   let finalRecipients = activeRecipients;
@@ -600,12 +604,14 @@ export async function dispatchNotic({
       if (!userTokens || !userTokens.length) continue;
 
       const pref = prefMap.get(uname) || DEFAULT_NOTIC_SETTINGS;
-      if (!pref.master) continue;
-      if (pref.deviceChannels?.[channel] === false || pref[channel] === false) continue;
-      if (pref.style === "in-app-only") continue;
-      if (pref.quiet && quietNow && !isHeadsUp) continue;
+      if (!bypassPreferences) {
+        if (!pref.master) continue;
+        if (pref.deviceChannels?.[channel] === false || pref[channel] === false) continue;
+        if (pref.style === "in-app-only") continue;
+        if (pref.quiet && quietNow && !isHeadsUp) continue;
+      }
 
-      if (pref.preview === false) {
+      if (!bypassPreferences && pref.preview === false) {
         redactedTokens.push(...userTokens);
       } else {
         fullPreviewTokens.push(...userTokens);
@@ -2353,6 +2359,122 @@ export async function notifyStudyFileThanked({ fileDoc, actorUsername, actorAvat
   } catch (err) {
     console.warn("[noticspagecontroller] notifyStudyFileThanked warning:", err.message);
   }
+}
+
+export async function notifyFeedbackThankYou({
+  username,
+  page = "/help",
+  vote = "improve",
+  suggestion = "",
+  feedbackId = "",
+} = {}) {
+  const recipient = String(username || "").trim();
+  if (!recipient) return { created: 0, pushed: 0 };
+  try {
+    const escaped = recipient.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const user = await userModel
+      .findOne({ username: new RegExp(`^${escaped}$`, "i") }, { username: 1 })
+      .lean();
+    const canonicalUsername = user?.username || recipient;
+    const cleanPage = String(page || "/help").trim().slice(0, 80);
+    const hasSuggestion =
+      typeof suggestion === "string" && suggestion.trim() && suggestion.trim() !== "null";
+    const snippet = hasSuggestion ? shortStudyPreview(suggestion, 90) : "";
+    const headline = hasSuggestion
+      ? "received your feedback — thank you!"
+      : `thanked you for rating ${cleanPage}`;
+    const body = hasSuggestion
+      ? `We got your note from ${cleanPage}: "${snippet}". Our team reviews every message and will follow up if needed.`
+      : `Thanks for sharing your vote (${vote}) on ${cleanPage}. It helps us make MMUN better.`;
+
+    return await createNoticAnnouncement({
+      recipients: [canonicalUsername],
+      group: "activity",
+      channel: "notics",
+      catchyTag: "THANKS:",
+      kindLabel: "MMUN Team",
+      kindMod: "is-admin",
+      actor: "MMUN",
+      actorAvatar: "/mediafiles/MMUNlogo_production.png",
+      headline,
+      body,
+      targetType: "notics",
+      targetId: String(feedbackId || ""),
+      targetUrl: "/notics",
+      pushTitle: "Thank you for your feedback",
+      pushBody: hasSuggestion
+        ? "We received your MMUN suggestion and our team will review it soon."
+        : `Thanks for rating ${cleanPage} on MMUN.`,
+      isHeadsUp: true,
+      allowSelf: true,
+      bypassPreferences: true,
+      dedupeKey: feedbackId ? `feedback-thanks:${feedbackId}` : null,
+    });
+  } catch (err) {
+    console.warn("[noticspagecontroller] notifyFeedbackThankYou warning:", err.message);
+    return { created: 0, pushed: 0 };
+  }
+}
+
+export async function sendAdminDirectNotification({
+  username,
+  title,
+  message,
+  redirectUrl = "/notics",
+  feedbackId = "",
+} = {}) {
+  const recipient = String(username || "").trim();
+  const cleanTitle = String(title || "Message from MMUN Team").trim().slice(0, 120);
+  const cleanMessage = String(message || "").trim().slice(0, 400);
+  const rawUrl = String(redirectUrl || "/notics").trim();
+  const safeUrl = rawUrl.startsWith("/") && !rawUrl.startsWith("//") ? rawUrl.slice(0, 200) : "/notics";
+
+  if (!recipient || !cleanMessage) {
+    return { created: 0, pushed: 0, hasAndroid: false, webTokenCount: 0, reason: "Missing recipient or message" };
+  }
+
+  const escaped = recipient.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const user = await userModel
+    .findOne({ username: new RegExp(`^${escaped}$`, "i") }, { username: 1, fcmToken: 1, webFcmTokens: 1 })
+    .lean();
+  const canonicalUsername = user?.username || recipient;
+  const hasAndroid = Boolean(user && typeof user.fcmToken === "string" && user.fcmToken.trim());
+  const webTokenCount = user && Array.isArray(user.webFcmTokens) ? user.webFcmTokens.length : 0;
+
+  const stats = await createNoticAnnouncement({
+    recipients: [canonicalUsername],
+    group: "activity",
+    channel: "notics",
+    catchyTag: "TEAM REPLY:",
+    kindLabel: "MMUN Team",
+    kindMod: "is-admin",
+    actor: "MMUN Team",
+    actorAvatar: "/mediafiles/MMUNlogo_production.png",
+    headline: cleanTitle,
+    body: cleanMessage,
+    targetType: "notics",
+    targetId: String(feedbackId || ""),
+    targetUrl: safeUrl,
+    pushTitle: cleanTitle,
+    pushBody: cleanMessage,
+    isHeadsUp: true,
+    allowSelf: true,
+    bypassPreferences: true,
+  });
+
+  let reason = stats?.reason || "";
+  if (!reason && !hasAndroid && webTokenCount === 0) {
+    reason = "Saved in-app only — user has no registered Android or Web push token.";
+  }
+
+  return {
+    recipient: canonicalUsername,
+    created: Number(stats?.created || 0),
+    pushed: Number(stats?.pushed || 0),
+    hasAndroid,
+    webTokenCount,
+    reason,
+  };
 }
 
 const SCHEDULED_MARKETING_COOLDOWN_MS = 6 * 60 * 60 * 1000;
