@@ -1,0 +1,580 @@
+<!DOCTYPE html>
+<%
+  const p = snapshot?.profile || {};
+  const aura = p.aura || {};
+  const perms = snapshot?.permissions || {};
+  const pop = snapshot?.population || {};
+  const eco = snapshot?.ecosystem || {};
+%>
+<html
+  lang="en"
+  data-surface-tone="<%= aura.surfaceTone || 'warm' %>"
+  data-display-font="<%= aura.displayFont || 'playfair' %>"
+  data-texture="<%= aura.textureStyle || 'glow-mesh' %>"
+  data-intensity="<%= aura.auraIntensity || 'vibrant' %>"
+  style="--inst-primary: <%= aura.primaryColor || '#1E3A5F' %>; --inst-accent: <%= aura.accentColor || '#B45309' %>;"
+>
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="<%= aura.primaryColor || '#1E3A5F' %>" />
+  <title><%= p.name || 'Institution' %> · MMUN Campus</title>
+  <meta name="description" content="<%= p.tagline || (p.name + ' official MMUN campus page, community directory, study notes, and leadership.') %>" />
+  <link rel="manifest" href="/manifest.json" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&family=Cormorant+Garamond:ital,wght@0,600;0,700;1,600&family=Fraunces:opsz,wght@9..144,600;9..144,700&family=JetBrains+Mono:wght@400;600;700&family=Playfair+Display:ital,wght@0,600;0,700;1,600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Trade+Winds&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined" />
+  <link rel="stylesheet" href="/institution.css" />
+</head>
+<body data-current-user="<%= user?.username || '' %>">
+  <section id="HEADER">
+    <div id="HEADER-TOP-DIV">
+      <div id="APP-DETAILS" onclick="window.location.href='/home'">
+        <div id="HEADER-LOGO" aria-label="Go Home"></div>
+        <div id="HEADER-APPNAME"><h2>MMUN</h2></div>
+      </div>
+      <div id="HEADER-BTNS">
+        <button type="button" onclick="window.location.href='/home'" class="HEADER-BTNS" data-nav-page="home" title="Home"><span class="material-symbols-outlined">home</span></button>
+        <button type="button" onclick="window.location.href='/chats'" class="HEADER-BTNS" data-nav-page="chats" title="Chats"><span class="material-symbols-outlined">chat_bubble</span></button>
+        <button type="button" onclick="window.location.href='/interests'" class="HEADER-BTNS" data-nav-page="interests" title="Interests"><span class="material-symbols-outlined">heart_check</span></button>
+        <button type="button" onclick="window.location.href='/notics'" class="HEADER-BTNS" data-nav-page="notics" title="Notics"><span class="material-symbols-outlined">notifications</span></button>
+        <button type="button" onclick="window.location.href='/jobs'" class="HEADER-BTNS" data-nav-page="jobs" title="Jobs"><span class="material-symbols-outlined">business_center</span></button>
+        <button type="button" onclick="window.location.href='/tmt'" class="HEADER-BTNS" data-nav-page="tmt" title="Take Me To"><span class="material-symbols-outlined">emoji_people</span></button>
+        <button type="button" onclick="window.location.href='/files'" class="HEADER-BTNS" data-nav-page="files" title="Files &amp; Notes"><span class="material-symbols-outlined">folder_open</span></button>
+        <button type="button" onclick="return window.mmunToggleHelp ? window.mmunToggleHelp(this) : false" class="HEADER-BTNS mmun-help-nav-btn" data-mmun-help-btn="1" title="Help"><span class="mmun-help-letter">HELP</span></button>
+      </div>
+      <div id="USER-DETAILS" onclick="window.location.href='/userProfile'">
+        <div id="HEADER-PROFILEPIC" style="background-image: url('<%= user?.profileLink || "/mediafiles/defaultProfile.png" %>');"></div>
+      </div>
+    </div>
+  </section>
+
+  <main class="inst-shell">
+    <div id="instStage" class="inst-stage" data-hero-layout="<%= aura.heroLayout || 'editorial-split' %>">
+      <!-- KINETIC ARCHITECTURAL FACADE -->
+      <aside id="instFacade" class="inst-facade">
+        <div
+          id="instFacadeBg"
+          class="inst-facade-bg"
+          style="background-image: url('<%= p.coverUrl || "/Assets/institutions/campus-quad-hero.jpg" %>');"
+        ></div>
+
+        <div class="inst-facade-top">
+          <a href="/institutions" class="inst-btn inst-btn-glass inst-btn-pill inst-btn-sm">
+            <span class="material-symbols-outlined" style="font-size:16px;">arrow_back</span>
+            <span>All Campuses</span>
+          </a>
+          <div style="display:flex; gap:8px; align-items:center;">
+            <button
+              type="button"
+              id="btnApplause"
+              class="inst-btn inst-btn-glass inst-btn-pill inst-btn-sm <%= p.hasApplauded ? 'is-active' : '' %>"
+              title="Show campus love"
+            >
+              <span class="material-symbols-outlined" style="font-size:16px;">auto_awesome</span>
+              <span class="tabular" id="applauseCountLabel"><%= Number(p.applauseCount || 0) %></span>
+            </button>
+            <button type="button" id="btnShareCampus" class="inst-btn inst-btn-glass inst-btn-pill inst-btn-sm" title="Share campus">
+              <span class="material-symbols-outlined" style="font-size:16px;">share</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="inst-facade-bottom" id="facadeIdentity">
+          <div style="display:flex; align-items:center; gap:14px; margin-bottom:14px;">
+            <img class="inst-crest" src="<%= p.crestUrl || '/Assets/institutions/collegiate-crest-default.jpg' %>" alt="<%= p.name %> crest" />
+            <div>
+              <div class="inst-kicker"><%= aura.heroBadgeText || p.shortName || 'MMUN CAMPUS' %></div>
+              <div class="inst-meta-line" style="margin-top:3px;">
+                <span><%= p.institutionType || 'University' %></span>
+                <% if (p.location?.city) { %><span class="inst-meta-sep">·</span><span><%= p.location.city %></span><% } %>
+                <% if (p.foundedYear) { %><span class="inst-meta-sep">·</span><span>Est. <%= p.foundedYear %></span><% } %>
+                <% if (p.verified) { %>
+                  <span class="inst-meta-sep">·</span>
+                  <span class="inst-verified-seal"><span class="material-symbols-outlined" style="font-size:15px;">verified</span>Verified</span>
+                <% } %>
+              </div>
+            </div>
+          </div>
+
+          <h1 class="inst-title"><%= p.name %></h1>
+          <% if (p.motto) { %><p class="inst-motto">“<%= p.motto %>”</p><% } %>
+          <% if (p.tagline) { %><p class="inst-tagline"><%= p.tagline %></p><% } %>
+
+          <div class="inst-facade-ledger">
+            <div class="inst-ledger-cell">
+              <span class="inst-ledger-val"><%= Number(pop.totalAccounts || 0) %></span>
+              <span class="inst-ledger-lbl">Members</span>
+            </div>
+            <div class="inst-ledger-cell">
+              <span class="inst-ledger-val"><%= Number(pop.studentsCount || 0) %></span>
+              <span class="inst-ledger-lbl">Students</span>
+            </div>
+            <div class="inst-ledger-cell">
+              <span class="inst-ledger-val"><%= Number(pop.staffCount || 0) %></span>
+              <span class="inst-ledger-lbl">Staff</span>
+            </div>
+            <div class="inst-ledger-cell">
+              <span class="inst-ledger-val"><%= Number(eco.studyFilesCount || 0) %></span>
+              <span class="inst-ledger-lbl">Notes</span>
+            </div>
+          </div>
+        </div>
+      </aside>
+
+      <!-- FLUID WORKSPACE -->
+      <section class="inst-workspace">
+        <div class="inst-room-bar">
+          <nav class="inst-room-tabs" role="tablist" aria-label="Campus rooms">
+            <button type="button" class="inst-room-tab is-active" data-view-tab="overview" role="tab" aria-selected="true">Overview</button>
+            <button type="button" class="inst-room-tab" data-view-tab="gallery" role="tab" aria-selected="false">Gallery</button>
+            <button type="button" id="navBtnDirectory" class="inst-room-tab <%= aura.showDirectory === false ? 'hidden' : '' %>" data-view-tab="directory" role="tab" aria-selected="false">People</button>
+            <button type="button" class="inst-room-tab" data-view-tab="ecosystem" role="tab" aria-selected="false">Academics &amp; Notes</button>
+            <button type="button" class="inst-room-tab" data-view-tab="governance" role="tab" aria-selected="false">Leadership</button>
+            <span class="inst-tab-glider" id="instTabGlider" aria-hidden="true"></span>
+          </nav>
+
+          <div class="inst-room-actions">
+            <% if (p.website) { %>
+              <a href="<%= p.website %>" target="_blank" rel="noopener noreferrer" class="inst-btn inst-btn-surface inst-btn-sm">Portal</a>
+            <% } %>
+            <% if (perms.canManage) { %>
+              <button type="button" id="btnOpenStudio" class="inst-btn inst-btn-primary inst-btn-pill inst-btn-sm">
+                <span class="material-symbols-outlined" style="font-size:16px;">palette</span>
+                <span>President's Studio</span>
+              </button>
+            <% } %>
+          </div>
+        </div>
+
+        <div class="inst-room-body">
+          <!-- ROOM 1: OVERVIEW -->
+          <div id="panelOverview" class="inst-panel" data-view-panel="overview">
+            <div id="overviewDynamic"></div>
+          </div>
+
+          <!-- ROOM 2: GALLERY -->
+          <div id="panelGallery" class="inst-panel hidden" data-view-panel="gallery">
+            <div class="inst-band" style="padding-bottom:14px;">
+              <div class="inst-section-head" style="margin-bottom:0;">
+                <div>
+                  <div class="inst-kicker">Visual Archive</div>
+                  <h2 class="inst-section-title">Campus Exhibition</h2>
+                </div>
+                <div style="display:flex; flex-wrap:wrap; align-items:center; gap:8px;">
+                  <div class="inst-tabs" id="galleryCategoryTabs">
+                    <button type="button" class="inst-tab is-active" data-gallery-cat="all">All</button>
+                    <button type="button" class="inst-tab" data-gallery-cat="Campus">Campus</button>
+                    <button type="button" class="inst-tab" data-gallery-cat="Library">Library</button>
+                    <button type="button" class="inst-tab" data-gallery-cat="Academics">Academics</button>
+                    <button type="button" class="inst-tab" data-gallery-cat="Hostels">Hostels</button>
+                    <button type="button" class="inst-tab" data-gallery-cat="Sports">Sports</button>
+                    <button type="button" class="inst-tab" data-gallery-cat="Culture">Culture</button>
+                  </div>
+                  <% if (perms.canManage) { %>
+                    <button type="button" class="inst-btn inst-btn-primary inst-btn-sm" data-open-studio-tab="media">Manage Photos</button>
+                  <% } %>
+                </div>
+              </div>
+            </div>
+            <div class="inst-band" style="padding-top:4px;">
+              <div class="inst-gallery-grid" id="galleryGrid"></div>
+            </div>
+          </div>
+
+          <!-- ROOM 3: PEOPLE DIRECTORY -->
+          <div id="panelDirectory" class="inst-panel hidden" data-view-panel="directory">
+            <div class="inst-band" style="padding-bottom:10px;">
+              <div class="inst-section-head">
+                <div>
+                  <div class="inst-kicker">Campus Community</div>
+                  <h2 class="inst-section-title">Students, Staff &amp; Leaders</h2>
+                </div>
+                <div class="tabular" style="font-size:0.82rem; color:var(--inst-muted);" id="directoryCountSummary">
+                  Showing <%= (snapshot.initialMembers || []).length %> of <%= Number(pop.totalAccounts || 0) %>
+                </div>
+              </div>
+
+              <div class="inst-dir-controls" style="margin-bottom:4px;">
+                <div class="inst-tabs" id="directoryRoleTabs">
+                  <button type="button" class="inst-tab is-active" data-dir-role="all">All</button>
+                  <button type="button" class="inst-tab" data-dir-role="students">Students</button>
+                  <button type="button" class="inst-tab" data-dir-role="staff">Staff &amp; Faculty</button>
+                  <button type="button" class="inst-tab" data-dir-role="leaders">Leaders</button>
+                </div>
+
+                <div style="display:flex; flex-wrap:wrap; gap:10px; align-items:center; flex:1 1 320px; justify-content:flex-end;">
+                  <select id="dirCourseSelect" class="studio-select" style="width:auto; min-width:165px; max-width:230px;">
+                    <option value="all">All Programmes</option>
+                    <% (pop.coursesBreakdown || []).forEach((c) => { %>
+                      <option value="<%= c.course %>"><%= c.course %> (<%= c.count %>)</option>
+                    <% }) %>
+                  </select>
+
+                  <div class="inst-search-shell">
+                    <div class="inst-search-inner">
+                      <span class="material-symbols-outlined inst-search-icon">search</span>
+                      <input
+                        type="search"
+                        id="dirSearchInput"
+                        class="inst-search-field"
+                        placeholder="Search @username or course..."
+                        autocomplete="off"
+                      />
+                      <span class="inst-search-kbd">/</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="inst-band" style="padding-top:6px;">
+              <div class="inst-table-wrap" id="membersTableContainer"></div>
+              <div id="membersPagination" style="display:flex; align-items:center; justify-content:space-between; gap:12px; margin-top:16px;"></div>
+            </div>
+          </div>
+
+          <!-- ROOM 4: ACADEMICS, NOTES, ARENAS & CLUBS -->
+          <div id="panelEcosystem" class="inst-panel hidden" data-view-panel="ecosystem">
+            <div id="ecosystemDynamic"></div>
+          </div>
+
+          <!-- ROOM 5: LEADERSHIP & CABINET -->
+          <div id="panelGovernance" class="inst-panel hidden" data-view-panel="governance">
+            <div class="inst-band" style="padding-bottom:10px;">
+              <div class="inst-section-head" style="margin-bottom:0;">
+                <div>
+                  <div class="inst-kicker">Campus Governance</div>
+                  <h2 class="inst-section-title">Office of the President &amp; Cabinet</h2>
+                </div>
+                <% if (perms.canManage) { %>
+                  <button type="button" class="inst-btn inst-btn-primary inst-btn-sm" data-open-studio-tab="proclaim">Edit Office &amp; Proclaim</button>
+                <% } %>
+              </div>
+            </div>
+            <div id="governanceDynamic"></div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <!-- PHOTO LIGHTBOX MODAL -->
+  <div id="galleryLightbox" class="inst-modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Campus photo lightbox">
+    <div style="display:flex; flex-direction:column; align-items:center; gap:14px; max-width:94vw;">
+      <img id="lightboxImg" class="inst-lightbox-img" src="" alt="" />
+      <div style="display:flex; align-items:center; justify-content:space-between; gap:16px; width:100%; color:#f8fafc;">
+        <div>
+          <div id="lightboxCat" class="inst-kicker" style="color:#fbbf24;"></div>
+          <div id="lightboxCaption" style="font-size:0.95rem; font-weight:600;"></div>
+        </div>
+        <div style="display:flex; gap:8px;">
+          <button type="button" id="lightboxPrev" class="inst-btn inst-btn-sm">Prev</button>
+          <button type="button" id="lightboxNext" class="inst-btn inst-btn-sm">Next</button>
+          <button type="button" id="lightboxClose" class="inst-btn inst-btn-primary inst-btn-sm">Close</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <% if (perms.canManage) { %>
+    <!-- PRESIDENT'S COMMAND STUDIO DRAWER (ONLY RENDERED FOR AUTHORIZED PRESIDENT/ADMIN) -->
+    <div id="studioBackdrop" class="studio-backdrop hidden"></div>
+    <aside id="presidentStudioDrawer" class="studio-drawer hidden" aria-label="President Aura & Governance Studio">
+      <div class="studio-head">
+        <div>
+          <div class="inst-kicker">President's Command Studio</div>
+          <h3 class="inst-card-title" style="margin:2px 0 0;">Aura Atelier &amp; Campus Office</h3>
+        </div>
+        <button type="button" id="btnCloseStudio" class="inst-btn inst-btn-sm">Close</button>
+      </div>
+
+      <div class="studio-tabs" id="studioTabsBar">
+        <button type="button" class="inst-tab is-active" data-studio-tab="aura">Aura &amp; Look</button>
+        <button type="button" class="inst-tab" data-studio-tab="identity">School Details</button>
+        <button type="button" class="inst-tab" data-studio-tab="media">Crest &amp; Photos</button>
+        <button type="button" class="inst-tab" data-studio-tab="campus">Cabinet &amp; Clubs</button>
+        <button type="button" class="inst-tab" data-studio-tab="proclaim">Presidency &amp; Alerts</button>
+      </div>
+
+      <div class="studio-body">
+        <div class="studio-pane" data-studio-pane="aura">
+          <div class="studio-field">
+            <label>Signature Aura Presets (Live Preview)</label>
+            <div class="studio-preset-grid" id="studioPresetGrid"></div>
+          </div>
+          <div class="inst-grid-2" style="gap:10px; margin-top:12px;">
+            <div class="studio-field">
+              <label for="auraPrimaryColor">Primary Brand Colour</label>
+              <input id="auraPrimaryColor" type="color" class="studio-input" style="height:42px; padding:4px;" />
+            </div>
+            <div class="studio-field">
+              <label for="auraAccentColor">Accent Highlight Colour</label>
+              <input id="auraAccentColor" type="color" class="studio-input" style="height:42px; padding:4px;" />
+            </div>
+          </div>
+          <div class="inst-grid-2" style="gap:10px; margin-top:12px;">
+            <div class="studio-field">
+              <label for="auraSurfaceTone">Surface Tone</label>
+              <select id="auraSurfaceTone" class="studio-select">
+                <option value="warm">Warm Archival Cream</option>
+                <option value="light">Crisp Paper White</option>
+                <option value="tinted">Botanical Sage Tint</option>
+                <option value="dark">Midnight Obsidian</option>
+              </select>
+            </div>
+            <div class="studio-field">
+              <label for="auraHeroLayout">Spatial Architecture</label>
+              <select id="auraHeroLayout" class="studio-select">
+                <option value="editorial-split">Split Architectural Stage</option>
+                <option value="cinematic-full">Full-Bleed Cinema</option>
+                <option value="monograph-crest">Centered Gallery Monograph</option>
+              </select>
+            </div>
+          </div>
+          <div class="inst-grid-3" style="gap:10px; margin-top:12px;">
+            <div class="studio-field">
+              <label for="auraDisplayFont">Display Typeface</label>
+              <select id="auraDisplayFont" class="studio-select">
+                <option value="playfair">Playfair Display</option>
+                <option value="cormorant">Cormorant Garamond</option>
+                <option value="fraunces">Fraunces Optical</option>
+                <option value="cinzel">Cinzel Monumental</option>
+              </select>
+            </div>
+            <div class="studio-field">
+              <label for="auraTextureStyle">Canvas Texture</label>
+              <select id="auraTextureStyle" class="studio-select">
+                <option value="glow-mesh">Aura Radial Mesh</option>
+                <option value="hairline">Architectural Grid</option>
+                <option value="grain">Archival Grain</option>
+              </select>
+            </div>
+            <div class="studio-field">
+              <label for="auraIntensity">Aura Strength</label>
+              <select id="auraIntensity" class="studio-select">
+                <option value="subtle">Subtle</option>
+                <option value="vibrant">Vibrant</option>
+                <option value="monumental">Monumental</option>
+              </select>
+            </div>
+          </div>
+          <div class="studio-field" style="margin-top:12px;">
+            <label for="auraHeroBadgeText">Hero Kicker Badge Text</label>
+            <input id="auraHeroBadgeText" type="text" class="studio-input" maxlength="60" placeholder="e.g. EST. 1984 · KESSES FLAGSHIP" />
+          </div>
+          <div class="studio-field" style="margin-top:12px;">
+            <label>Visible Campus Modules</label>
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; font-size:0.84rem;">
+              <label style="display:flex; align-items:center; gap:7px; text-transform:none; font-weight:500;"><input type="checkbox" id="toggleShowLiveStats" /> Programme Breakdown</label>
+              <label style="display:flex; align-items:center; gap:7px; text-transform:none; font-weight:500;"><input type="checkbox" id="toggleShowDirectory" /> People Directory</label>
+              <label style="display:flex; align-items:center; gap:7px; text-transform:none; font-weight:500;"><input type="checkbox" id="toggleShowFiles" /> Study Notes</label>
+              <label style="display:flex; align-items:center; gap:7px; text-transform:none; font-weight:500;"><input type="checkbox" id="toggleShowArenas" /> Campus Arenas</label>
+              <label style="display:flex; align-items:center; gap:7px; text-transform:none; font-weight:500;"><input type="checkbox" id="toggleShowClubs" /> Clubs &amp; Societies</label>
+            </div>
+          </div>
+        </div>
+
+        <div class="studio-pane hidden" data-studio-pane="identity">
+          <div class="inst-grid-2" style="gap:10px;">
+            <div class="studio-field">
+              <label for="editShortName">Short Code / Initials</label>
+              <input id="editShortName" type="text" class="studio-input" maxlength="24" />
+            </div>
+            <div class="studio-field">
+              <label for="editFoundedYear">Founded Year</label>
+              <input id="editFoundedYear" type="text" class="studio-input" maxlength="16" placeholder="1984" />
+            </div>
+          </div>
+          <div class="studio-field" style="margin-top:10px;">
+            <label for="editInstitutionType">Institution Classification</label>
+            <input id="editInstitutionType" type="text" class="studio-input" maxlength="60" />
+          </div>
+          <div class="inst-grid-2" style="gap:10px; margin-top:10px;">
+            <div class="studio-field">
+              <label for="editCity">City / Town</label>
+              <input id="editCity" type="text" class="studio-input" maxlength="80" />
+            </div>
+            <div class="studio-field">
+              <label for="editCounty">County / Region</label>
+              <input id="editCounty" type="text" class="studio-input" maxlength="80" />
+            </div>
+          </div>
+          <div class="studio-field" style="margin-top:10px;">
+            <label for="editCampusAddress">Campus Address / Main Gate</label>
+            <input id="editCampusAddress" type="text" class="studio-input" maxlength="160" />
+          </div>
+          <div class="studio-field" style="margin-top:10px;">
+            <label for="editMotto">School Motto</label>
+            <input id="editMotto" type="text" class="studio-input" maxlength="200" />
+          </div>
+          <div class="studio-field" style="margin-top:10px;">
+            <label for="editTagline">Headline Tagline</label>
+            <input id="editTagline" type="text" class="studio-input" maxlength="260" />
+          </div>
+          <div class="studio-field" style="margin-top:10px;">
+            <label for="editOverview">Institutional Overview &amp; Story</label>
+            <textarea id="editOverview" class="studio-textarea" maxlength="3000"></textarea>
+          </div>
+          <div class="inst-grid-2" style="gap:10px; margin-top:10px;">
+            <div class="studio-field">
+              <label for="editWebsite">Official Website</label>
+              <input id="editWebsite" type="url" class="studio-input" maxlength="260" placeholder="https://..." />
+            </div>
+            <div class="studio-field">
+              <label for="editEmail">Campus Email</label>
+              <input id="editEmail" type="email" class="studio-input" maxlength="140" />
+            </div>
+          </div>
+        </div>
+
+        <div class="studio-pane hidden" data-studio-pane="media">
+          <div style="background:var(--inst-surface-alt); padding:14px;">
+            <strong style="font-size:0.88rem;">Upload Crest Emblem or Hero Cover</strong>
+            <form id="mediaBrandForm" style="display:flex; flex-direction:column; gap:10px; margin-top:10px;">
+              <select id="mediaBrandSlot" class="studio-select" style="background:var(--inst-surface);">
+                <option value="cover">Hero Cover Backdrop</option>
+                <option value="crest">School Crest Emblem</option>
+              </select>
+              <input id="mediaBrandFile" type="file" accept="image/jpeg,image/png,image/webp" class="studio-input" style="background:var(--inst-surface);" />
+              <input id="mediaBrandUrl" type="url" class="studio-input" style="background:var(--inst-surface);" placeholder="Or paste an HTTPS image URL..." />
+              <button type="submit" class="inst-btn inst-btn-primary inst-btn-sm">Update Brand Media</button>
+            </form>
+          </div>
+
+          <div style="background:var(--inst-surface-alt); padding:14px;">
+            <strong style="font-size:0.88rem;">Add Photo to Visual Archive</strong>
+            <form id="mediaGalleryForm" style="display:flex; flex-direction:column; gap:10px; margin-top:10px;">
+              <select id="mediaGalleryCat" class="studio-select" style="background:var(--inst-surface);">
+                <option value="Campus">Campus</option>
+                <option value="Library">Library</option>
+                <option value="Academics">Academics</option>
+                <option value="Hostels">Hostels</option>
+                <option value="Sports">Sports</option>
+                <option value="Culture">Culture</option>
+              </select>
+              <input id="mediaGalleryCaption" type="text" class="studio-input" style="background:var(--inst-surface);" maxlength="180" placeholder="Photo caption (e.g. Engineering Block at Dusk)" />
+              <input id="mediaGalleryFile" type="file" accept="image/jpeg,image/png,image/webp" class="studio-input" style="background:var(--inst-surface);" />
+              <input id="mediaGalleryUrl" type="url" class="studio-input" style="background:var(--inst-surface);" placeholder="Or paste an HTTPS image URL..." />
+              <button type="submit" class="inst-btn inst-btn-primary inst-btn-sm">Publish Photo to Gallery</button>
+            </form>
+          </div>
+
+          <div>
+            <div class="studio-field"><label>Current Gallery Items</label></div>
+            <div id="studioGalleryList" style="display:flex; flex-direction:column; gap:6px; margin-top:6px;"></div>
+          </div>
+        </div>
+
+        <div class="studio-pane hidden" data-studio-pane="campus">
+          <div style="background:var(--inst-surface-alt); padding:14px;">
+            <strong style="font-size:0.88rem;">Cabinet Officers</strong>
+            <div id="studioCabinetList" style="display:flex; flex-direction:column; gap:6px; margin:8px 0;"></div>
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px;">
+              <input id="cabFullName" type="text" class="studio-input" style="background:var(--inst-surface);" placeholder="Full Name" />
+              <input id="cabRoleTitle" type="text" class="studio-input" style="background:var(--inst-surface);" placeholder="Title (e.g. Sec Gen)" />
+              <input id="cabUsername" type="text" class="studio-input" style="background:var(--inst-surface);" placeholder="MMUN @username" />
+              <input id="cabPortfolio" type="text" class="studio-input" style="background:var(--inst-surface);" placeholder="Portfolio / Mandate" />
+            </div>
+            <button type="button" id="btnAddCabinet" class="inst-btn inst-btn-surface inst-btn-sm" style="margin-top:8px;">Add Cabinet Officer</button>
+          </div>
+
+          <div style="background:var(--inst-surface-alt); padding:14px;">
+            <strong style="font-size:0.88rem;">Faculties &amp; Schools</strong>
+            <div id="studioFacultiesList" style="display:flex; flex-direction:column; gap:6px; margin:8px 0;"></div>
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px;">
+              <input id="facName" type="text" class="studio-input" style="background:var(--inst-surface);" placeholder="School / Faculty Name" />
+              <input id="facHighlight" type="text" class="studio-input" style="background:var(--inst-surface);" placeholder="Flagship Programmes" />
+            </div>
+            <button type="button" id="btnAddFaculty" class="inst-btn inst-btn-surface inst-btn-sm" style="margin-top:8px;">Add School / Faculty</button>
+          </div>
+
+          <div style="background:var(--inst-surface-alt); padding:14px;">
+            <strong style="font-size:0.88rem;">Clubs &amp; Societies</strong>
+            <div id="studioClubsList" style="display:flex; flex-direction:column; gap:6px; margin:8px 0;"></div>
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px;">
+              <input id="clubName" type="text" class="studio-input" style="background:var(--inst-surface);" placeholder="Club Name" />
+              <input id="clubCategory" type="text" class="studio-input" style="background:var(--inst-surface);" placeholder="Category (Tech, Sports...)" />
+              <input id="clubSchedule" type="text" class="studio-input" style="background:var(--inst-surface);" placeholder="Meetup Schedule" />
+              <input id="clubLead" type="text" class="studio-input" style="background:var(--inst-surface);" placeholder="Lead @username" />
+            </div>
+            <button type="button" id="btnAddClub" class="inst-btn inst-btn-surface inst-btn-sm" style="margin-top:8px;">Add Club / Society</button>
+          </div>
+
+          <div style="background:var(--inst-surface-alt); padding:14px;">
+            <strong style="font-size:0.88rem;">Campus Landmarks &amp; Highlights</strong>
+            <div id="studioHighlightsList" style="display:flex; flex-direction:column; gap:6px; margin:8px 0;"></div>
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px;">
+              <input id="hlLabel" type="text" class="studio-input" style="background:var(--inst-surface);" placeholder="Label (e.g. Landmark)" />
+              <input id="hlValue" type="text" class="studio-input" style="background:var(--inst-surface);" placeholder="Title (e.g. Main Library)" />
+            </div>
+            <input id="hlDetail" type="text" class="studio-input" style="margin-top:6px; background:var(--inst-surface);" placeholder="Short highlight note" />
+            <button type="button" id="btnAddHighlight" class="inst-btn inst-btn-surface inst-btn-sm" style="margin-top:8px;">Add Highlight</button>
+          </div>
+        </div>
+
+        <div class="studio-pane hidden" data-studio-pane="proclaim">
+          <div style="background:var(--inst-surface-alt); padding:14px;">
+            <strong style="font-size:0.88rem;">Official Office Metadata</strong>
+            <div class="inst-grid-2" style="gap:8px; margin-top:8px;">
+              <div class="studio-field">
+                <label for="editPresTitle">President Title</label>
+                <input id="editPresTitle" type="text" class="studio-input" style="background:var(--inst-surface);" maxlength="80" />
+              </div>
+              <div class="studio-field">
+                <label for="editPresTerm">Office Term</label>
+                <input id="editPresTerm" type="text" class="studio-input" style="background:var(--inst-surface);" maxlength="40" />
+              </div>
+            </div>
+            <div class="studio-field" style="margin-top:8px;">
+              <label for="editOfficeLocation">Office Building / Room</label>
+              <input id="editOfficeLocation" type="text" class="studio-input" style="background:var(--inst-surface);" maxlength="120" />
+            </div>
+          </div>
+
+          <form id="proclamationForm" style="background:var(--inst-surface-alt); padding:14px; display:flex; flex-direction:column; gap:10px;">
+            <strong style="font-size:0.88rem;">Publish Presidential Proclamation</strong>
+            <textarea id="proclamationBody" class="studio-textarea" style="background:var(--inst-surface);" placeholder="Write an official campus address, semester opening remark, or directive..." maxlength="1600"></textarea>
+            <label style="display:flex; align-items:center; gap:8px; font-size:0.82rem;">
+              <input type="checkbox" id="proclamationNotify" />
+              <span>Notify all <%= p.name %> MMUN accounts via Notics &amp; Push</span>
+            </label>
+            <button type="submit" class="inst-btn inst-btn-accent inst-btn-sm">Issue Official Proclamation</button>
+          </form>
+
+          <div style="background:var(--inst-surface-alt); padding:14px;">
+            <strong style="font-size:0.88rem;">Pending Seat Requests</strong>
+            <div id="pendingApplicationsList" style="display:flex; flex-direction:column; gap:8px; margin-top:8px;"></div>
+          </div>
+
+          <form id="appointPresidentForm" style="background:var(--inst-surface-alt); padding:14px; display:flex; flex-direction:column; gap:8px;">
+            <strong style="font-size:0.88rem;">Appoint / Handover Presidency</strong>
+            <span style="font-size:0.78rem; color:var(--inst-muted);">
+              Transfers campus management authority and notifies the incoming President.
+            </span>
+            <div style="display:flex; gap:8px;">
+              <input id="appointUsernameInput" type="text" class="studio-input" style="background:var(--inst-surface);" placeholder="Enter MMUN @username" required />
+              <button type="submit" class="inst-btn inst-btn-primary inst-btn-sm">Appoint</button>
+            </div>
+          </form>
+        </div>
+      </div>
+
+      <div class="studio-foot">
+        <button type="button" id="btnResetPreview" class="inst-btn inst-btn-surface inst-btn-sm">Reset Preview</button>
+        <button type="button" id="btnSaveStudio" class="inst-btn inst-btn-primary">Save &amp; Publish Changes</button>
+      </div>
+    </aside>
+  <% } %>
+
+  <div id="instToast" class="inst-toast hidden" role="status" aria-live="polite"></div>
+
+  <script id="institutionSeedData" type="application/json"><%- JSON.stringify({ snapshot, auraPresets, openOfficeInitially }).replace(/</g, "\\u003c") %></script>
+  <script src="/dist/androidHeader.js"></script>
+  <script src="/dist/institution.js"></script>
+</body>
+</html>

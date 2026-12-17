@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="en" data-surface-tone="warm" data-display-font="playfair" data-texture="glow-mesh" data-intensity="vibrant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#1E3A5F" />
+  <title>Institutions &amp; Campuses · MMUN</title>
+  <link rel="manifest" href="/manifest.json" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&family=Cormorant+Garamond:ital,wght@0,600;0,700;1,600&family=Fraunces:opsz,wght@9..144,600;9..144,700&family=JetBrains+Mono:wght@400;600;700&family=Playfair+Display:ital,wght@0,600;0,700;1,600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Trade+Winds&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined" />
+  <link rel="stylesheet" href="/institution.css" />
+</head>
+<body data-current-user="<%= user?.username || '' %>">
+  <section id="HEADER">
+    <div id="HEADER-TOP-DIV">
+      <div id="APP-DETAILS" onclick="window.location.href='/home'">
+        <div id="HEADER-LOGO" aria-label="Go Home"></div>
+        <div id="HEADER-APPNAME"><h2>MMUN</h2></div>
+      </div>
+      <div id="HEADER-BTNS">
+        <button type="button" onclick="window.location.href='/home'" class="HEADER-BTNS" data-nav-page="home" title="Home"><span class="material-symbols-outlined">home</span></button>
+        <button type="button" onclick="window.location.href='/chats'" class="HEADER-BTNS" data-nav-page="chats" title="Chats"><span class="material-symbols-outlined">chat_bubble</span></button>
+        <button type="button" onclick="window.location.href='/interests'" class="HEADER-BTNS" data-nav-page="interests" title="Interests"><span class="material-symbols-outlined">heart_check</span></button>
+        <button type="button" onclick="window.location.href='/notics'" class="HEADER-BTNS" data-nav-page="notics" title="Notics"><span class="material-symbols-outlined">notifications</span></button>
+        <button type="button" onclick="window.location.href='/jobs'" class="HEADER-BTNS" data-nav-page="jobs" title="Jobs"><span class="material-symbols-outlined">business_center</span></button>
+        <button type="button" onclick="window.location.href='/tmt'" class="HEADER-BTNS" data-nav-page="tmt" title="Take Me To"><span class="material-symbols-outlined">emoji_people</span></button>
+        <button type="button" onclick="window.location.href='/files'" class="HEADER-BTNS" data-nav-page="files" title="Files &amp; Notes"><span class="material-symbols-outlined">folder_open</span></button>
+        <button type="button" onclick="return window.mmunToggleHelp ? window.mmunToggleHelp(this) : false" class="HEADER-BTNS mmun-help-nav-btn" data-mmun-help-btn="1" title="Help"><span class="mmun-help-letter">HELP</span></button>
+      </div>
+      <div id="USER-DETAILS" onclick="window.location.href='/userProfile'">
+        <div id="HEADER-PROFILEPIC" style="background-image: url('<%= user?.profileLink || "/mediafiles/defaultProfile.png" %>');"></div>
+      </div>
+    </div>
+  </section>
+
+  <main class="inst-shell">
+    <section class="dir-shell">
+      <div class="inst-section-head" style="align-items:center;">
+        <div>
+          <div class="inst-kicker">MMUN Collegiate Atlas</div>
+          <h1 class="inst-title" style="font-size: clamp(1.9rem, 3.5vw, 2.8rem); color:var(--inst-ink);">Campuses &amp; Student Communities</h1>
+        </div>
+
+        <div style="display:flex; flex-wrap:wrap; align-items:center; gap:10px; flex:1 1 360px; justify-content:flex-end;">
+          <form method="GET" action="/institutions" class="inst-search-shell">
+            <div class="inst-search-inner">
+              <span class="material-symbols-outlined inst-search-icon">search</span>
+              <input
+                type="search"
+                id="dirLiveSearch"
+                name="q"
+                value="<%= query || '' %>"
+                class="inst-search-field"
+                placeholder="Search campus, city, or code..."
+                autocomplete="off"
+              />
+              <span class="inst-search-kbd">/</span>
+            </div>
+          </form>
+
+          <% if (viewerInstitutionSlug) { %>
+            <a class="inst-btn inst-btn-primary inst-btn-pill" href="/institutions/<%= encodeURIComponent(viewerInstitutionSlug) %>">
+              My Campus
+            </a>
+          <% } %>
+
+          <div class="inst-tabs" role="group" aria-label="View mode">
+            <button type="button" class="inst-tab is-active" data-dir-mode="grid">Visual</button>
+            <button type="button" class="inst-tab" data-dir-mode="table">Table</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- VISUAL GRID -->
+      <div class="dir-grid" id="dirGridView">
+        <% institutions.forEach((inst) => { %>
+          <a
+            class="dir-card"
+            href="/institutions/<%= encodeURIComponent(inst.slug) %>"
+            data-inst-search="<%= (inst.name + ' ' + inst.shortName + ' ' + (inst.city || '')).toLowerCase() %>"
+          >
+            <div class="dir-cover" style="background-image: linear-gradient(180deg, rgba(10,16,28,0.14), rgba(10,16,28,0.72)), url('<%= inst.coverUrl %>');">
+              <img class="dir-crest" src="<%= inst.crestUrl %>" alt="<%= inst.name %> crest" />
+            </div>
+            <div class="dir-body">
+              <div class="inst-meta-line">
+                <span class="inst-kicker"><%= inst.shortName %></span>
+                <% if (inst.city) { %><span class="inst-meta-sep">·</span><span><%= inst.city %></span><% } %>
+                <% if (inst.verified) { %><span class="inst-meta-sep">·</span><span class="inst-verified-seal">Verified</span><% } %>
+              </div>
+              <h2 class="inst-card-title" style="margin:0;"><%= inst.name %></h2>
+              <div class="inst-meta-line" style="margin-top:auto; padding-top:6px;">
+                <span class="tabular"><strong><%= inst.totalAccounts %></strong> Members</span>
+                <span class="inst-meta-sep">·</span>
+                <span class="tabular"><%= inst.studentsCount %> Students</span>
+                <span class="inst-meta-sep">·</span>
+                <span class="tabular"><%= inst.staffCount %> Staff</span>
+              </div>
+            </div>
+          </a>
+        <% }) %>
+      </div>
+
+      <!-- BORDERLESS ZEBRA TABLE VIEW -->
+      <div class="inst-table-wrap hidden" id="dirTableView" style="margin-top:18px;">
+        <table class="inst-table">
+          <thead>
+            <tr>
+              <th>Institution</th>
+              <th>City</th>
+              <th>Members</th>
+              <th>Students</th>
+              <th>Staff</th>
+              <th>President</th>
+            </tr>
+          </thead>
+          <tbody>
+            <% institutions.forEach((inst) => { %>
+              <tr
+                class="is-clickable"
+                onclick="window.location.href='/institutions/<%= encodeURIComponent(inst.slug) %>'"
+                data-inst-search="<%= (inst.name + ' ' + inst.shortName + ' ' + (inst.city || '')).toLowerCase() %>"
+              >
+                <td>
+                  <span class="inst-table-primary"><%= inst.name %></span>
+                  <div class="inst-table-sub"><%= inst.shortName %> · <%= inst.institutionType %></div>
+                </td>
+                <td><%= inst.city || '—' %></td>
+                <td class="tabular"><strong><%= inst.totalAccounts %></strong></td>
+                <td class="tabular"><%= inst.studentsCount %></td>
+                <td class="tabular"><%= inst.staffCount %></td>
+                <td><%= inst.presidentUsername ? '@' + inst.presidentUsername : '—' %></td>
+              </tr>
+            <% }) %>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script src="/dist/androidHeader.js"></script>
+  <script>
+    (function () {
+      const searchInput = document.getElementById("dirLiveSearch");
+      const grid = document.getElementById("dirGridView");
+      const table = document.getElementById("dirTableView");
+
+      document.querySelectorAll("[data-dir-mode]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const mode = btn.dataset.dirMode;
+          document.querySelectorAll("[data-dir-mode]").forEach((b) => b.classList.toggle("is-active", b.dataset.dirMode === mode));
+          grid?.classList.toggle("hidden", mode !== "grid");
+          table?.classList.toggle("hidden", mode !== "table");
+        });
+      });
+
+      searchInput?.addEventListener("input", () => {
+        const q = String(searchInput.value || "").trim().toLowerCase();
+        document.querySelectorAll("[data-inst-search]").forEach((node) => {
+          const hay = node.dataset.instSearch || "";
+          node.classList.toggle("hidden", Boolean(q && !hay.includes(q)));
+        });
+      });
+
+      document.addEventListener("keydown", (e) => {
+        if (e.key === "/" && document.activeElement !== searchInput && !/INPUT|TEXTAREA/.test(document.activeElement?.tagName || "")) {
+          e.preventDefault();
+          searchInput?.focus();
+        }
+      });
+    })();
+  </script>
+</body>
+</html>

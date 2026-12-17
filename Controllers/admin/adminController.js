@@ -53,6 +53,7 @@ const VALID_ROLES = new Set([
   "Class Rep",
   "Lecturer",
   "Official",
+  "President",
   "Admin",
   "Founder",
 ]);

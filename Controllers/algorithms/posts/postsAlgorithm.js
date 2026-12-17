@@ -423,6 +423,7 @@ export async function fetchRankedPostsFeed({
       likedBy: Array.isArray(doc.likedBy) ? doc.likedBy : [],
       likes: Number(doc.likes ?? (Array.isArray(doc.likedBy) ? doc.likedBy.length : 0)),
       commentCount,
+      isFollowingAuthor: followedSet.has(fromName),
     };
   });
 

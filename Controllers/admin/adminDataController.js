@@ -30,6 +30,7 @@ import {
   StudyFileComment,
   PushDeliveryLog,
   AdminAuditLog,
+  InstitutionProfile,
 } from "../../models/models.js";
 import { escapeRegex } from "../files/fileHelpers.js";
 import { getClientIp } from "../../middlewares/rateLimiter.js";
@@ -598,6 +599,23 @@ const COLLECTION_REGISTRY = [
       shortText(d.bgTheme, 18),
       String(arrLen(d.viewers)),
       docDate(d, "expiresAt"),
+    ],
+  },
+  {
+    key: "InstitutionProfile",
+    label: "Institutions & Campuses",
+    category: "Campus",
+    model: InstitutionProfile,
+    searchFields: ["name", "shortName", "slug", "presidentUsername", "motto"],
+    sort: { verified: -1, updatedAt: -1 },
+    columns: ["Institution", "Slug", "President", "Theme", "Verified", "Updated"],
+    toCells: (d) => [
+      shortText(d.name, 34),
+      shortText(d.slug, 26),
+      shortText(d.presidentUsername || "Unassigned", 22),
+      shortText(d.aura?.preset || "archival-paper", 16),
+      d.verified ? "Yes" : "No",
+      docDate(d, "updatedAt"),
     ],
   },
   {

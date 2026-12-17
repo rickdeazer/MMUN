@@ -121,6 +121,9 @@
       <div class="Sociality">
         <h3>MY SOCIAL STATUS</h3>
         <div class="SocialData">
+          <% if (user?.Institution) { %>
+            <div class="socialItem" id="socialItemInst" onclick="window.location.href='/institution?name=<%= encodeURIComponent(user.Institution) %>'" style="cursor:pointer;"><h4>Institution</h4><h5 style="text-decoration: underline;"><%= user.Institution %> ↗</h5></div>
+          <% } %>
           <% if (user?.tribe) { %>
             <div class="socialItem" id="socialItem1"><h4>Tribe</h4><h5><%= user.tribe %></h5></div>
           <% } %>

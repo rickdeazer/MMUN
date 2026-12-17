@@ -51,9 +51,27 @@ import {
 } from "../Controllers/auth/passwordResetController.js";
 import {
   getShareLinkHandler,
+  getShareTargetsHandler,
   getSharedPostDetail,
   openModernSharedItem,
+  sendInAppShareHandler,
 } from "../Controllers/shareController.js";
+import {
+  deleteUserPost,
+  getSavedPostIds,
+  reportPost,
+  toggleSavePost,
+  updatePostCaption,
+} from "../Controllers/postsActionsController.js";
+import {
+  createPostComment,
+  deletePostComment,
+  editPostComment,
+  getPostComments,
+  reportPostComment,
+  toggleLikePostComment,
+  togglePinPostComment,
+} from "../Controllers/reelsCommentsController.js";
 import { submitHelpSuggestion } from "../Controllers/feedbackController.js";
 import { notifyFeedbackThankYou } from "../Controllers/noticspagecontroller.js";
 import {
@@ -143,7 +161,21 @@ Router.get("/userProfile", authenticate, giveUserProfile);
 
 Router.get("/share/link", authenticate, sanity, getShareLinkHandler);
 Router.post("/share/link", authenticate, sanity, sanitizeInputs, getShareLinkHandler);
+Router.get("/share/targets", searchLimiter, authenticate, sanity, getShareTargetsHandler);
+Router.post("/share/send", writeLimiter, authenticate, sanity, sanitizeInputs, sendInAppShareHandler);
+Router.get("/posts/saved/ids", authenticate, sanity, getSavedPostIds);
+Router.post("/posts/:postId/save", writeLimiter, authenticate, sanity, toggleSavePost);
+Router.post("/posts/:postId/report", writeLimiter, authenticate, sanity, sanitizeInputs, reportPost);
+Router.patch("/posts/:postId", writeLimiter, authenticate, sanity, sanitizeInputs, updatePostCaption);
+Router.delete("/posts/:postId", writeLimiter, authenticate, sanity, deleteUserPost);
 Router.get("/posts/item/:postId", authenticate, sanity, getSharedPostDetail);
+Router.get("/api/posts/:postId/comments", authenticate, sanity, getPostComments);
+Router.post("/api/posts/:postId/comments", writeLimiter, authenticate, sanity, sanitizeInputs, createPostComment);
+Router.post("/api/posts/:postId/comments/:commentId/like", writeLimiter, authenticate, sanity, toggleLikePostComment);
+Router.post("/api/posts/:postId/comments/:commentId/pin", writeLimiter, authenticate, sanity, togglePinPostComment);
+Router.patch("/api/posts/:postId/comments/:commentId", writeLimiter, authenticate, sanity, sanitizeInputs, editPostComment);
+Router.delete("/api/posts/:postId/comments/:commentId", writeLimiter, authenticate, sanity, deletePostComment);
+Router.post("/api/posts/:postId/comments/:commentId/report", writeLimiter, authenticate, sanity, sanitizeInputs, reportPostComment);
 
 Router.get("/modern/:username",(req,res,next)=> {
   let data = {
