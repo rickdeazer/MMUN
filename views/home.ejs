@@ -171,101 +171,106 @@
               <div style="font-size: 0.6rem">Visits</div>
             </div>
           </div>
-          <div id="HEADER-BTNS">
-            <div class="header-btns-pinned">
-              <button
-                id="CHATSH-BTN"
-                class="HEADER-BTNS post"
-                data-nav-page="home"
-                title="Switch Posts / Campus Feed"
-                aria-label="Posts"
-              >
-                <span id="mat2"><img class="imgSvg" src="/Assets/postsHomePage.svg" alt=""><div id="MSG-BADGE" style="scale: 0.6; background-color: red;" class="BADGE"></div></span>
-              </button>
-              <button
-                onclick="return window.mmunNavGo ? window.mmunNavGo(this, '/chats', '#651E5E') : (setAndroidHeaderColor('#651E5E'), window.location.href='/chats')"
-                id="MESSAGESH-BTN"
-                class="HEADER-BTNS"
-                data-nav-page="chats"
-                title="Messages &amp; Groups"
-                aria-label="Messages"
-              >
-                <span id="mat2"
-                  ><img class="imgSvg" src="/Assets/chat_24dpGREEN.svg" alt=""></span
-                ><%if(unread){%>
-                <div id="MSG-BADGE" class="BADGE"><%= unread%></div>
-                <%}%>
-              </button>
-            </div>
-
-            <div class="header-btns-scroll" id="headerBtnsScroll" aria-label="More pages">
-              <button
-                onclick="return window.mmunNavGo ? window.mmunNavGo(this, '/interests', '#7D1404') : (setAndroidHeaderColor('#7D1404'), window.location.href='/interests')"
-                id="INTERESTSH-BTN"
-                class="HEADER-BTNS"
-                data-nav-page="interests"
-                title="Interests"
-                aria-label="Interests"
-              >
-                <span class="material-symbols-outlined"><img class="imgSvg" src="/Assets/heart_smile_24dp_75FB4C_FILL0_wght400_GRAD0_opsz24.svg" alt=""></span
-                ><%if(newInterest){%>
-                <div id="MSG-BADGE" class="BADGE"><%= newInterest%></div>
-                <%}%>
-              </button>
-              <button
-                onclick="return window.mmunNavGo ? window.mmunNavGo(this, '/notics', '#5B2A90') : (setAndroidHeaderColor('#5B2A90'), window.location.href='/notics')"
-                id="NOTICS-BTN"
-                class="HEADER-BTNS"
-                data-nav-page="notics"
-                title="Notics &amp; Arenas"
-                aria-label="Notics"
-              >
-                <span class="material-symbols-outlined"><img class="imgSvg" src="/Assets/notifications_24dp_75FB4C_FILL0_wght400_GRAD0_opsz24.svg" alt=""></span>
-              </button>
-              <button
-                onclick="return window.mmunNavGo ? window.mmunNavGo(this, '/jobs', '#6B3A9B') : (setAndroidHeaderColor('#6B3A9B'), window.location.href='/jobs')"
-                id="JOBS-BTN"
-                class="HEADER-BTNS"
-                data-nav-page="jobs"
-                title="Jobs &amp; MABS"
-                aria-label="Jobs"
-              >
-                <span class="material-symbols-outlined"><img class="imgSvg" src="/Assets/business_center_24dp_75FB4C_FILL0_wght400_GRAD0_opsz24.svg" alt=""></span>
-              </button>
-              <button
-                onclick="return window.mmunNavGo ? window.mmunNavGo(this, '/tmt', '#FF5722') : (setAndroidHeaderColor('#FF5722'), window.location.href='/tmt')"
-                id="TMT-BTN"
-                class="HEADER-BTNS"
-                data-nav-page="tmt"
-                title="Take Me To"
-                aria-label="Take Me To"
-              >
-                <span class="material-symbols-outlined"><img class="imgSvg" src="/Assets/emoji_people_24dp_75FB4C_FILL0_wght400_GRAD0_opsz24.svg" alt="Take Me To"></span>
-              </button>
-              <button
-                type="button"
-                onclick="return window.mmunNavGo ? window.mmunNavGo(this, '/files', '#1D4ED8') : (setAndroidHeaderColor('#1D4ED8'), window.location.href='/files')"
-                id="FILES-BTN"
-                class="HEADER-BTNS"
-                data-nav-page="files"
-                title="Files &amp; Notes"
-                aria-label="Files and Notes"
-              >
-                <span class="material-symbols-outlined home-files-icon">folder_open</span>
-              </button>
-              <button
-                type="button"
-                onclick="return window.mmunToggleHelp ? window.mmunToggleHelp(this) : false"
-                id="HELP-BTN"
-                class="HEADER-BTNS mmun-help-nav-btn"
-                data-mmun-help-btn="1"
-                title="Help &amp; Quick Navigator"
-                aria-label="Help and Page Guide"
-                aria-expanded="false"
-              >
-                <span class="mmun-help-letter">HELP</span>
-              </button>
-            </div>
+          <div id="HEADER-BTNS" aria-label="Primary navigation">
+            <button
+              id="CHATSH-BTN"
+              class="HEADER-BTNS post"
+              data-nav-page="home"
+              title="Switch Posts / Campus Feed"
+              aria-label="Posts"
+            >
+              <span id="mat2"><img class="imgSvg" src="/Assets/postsHomePage.svg" alt=""><div id="MSG-BADGE" style="scale: 0.6; background-color: red;" class="BADGE"></div></span>
+            </button>
+            <button
+              type="button"
+              id="REELSH-BTN"
+              class="HEADER-BTNS"
+              data-nav-page="reels"
+              title="Campus Reels"
+              aria-label="Reels"
+            >
+              <span class="material-symbols-outlined home-reels-icon">smart_display</span>
+            </button>
+            <button
+              onclick="return window.mmunNavGo ? window.mmunNavGo(this, '/chats', '#651E5E') : (setAndroidHeaderColor('#651E5E'), window.location.href='/chats')"
+              id="MESSAGESH-BTN"
+              class="HEADER-BTNS"
+              data-nav-page="chats"
+              title="Messages &amp; Groups"
+              aria-label="Messages"
+            >
+              <span id="mat2"
+                ><img class="imgSvg" src="/Assets/chat_24dpGREEN.svg" alt=""></span
+              ><%if(unread){%>
+              <div id="MSG-BADGE" class="BADGE"><%= unread%></div>
+              <%}%>
+            </button>
+            <button
+              onclick="return window.mmunNavGo ? window.mmunNavGo(this, '/interests', '#7D1404') : (setAndroidHeaderColor('#7D1404'), window.location.href='/interests')"
+              id="INTERESTSH-BTN"
+              class="HEADER-BTNS"
+              data-nav-page="interests"
+              title="Interests"
+              aria-label="Interests"
+            >
+              <span class="material-symbols-outlined"><img class="imgSvg" src="/Assets/heart_smile_24dp_75FB4C_FILL0_wght400_GRAD0_opsz24.svg" alt=""></span
+              ><%if(newInterest){%>
+              <div id="MSG-BADGE" class="BADGE"><%= newInterest%></div>
+              <%}%>
+            </button>
+            <button
+              onclick="return window.mmunNavGo ? window.mmunNavGo(this, '/notics', '#5B2A90') : (setAndroidHeaderColor('#5B2A90'), window.location.href='/notics')"
+              id="NOTICS-BTN"
+              class="HEADER-BTNS"
+              data-nav-page="notics"
+              title="Notics &amp; Arenas"
+              aria-label="Notics"
+            >
+              <span class="material-symbols-outlined"><img class="imgSvg" src="/Assets/notifications_24dp_75FB4C_FILL0_wght400_GRAD0_opsz24.svg" alt=""></span>
+            </button>
+            <button
+              onclick="return window.mmunNavGo ? window.mmunNavGo(this, '/jobs', '#6B3A9B') : (setAndroidHeaderColor('#6B3A9B'), window.location.href='/jobs')"
+              id="JOBS-BTN"
+              class="HEADER-BTNS"
+              data-nav-page="jobs"
+              title="Jobs &amp; MABS"
+              aria-label="Jobs"
+            >
+              <span class="material-symbols-outlined"><img class="imgSvg" src="/Assets/business_center_24dp_75FB4C_FILL0_wght400_GRAD0_opsz24.svg" alt=""></span>
+            </button>
+            <button
+              onclick="return window.mmunNavGo ? window.mmunNavGo(this, '/tmt', '#FF5722') : (setAndroidHeaderColor('#FF5722'), window.location.href='/tmt')"
+              id="TMT-BTN"
+              class="HEADER-BTNS"
+              data-nav-page="tmt"
+              title="Take Me To"
+              aria-label="Take Me To"
+            >
+              <span class="material-symbols-outlined"><img class="imgSvg" src="/Assets/emoji_people_24dp_75FB4C_FILL0_wght400_GRAD0_opsz24.svg" alt="Take Me To"></span>
+            </button>
+            <button
+              type="button"
+              onclick="return window.mmunNavGo ? window.mmunNavGo(this, '/files', '#1D4ED8') : (setAndroidHeaderColor('#1D4ED8'), window.location.href='/files')"
+              id="FILES-BTN"
+              class="HEADER-BTNS"
+              data-nav-page="files"
+              title="Files &amp; Notes"
+              aria-label="Files and Notes"
+            >
+              <span class="material-symbols-outlined home-files-icon">folder_open</span>
+            </button>
+            <button
+              type="button"
+              onclick="return window.mmunToggleHelp ? window.mmunToggleHelp(this) : false"
+              id="HELP-BTN"
+              class="HEADER-BTNS mmun-help-nav-btn"
+              data-mmun-help-btn="1"
+              title="Help &amp; Quick Navigator"
+              aria-label="Help and Page Guide"
+              aria-expanded="false"
+            >
+              <span class="mmun-help-letter">HELP</span>
+            </button>
           </div>
           
           <div
@@ -539,6 +544,46 @@
               </div></div>
       </section>
 
+      <section id="reelsSection" class="reels-section hidden" aria-hidden="true" aria-label="Campus Reels">
+        <div class="reels-topbar">
+          <button type="button" id="reelsBackBtn" class="reels-nav-btn" aria-label="Back to posts">
+            <span class="material-symbols-outlined">arrow_back</span>
+            <span class="reels-back-label">Posts</span>
+          </button>
+
+          <div class="reels-feed-tabs" role="tablist" aria-label="Reels Feed Filter">
+            <button type="button" class="reels-feed-tab is-active" data-reels-tab="explore" role="tab" aria-selected="true">
+              Explore
+            </button>
+            <button type="button" class="reels-feed-tab" data-reels-tab="following" role="tab" aria-selected="false">
+              Following
+            </button>
+          </div>
+
+          <div class="reels-topbar-right">
+            <button type="button" id="reelsSoundBtn" class="reels-icon-btn" aria-label="Toggle sound" title="Toggle sound">
+              <span class="material-symbols-outlined" id="reelsSoundIcon">volume_off</span>
+            </button>
+          </div>
+        </div>
+
+        <button type="button" id="reelsRestoreHudBtn" class="reels-restore-hud-btn hidden" aria-label="Show controls">
+          <span class="material-symbols-outlined">visibility</span>
+          <span>Show HUD</span>
+        </button>
+
+        <div id="reelsTrack" class="reels-track" tabindex="0"></div>
+
+        <div class="reels-desktop-nav" aria-label="Navigate reels">
+          <button type="button" id="reelsPrevBtn" class="reels-step-btn" aria-label="Previous reel" title="Previous reel">
+            <span class="material-symbols-outlined">keyboard_arrow_up</span>
+          </button>
+          <button type="button" id="reelsNextBtn" class="reels-step-btn" aria-label="Next reel" title="Next reel">
+            <span class="material-symbols-outlined">keyboard_arrow_down</span>
+          </button>
+        </div>
+      </section>
+
       <section id="createPostSection" style="display: none">
         <div class="CREATE-POST">
           <!-- Header -->
@@ -602,19 +647,58 @@
         </table>
       </section>
 
-      <div id="commentDrawerP" class="comment-drawer">
+      <div id="commentDrawerP" class="comment-drawer" data-user-avatar="<%= user.profileLink || '' %>" role="dialog" aria-label="Comments">
+        <div class="cmt-drag-handle" id="cmtDragHandle" aria-hidden="true"></div>
         <div id="commentHeaderP">
-          <span>Insights</span>
-          <button id="closeCommentsP">✕</button>
+          <div class="cmt-header-left">
+            <span id="commentDrawerTitle">Comments</span>
+            <span id="commentDrawerCount" class="cmt-drawer-count">0</span>
+          </div>
+          <div class="cmt-header-controls">
+            <div class="cmt-sort-group" role="group" aria-label="Sort comments">
+              <button type="button" class="cmt-sort-tab is-active" data-cmt-sort="top">Top</button>
+              <button type="button" class="cmt-sort-tab" data-cmt-sort="newest">Newest</button>
+            </div>
+            <button type="button" id="closeCommentsP" aria-label="Close comments">
+              <span class="material-symbols-outlined">close</span>
+            </button>
+          </div>
         </div>
-        <div id="commentListP"></div>
+        <div id="commentListP" class="cmt-list"></div>
+        <div id="commentReplyBanner" class="cmt-reply-banner hidden">
+          <div class="cmt-reply-banner-copy">
+            <span class="material-symbols-outlined">subdirectory_arrow_right</span>
+            <span id="commentReplyTargetLabel">Replying to @user</span>
+          </div>
+          <button type="button" id="cancelCommentReply" class="cmt-reply-cancel" aria-label="Cancel reply">
+            <span class="material-symbols-outlined">close</span>
+          </button>
+        </div>
+        <div id="commentQuickEmojis" class="cmt-quick-emojis" aria-label="Quick reactions">
+          <button type="button" class="cmt-emoji-btn" data-emoji="🔥">🔥</button>
+          <button type="button" class="cmt-emoji-btn" data-emoji="😂">😂</button>
+          <button type="button" class="cmt-emoji-btn" data-emoji="❤️">❤️</button>
+          <button type="button" class="cmt-emoji-btn" data-emoji="👏">👏</button>
+          <button type="button" class="cmt-emoji-btn" data-emoji="😮">😮</button>
+          <button type="button" class="cmt-emoji-btn" data-emoji="🎓">🎓</button>
+          <button type="button" class="cmt-emoji-btn" data-emoji="💯">💯</button>
+        </div>
         <div id="commentInputContainerP">
+          <% if (user.profileLink) { %>
+            <img id="commentComposerAvatar" class="cmt-composer-avatar" src="<%= user.profileLink %>" alt="<%= user.username %>" />
+          <% } else { %>
+            <div id="commentComposerAvatar" class="cmt-composer-avatar cmt-composer-avatar-fallback"><%= (user.username || 'M')[0].toUpperCase() %></div>
+          <% } %>
           <input
             type="text"
             id="newCommentP"
-            placeholder="Write a comment..."
+            maxlength="1000"
+            placeholder="Add a comment..."
+            autocomplete="off"
           />
-          <button id="sendCommentP">Send</button>
+          <button type="button" id="sendCommentP" aria-label="Post comment" disabled>
+            <span class="material-symbols-outlined">arrow_upward</span>
+          </button>
         </div>
       </div>
 

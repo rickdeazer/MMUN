@@ -123,6 +123,15 @@ const audioClick = document.getElementById('click');
 const audioUnClick = document.getElementById('unClick');
 const loaderB = document.getElementById("loaderB");
 
+const reelsNavBtn = document.getElementById("REELSH-BTN");
+if (reelsNavBtn) {
+  reelsNavBtn.addEventListener("click", () => {
+    if (typeof window.openReelsFeed === "function") {
+      window.openReelsFeed();
+    }
+  });
+}
+
 postSwitchBtn.addEventListener('click',()=>{
   if (postSwitchText.classList.contains("post")){
     postSwitchBtn.innerHTML = `
@@ -309,9 +318,17 @@ function renderHomepage(arr) {
       majorDiv.style.width = "min-content"
     };
     imgDiv.appendChild(majorDiv);
-    let institution = document.createElement("div");
+    const instName = String(u.Institution || "MOI UNIVERSITY").trim() || "MOI UNIVERSITY";
+    let institution = document.createElement("button");
+    institution.type = "button";
     institution.className = "institution";
-    institution.innerText = `${u.Institution || "MOI UNIVERSITY"}`;
+    institution.innerText = instName;
+    institution.title = `Explore ${instName} on MMUN`;
+    institution.setAttribute("aria-label", `Open ${instName} page`);
+    institution.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      window.location.href = `/institution?name=${encodeURIComponent(instName)}`;
+    });
     majorDiv.appendChild(institution);
     if(u.blogTitle){
       let blogTitle = document.createElement("div");
@@ -346,6 +363,7 @@ function renderHomepage(arr) {
     userLikeHeartBox.innerHTML = liked? `<img class="Jumper-${u.username}" src="/Assets/MMUN-red-heart-svg.svg" alt="Like"> <span>${currentLikes}</span>`:`<img class="Jumper-${u.username}" src="/Assets/MMUN-white-heart-svg.svg" alt="Like"> <span>${currentLikes}</span>`;
     userLikeHeartBox.addEventListener("click",(event)=>{
       event.stopPropagation();
+      let heart = userLikeHeartBox.querySelector("img");
       async function callLike(likeMode){
          await fetch("/likeUserProfile", {
             method: 'POST',
@@ -358,18 +376,20 @@ function renderHomepage(arr) {
         currentLikes == 0? currentLikes = '': currentLikes = currentLikes;
         setTimeout(() => {
            userLikeHeartBox.innerHTML=`<img class="Jumper-${u.username}" src="/Assets/MMUN-white-heart-svg.svg" alt="Like"> <span>${currentLikes}</span>`;
-            heart = document.querySelector(`.Jumper-${u.username}`);
         }, 200);
-        heart.classList.remove("jumper");
-        heart.classList.add("sweeper");
+        if (heart) {
+          heart.classList.remove("jumper");
+          heart.classList.add("sweeper");
+        }
         callLike(false)
       } else {
-        heart.classList.remove("sweeper")
-        heart.classList.add("jumper");
+        if (heart) {
+          heart.classList.remove("sweeper");
+          heart.classList.add("jumper");
+        }
         setTimeout(() => {
         currentLikes ++;
         userLikeHeartBox.innerHTML=`<img class="Jumper-${u.username}" src="/Assets/MMUN-red-heart-svg.svg" alt="Like"> <span>${currentLikes}</span>`;
-        heart = document.querySelector(`.Jumper-${u.username}`);
         }, 500);
         callLike(true);
       }
@@ -492,9 +512,17 @@ function addHomepage(arr) {
       majorDiv.style.width = "min-content"
     };;
     imgDiv.appendChild(majorDiv);
-    let institution = document.createElement("div");
+    const instName = String(u.Institution || "MOI UNIVERSITY").trim() || "MOI UNIVERSITY";
+    let institution = document.createElement("button");
+    institution.type = "button";
     institution.className = "institution";
-    institution.innerText = `${u.Institution || "MOI UNIVERSITY"}`;
+    institution.innerText = instName;
+    institution.title = `Explore ${instName} on MMUN`;
+    institution.setAttribute("aria-label", `Open ${instName} page`);
+    institution.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      window.location.href = `/institution?name=${encodeURIComponent(instName)}`;
+    });
     majorDiv.appendChild(institution);
     if(u.blogTitle){
       let blogTitle = document.createElement("div");
@@ -539,25 +567,26 @@ function addHomepage(arr) {
             body: JSON.stringify({viewedUser: u.username, likeMode: likeMode})
         })
       };
-    let heart = document.querySelector(`.Jumper-${u.username}`);
-    console.log(heart,'is the real heart of the system');
+      let heart = userLikeHeartBox.querySelector("img");
       if(liked){
         currentLikes --;
         currentLikes == 0? currentLikes = '': currentLikes = currentLikes;
         setTimeout(() => {
            userLikeHeartBox.innerHTML=`<img class="Jumper-${u.username}" src="/Assets/MMUN-white-heart-svg.svg" alt="Like"> <span>${currentLikes}</span>`;
-            heart = document.querySelector(`.Jumper-${u.username}`);
         }, 200);
-        heart.classList.remove("jumper");
-        heart.classList.add("sweeper");
+        if (heart) {
+          heart.classList.remove("jumper");
+          heart.classList.add("sweeper");
+        }
         callLike(false)
       } else {
-        heart.classList.remove("sweeper")
-        heart.classList.add("jumper");
+        if (heart) {
+          heart.classList.remove("sweeper");
+          heart.classList.add("jumper");
+        }
         setTimeout(() => {
         currentLikes ++;
         userLikeHeartBox.innerHTML=`<img class="Jumper-${u.username}" src="/Assets/MMUN-red-heart-svg.svg" alt="Like"> <span>${currentLikes}</span>`;
-        heart = document.querySelector(`.Jumper-${u.username}`);
         }, 500);
         callLike(true);
       }
@@ -1195,6 +1224,7 @@ function showPosts (){
     requestAnimationFrame(() => {
       window.scrollTo({ top: targetY, behavior: "instant" });
       if (postsSection) postsSection.scrollTop = targetTop;
+      refreshPostReadMoreButtons();
       observeVisiblePostsForHistory();
       maybeFetchMorePosts();
     });
@@ -1278,52 +1308,86 @@ function timeAgo(postDate) {
   if (hours < 24) return `${hours}h ago`;
   if (days < 7) return `${days}d ago`;
   if (weeks < 5) return `${weeks}w ago`;
-  if (months < 12) return `${months}m ago`;
+  if (months < 12) return `${Math.max(1, months)}mo ago`;
   return `${years}y ago`;
 }
 
+function playHeartLikeAnim(el, isLiked) {
+  if (!el) return;
+  el.classList.remove("jumper", "sweeper");
+  void el.offsetWidth;
+  el.classList.add(isLiked ? "jumper" : "sweeper");
+}
+
 const postsContainer = document.querySelector(".POSTS-CONTENT");
+function syncPostLikeUI(postId, liked, likesCount, animate = false) {
+  const id = String(postId || "");
+  if (!id) return;
+  const cached = loadedPostsMap.get(id);
+  if (cached) {
+    cached.likes = likesCount;
+    const likedBy = Array.isArray(cached.likedBy) ? [...cached.likedBy] : [];
+    if (liked && !likedBy.includes(mainUser)) likedBy.push(mainUser);
+    if (!liked) cached.likedBy = likedBy.filter((u) => u !== mainUser);
+    else cached.likedBy = likedBy;
+  }
+
+  document.querySelectorAll(`.POST-ITEM[data-post-id="${id}"] .like-btn`).forEach((feedBtn) => {
+    feedBtn.classList.toggle("liked", liked);
+    feedBtn.dataset.liked = String(liked);
+    const ht = feedBtn.querySelector(".hypeText");
+    if (ht) ht.textContent = liked ? "LIKED" : "LIKE";
+    const tImg = feedBtn.querySelector(".truelikedImg");
+    const fImg = feedBtn.querySelector(".falselikedImg");
+    if (tImg) tImg.classList.toggle("hidden", !liked);
+    if (fImg) fImg.classList.toggle("hidden", liked);
+    if (animate) playHeartLikeAnim(liked ? tImg : fImg, liked);
+    const cEl = feedBtn.querySelector(".pLikesCount");
+    if (cEl && likesCount !== undefined) cEl.textContent = likesCount;
+  });
+
+  document.querySelectorAll(`.reel-slide[data-post-id="${id}"] .reel-like-btn`).forEach((reelBtn) => {
+    reelBtn.classList.toggle("liked", liked);
+    reelBtn.dataset.liked = String(liked);
+    if (animate) playHeartLikeAnim(reelBtn.querySelector(".material-symbols-outlined"), liked);
+    const cEl = reelBtn.querySelector(".reel-like-count");
+    if (cEl && likesCount !== undefined) cEl.textContent = likesCount;
+  });
+}
+
 function attachLikeListeners(post) {
   const btn = post.querySelector(".like-btn");
-  const hypeText = post.querySelector(".hypeText");
-    btn.addEventListener("click", async function (e) {
-      e.preventDefault();
-      const postId = this.dataset.postId;
-      const countEl = this.querySelector(".pLikesCount");
-      const currentUser = JSON.parse(localStorage.getItem("mainUser")); //fake holder
+  if (!btn) return;
+  btn.addEventListener("click", async function (e) {
+    e.preventDefault();
+    const postId = this.dataset.postId;
+    const countEl = this.querySelector(".pLikesCount");
+    const wasLiked = this.classList.contains("liked");
+    const nextLiked = !wasLiked;
+    const currentCount = parseInt(countEl?.textContent || "0", 10) || 0;
+    const optimisticCount = Math.max(0, currentCount + (nextLiked ? 1 : -1));
 
-      if(hypeText.innerText == "LIKED"){
-        hypeText.innerHTML = "LIKE";
-      } else {
-        hypeText.innerHTML = "LIKED";
+    if (nextLiked) audioClick.play();
+    else audioUnClick.play();
+
+    syncPostLikeUI(postId, nextLiked, optimisticCount, true);
+
+    try {
+      const response = await fetch(`/posts/${postId}/like`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ username: mainUser || null }),
+      });
+
+      const data = await response.json();
+      if (data && typeof data.likesCount === "number") {
+        syncPostLikeUI(postId, nextLiked, data.likesCount);
       }
-      const likedImg = this.querySelector(".truelikedImg");
-      const falseImg = this.querySelector(".falselikedImg");
-      if (likedImg.classList.contains("hidden")) {
-        audioClick.play();
-        btn.classList.toggle("liked");
-      } else {
-        audioUnClick.play();
-        btn.classList.toggle("liked");
-      }
-
-      likedImg.classList.toggle("hidden");
-      falseImg.classList.toggle("hidden");
-
-      try {
-        const response = await fetch(`/posts/${postId}/like`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ username: currentUser || null }),
-        });
-
-        const data = await response.json();
-        countEl.textContent = data.likesCount;
-      } catch (err) {
-        console.error(error)
-      }
-    });
-  
+    } catch (err) {
+      console.error("Failed to toggle post like:", err);
+      syncPostLikeUI(postId, wasLiked, currentCount);
+    }
+  });
 }
 
 
@@ -1452,81 +1516,387 @@ function fallbackCopyLink(url) {
     });
 }
 
-function attachMoreMenuListeners(post) {
-  document.addEventListener("click", function (e) {
+const savedPostIdsSet = new Set();
+let savedPostIdsLoaded = false;
+
+function syncSavedPostUI(postId, isSaved) {
+  const pid = String(postId || "").trim();
+  if (!pid) return;
+  document.querySelectorAll(`.more-menu .save-post-btn[data-post-id="${pid}"]`).forEach((btn) => {
+    btn.classList.toggle("is-active", isSaved);
+    const icon = btn.querySelector(".material-symbols-outlined");
+    const label = btn.querySelector(".save-label");
+    if (icon) icon.textContent = isSaved ? "bookmark_added" : "bookmark";
+    if (label) label.textContent = isSaved ? "Saved" : "Save post";
+  });
+  document.querySelectorAll(`.reel-slide[data-post-id="${pid}"] .reel-save-btn`).forEach((btn) => {
+    btn.classList.toggle("is-saved", isSaved);
+    btn.dataset.saved = String(isSaved);
+    const icon = btn.querySelector(".material-symbols-outlined");
+    const count = btn.querySelector(".reel-save-label");
+    if (icon) icon.textContent = isSaved ? "bookmark" : "bookmark_border";
+    if (count) count.textContent = isSaved ? "Saved" : "Save";
+  });
+}
+
+async function ensureSavedPostIdsLoaded() {
+  if (savedPostIdsLoaded) return;
+  savedPostIdsLoaded = true;
+  try {
+    const res = await fetch("/posts/saved/ids", { credentials: "same-origin" });
+    if (!res.ok) return;
+    const data = await res.json();
+    if (Array.isArray(data?.savedIds)) {
+      data.savedIds.forEach((id) => savedPostIdsSet.add(String(id)));
+      document.querySelectorAll(".more-menu .save-post-btn, .reel-slide .reel-save-btn").forEach((btn) => {
+        const pid = String(btn.dataset.postId || "");
+        syncSavedPostUI(pid, savedPostIdsSet.has(pid));
+      });
+    }
+  } catch {
+    // Non-blocking
+  }
+}
+
+function escapePostHtml(value) {
+  return String(value || "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function setupPostDescriptionToggle(post) {
+  if (!post) return;
+  const descEl = post.querySelector(".desc-text");
+  const seeMoreBtn = post.querySelector(".see-more");
+  if (!descEl || !seeMoreBtn) return;
+
+  const text = (descEl.textContent || "").trim();
+  if (!text) {
+    descEl.classList.add("hidden");
+    seeMoreBtn.classList.add("hidden");
+    return;
+  }
+
+  descEl.classList.remove("hidden");
+  const isExpanded = descEl.classList.contains("is-expanded");
+  if (!isExpanded) {
+    descEl.classList.add("is-clamped");
+  }
+
+  const overflows =
+    isExpanded ||
+    (descEl.clientHeight > 0 && descEl.scrollHeight > descEl.clientHeight + 4) ||
+    text.length > 140 ||
+    text.split(/\r?\n/).length > 3;
+
+  seeMoreBtn.classList.toggle("hidden", !overflows);
+  seeMoreBtn.textContent = isExpanded ? "Show less" : "Read more";
+  seeMoreBtn.setAttribute("aria-expanded", String(isExpanded));
+
+  if (seeMoreBtn.dataset.bound !== "1") {
+    seeMoreBtn.dataset.bound = "1";
+    seeMoreBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const nextExpanded = !descEl.classList.contains("is-expanded");
+      descEl.classList.toggle("is-expanded", nextExpanded);
+      descEl.classList.toggle("is-clamped", !nextExpanded);
+      seeMoreBtn.textContent = nextExpanded ? "Show less" : "Read more";
+      seeMoreBtn.setAttribute("aria-expanded", String(nextExpanded));
+    });
+  }
+}
+
+function refreshPostReadMoreButtons() {
+  document.querySelectorAll(".POST-ITEM").forEach((card) => {
+    setupPostDescriptionToggle(card);
+  });
+}
+
+function bindGlobalMoreMenuClose() {
+  if (window._mmunMoreMenuOutsideBound) return;
+  window._mmunMoreMenuOutsideBound = true;
+  document.addEventListener("click", (e) => {
     if (!e.target.closest(".more-wrapper")) {
       document.querySelectorAll(".more-menu").forEach((menu) => {
         menu.style.display = "none";
+        const reasonBox = menu.querySelector(".more-menu-report-reasons");
+        if (reasonBox) reasonBox.classList.add("hidden");
       });
     }
   });
+}
+
+function attachMoreMenuListeners(post) {
+  bindGlobalMoreMenuClose();
+  setupPostDescriptionToggle(post);
 
   const btn = post.querySelector(".more-btn");
-  if (btn) {
-    btn.addEventListener("click", function (e) {
+  const menu = post.querySelector(".more-menu");
+  if (!btn || !menu) return;
+
+  const postId = String(menu.dataset.postId || post.dataset.postId || "").trim();
+  const cached = loadedPostsMap.get(postId) || {};
+  const authorName = String(
+    cached.fromName || post.querySelector(".POST-HEADER strong")?.textContent || "",
+  ).trim();
+
+  btn.addEventListener("click", function (e) {
+    e.stopPropagation();
+    const isOpening = menu.style.display !== "block";
+    document.querySelectorAll(".more-menu").forEach((m) => {
+      m.style.display = "none";
+      const rb = m.querySelector(".more-menu-report-reasons");
+      if (rb) rb.classList.add("hidden");
+    });
+    if (isOpening) {
+      menu.style.display = "block";
+    }
+  });
+
+  const saveBtn = menu.querySelector(".save-post-btn");
+  if (saveBtn) {
+    saveBtn.addEventListener("click", async function (e) {
       e.stopPropagation();
+      menu.style.display = "none";
+      try {
+        const res = await fetch(`/posts/${encodeURIComponent(postId)}/save`, {
+          method: "POST",
+          credentials: "same-origin",
+        });
+        const data = await res.json();
+        if (!res.ok || !data.success) throw new Error(data.error || "Could not save post");
+        const isSaved = Boolean(data.saved);
+        if (isSaved) savedPostIdsSet.add(postId);
+        else savedPostIdsSet.delete(postId);
 
-      document.querySelectorAll(".more-menu").forEach((m) => {
-        if (m !== this.nextElementSibling) {
-          m.style.display = "none";
-        }
-      });
-
-      const menu = this.nextElementSibling;
-      menu.style.display = menu.style.display === "block" ? "none" : "block";
-
-      const rect = this.getBoundingClientRect();
-      menu.style.right = "0";
-      menu.style.top = "30px";
+        syncSavedPostUI(postId, isSaved);
+        showSaveToast(isSaved ? "Post saved to your collection" : "Removed from saved posts");
+      } catch (err) {
+        showSaveToast(err.message || "Could not update saved state", true);
+      }
     });
   }
 
-  const saveBtn = post.querySelector(".save-post-btn");
-  if (saveBtn) {
-    saveBtn.addEventListener("click", function (e) {
+  const menuShareBtn = menu.querySelector(".menu-share-btn");
+  if (menuShareBtn) {
+    menuShareBtn.addEventListener("click", (e) => {
       e.stopPropagation();
-
-      const menu = this.closest(".more-menu");
-      const postId = menu.dataset.postId;
-
       menu.style.display = "none";
+      post.querySelector(".share-btn")?.click();
+    });
+  }
 
-      showSaveToast();
+  const copyLinkBtn = menu.querySelector(".copy-link-btn");
+  if (copyLinkBtn) {
+    copyLinkBtn.addEventListener("click", async (e) => {
+      e.stopPropagation();
+      menu.style.display = "none";
+      const desc = String(cached.description || "").trim();
+      if (window.MMUNShare?.copyLink) {
+        await window.MMUNShare.copyLink({
+          type: "post",
+          id: postId,
+          title: desc ? desc.slice(0, 72) : `${authorName}'s post on MMUN`,
+        });
+      }
+    });
+  }
+
+  const viewAuthorBtn = menu.querySelector(".view-author-btn");
+  if (viewAuthorBtn) {
+    viewAuthorBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      menu.style.display = "none";
+      if (authorName) visitUser(authorName, viewAuthorBtn);
+    });
+  }
+
+  const editBtn = menu.querySelector(".edit-post-btn");
+  if (editBtn) {
+    editBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      menu.style.display = "none";
+      const descWrap = post.querySelector(".POST-DESCRIPTION");
+      const descEl = post.querySelector(".desc-text");
+      const seeMoreEl = post.querySelector(".see-more");
+      if (!descWrap || !descEl || descWrap.querySelector(".post-edit-caption-box")) return;
+
+      const currentDesc = String(cached.description ?? descEl.textContent ?? "").trim();
+      descEl.classList.add("hidden");
+      if (seeMoreEl) seeMoreEl.classList.add("hidden");
+
+      const editBox = document.createElement("div");
+      editBox.className = "post-edit-caption-box";
+      editBox.innerHTML = `
+        <textarea class="post-edit-caption-input" maxlength="2500" placeholder="Write a caption...">${escapePostHtml(currentDesc)}</textarea>
+        <div class="post-edit-caption-actions">
+          <button type="button" class="post-edit-btn post-edit-cancel">Cancel</button>
+          <button type="button" class="post-edit-btn post-edit-save">Save changes</button>
+        </div>
+      `;
+      descWrap.appendChild(editBox);
+
+      const textarea = editBox.querySelector(".post-edit-caption-input");
+      const cancelBtn = editBox.querySelector(".post-edit-cancel");
+      const saveEditBtn = editBox.querySelector(".post-edit-save");
+      textarea?.focus();
+
+      cancelBtn?.addEventListener("click", () => {
+        editBox.remove();
+        setupPostDescriptionToggle(post);
+      });
+
+      saveEditBtn?.addEventListener("click", async () => {
+        const nextVal = String(textarea?.value || "").trim();
+        saveEditBtn.disabled = true;
+        saveEditBtn.textContent = "Saving...";
+        try {
+          const res = await fetch(`/posts/${encodeURIComponent(postId)}`, {
+            method: "PATCH",
+            credentials: "same-origin",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ description: nextVal }),
+          });
+          const data = await res.json();
+          if (!res.ok || !data.success) throw new Error(data.error || "Could not update caption");
+
+          const updatedDesc = String(data.description || "");
+          descEl.textContent = updatedDesc;
+          if (loadedPostsMap.has(postId)) {
+            loadedPostsMap.get(postId).description = updatedDesc;
+          }
+          document.querySelectorAll(`.reel-slide[data-post-id="${postId}"] .reel-caption`).forEach((cap) => {
+            cap.textContent = updatedDesc;
+          });
+          editBox.remove();
+          setupPostDescriptionToggle(post);
+          showSaveToast("Post caption updated");
+        } catch (err) {
+          saveEditBtn.disabled = false;
+          saveEditBtn.textContent = "Save changes";
+          showSaveToast(err.message || "Update failed", true);
+        }
+      });
+    });
+  }
+
+  const deleteBtn = menu.querySelector(".delete-post-btn");
+  if (deleteBtn) {
+    let armedTimer = null;
+    deleteBtn.addEventListener("click", async (e) => {
+      e.stopPropagation();
+      if (deleteBtn.dataset.armed !== "1") {
+        deleteBtn.dataset.armed = "1";
+        const label = deleteBtn.querySelector(".delete-label");
+        if (label) label.textContent = "Tap again to delete";
+        clearTimeout(armedTimer);
+        armedTimer = setTimeout(() => {
+          deleteBtn.dataset.armed = "";
+          if (label) label.textContent = "Delete post";
+        }, 3500);
+        return;
+      }
+
+      clearTimeout(armedTimer);
+      deleteBtn.disabled = true;
+      try {
+        const res = await fetch(`/posts/${encodeURIComponent(postId)}`, {
+          method: "DELETE",
+          credentials: "same-origin",
+        });
+        const data = await res.json();
+        if (!res.ok || !data.success) throw new Error(data.error || "Failed to delete post");
+
+        menu.style.display = "none";
+        loadedPostsMap.delete(postId);
+        document.querySelectorAll(`.reel-slide[data-post-id="${postId}"]`).forEach((s) => s.remove());
+        post.style.transition = "opacity 0.2s ease, transform 0.2s ease";
+        post.style.opacity = "0";
+        post.style.transform = "scale(0.98)";
+        setTimeout(() => post.remove(), 200);
+        showSaveToast("Post deleted");
+      } catch (err) {
+        deleteBtn.disabled = false;
+        showSaveToast(err.message || "Could not delete post", true);
+      }
+    });
+  }
+
+  const hideBtn = menu.querySelector(".hide-post-btn");
+  if (hideBtn) {
+    hideBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      menu.style.display = "none";
+      if (postId) recordViewedPostIds([postId]);
+      post.style.transition = "opacity 0.2s ease, transform 0.2s ease";
+      post.style.opacity = "0";
+      post.style.transform = "scale(0.98)";
+      setTimeout(() => post.remove(), 200);
+      showSaveToast("Post hidden from your feed");
+    });
+  }
+
+  const reportBtn = menu.querySelector(".report-post-btn");
+  const reportReasonsBox = menu.querySelector(".more-menu-report-reasons");
+  if (reportBtn && reportReasonsBox) {
+    reportBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      reportReasonsBox.classList.toggle("hidden");
+    });
+
+    reportReasonsBox.querySelectorAll("[data-report-reason]").forEach((reasonBtn) => {
+      reasonBtn.addEventListener("click", async (e) => {
+        e.stopPropagation();
+        const reason = reasonBtn.dataset.reportReason || "Inappropriate content";
+        menu.style.display = "none";
+        reportReasonsBox.classList.add("hidden");
+        try {
+          const res = await fetch(`/posts/${encodeURIComponent(postId)}/report`, {
+            method: "POST",
+            credentials: "same-origin",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ reason }),
+          });
+          const data = await res.json();
+          if (!res.ok || !data.success) throw new Error(data.error || "Could not send report");
+          showSaveToast(data.message || "Report submitted");
+        } catch (err) {
+          showSaveToast(err.message || "Failed to submit report", true);
+        }
+      });
     });
   }
 }
 
 function openClickedUser(el, username) {
-  // store data
   localStorage.setItem("forUsClicked", username);
   localStorage.setItem("pointerdown", username);
   openForeignUserOverlay(username);
 }
 
-function showSaveToast() {
-  // Remove existing toast if any
+function showSaveToast(message = "Post saved to your collection", isError = false) {
   const existing = document.querySelector(".save-toast");
   if (existing) existing.remove();
 
   const toast = document.createElement("div");
   toast.className = "save-toast";
+  if (isError) toast.style.background = "#dc2626";
   toast.innerHTML = `
-    <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
       <path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/>
     </svg>
-    Post saved to My collections
+    <span>${escapePostHtml(message)}</span>
   `;
 
   document.body.appendChild(toast);
-
-  // Trigger animation
   setTimeout(() => toast.classList.add("show"), 10);
-
-  // Auto hide after 2.5 seconds
   setTimeout(() => {
     toast.classList.remove("show");
-    setTimeout(() => toast.remove(), 400);
-  }, 2500);
+    setTimeout(() => toast.remove(), 350);
+  }, 2400);
 }
 
 const POST_PAGE_SIZE = 8;
@@ -1536,12 +1906,24 @@ let postsBannerInterval = null;
 let postsSeenFlushTimer = null;
 let pendingSeenToFlush = [];
 let postsViewObserver = null;
+const loadedPostsMap = new Map();
 const postsFeedState = {
   seenIds: [],
   seenSet: new Set(),
   hasMore: true,
   loading: false,
 };
+
+function isPostMediaVideo(postData, src, index) {
+  if (
+    postData &&
+    Array.isArray(postData.mediaTypes) &&
+    String(postData.mediaTypes[index] || "").toLowerCase() === "video"
+  ) {
+    return true;
+  }
+  return /\.(mp4|webm|ogg|mov|m4v)(\?.*)?$/i.test(String(src || ""));
+}
 
 function getCrossSessionSeenIds() {
   try {
@@ -1683,6 +2065,18 @@ function createPostElement(postData, eagerImages = false) {
   )
     mediaArray = [postData.mediaLink.trim()];
 
+  loadedPostsMap.set(String(postId), {
+    ...postData,
+    _id: String(postId),
+    commentCount,
+    mediaLinks: mediaArray,
+    mediaTypes: Array.isArray(postData.mediaTypes) ? postData.mediaTypes : [],
+    likes: postData.likes ?? postData.likesCount ?? 0,
+    likedBy: Array.isArray(postData.likedBy) ? [...postData.likedBy] : [],
+  });
+
+  const soundOn = typeof window.MMUNVideoSound?.get === "function" ? window.MMUNVideoSound.get() : false;
+
   let mediaHTML = "";
   const mediaCount = mediaArray.length;
   if (mediaCount > 0) {
@@ -1699,14 +2093,39 @@ function createPostElement(postData, eagerImages = false) {
         ${visibleMedia
           .map((src, index) => {
             const isLast = index === 3 && extra > 0;
-            const isVideo = src.match(/\.(mp4|webm|ogg)$/i) ? "video-1" : "video-n";
+            const itemIsVideo = isPostMediaVideo(postData, src, index);
+            const isVideoClass = itemIsVideo ? "video-1" : "video-n";
             return `
-              <div class="media-box ${isOneMedia ? `borderNone ${isVideo}` : ""} ${isLast ? "dark" : ""}">
+              <div class="media-box ${isOneMedia ? `borderNone ${isVideoClass}` : ""} ${isLast ? "dark" : ""}">
                 ${
-                  src.match(/\.(mp4|webm|ogg)$/i)
-                    ? `<div id="loaderC" class="loads">
-                        <div class="loadB"></div>
-                      </div> <video class='${isOneMedia ? "oneMedia" : "notOneMedia"}' src="${src}" playsinline preload="metadata" loop data-index="${index}" onclick="${isOneMedia} ? pauserPlayer(this) : openMediaViewer(this,${isOneMedia})" style="width:100%; height:100%; object-fit:cover;"></video>`
+                  itemIsVideo
+                    ? `<div class="feed-video-stage">
+                        <div class="feed-video-loader loads" style="display:none;">
+                          <div class="loadB"></div>
+                        </div>
+                        <video class="feed-post-video ${isOneMedia ? "oneMedia" : "notOneMedia"}" src="${src}" playsinline muted preload="metadata" loop data-index="${index}" data-post-id="${postId}"></video>
+                        <div class="feed-video-overlay-actions">
+                          <button type="button" class="feed-video-ctrl-btn feed-video-mute-btn" aria-label="Toggle video sound" title="Mute or unmute">
+                            <span class="material-symbols-outlined">${soundOn ? "volume_up" : "volume_off"}</span>
+                          </button>
+                          <button type="button" class="feed-video-ctrl-btn feed-video-open-reels-btn" aria-label="Watch in Reels" title="Watch in Reels">
+                            <span class="material-symbols-outlined">open_in_full</span>
+                          </button>
+                        </div>
+                        <div class="mmun-timeline-wrap">
+                          <div class="mmun-timeline-row">
+                            <div class="mmun-timeline" role="slider" aria-label="Video timeline">
+                              <div class="mmun-timeline-track">
+                                <div class="mmun-timeline-buffer"></div>
+                                <div class="mmun-timeline-played"></div>
+                                <div class="mmun-timeline-thumb"></div>
+                              </div>
+                            </div>
+                            <span class="mmun-timeline-time">0:00 / 0:00</span>
+                            <span class="mmun-buffer-stat" title="Preloaded buffer">0% buf</span>
+                          </div>
+                        </div>
+                      </div>`
                     : `<img src="${src}" data-index="${index}" data-full="true" alt="Post media ${index + 1}" onclick="openMediaViewer(this)" loading="${eagerImages ? "eager" : "lazy"}"/>`
                 }
                 ${isLast ? `<div class="media-overlay">+${extra}</div>` : ""}
@@ -1723,23 +2142,27 @@ function createPostElement(postData, eagerImages = false) {
   const isLiked = likedByList.includes(mainUser);
   const hypeText = isLiked ? "LIKED" : "LIKE";
   const safeAuthor = String(postData.fromName || "").replace(/'/g, "\\'");
+  const authorLabel = escapePostHtml(postData.fromName || "Unknown");
+  const rawDescription = String(postData.description || "").trim();
+  const isOwner = String(postData.fromName || "").trim().toLowerCase() === String(mainUser || "").trim().toLowerCase();
+  const isSaved = savedPostIdsSet.has(String(postId));
 
   post.innerHTML = `
     <div class="POST-HEADER" onclick="visitUser('${safeAuthor}',this)"
          style="display:flex;align-items:center;padding:10px 15px;">
-      <img class="profileImg" src="${postData.fromPic || "/default-avatar.png"}" alt="${postData.fromName || "User"}">
+      <img class="profileImg" src="${postData.fromPic || "/default-avatar.png"}" alt="${authorLabel}">
       <div>
-        <strong>${postData.fromName || "Unknown"}</strong><br>
+        <strong>${authorLabel}</strong><br>
         <small style="color:#aaa;">${postData.date || postData.createdAt ? timeAgo(postData.date || postData.createdAt) : "Just now"}</small>
       </div>
     </div>
 
     <div class="POST-DESCRIPTION">
-      <p class="desc-text ${postData.description ? "" : "hidden"}">${postData.description || ""}</p>
-      <span class="see-more">See more</span>
+      <p class="desc-text ${rawDescription ? "is-clamped" : "hidden"}">${escapePostHtml(rawDescription)}</p>
+      <button type="button" class="see-more hidden" aria-expanded="false">Read more</button>
     </div>
 
-    <div class="POST-MEDIA">
+    <div class="POST-MEDIA" data-post-id="${postId}">
       ${mediaHTML}
       <div class="media-viewer hidden">
         <span class="nav left" onclick="navigateMedia(-1)">❮</span>
@@ -1778,14 +2201,51 @@ function createPostElement(postData, eagerImages = false) {
       </button>
 
       <div class="more-wrapper" style="position: relative;">
-        <button class="more-btn" data-post-id="${postId}" style="font-size:18px;background:none;border:none;color:#aaa;cursor:pointer;padding:0 8px;">•••</button>
+        <button type="button" class="more-btn" data-post-id="${postId}" aria-label="Post options" style="font-size:18px;background:none;border:none;color:#aaa;cursor:pointer;padding:6px 10px;">•••</button>
         <div class="more-menu" data-post-id="${postId}">
-          <div class="more-menu-item save-post-btn">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
-              <path d="M17 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V7l-4-4zm-5 16c-1.66 0-3-1.34-3-3s1.34-3 3-3 3 1.34 3 3-1.34 3-3 3zm3-10H5V5h10v4z"/>
-            </svg>
-            Save post
-          </div>
+          <button type="button" class="more-menu-item save-post-btn ${isSaved ? "is-active" : ""}" data-post-id="${postId}">
+            <span class="material-symbols-outlined">${isSaved ? "bookmark_added" : "bookmark"}</span>
+            <span class="save-label">${isSaved ? "Saved" : "Save post"}</span>
+          </button>
+          <button type="button" class="more-menu-item menu-share-btn">
+            <span class="material-symbols-outlined">share</span>
+            <span>Share post</span>
+          </button>
+          <button type="button" class="more-menu-item copy-link-btn">
+            <span class="material-symbols-outlined">link</span>
+            <span>Copy link</span>
+          </button>
+          <button type="button" class="more-menu-item view-author-btn">
+            <span class="material-symbols-outlined">person</span>
+            <span>View ${authorLabel}</span>
+          </button>
+          <div class="more-menu-divider"></div>
+          ${
+            isOwner
+              ? `<button type="button" class="more-menu-item edit-post-btn">
+                  <span class="material-symbols-outlined">edit</span>
+                  <span>Edit caption</span>
+                </button>
+                <button type="button" class="more-menu-item delete-post-btn is-danger">
+                  <span class="material-symbols-outlined">delete</span>
+                  <span class="delete-label">Delete post</span>
+                </button>`
+              : `<button type="button" class="more-menu-item hide-post-btn">
+                  <span class="material-symbols-outlined">visibility_off</span>
+                  <span>Hide post</span>
+                </button>
+                <button type="button" class="more-menu-item report-post-btn is-danger">
+                  <span class="material-symbols-outlined">flag</span>
+                  <span>Report post</span>
+                </button>
+                <div class="more-menu-report-reasons hidden">
+                  <div class="more-menu-report-title">Select reason</div>
+                  <button type="button" class="more-menu-item" data-report-reason="Spam or scam">Spam or scam</button>
+                  <button type="button" class="more-menu-item" data-report-reason="Harassment or abuse">Harassment or abuse</button>
+                  <button type="button" class="more-menu-item" data-report-reason="Misleading information">Misleading info</button>
+                  <button type="button" class="more-menu-item" data-report-reason="Inappropriate content">Inappropriate</button>
+                </div>`
+          }
         </div>
       </div>
     </div>
@@ -1824,9 +2284,14 @@ function appendPostsBatch(posts, eagerImages = false) {
     attachShareListeners(el);
     attachMoreMenuListeners(el);
   }
+
+  if (typeof window._mmunSyncReelsSlides === "function") {
+    window._mmunSyncReelsSlides();
+  }
 }
 
 async function fetchMorePosts(isInitial = false) {
+  ensureSavedPostIdsLoaded();
   if (postsFeedState.loading || !postsFeedState.hasMore) return;
   postsFeedState.loading = true;
 
@@ -1919,6 +2384,10 @@ function observePostsSentinel() {
 async function renderPosts() {
   savedPostsScrollY = 0;
   savedPostsScrollTop = 0;
+  loadedPostsMap.clear();
+  if (typeof window._mmunResetReelsSlides === "function") {
+    window._mmunResetReelsSlides();
+  }
   postsFeedState.seenIds = [];
   postsFeedState.seenSet.clear();
   postsFeedState.hasMore = true;
@@ -1985,136 +2454,699 @@ if (postsSection) {
 window.addEventListener("scroll", maybeFetchMorePosts, { passive: true });
 
 
-postsContainer.addEventListener("click", (e) => {
-  const btn = e.target.closest(".comment-btn");
-  if (!btn) return;
+const commentsDrawerState = {
+  activePostId: "",
+  sortMode: "top",
+  replyParentId: "",
+  replyToCommentId: "",
+  replyToAuthor: "",
+  expandedThreads: new Set(),
+  highlightCommentId: "",
+  submitting: false,
+};
 
-  const post = btn.closest(".POST-ITEM");
+const commentDrawerCountEl = document.getElementById("commentDrawerCount");
+const commentReplyBanner = document.getElementById("commentReplyBanner");
+const commentReplyTargetLabel = document.getElementById("commentReplyTargetLabel");
+const cancelCommentReply = document.getElementById("cancelCommentReply");
+const commentQuickEmojis = document.getElementById("commentQuickEmojis");
+const cmtDragHandle = document.getElementById("cmtDragHandle");
+const reelsSectionEl = document.getElementById("reelsSection");
 
-  commentDrawerP.dataset.activePostId = post.dataset.postId;
-  renderComments(post);
+function syncPostCommentCounts(postId, count) {
+  const id = String(postId || "").trim();
+  if (!id) return;
+  const safeCount = Math.max(0, Number(count) || 0);
+  const cached = loadedPostsMap.get(id);
+  if (cached) cached.commentCount = safeCount;
+  document.querySelectorAll(`.POST-ITEM[data-post-id="${id}"] .comment-count`).forEach((el) => {
+    el.textContent = safeCount;
+  });
+  document.querySelectorAll(`.reel-slide[data-post-id="${id}"] .reel-comment-count`).forEach((el) => {
+    el.textContent = safeCount;
+  });
+  if (commentsDrawerState.activePostId === id && commentDrawerCountEl) {
+    commentDrawerCountEl.textContent = String(safeCount);
+  }
+}
 
+function formatCommentRichText(raw) {
+  const escaped = escapePostHtml(raw || "");
+  return escaped.replace(/(^|\s)(@[A-Za-z0-9_.-]{2,32})/g, '$1<span class="cmt-mention">$2</span>');
+}
+
+function clearCommentReplyTarget() {
+  commentsDrawerState.replyParentId = "";
+  commentsDrawerState.replyToCommentId = "";
+  commentsDrawerState.replyToAuthor = "";
+  if (commentReplyBanner) commentReplyBanner.classList.add("hidden");
+  if (newCommentP) newCommentP.placeholder = "Add a comment...";
+}
+
+function setCommentReplyTarget({ parentId, replyToCommentId, replyToAuthor }) {
+  commentsDrawerState.replyParentId = String(parentId || replyToCommentId || "");
+  commentsDrawerState.replyToCommentId = String(replyToCommentId || parentId || "");
+  commentsDrawerState.replyToAuthor = String(replyToAuthor || "").trim();
+
+  if (commentReplyTargetLabel) {
+    commentReplyTargetLabel.textContent = `Replying to @${commentsDrawerState.replyToAuthor || "user"}`;
+  }
+  if (commentReplyBanner) {
+    commentReplyBanner.classList.remove("hidden");
+  }
+  if (newCommentP) {
+    newCommentP.placeholder = `Reply to @${commentsDrawerState.replyToAuthor || "user"}...`;
+    newCommentP.focus();
+  }
+}
+
+function syncSendCommentBtnState() {
+  if (!sendCommentP || !newCommentP) return;
+  const hasText = Boolean(newCommentP.value.trim());
+  sendCommentP.disabled = !hasText || commentsDrawerState.submitting;
+}
+
+window.openPostCommentsDrawer = function openPostCommentsDrawer(postId) {
+  const id = String(postId || "").trim();
+  if (!id || !commentDrawerP) return;
+
+  const isSamePost = commentsDrawerState.activePostId === id;
+  commentsDrawerState.activePostId = id;
+  commentDrawerP.dataset.activePostId = id;
+  if (!isSamePost) {
+    commentsDrawerState.expandedThreads.clear();
+    clearCommentReplyTarget();
+  }
+
+  const inReels = document.body.dataset.reelsOpen === "1";
+  commentDrawerP.classList.toggle("is-reels-mode", inReels);
+  if (reelsSectionEl) {
+    reelsSectionEl.classList.toggle("has-comments-open", inReels);
+  }
+  if (inReels && typeof window._mmunReelsClearWatchClean === "function") {
+    window._mmunReelsClearWatchClean();
+  }
+
+  renderComments(id);
   commentDrawerP.classList.add("show");
-  overlay.style.display = "block";
+
+  // On desktop Reels split-view, keep the reel stage interactive beside the docked drawer
+  if (inReels && window.innerWidth >= 960) {
+    if (overlay) overlay.style.display = "none";
+  } else if (overlay) {
+    overlay.style.display = "block";
+  }
   document.body.style.overflow = "hidden";
-});
-const closePostComments = ()=>{
+};
+
+if (postsContainer) {
+  postsContainer.addEventListener("click", (e) => {
+    const btn = e.target.closest(".comment-btn");
+    if (!btn) return;
+    const post = btn.closest(".POST-ITEM");
+    if (!post) return;
+    window.openPostCommentsDrawer(post.dataset.postId);
+  });
+}
+
+const closePostComments = () => {
+  if (!commentDrawerP) return;
   commentDrawerP.classList.remove("show");
-  overlay.style.display = "none";
-  document.body.style.overflow = "auto";
+  commentDrawerP.classList.remove("is-reels-mode");
+  commentDrawerP.classList.remove("is-compact-comments");
+  if (reelsSectionEl) reelsSectionEl.classList.remove("has-comments-open");
+  if (overlay) overlay.style.display = "none";
+  document.body.style.overflow = document.body.dataset.reelsOpen === "1" ? "hidden" : "auto";
+  if (document.body.dataset.reelsOpen === "1" && typeof window._mmunReelsScheduleWatchClean === "function") {
+    window._mmunReelsScheduleWatchClean();
+  }
+};
+
+if (closeCommentsP) {
+  closeCommentsP.addEventListener("click", () => closePostComments());
 }
-closeCommentsP.addEventListener("click", () => {
- closePostComments();
-});
-['click','wheel'].forEach((event)=>{
-  overlay.addEventListener(event, ()=>{
-    closePostComments();
-  })
-})
-commentHeaderP.addEventListener("click",()=>{
-  closePostComments();
-})
 
+if (overlay) {
+  ["click", "wheel"].forEach((eventName) => {
+    overlay.addEventListener(eventName, () => closePostComments());
+  });
+}
 
+if (cancelCommentReply) {
+  cancelCommentReply.addEventListener("click", () => clearCommentReplyTarget());
+}
 
-function renderComments(post) {
-  const postId = post.dataset.postId;
-
-  const owner = post.querySelector(".POST-HEADER strong").textContent;
-  commentListP.innerHTML = "";
-
-  fetch("/obtain/commentsP", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ postId }),
-  })
-    .then((res) => res.json())
-    .then((data) => {
-      let comments = data.commentsData;
-
-          comments.forEach((c) => {
-        const div = document.createElement("div");
-        div.classList.add("comment-item");
-        div.style.cssText = `
-          display: flex;
-          align-items: flex-start;
-          gap: 12px;
-          margin-bottom: 12px;
-          padding: 8px 12px;
-        `;
-
-        const isLiked = !!c.hasLiked;
-        const uniqueId = Date.now() + "-" + Math.random().toString(36).substring(2);
-
-        div.innerHTML = `
-          <div class="comment-pic" style="
-            width: 36px; height: 36px; border-radius: 50%;
-            background: #3b82f6; color: white;
-            display: flex; align-items: center; justify-content: center;
-            font-weight: bold; font-size: 16px;
-          ">
-            ${c.from[0].toUpperCase()}
-          </div>
-
-          <div style="flex: 1;">
-            <strong>${c.from}</strong>
-            <div style="margin-top: 2px;">${c.comment}</div>
-            <small style="color: #888; font-size: 12px;">
-              ${new Date(c.time).toLocaleString([], { hour: "2-digit", minute: "2-digit", day: "numeric", month: "short" })}
-            </small>
-          </div>
-
-          <button id="${uniqueId}" class="like-comment-btn ${isLiked ? "liked" : ""}"
-                  data-comment-id="${c._id}"
-                  style="background:none; border:none; cursor:pointer; padding:6px; display:flex; align-items:center; gap:6px; color: ${isLiked ? "#ef4444" : "#64748b"}">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="${isLiked ? "currentColor" : "none"}" stroke="currentColor" stroke-width="2">
-              <path d="M7 11v9m-4-9v9h4m4-9v9m-4-9h4m-4 0v-4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v4m-4 5h4"/>
-            </svg>
-            <span class="like-count">${c.likesCount || 0}</span>
-          </button>
-        `;
-
-        commentListP.appendChild(div);
-        attachCommentLikeListeners(uniqueId);
-      });
+document.querySelectorAll(".cmt-sort-tab[data-cmt-sort]").forEach((tabBtn) => {
+  tabBtn.addEventListener("click", () => {
+    const nextSort = tabBtn.dataset.cmtSort === "newest" ? "newest" : "top";
+    if (commentsDrawerState.sortMode === nextSort) return;
+    commentsDrawerState.sortMode = nextSort;
+    document.querySelectorAll(".cmt-sort-tab[data-cmt-sort]").forEach((btn) => {
+      btn.classList.toggle("is-active", btn === tabBtn);
     });
+    if (commentsDrawerState.activePostId) {
+      renderComments(commentsDrawerState.activePostId);
+    }
+  });
+});
+
+if (commentQuickEmojis && newCommentP) {
+  commentQuickEmojis.addEventListener("click", (e) => {
+    const emojiBtn = e.target.closest(".cmt-emoji-btn");
+    if (!emojiBtn) return;
+    const emoji = emojiBtn.dataset.emoji || "";
+    if (!emoji) return;
+    const start = newCommentP.selectionStart ?? newCommentP.value.length;
+    const end = newCommentP.selectionEnd ?? newCommentP.value.length;
+    const val = newCommentP.value;
+    newCommentP.value = `${val.slice(0, start)}${emoji}${val.slice(end)}`;
+    const nextPos = start + emoji.length;
+    newCommentP.focus();
+    try {
+      newCommentP.setSelectionRange(nextPos, nextPos);
+    } catch {}
+    syncSendCommentBtnState();
+  });
 }
 
-sendCommentP.addEventListener("click", async () => {
-  const text = newCommentP.value.trim();
-  if (!text) return;
+if (newCommentP) {
+  newCommentP.addEventListener("input", syncSendCommentBtnState);
+  newCommentP.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && !e.shiftKey) {
+      e.preventDefault();
+      if (sendCommentP && !sendCommentP.disabled) {
+        sendCommentP.click();
+      }
+    } else if (e.key === "Escape" && commentsDrawerState.replyToCommentId) {
+      e.stopPropagation();
+      clearCommentReplyTarget();
+    }
+  });
+}
 
-  const activePostId = commentDrawerP.dataset.activePostId;
-  const postOwner = document.querySelector(
-    `.POST-ITEM[data-post-id="${activePostId}"] .POST-HEADER strong`
-  ).textContent;
-  const mainUser = JSON.parse(localStorage.getItem("mainUser"));
+if (cmtDragHandle && commentDrawerP) {
+  let dragStartY = 0;
+  let dragging = false;
+  cmtDragHandle.addEventListener("pointerdown", (e) => {
+    if (commentDrawerP.classList.contains("is-reels-mode") && window.innerWidth >= 960) return;
+    dragging = true;
+    dragStartY = e.clientY;
+    commentDrawerP.style.transition = "none";
+  });
+  window.addEventListener("pointermove", (e) => {
+    if (!dragging) return;
+    const delta = Math.max(0, e.clientY - dragStartY);
+    commentDrawerP.style.transform = `translateY(${delta}px)`;
+  });
+  window.addEventListener("pointerup", (e) => {
+    if (!dragging) return;
+    dragging = false;
+    commentDrawerP.style.transition = "";
+    const delta = e.clientY - dragStartY;
+    commentDrawerP.style.transform = "";
+    if (delta > 110) closePostComments();
+  });
+}
+
+if (!window._mmunCommentMoreCloseBound) {
+  window._mmunCommentMoreCloseBound = true;
+  document.addEventListener("click", (e) => {
+    if (!e.target.closest(".cmt-more-wrap")) {
+      document.querySelectorAll(".cmt-actions-popover.open").forEach((pop) => {
+        pop.classList.remove("open");
+      });
+    }
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && commentDrawerP?.classList.contains("show")) {
+      e.preventDefault();
+      closePostComments();
+    }
+  });
+}
+
+function buildCommentItemNode(c, postId, isReply, threadParentId) {
+  const node = document.createElement("div");
+  node.className = `cmt-item${isReply ? " is-reply" : ""}${
+    commentsDrawerState.highlightCommentId === c._id ? " is-just-added" : ""
+  }`;
+  node.dataset.commentId = c._id;
+
+  const avatarHtml = c.fromAvatar
+    ? `<img class="cmt-avatar" src="${escapePostHtml(c.fromAvatar)}" alt="${escapePostHtml(c.from)}" loading="lazy" />`
+    : `<div class="cmt-avatar">${escapePostHtml((c.from || "?")[0].toUpperCase())}</div>`;
+
+  const pinnedHtml =
+    !isReply && c.isPinned
+      ? `<div class="cmt-pinned-tag"><span class="material-symbols-outlined">push_pin</span><span>Pinned by creator</span></div>`
+      : "";
+
+  const creatorLabelHtml = c.isCreator
+    ? `<span class="cmt-creator-label">· Creator</span>`
+    : "";
+
+  const replyTargetHtml =
+    isReply && c.replyToAuthor
+      ? `<span class="cmt-reply-to-tag"><span class="material-symbols-outlined">arrow_right</span>@${escapePostHtml(c.replyToAuthor)}</span>`
+      : "";
+
+  const editedHtml = c.isEdited ? `<span class="cmt-time">· Edited</span>` : "";
+  const creatorLikedHtml = c.creatorLiked
+    ? `<span class="cmt-creator-liked"><span class="material-symbols-outlined">favorite</span><span>Creator liked</span></span>`
+    : "";
+
+  const menuButtons = [
+    `<button type="button" class="cmt-pop-btn" data-cmt-action="copy"><span class="material-symbols-outlined">content_copy</span><span>Copy comment</span></button>`,
+  ];
+  if (c.canPin) {
+    menuButtons.push(
+      `<button type="button" class="cmt-pop-btn" data-cmt-action="pin"><span class="material-symbols-outlined">push_pin</span><span>${
+        c.isPinned ? "Unpin comment" : "Pin comment"
+      }</span></button>`,
+    );
+  }
+  if (c.canEdit) {
+    menuButtons.push(
+      `<button type="button" class="cmt-pop-btn" data-cmt-action="edit"><span class="material-symbols-outlined">edit</span><span>Edit comment</span></button>`,
+    );
+  }
+  if (c.canDelete) {
+    menuButtons.push(
+      `<button type="button" class="cmt-pop-btn is-danger" data-cmt-action="delete"><span class="material-symbols-outlined">delete</span><span class="cmt-del-label">Delete</span></button>`,
+    );
+  }
+  if (!c.isMine) {
+    menuButtons.push(
+      `<button type="button" class="cmt-pop-btn is-danger" data-cmt-action="report"><span class="material-symbols-outlined">flag</span><span>Report</span></button>`,
+    );
+  }
+
+  node.innerHTML = `
+    <button type="button" class="cmt-avatar-btn" aria-label="View ${escapePostHtml(c.from)}">${avatarHtml}</button>
+    <div class="cmt-main">
+      ${pinnedHtml}
+      <div class="cmt-author-line">
+        <button type="button" class="cmt-author-btn">${escapePostHtml(c.from || "User")}</button>
+        ${creatorLabelHtml}
+        ${replyTargetHtml}
+      </div>
+      <div class="cmt-text">${formatCommentRichText(c.comment)}</div>
+      <div class="cmt-meta-row">
+        <span class="cmt-time">${escapePostHtml(c.timeAgo || "Just now")}</span>
+        ${editedHtml}
+        <button type="button" class="cmt-inline-action cmt-reply-trigger">Reply</button>
+        ${creatorLikedHtml}
+        <div class="cmt-more-wrap">
+          <button type="button" class="cmt-more-btn" aria-label="More comment actions">
+            <span class="material-symbols-outlined">more_horiz</span>
+          </button>
+          <div class="cmt-actions-popover">${menuButtons.join("")}</div>
+        </div>
+      </div>
+    </div>
+    <div class="cmt-like-col">
+      <button type="button" class="like-comment-btn ${c.hasLiked ? "liked" : ""}" aria-label="Like comment">
+        <span class="material-symbols-outlined">favorite</span>
+        <span class="like-count">${Number(c.likesCount || 0)}</span>
+      </button>
+    </div>
+  `;
+
+  const openProfile = (el) => {
+    if (c.from && typeof visitUser === "function") visitUser(c.from, el);
+  };
+  node.querySelector(".cmt-avatar-btn")?.addEventListener("click", (e) => {
+    e.stopPropagation();
+    openProfile(e.currentTarget);
+  });
+  node.querySelector(".cmt-author-btn")?.addEventListener("click", (e) => {
+    e.stopPropagation();
+    openProfile(e.currentTarget);
+  });
+
+  node.querySelector(".cmt-reply-trigger")?.addEventListener("click", (e) => {
+    e.stopPropagation();
+    setCommentReplyTarget({
+      parentId: threadParentId || c._id,
+      replyToCommentId: c._id,
+      replyToAuthor: c.from,
+    });
+  });
+
+  const likeBtn = node.querySelector(".like-comment-btn");
+  likeBtn?.addEventListener("click", async (e) => {
+    e.stopPropagation();
+    const countEl = likeBtn.querySelector(".like-count");
+    const wasLiked = likeBtn.classList.contains("liked");
+    const nextLiked = !wasLiked;
+    const prevCount = parseInt(countEl?.textContent || "0", 10) || 0;
+    const optimistic = Math.max(0, prevCount + (nextLiked ? 1 : -1));
+
+    likeBtn.classList.toggle("liked", nextLiked);
+    if (countEl) countEl.textContent = String(optimistic);
+    if (nextLiked && typeof audioClick !== "undefined") audioClick.play?.();
+    else if (!nextLiked && typeof audioUnClick !== "undefined") audioUnClick.play?.();
+
+    try {
+      const res = await fetch(
+        `/api/posts/${encodeURIComponent(postId)}/comments/${encodeURIComponent(c._id)}/like`,
+        { method: "POST", credentials: "same-origin" },
+      );
+      const data = await res.json();
+      if (!res.ok || !data.success) throw new Error(data.error || "Like failed");
+      likeBtn.classList.toggle("liked", Boolean(data.liked));
+      if (countEl) countEl.textContent = String(data.likesCount ?? optimistic);
+      const metaRow = node.querySelector(".cmt-meta-row");
+      const existingCreatorBadge = metaRow?.querySelector(".cmt-creator-liked");
+      if (data.creatorLiked && !existingCreatorBadge && metaRow) {
+        const span = document.createElement("span");
+        span.className = "cmt-creator-liked";
+        span.innerHTML = `<span class="material-symbols-outlined">favorite</span><span>Creator liked</span>`;
+        const moreWrap = metaRow.querySelector(".cmt-more-wrap");
+        metaRow.insertBefore(span, moreWrap || null);
+      } else if (!data.creatorLiked && existingCreatorBadge) {
+        existingCreatorBadge.remove();
+      }
+    } catch {
+      likeBtn.classList.toggle("liked", wasLiked);
+      if (countEl) countEl.textContent = String(prevCount);
+    }
+  });
+
+  const moreBtn = node.querySelector(".cmt-more-btn");
+  const popover = node.querySelector(".cmt-actions-popover");
+  moreBtn?.addEventListener("click", (e) => {
+    e.stopPropagation();
+    const wasOpen = popover?.classList.contains("open");
+    document.querySelectorAll(".cmt-actions-popover.open").forEach((p) => p.classList.remove("open"));
+    if (popover && !wasOpen) popover.classList.add("open");
+  });
+
+  popover?.addEventListener("click", async (e) => {
+    const actionBtn = e.target.closest("[data-cmt-action]");
+    if (!actionBtn) return;
+    e.stopPropagation();
+    const action = actionBtn.dataset.cmtAction;
+
+    if (action === "copy") {
+      popover.classList.remove("open");
+      try {
+        await navigator.clipboard.writeText(String(c.comment || ""));
+        showSaveToast("Comment copied");
+      } catch {
+        showSaveToast("Could not copy comment", true);
+      }
+      return;
+    }
+
+    if (action === "pin") {
+      popover.classList.remove("open");
+      try {
+        const res = await fetch(
+          `/api/posts/${encodeURIComponent(postId)}/comments/${encodeURIComponent(c._id)}/pin`,
+          { method: "POST", credentials: "same-origin" },
+        );
+        const data = await res.json();
+        if (!res.ok || !data.success) throw new Error(data.error || "Could not pin");
+        showSaveToast(data.isPinned ? "Comment pinned to top" : "Comment unpinned");
+        renderComments(postId);
+      } catch (err) {
+        showSaveToast(err.message || "Pin failed", true);
+      }
+      return;
+    }
+
+    if (action === "edit") {
+      popover.classList.remove("open");
+      const textEl = node.querySelector(".cmt-text");
+      const mainCol = node.querySelector(".cmt-main");
+      if (!textEl || !mainCol || mainCol.querySelector(".cmt-inline-edit-box")) return;
+      textEl.classList.add("hidden");
+
+      const editBox = document.createElement("div");
+      editBox.className = "cmt-inline-edit-box";
+      editBox.innerHTML = `
+        <input type="text" class="cmt-inline-edit-input" maxlength="1000" value="${escapePostHtml(c.comment)}" />
+        <div class="cmt-inline-edit-actions">
+          <button type="button" class="cmt-inline-edit-btn is-cancel">Cancel</button>
+          <button type="button" class="cmt-inline-edit-btn is-save">Save</button>
+        </div>
+      `;
+      mainCol.insertBefore(editBox, node.querySelector(".cmt-meta-row"));
+      const inp = editBox.querySelector(".cmt-inline-edit-input");
+      inp?.focus();
+      editBox.querySelector(".is-cancel")?.addEventListener("click", () => {
+        editBox.remove();
+        textEl.classList.remove("hidden");
+      });
+      editBox.querySelector(".is-save")?.addEventListener("click", async () => {
+        const nextText = String(inp?.value || "").trim();
+        if (!nextText) return;
+        try {
+          const res = await fetch(
+            `/api/posts/${encodeURIComponent(postId)}/comments/${encodeURIComponent(c._id)}`,
+            {
+              method: "PATCH",
+              credentials: "same-origin",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ comment: nextText }),
+            },
+          );
+          const data = await res.json();
+          if (!res.ok || !data.success) throw new Error(data.error || "Update failed");
+          c.comment = data.comment;
+          showSaveToast("Comment updated");
+          renderComments(postId);
+        } catch (err) {
+          showSaveToast(err.message || "Update failed", true);
+        }
+      });
+      return;
+    }
+
+    if (action === "delete") {
+      if (actionBtn.dataset.armed !== "1") {
+        actionBtn.dataset.armed = "1";
+        const lbl = actionBtn.querySelector(".cmt-del-label");
+        if (lbl) lbl.textContent = "Tap again to delete";
+        setTimeout(() => {
+          actionBtn.dataset.armed = "";
+          if (lbl) lbl.textContent = "Delete";
+        }, 3200);
+        return;
+      }
+      popover.classList.remove("open");
+      try {
+        const res = await fetch(
+          `/api/posts/${encodeURIComponent(postId)}/comments/${encodeURIComponent(c._id)}`,
+          { method: "DELETE", credentials: "same-origin" },
+        );
+        const data = await res.json();
+        if (!res.ok || !data.success) throw new Error(data.error || "Delete failed");
+        if (typeof data.totalCount === "number") syncPostCommentCounts(postId, data.totalCount);
+        showSaveToast("Comment deleted");
+        renderComments(postId);
+      } catch (err) {
+        showSaveToast(err.message || "Could not delete comment", true);
+      }
+      return;
+    }
+
+    if (action === "report") {
+      popover.classList.remove("open");
+      try {
+        const res = await fetch(
+          `/api/posts/${encodeURIComponent(postId)}/comments/${encodeURIComponent(c._id)}/report`,
+          {
+            method: "POST",
+            credentials: "same-origin",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ reason: "Reported from comments drawer" }),
+          },
+        );
+        const data = await res.json();
+        if (!res.ok || !data.success) throw new Error(data.error || "Report failed");
+        showSaveToast(data.message || "Comment reported");
+      } catch (err) {
+        showSaveToast(err.message || "Report failed", true);
+      }
+    }
+  });
+
+  return node;
+}
+
+async function renderComments(postOrId) {
+  const postId =
+    typeof postOrId === "string"
+      ? postOrId
+      : postOrId?.dataset?.postId || commentDrawerP?.dataset?.activePostId;
+  if (!postId || !commentListP) return;
+
+  commentListP.innerHTML = `
+    <div class="cmt-state-box">
+      <div class="loadB"></div>
+      <p>Loading discussion...</p>
+    </div>
+  `;
 
   try {
-    const res = await fetch("/post/commentsP", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        postId: activePostId,
-        from: mainUser,
-        to: postOwner,
-        comment: text,
-        time: new Date(),
-      }),
+    const sort = encodeURIComponent(commentsDrawerState.sortMode || "top");
+    const res = await fetch(`/api/posts/${encodeURIComponent(postId)}/comments?sort=${sort}`, {
+      credentials: "same-origin",
+    });
+    const data = await res.json();
+    if (!res.ok || !data.success) throw new Error(data.error || "Failed to load comments");
+
+    if (typeof data.totalCount === "number") {
+      syncPostCommentCounts(postId, data.totalCount);
+    }
+
+    const threads = Array.isArray(data.threads) ? data.threads : [];
+    const totalCount = Number(data.totalCount ?? threads.length);
+    const isCompactComments = totalCount <= 4;
+    if (commentDrawerP) {
+      commentDrawerP.classList.toggle("is-compact-comments", isCompactComments);
+    }
+    const cmtSortGroupEl = document.querySelector("#commentDrawerP .cmt-sort-group");
+    if (cmtSortGroupEl) {
+      cmtSortGroupEl.classList.toggle("hidden", isCompactComments);
+    }
+
+    commentListP.innerHTML = "";
+
+    if (!threads.length) {
+      commentListP.innerHTML = `
+        <div class="cmt-state-box">
+          <span class="material-symbols-outlined">forum</span>
+          <strong>No comments yet</strong>
+          <p>Start the conversation or react below.</p>
+        </div>
+      `;
+      return;
+    }
+
+    const frag = document.createDocumentFragment();
+    threads.forEach((thread) => {
+      const threadEl = document.createElement("div");
+      threadEl.className = "cmt-thread";
+      threadEl.dataset.threadId = thread._id;
+
+      threadEl.appendChild(buildCommentItemNode(thread, postId, false, thread._id));
+
+      const replies = Array.isArray(thread.replies) ? thread.replies : [];
+      if (replies.length > 0) {
+        const repliesWrap = document.createElement("div");
+        repliesWrap.className = "cmt-replies-wrap";
+
+        const collapseReplies = replies.length > 2 && totalCount > 5;
+        const shouldExpand =
+          !collapseReplies || commentsDrawerState.expandedThreads.has(thread._id);
+
+        const repliesList = document.createElement("div");
+        repliesList.className = `cmt-replies-list${shouldExpand ? "" : " hidden"}`;
+        replies.forEach((reply) => {
+          repliesList.appendChild(buildCommentItemNode(reply, postId, true, thread._id));
+        });
+        repliesWrap.appendChild(repliesList);
+
+        if (collapseReplies) {
+          const toggleBtn = document.createElement("button");
+          toggleBtn.type = "button";
+          toggleBtn.className = "cmt-toggle-replies-btn";
+          const syncToggleText = (isOpen) => {
+            toggleBtn.innerHTML = isOpen
+              ? `<span class="cmt-dash-line"></span><span>Hide replies</span><span class="material-symbols-outlined">expand_less</span>`
+              : `<span class="cmt-dash-line"></span><span>View ${replies.length} replies</span><span class="material-symbols-outlined">expand_more</span>`;
+          };
+          syncToggleText(shouldExpand);
+          toggleBtn.addEventListener("click", () => {
+            const nextOpen = repliesList.classList.contains("hidden");
+            repliesList.classList.toggle("hidden", !nextOpen);
+            if (nextOpen) commentsDrawerState.expandedThreads.add(thread._id);
+            else commentsDrawerState.expandedThreads.delete(thread._id);
+            syncToggleText(nextOpen);
+          });
+          repliesWrap.appendChild(toggleBtn);
+        }
+
+        threadEl.appendChild(repliesWrap);
+      }
+
+      frag.appendChild(threadEl);
     });
 
-    if (!res.ok) throw new Error("Failed to post comment");
+    commentListP.appendChild(frag);
 
-    newCommentP.value = "";
-    renderComments(
-      document.querySelector(`.POST-ITEM[data-post-id="${activePostId}"]`)
-    );
-    commentListP.scrollTop = commentListP.scrollHeight;
+    if (commentsDrawerState.highlightCommentId) {
+      const targetEl = commentListP.querySelector(
+        `[data-comment-id="${commentsDrawerState.highlightCommentId}"]`,
+      );
+      if (targetEl) {
+        requestAnimationFrame(() => {
+          targetEl.scrollIntoView({ behavior: "smooth", block: "nearest" });
+        });
+      }
+      setTimeout(() => {
+        commentsDrawerState.highlightCommentId = "";
+      }, 1800);
+    }
   } catch (err) {
-    console.error(err);
-    alert("Error posting comment.");
+    commentListP.innerHTML = `
+      <div class="cmt-state-box">
+        <span class="material-symbols-outlined">error_outline</span>
+        <strong>Couldn't load comments</strong>
+        <p>${escapePostHtml(err.message || "Please try again.")}</p>
+      </div>
+    `;
   }
-});
+}
+
+if (sendCommentP) {
+  sendCommentP.addEventListener("click", async () => {
+    const text = newCommentP?.value?.trim();
+    const activePostId = commentsDrawerState.activePostId || commentDrawerP?.dataset?.activePostId;
+    if (!text || !activePostId || commentsDrawerState.submitting) return;
+
+    commentsDrawerState.submitting = true;
+    syncSendCommentBtnState();
+
+    try {
+      const payload = { comment: text };
+      if (commentsDrawerState.replyParentId) {
+        payload.parentId = commentsDrawerState.replyParentId;
+      }
+      if (commentsDrawerState.replyToCommentId) {
+        payload.replyToCommentId = commentsDrawerState.replyToCommentId;
+      }
+
+      const res = await fetch(`/api/posts/${encodeURIComponent(activePostId)}/comments`, {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) throw new Error(data.error || "Failed to post comment");
+
+      if (data.comment?.parentId) {
+        commentsDrawerState.expandedThreads.add(String(data.comment.parentId));
+      }
+      commentsDrawerState.highlightCommentId = String(data.comment?._id || "");
+      newCommentP.value = "";
+      clearCommentReplyTarget();
+      if (typeof data.totalCount === "number") {
+        syncPostCommentCounts(activePostId, data.totalCount);
+      }
+      await renderComments(activePostId);
+    } catch (err) {
+      showSaveToast(err.message || "Could not post comment", true);
+    } finally {
+      commentsDrawerState.submitting = false;
+      syncSendCommentBtnState();
+    }
+  });
+}
 
 const postText = document.getElementById("postText");
 const postMedia = document.getElementById("postMedia");
@@ -2396,7 +3428,9 @@ if (window.AndroidInterface && window.AndroidInterface.requestFcmToken) {
 }
 
 (function initHeaderScrollTray() {
-  const scrollTray = document.getElementById("headerBtnsScroll");
+  const scrollTray =
+    document.getElementById("headerBtnsScroll") ||
+    document.getElementById("HEADER-BTNS");
   if (!scrollTray) return;
   const syncFade = () => {
     const atEnd =
@@ -2502,9 +3536,1118 @@ if (window.AndroidInterface && window.AndroidInterface.requestFcmToken) {
     attachLikeListeners(el);
     attachShareListeners(el);
     attachMoreMenuListeners(el);
+    if (typeof window._mmunSyncReelsSlides === "function") {
+      window._mmunSyncReelsSlides();
+    }
 
     requestAnimationFrame(() => focusSharedPostEl(el));
   } catch (err) {
     console.warn("Shared post deep-link skipped:", err);
   }
+})();
+
+(function initZeroRefreshReels() {
+  const reelsSection = document.getElementById("reelsSection");
+  const reelsTrack = document.getElementById("reelsTrack");
+  const reelsBackBtn = document.getElementById("reelsBackBtn");
+  const reelsSoundBtn = document.getElementById("reelsSoundBtn");
+  const reelsPrevBtn = document.getElementById("reelsPrevBtn");
+  const reelsNextBtn = document.getElementById("reelsNextBtn");
+  const reelsRestoreHudBtn = document.getElementById("reelsRestoreHudBtn");
+  const reelsTabButtons = document.querySelectorAll(".reels-feed-tab[data-reels-tab]");
+
+  if (!reelsSection || !reelsTrack) return;
+
+  let reelsOpen = false;
+  let activeSlideIndex = 0;
+  let activeFeedTab = "explore";
+  let autoAdvance = false;
+  let cleanHud = false;
+  let watchIdleTimer = null;
+  let reelsObserver = null;
+  const renderedSlideKeys = new Set();
+
+  function escapeHtmlAttr(value) {
+    return String(value || "")
+      .replace(/&/g, "&amp;")
+      .replace(/"/g, "&quot;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;");
+  }
+
+  function formatReelCaption(raw) {
+    return escapePostHtml(raw || "").replace(
+      /(^|\s)(#[A-Za-z0-9_]{2,40})/g,
+      '$1<span class="reel-hashtag">$2</span>',
+    );
+  }
+
+  function clearWatchClean() {
+    if (watchIdleTimer) {
+      clearTimeout(watchIdleTimer);
+      watchIdleTimer = null;
+    }
+    reelsSection.classList.remove("is-watch-clean");
+  }
+
+  function scheduleWatchClean() {
+    if (watchIdleTimer) {
+      clearTimeout(watchIdleTimer);
+      watchIdleTimer = null;
+    }
+    if (!reelsOpen || cleanHud) return;
+    if (commentDrawerP && commentDrawerP.classList.contains("show")) return;
+    if (reelsTrack.querySelector(".reel-more-popover.open")) return;
+
+    const activeSlide = reelsTrack.querySelectorAll(".reel-slide")[activeSlideIndex];
+    const video = activeSlide?.querySelector("video.reel-video");
+    if (!video || video.paused || video.ended) return;
+
+    watchIdleTimer = setTimeout(() => {
+      watchIdleTimer = null;
+      if (!reelsOpen || cleanHud) return;
+      if (commentDrawerP && commentDrawerP.classList.contains("show")) return;
+      if (reelsTrack.querySelector(".reel-more-popover.open")) return;
+      const currentSlide = reelsTrack.querySelectorAll(".reel-slide")[activeSlideIndex];
+      const currentVideo = currentSlide?.querySelector("video.reel-video");
+      if (currentVideo && !currentVideo.paused && !currentVideo.ended) {
+        reelsSection.classList.add("is-watch-clean");
+      }
+    }, 5000);
+  }
+
+  window._mmunReelsClearWatchClean = clearWatchClean;
+  window._mmunReelsScheduleWatchClean = scheduleWatchClean;
+
+  function syncCleanHudUI() {
+    reelsSection.classList.toggle("is-clean-hud", cleanHud);
+    if (reelsRestoreHudBtn) reelsRestoreHudBtn.classList.toggle("hidden", !cleanHud);
+    if (cleanHud) {
+      clearWatchClean();
+    } else {
+      scheduleWatchClean();
+    }
+  }
+
+  function syncAutoNextUI() {
+    reelsTrack.querySelectorAll("video.reel-video").forEach((v) => {
+      v.loop = !autoAdvance;
+    });
+    reelsTrack.querySelectorAll(".reel-pop-autonext span:last-child").forEach((lbl) => {
+      lbl.textContent = autoAdvance ? "Disable auto-scroll" : "Auto-scroll next";
+    });
+  }
+
+  function syncAuthorFollowUI(authorName, isFollowing) {
+    const clean = String(authorName || "").trim();
+    if (!clean) return;
+    for (const post of loadedPostsMap.values()) {
+      if (String(post.fromName || "").trim() === clean) {
+        post.isFollowingAuthor = isFollowing;
+      }
+    }
+    reelsTrack.querySelectorAll(".reel-follow-pill").forEach((btn) => {
+      if (String(btn.dataset.authorName || "").trim() !== clean) return;
+      btn.classList.toggle("is-following", isFollowing);
+      btn.dataset.following = String(isFollowing);
+      btn.textContent = isFollowing ? "Following" : "Follow";
+      btn.title = isFollowing ? `Following ${clean}` : `Follow ${clean}`;
+    });
+  }
+
+  function collectOrderedVideoItems() {
+    const items = [];
+    for (const post of loadedPostsMap.values()) {
+      const authorName = String(post.fromName || "").trim();
+      if (
+        activeFeedTab === "following" &&
+        !post.isFollowingAuthor &&
+        authorName !== String(mainUser || "").trim()
+      ) {
+        continue;
+      }
+      const links = Array.isArray(post.mediaLinks) ? post.mediaLinks : [];
+      links.forEach((src, mediaIndex) => {
+        if (isPostMediaVideo(post, src, mediaIndex)) {
+          items.push({
+            key: `${post._id}::${mediaIndex}`,
+            postId: String(post._id),
+            mediaIndex,
+            src,
+            post,
+          });
+        }
+      });
+    }
+    return items;
+  }
+
+  function updateReelsNavState(index) {
+    const slides = reelsTrack.querySelectorAll(".reel-slide");
+    const total = slides.length;
+    if (reelsPrevBtn) reelsPrevBtn.disabled = index <= 0;
+    if (reelsNextBtn) reelsNextBtn.disabled = index >= total - 1 && !postsFeedState.hasMore;
+  }
+
+  function showPlayStateFlash(slide, iconName) {
+    const badge = slide?.querySelector(".reel-play-state");
+    if (!badge) return;
+    const icon = badge.querySelector(".material-symbols-outlined");
+    if (icon) icon.textContent = iconName;
+    badge.classList.add("is-visible");
+    clearTimeout(badge._flashTimer);
+    badge._flashTimer = setTimeout(() => {
+      badge.classList.remove("is-visible");
+    }, 520);
+  }
+
+  function spawnHeartBurst(stage, clientX, clientY) {
+    if (!stage) return;
+    const rect = stage.getBoundingClientRect();
+    const x = typeof clientX === "number" ? clientX - rect.left : rect.width / 2;
+    const y = typeof clientY === "number" ? clientY - rect.top : rect.height / 2;
+    const burst = document.createElement("div");
+    burst.className = "reel-heart-burst";
+    burst.style.left = `${x}px`;
+    burst.style.top = `${y}px`;
+    burst.innerHTML = `<span class="material-symbols-outlined">favorite</span>`;
+    stage.appendChild(burst);
+    setTimeout(() => burst.remove(), 750);
+  }
+
+  function activateSlideAt(index, initialSeekSeconds = null) {
+    const slides = Array.from(reelsTrack.querySelectorAll(".reel-slide"));
+    if (!slides.length) return;
+    const safeIdx = Math.max(0, Math.min(slides.length - 1, index));
+    activeSlideIndex = safeIdx;
+    updateReelsNavState(safeIdx);
+    clearWatchClean();
+
+    const soundOn = typeof window.MMUNVideoSound?.get === "function" ? window.MMUNVideoSound.get() : false;
+
+    slides.forEach((slide, idx) => {
+      const video = slide.querySelector("video.reel-video");
+      if (!video) return;
+      video.loop = !autoAdvance;
+
+      if (idx === safeIdx) {
+        video.preload = "auto";
+        video.muted = !soundOn;
+        if (typeof initialSeekSeconds === "number" && initialSeekSeconds > 0) {
+          const applySeek = () => {
+            try {
+              if (Number.isFinite(video.duration) && video.duration > 0) {
+                video.currentTime = Math.min(initialSeekSeconds, Math.max(0, video.duration - 0.1));
+              }
+            } catch {}
+          };
+          if (video.readyState >= 1) applySeek();
+          else video.addEventListener("loadedmetadata", applySeek, { once: true });
+        }
+        video.play().then(() => {
+          scheduleWatchClean();
+        }).catch(() => {});
+      } else {
+        video.pause();
+        if (idx === safeIdx + 1) {
+          video.preload = "auto";
+        }
+      }
+    });
+
+    if (safeIdx >= slides.length - 2 && postsFeedState.hasMore && !postsFeedState.loading) {
+      fetchMorePosts(false).then(() => {
+        renderMissingReelSlides();
+        updateReelsNavState(activeSlideIndex);
+      });
+    }
+  }
+
+  function ensureReelsObserver() {
+    if (reelsObserver || typeof IntersectionObserver === "undefined") return;
+    reelsObserver = new IntersectionObserver(
+      (entries) => {
+        if (!reelsOpen) return;
+        for (const entry of entries) {
+          if (entry.isIntersecting && entry.intersectionRatio >= 0.65) {
+            const slides = Array.from(reelsTrack.querySelectorAll(".reel-slide"));
+            const idx = slides.indexOf(entry.target);
+            if (idx !== -1 && idx !== activeSlideIndex) {
+              activateSlideAt(idx);
+            }
+            break;
+          }
+        }
+      },
+      { root: reelsTrack, threshold: [0.65] },
+    );
+  }
+
+  async function toggleReelLike(slide, forceLikeOnly = false) {
+    const likeBtn = slide?.querySelector(".reel-like-btn");
+    const postId = String(slide?.dataset?.postId || "");
+    if (!likeBtn || !postId) return;
+
+    const wasLiked = likeBtn.classList.contains("liked");
+    if (forceLikeOnly && wasLiked) return;
+
+    const countEl = likeBtn.querySelector(".reel-like-count");
+    const nextLiked = !wasLiked;
+    const currentCount = parseInt(countEl?.textContent || "0", 10) || 0;
+    const optimisticCount = Math.max(0, currentCount + (nextLiked ? 1 : -1));
+
+    if (nextLiked && typeof audioClick !== "undefined") audioClick.play?.();
+    else if (!nextLiked && typeof audioUnClick !== "undefined") audioUnClick.play?.();
+
+    syncPostLikeUI(postId, nextLiked, optimisticCount, true);
+
+    try {
+      const response = await fetch(`/posts/${encodeURIComponent(postId)}/like`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ username: mainUser || null }),
+      });
+      const data = await response.json();
+      if (data && typeof data.likesCount === "number") {
+        syncPostLikeUI(postId, nextLiked, data.likesCount);
+      }
+    } catch (err) {
+      console.error("Failed to like reel:", err);
+      syncPostLikeUI(postId, wasLiked, currentCount);
+    }
+  }
+
+  function buildReelSlideElement(item) {
+    const post = item.post || {};
+    const postId = String(item.postId || post._id || "");
+    const likesCount = Number(post.likes ?? post.likesCount ?? 0);
+    const likedByList = Array.isArray(post.likedBy) ? post.likedBy : [];
+    const isLiked = likedByList.includes(mainUser);
+    const isSaved = savedPostIdsSet.has(postId);
+    const commentCount = Number(
+      post.commentCount ?? (Array.isArray(post.comments) ? post.comments.length : 0),
+    );
+    const authorName = String(post.fromName || "Campus Creator");
+    const isSelf = authorName.trim() === String(mainUser || "").trim();
+    const isFollowing = Boolean(post.isFollowingAuthor);
+    const authorPic = post.fromPic || "/default-avatar.png";
+    const timeLabel = post.date || post.createdAt ? timeAgo(post.date || post.createdAt) : "Just now";
+    const desc = String(post.description || "");
+    const soundOn = typeof window.MMUNVideoSound?.get === "function" ? window.MMUNVideoSound.get() : false;
+
+    const slide = document.createElement("article");
+    slide.className = "reel-slide";
+    slide.dataset.reelKey = item.key;
+    slide.dataset.postId = postId;
+    slide.dataset.mediaIndex = String(item.mediaIndex);
+
+    slide.innerHTML = `
+      <div class="reel-stage">
+        <video class="reel-video" src="${escapeHtmlAttr(item.src)}" playsinline ${autoAdvance ? "" : "loop"} preload="metadata" ${soundOn ? "" : "muted"}></video>
+
+        <div class="reel-loader loads hidden">
+          <div class="loadB"></div>
+        </div>
+
+        <div class="reel-speed-badge hidden" aria-hidden="true">
+          <span class="material-symbols-outlined">fast_forward</span>
+          <span>2x Speed</span>
+        </div>
+
+        <div class="reel-play-state" aria-hidden="true">
+          <span class="material-symbols-outlined">play_arrow</span>
+        </div>
+
+        <div class="reel-scrim"></div>
+
+        <div class="reel-actions">
+          <button type="button" class="reel-action-btn reel-like-btn ${isLiked ? "liked" : ""}" data-post-id="${escapeHtmlAttr(postId)}" data-liked="${isLiked}" aria-label="Like video">
+            <span class="material-symbols-outlined">favorite</span>
+            <span class="reel-action-count reel-like-count">${likesCount}</span>
+          </button>
+
+          <button type="button" class="reel-action-btn reel-comment-btn" data-post-id="${escapeHtmlAttr(postId)}" aria-label="Comments">
+            <span class="material-symbols-outlined">chat_bubble</span>
+            <span class="reel-action-count reel-comment-count">${commentCount}</span>
+          </button>
+
+          <button type="button" class="reel-action-btn reel-save-btn ${isSaved ? "is-saved" : ""}" data-post-id="${escapeHtmlAttr(postId)}" data-saved="${isSaved}" aria-label="Save reel">
+            <span class="material-symbols-outlined">${isSaved ? "bookmark" : "bookmark_border"}</span>
+            <span class="reel-action-count reel-save-label">${isSaved ? "Saved" : "Save"}</span>
+          </button>
+
+          <button type="button" class="reel-action-btn reel-share-btn" data-post-id="${escapeHtmlAttr(postId)}" aria-label="Share video">
+            <span class="material-symbols-outlined">share</span>
+            <span class="reel-action-count">Share</span>
+          </button>
+
+          <button type="button" class="reel-action-btn reel-more-btn" aria-label="More options">
+            <span class="material-symbols-outlined">more_horiz</span>
+          </button>
+
+          <div class="reel-more-popover" role="menu">
+            <button type="button" class="cmt-pop-btn reel-pop-create">
+              <span class="material-symbols-outlined">add_box</span>
+              <span>Post a reel</span>
+            </button>
+            <button type="button" class="cmt-pop-btn reel-pop-autonext">
+              <span class="material-symbols-outlined">autoplay</span>
+              <span>${autoAdvance ? "Disable auto-scroll" : "Auto-scroll next"}</span>
+            </button>
+            <button type="button" class="cmt-pop-btn reel-pop-clean">
+              <span class="material-symbols-outlined">visibility_off</span>
+              <span>Clean view</span>
+            </button>
+            <button type="button" class="cmt-pop-btn reel-pop-copy">
+              <span class="material-symbols-outlined">link</span>
+              <span>Copy link</span>
+            </button>
+            ${
+              !isSelf
+                ? `<button type="button" class="cmt-pop-btn is-danger reel-pop-report">
+                    <span class="material-symbols-outlined">flag</span>
+                    <span>Report reel</span>
+                  </button>`
+                : ""
+            }
+          </div>
+        </div>
+
+        <div class="reel-bottom-hud">
+          <div class="reel-meta">
+            <div class="reel-author-row">
+              <img class="reel-author-pic" src="${escapeHtmlAttr(authorPic)}" alt="${escapeHtmlAttr(authorName)}" />
+              <div class="reel-author-meta">
+                <span>@${escapeHtmlAttr(authorName)}</span>
+                <span class="reel-author-time">· ${escapeHtmlAttr(timeLabel)}</span>
+              </div>
+              ${
+                !isSelf
+                  ? `<button type="button" class="reel-follow-pill ${isFollowing ? "is-following" : ""}" data-author-name="${escapeHtmlAttr(authorName)}" data-following="${isFollowing}">${isFollowing ? "Following" : "Follow"}</button>`
+                  : ""
+              }
+            </div>
+            ${desc ? `<p class="reel-caption" title="Tap to expand">${formatReelCaption(desc)}</p>` : ""}
+          </div>
+
+          <div class="mmun-timeline-wrap">
+            <div class="mmun-timeline-row">
+              <div class="mmun-timeline" role="slider" aria-label="Reel video timeline">
+                <div class="mmun-timeline-track">
+                  <div class="mmun-timeline-buffer"></div>
+                  <div class="mmun-timeline-played"></div>
+                  <div class="mmun-timeline-thumb"></div>
+                </div>
+              </div>
+              <span class="mmun-timeline-time">0:00 / 0:00</span>
+              <span class="mmun-buffer-stat" title="Preloaded buffer">0% buf</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    `;
+
+    const video = slide.querySelector("video.reel-video");
+    const stage = slide.querySelector(".reel-stage");
+    const loader = slide.querySelector(".reel-loader");
+    const speedBadge = slide.querySelector(".reel-speed-badge");
+
+    if (typeof window.MMUNAttachVideoTimeline === "function") {
+      window.MMUNAttachVideoTimeline(video, stage);
+    }
+
+    if (loader && video) {
+      video.addEventListener("waiting", () => {
+        if (!video.paused) loader.classList.remove("hidden");
+      });
+      ["playing", "canplay", "loadeddata", "pause"].forEach((evt) => {
+        video.addEventListener(evt, () => {
+          loader.classList.add("hidden");
+        });
+      });
+    }
+
+    if (video) {
+      video.addEventListener("play", () => {
+        const slidesList = Array.from(reelsTrack.querySelectorAll(".reel-slide"));
+        if (slidesList[activeSlideIndex] === slide) {
+          clearWatchClean();
+          scheduleWatchClean();
+        }
+      });
+      video.addEventListener("pause", () => {
+        const slidesList = Array.from(reelsTrack.querySelectorAll(".reel-slide"));
+        if (slidesList[activeSlideIndex] === slide) {
+          clearWatchClean();
+        }
+      });
+      video.addEventListener("ended", () => {
+        clearWatchClean();
+        if (autoAdvance && reelsOpen) {
+          stepReel(1);
+        }
+      });
+
+      // Stage gestures: Single-tap wakes HUD / toggles play-pause, Double-tap heart burst + like, Long-press 2x speed
+      let singleTapTimer = null;
+      let holdTimer = null;
+      let isFastForwarding = false;
+      let lastTapTime = 0;
+      let tapStartedWatchClean = false;
+
+      video.addEventListener("pointerdown", (e) => {
+        if (e.button !== 0 && e.pointerType === "mouse") return;
+        tapStartedWatchClean = reelsSection.classList.contains("is-watch-clean");
+        if (tapStartedWatchClean) {
+          clearWatchClean();
+        }
+        clearTimeout(holdTimer);
+        isFastForwarding = false;
+        holdTimer = setTimeout(() => {
+          isFastForwarding = true;
+          video.playbackRate = 2;
+          if (speedBadge) speedBadge.classList.remove("hidden");
+        }, 380);
+      });
+
+      const endHold = () => {
+        clearTimeout(holdTimer);
+        if (isFastForwarding) {
+          video.playbackRate = 1;
+          if (speedBadge) speedBadge.classList.add("hidden");
+          scheduleWatchClean();
+        }
+      };
+      video.addEventListener("pointerup", endHold);
+      video.addEventListener("pointercancel", endHold);
+      video.addEventListener("pointerleave", endHold);
+
+      video.addEventListener("click", (e) => {
+        e.stopPropagation();
+        if (isFastForwarding) {
+          isFastForwarding = false;
+          return;
+        }
+        const now = Date.now();
+        if (now - lastTapTime < 260) {
+          clearTimeout(singleTapTimer);
+          lastTapTime = 0;
+          tapStartedWatchClean = false;
+          spawnHeartBurst(stage, e.clientX, e.clientY);
+          toggleReelLike(slide, true);
+          scheduleWatchClean();
+          return;
+        }
+        lastTapTime = now;
+        const wokeHud = tapStartedWatchClean;
+        tapStartedWatchClean = false;
+        clearTimeout(singleTapTimer);
+        singleTapTimer = setTimeout(() => {
+          if (wokeHud && !video.paused) {
+            scheduleWatchClean();
+            return;
+          }
+          if (video.paused) {
+            video.muted = !(typeof window.MMUNVideoSound?.get === "function" ? window.MMUNVideoSound.get() : false);
+            video.play().catch(() => {});
+            showPlayStateFlash(slide, "play_arrow");
+          } else {
+            video.pause();
+            showPlayStateFlash(slide, "pause");
+          }
+        }, 230);
+      });
+    }
+
+    const openAuthor = (el) => {
+      if (authorName && typeof visitUser === "function") visitUser(authorName, el);
+    };
+    slide.querySelector(".reel-author-meta")?.addEventListener("click", (e) => {
+      e.stopPropagation();
+      openAuthor(e.currentTarget);
+    });
+    slide.querySelector(".reel-author-pic")?.addEventListener("click", (e) => {
+      e.stopPropagation();
+      openAuthor(e.currentTarget);
+    });
+
+    const followBtn = slide.querySelector(".reel-follow-pill");
+    if (followBtn) {
+      followBtn.addEventListener("click", async (e) => {
+        e.stopPropagation();
+        clearWatchClean();
+        scheduleWatchClean();
+        if (!authorName) return;
+        const wasFollowing = followBtn.classList.contains("is-following");
+        const nextFollowing = !wasFollowing;
+        syncAuthorFollowUI(authorName, nextFollowing);
+        try {
+          const res = await fetch("/toggleFollow", {
+            method: "POST",
+            credentials: "same-origin",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ from: mainUser, to: authorName }),
+          });
+          if (!res.ok) throw new Error("Follow request failed");
+          showSaveToast(nextFollowing ? `Following @${authorName}` : `Unfollowed @${authorName}`);
+        } catch {
+          syncAuthorFollowUI(authorName, wasFollowing);
+          showSaveToast("Could not update follow status", true);
+        }
+      });
+    }
+
+    const caption = slide.querySelector(".reel-caption");
+    if (caption) {
+      caption.addEventListener("click", (e) => {
+        e.stopPropagation();
+        caption.classList.toggle("is-expanded");
+        clearWatchClean();
+        scheduleWatchClean();
+      });
+    }
+
+    const likeBtn = slide.querySelector(".reel-like-btn");
+    if (likeBtn) {
+      likeBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        toggleReelLike(slide, false);
+      });
+    }
+
+    const commentBtn = slide.querySelector(".reel-comment-btn");
+    if (commentBtn) {
+      commentBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        clearWatchClean();
+        if (postId && typeof window.openPostCommentsDrawer === "function") {
+          window.openPostCommentsDrawer(postId);
+        }
+      });
+    }
+
+    const saveBtn = slide.querySelector(".reel-save-btn");
+    if (saveBtn) {
+      saveBtn.addEventListener("click", async (e) => {
+        e.stopPropagation();
+        clearWatchClean();
+        scheduleWatchClean();
+        if (!postId) return;
+        const wasSaved = saveBtn.classList.contains("is-saved");
+        const nextSaved = !wasSaved;
+        if (nextSaved) savedPostIdsSet.add(postId);
+        else savedPostIdsSet.delete(postId);
+        syncSavedPostUI(postId, nextSaved);
+
+        try {
+          const res = await fetch(`/posts/${encodeURIComponent(postId)}/save`, {
+            method: "POST",
+            credentials: "same-origin",
+          });
+          const data = await res.json();
+          if (!res.ok || !data.success) throw new Error(data.error || "Could not save reel");
+          const persisted = Boolean(data.saved);
+          if (persisted) savedPostIdsSet.add(postId);
+          else savedPostIdsSet.delete(postId);
+          syncSavedPostUI(postId, persisted);
+          showSaveToast(persisted ? "Reel saved to your collection" : "Removed from saved");
+        } catch (err) {
+          if (wasSaved) savedPostIdsSet.add(postId);
+          else savedPostIdsSet.delete(postId);
+          syncSavedPostUI(postId, wasSaved);
+          showSaveToast(err.message || "Could not save reel", true);
+        }
+      });
+    }
+
+    const shareBtn = slide.querySelector(".reel-share-btn");
+    if (shareBtn) {
+      shareBtn.addEventListener("click", async (e) => {
+        e.stopPropagation();
+        clearWatchClean();
+        if (!postId) return;
+        const shareTitle = desc ? desc.slice(0, 72) : `${authorName}'s reel on MMUN`;
+        const shareText = desc ? `${authorName}: ${desc.slice(0, 110)}` : "Watch this reel on MMUN";
+        const postUrl = `${window.location.origin}/modern/post/${encodeURIComponent(postId)}`;
+        if (window.MMUNShare) {
+          await window.MMUNShare.shareItem({
+            type: "post",
+            id: postId,
+            title: shareTitle,
+            text: shareText,
+            fallbackPath: `/modern/post/${encodeURIComponent(postId)}`,
+            triggerEl: shareBtn,
+          });
+        } else if (navigator.share) {
+          try {
+            await navigator.share({ title: shareTitle, text: shareText, url: postUrl });
+          } catch {}
+        }
+      });
+    }
+
+    const moreBtn = slide.querySelector(".reel-more-btn");
+    const morePopover = slide.querySelector(".reel-more-popover");
+    if (moreBtn && morePopover) {
+      moreBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const wasOpen = morePopover.classList.contains("open");
+        reelsTrack.querySelectorAll(".reel-more-popover.open").forEach((p) => p.classList.remove("open"));
+        if (!wasOpen) {
+          clearWatchClean();
+          const autoLbl = morePopover.querySelector(".reel-pop-autonext span:last-child");
+          if (autoLbl) autoLbl.textContent = autoAdvance ? "Disable auto-scroll" : "Auto-scroll next";
+          morePopover.classList.add("open");
+        } else {
+          scheduleWatchClean();
+        }
+      });
+
+      morePopover.querySelector(".reel-pop-create")?.addEventListener("click", (e) => {
+        e.stopPropagation();
+        morePopover.classList.remove("open");
+        closeReelsSection(false);
+        setTimeout(() => {
+          if (typeof showCreatePosts === "function") showCreatePosts();
+        }, 60);
+      });
+
+      morePopover.querySelector(".reel-pop-autonext")?.addEventListener("click", (e) => {
+        e.stopPropagation();
+        morePopover.classList.remove("open");
+        autoAdvance = !autoAdvance;
+        syncAutoNextUI();
+        scheduleWatchClean();
+        showSaveToast(autoAdvance ? "Auto-scroll enabled" : "Auto-scroll off");
+      });
+
+      morePopover.querySelector(".reel-pop-clean")?.addEventListener("click", (e) => {
+        e.stopPropagation();
+        morePopover.classList.remove("open");
+        cleanHud = !cleanHud;
+        syncCleanHudUI();
+      });
+
+      morePopover.querySelector(".reel-pop-copy")?.addEventListener("click", async (e) => {
+        e.stopPropagation();
+        morePopover.classList.remove("open");
+        scheduleWatchClean();
+        if (window.MMUNShare?.copyLink && postId) {
+          await window.MMUNShare.copyLink({
+            type: "post",
+            id: postId,
+            title: desc ? desc.slice(0, 72) : `${authorName}'s reel on MMUN`,
+          });
+        }
+      });
+
+      morePopover.querySelector(".reel-pop-report")?.addEventListener("click", async (e) => {
+        e.stopPropagation();
+        morePopover.classList.remove("open");
+        scheduleWatchClean();
+        if (!postId) return;
+        try {
+          const res = await fetch(`/posts/${encodeURIComponent(postId)}/report`, {
+            method: "POST",
+            credentials: "same-origin",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ reason: "Reported from Reels" }),
+          });
+          const data = await res.json();
+          if (!res.ok || !data.success) throw new Error(data.error || "Report failed");
+          showSaveToast(data.message || "Reel reported");
+        } catch (err) {
+          showSaveToast(err.message || "Could not report reel", true);
+        }
+      });
+    }
+
+    return slide;
+  }
+
+  function renderMissingReelSlides() {
+    ensureReelsObserver();
+    const items = collectOrderedVideoItems();
+    const oldEmpty = reelsTrack.querySelector(".reels-empty-state");
+    if (items.length && oldEmpty) oldEmpty.remove();
+
+    const frag = document.createDocumentFragment();
+    for (const item of items) {
+      if (renderedSlideKeys.has(item.key)) continue;
+      renderedSlideKeys.add(item.key);
+      const slide = buildReelSlideElement(item);
+      frag.appendChild(slide);
+      if (reelsObserver) reelsObserver.observe(slide);
+    }
+
+    if (frag.childNodes.length) {
+      reelsTrack.appendChild(frag);
+    }
+    if (reelsOpen) {
+      updateReelsNavState(activeSlideIndex);
+    }
+  }
+
+  function renderEmptyReelsMessage() {
+    clearWatchClean();
+    if (activeFeedTab === "following") {
+      reelsTrack.innerHTML = `
+        <div class="reels-empty-state">
+          <span class="material-symbols-outlined" style="font-size:44px;color:#38bdf8;">group</span>
+          <h3>No Following Reels yet</h3>
+          <p>Tap Follow on any creator in Reels to see their clips here.</p>
+          <button type="button" class="reels-empty-back-btn">Switch to Explore</button>
+        </div>
+      `;
+      reelsTrack.querySelector(".reels-empty-back-btn")?.addEventListener("click", () => {
+        switchReelsTab("explore");
+      });
+    } else {
+      reelsTrack.innerHTML = `
+        <div class="reels-empty-state">
+          <span class="material-symbols-outlined" style="font-size:44px;color:#38bdf8;">smart_display</span>
+          <h3>No Reels yet</h3>
+          <p>Video posts shared on the campus feed appear here automatically.</p>
+          <button type="button" class="reels-empty-back-btn">Back to Feed</button>
+        </div>
+      `;
+      reelsTrack.querySelector(".reels-empty-back-btn")?.addEventListener("click", () => {
+        closeReelsSection(false);
+      });
+    }
+    updateReelsNavState(0);
+  }
+
+  function switchReelsTab(nextTab) {
+    const cleanTab = nextTab === "following" ? "following" : "explore";
+    if (activeFeedTab === cleanTab) return;
+    activeFeedTab = cleanTab;
+    reelsTabButtons.forEach((btn) => {
+      const isSelected = btn.dataset.reelsTab === cleanTab;
+      btn.classList.toggle("is-active", isSelected);
+      btn.setAttribute("aria-selected", String(isSelected));
+    });
+
+    renderedSlideKeys.clear();
+    reelsTrack.innerHTML = "";
+    activeSlideIndex = 0;
+    renderMissingReelSlides();
+
+    const slides = reelsTrack.querySelectorAll(".reel-slide");
+    if (!slides.length) {
+      renderEmptyReelsMessage();
+    } else {
+      reelsTrack.scrollTop = 0;
+      activateSlideAt(0);
+    }
+  }
+
+  reelsTabButtons.forEach((btn) => {
+    btn.addEventListener("click", () => switchReelsTab(btn.dataset.reelsTab));
+  });
+
+  reelsSection.addEventListener("pointerdown", () => {
+    if (!reelsOpen) return;
+    if (reelsSection.classList.contains("is-watch-clean")) {
+      clearWatchClean();
+      scheduleWatchClean();
+    } else {
+      scheduleWatchClean();
+    }
+  }, { passive: true });
+
+  reelsTrack.addEventListener("scroll", () => {
+    if (!reelsOpen) return;
+    clearWatchClean();
+    scheduleWatchClean();
+  }, { passive: true });
+
+  if (!window._mmunReelPopoverOutsideBound) {
+    window._mmunReelPopoverOutsideBound = true;
+    document.addEventListener("click", (e) => {
+      if (!e.target.closest(".reel-actions")) {
+        const hadOpen = Boolean(reelsTrack.querySelector(".reel-more-popover.open"));
+        reelsTrack.querySelectorAll(".reel-more-popover.open").forEach((p) => p.classList.remove("open"));
+        if (hadOpen) scheduleWatchClean();
+      }
+    });
+  }
+
+  window._mmunSyncReelsSlides = function () {
+    if (reelsOpen || renderedSlideKeys.size > 0) {
+      renderMissingReelSlides();
+    }
+  };
+
+  window._mmunResetReelsSlides = function () {
+    renderedSlideKeys.clear();
+    reelsTrack.innerHTML = "";
+    activeSlideIndex = 0;
+  };
+
+  window.openReelsFromVideo = function openReelsFromVideo(videoEl) {
+    if (!videoEl) return;
+    if (activeFeedTab !== "explore") {
+      activeFeedTab = "explore";
+      reelsTabButtons.forEach((b) => {
+        const isSelected = b.dataset.reelsTab === "explore";
+        b.classList.toggle("is-active", isSelected);
+        b.setAttribute("aria-selected", String(isSelected));
+      });
+      renderedSlideKeys.clear();
+      reelsTrack.innerHTML = "";
+    }
+
+    const postCard = videoEl.closest(".POST-ITEM");
+    const postId = String(videoEl.dataset.postId || postCard?.dataset?.postId || "").trim();
+    const mediaIndex = Number(videoEl.dataset.index || 0);
+    const startTime = Number(videoEl.currentTime || 0);
+    const clickedSrc = videoEl.currentSrc || videoEl.src || "";
+
+    saveActiveTabScroll();
+    reelsOpen = true;
+    clearWatchClean();
+    document.body.dataset.reelsOpen = "1";
+    ensureSavedPostIdsLoaded();
+    if (typeof window.pauseAllFeedVideos === "function") {
+      window.pauseAllFeedVideos();
+    }
+
+    renderMissingReelSlides();
+
+    if (!reelsTrack.querySelector(".reel-slide") && clickedSrc) {
+      const fallbackKey = `${postId || "clip"}::${mediaIndex}`;
+      if (!renderedSlideKeys.has(fallbackKey)) {
+        renderedSlideKeys.add(fallbackKey);
+        const slide = buildReelSlideElement({
+          key: fallbackKey,
+          postId,
+          mediaIndex,
+          src: clickedSrc,
+          post: {
+            _id: postId,
+            fromName: postCard?.querySelector(".POST-HEADER strong")?.textContent || "Campus Creator",
+            fromPic: postCard?.querySelector(".POST-HEADER img.profileImg")?.src || "/default-avatar.png",
+            description: postCard?.querySelector(".POST-DESCRIPTION .desc-text")?.textContent || "",
+          },
+        });
+        reelsTrack.appendChild(slide);
+        if (reelsObserver) reelsObserver.observe(slide);
+      }
+    }
+
+    reelsSection.classList.remove("hidden");
+    reelsSection.setAttribute("aria-hidden", "false");
+    document.body.style.overflow = "hidden";
+
+    if (typeof window.MMUNVideoSound?.sync === "function") {
+      window.MMUNVideoSound.sync();
+    }
+
+    const slides = Array.from(reelsTrack.querySelectorAll(".reel-slide"));
+    let targetIdx = slides.findIndex(
+      (s) => s.dataset.postId === postId && Number(s.dataset.mediaIndex) === mediaIndex,
+    );
+    if (targetIdx === -1 && clickedSrc) {
+      targetIdx = slides.findIndex((s) => s.querySelector("video.reel-video")?.src === clickedSrc);
+    }
+    if (targetIdx === -1) targetIdx = 0;
+
+    const targetSlide = slides[targetIdx];
+    const prevBehavior = reelsTrack.style.scrollBehavior;
+    reelsTrack.style.scrollBehavior = "auto";
+    if (targetSlide) reelsTrack.scrollTop = targetSlide.offsetTop;
+    requestAnimationFrame(() => {
+      if (targetSlide) reelsTrack.scrollTop = targetSlide.offsetTop;
+      reelsTrack.style.scrollBehavior = prevBehavior || "smooth";
+    });
+
+    activateSlideAt(targetIdx, startTime);
+
+    if (!(history.state && history.state.mmunReelsOverlay)) {
+      history.pushState({ mmunReelsOverlay: true, postId }, "");
+    }
+  };
+
+  window.openReelsFeed = async function openReelsFeed() {
+    saveActiveTabScroll();
+    reelsOpen = true;
+    clearWatchClean();
+    document.body.dataset.reelsOpen = "1";
+    ensureSavedPostIdsLoaded();
+    if (typeof window.pauseAllFeedVideos === "function") {
+      window.pauseAllFeedVideos();
+    }
+
+    const oldEmpty = reelsTrack.querySelector(".reels-empty-state");
+    if (oldEmpty) oldEmpty.remove();
+
+    reelsSection.classList.remove("hidden");
+    reelsSection.setAttribute("aria-hidden", "false");
+    document.body.style.overflow = "hidden";
+
+    if (typeof window.MMUNVideoSound?.sync === "function") {
+      window.MMUNVideoSound.sync();
+    }
+
+    if (!(history.state && history.state.mmunReelsOverlay)) {
+      history.pushState({ mmunReelsOverlay: true }, "");
+    }
+
+    renderMissingReelSlides();
+
+    let attempts = 0;
+    while (
+      !reelsTrack.querySelector(".reel-slide") &&
+      postsFeedState.hasMore &&
+      attempts < 3 &&
+      reelsOpen
+    ) {
+      if (!reelsTrack.querySelector(".reels-empty-state")) {
+        reelsTrack.innerHTML = `
+          <div class="reels-empty-state">
+            <div class="loadB"></div>
+            <p>Loading Campus Reels...</p>
+          </div>
+        `;
+      }
+      attempts += 1;
+      await fetchMorePosts(false);
+      if (!reelsOpen) return;
+      const loadingPlaceholder = reelsTrack.querySelector(".reels-empty-state");
+      if (loadingPlaceholder) loadingPlaceholder.remove();
+      renderMissingReelSlides();
+    }
+
+    const slides = Array.from(reelsTrack.querySelectorAll(".reel-slide"));
+    if (!slides.length) {
+      renderEmptyReelsMessage();
+      return;
+    }
+
+    const startIdx = Math.max(0, Math.min(slides.length - 1, activeSlideIndex));
+    const targetSlide = slides[startIdx];
+    const prevBehavior = reelsTrack.style.scrollBehavior;
+    reelsTrack.style.scrollBehavior = "auto";
+    if (targetSlide) reelsTrack.scrollTop = targetSlide.offsetTop;
+    requestAnimationFrame(() => {
+      if (targetSlide) reelsTrack.scrollTop = targetSlide.offsetTop;
+      reelsTrack.style.scrollBehavior = prevBehavior || "smooth";
+    });
+    activateSlideAt(startIdx);
+  };
+
+  function closeReelsSection(fromPopstate = false) {
+    if (!reelsOpen) return;
+    if (commentDrawerP && commentDrawerP.classList.contains("show")) {
+      closePostComments();
+    }
+
+    clearWatchClean();
+    cleanHud = false;
+    syncCleanHudUI();
+    reelsOpen = false;
+    delete document.body.dataset.reelsOpen;
+
+    reelsTrack.querySelectorAll("video").forEach((v) => {
+      try {
+        v.pause();
+      } catch {}
+    });
+
+    reelsSection.classList.add("hidden");
+    reelsSection.setAttribute("aria-hidden", "true");
+    document.body.style.overflow = "";
+
+    const targetY = savedPostsScrollY;
+    const targetTop = savedPostsScrollTop;
+    window.scrollTo({ top: targetY, behavior: "instant" });
+    if (postsSection) postsSection.scrollTop = targetTop;
+    requestAnimationFrame(() => {
+      window.scrollTo({ top: targetY, behavior: "instant" });
+      if (postsSection) postsSection.scrollTop = targetTop;
+      if (typeof window.resumeVisibleFeedVideo === "function") {
+        window.resumeVisibleFeedVideo();
+      }
+    });
+
+    if (!fromPopstate && history.state && history.state.mmunReelsOverlay) {
+      history.back();
+    }
+  }
+
+  function stepReel(delta) {
+    const slides = Array.from(reelsTrack.querySelectorAll(".reel-slide"));
+    if (!slides.length) return;
+    const nextIdx = Math.max(0, Math.min(slides.length - 1, activeSlideIndex + delta));
+    const targetSlide = slides[nextIdx];
+    if (targetSlide) {
+      reelsTrack.scrollTo({ top: targetSlide.offsetTop, behavior: "smooth" });
+      activateSlideAt(nextIdx);
+    }
+  }
+
+  if (reelsBackBtn) {
+    reelsBackBtn.addEventListener("click", () => closeReelsSection(false));
+  }
+
+  if (reelsRestoreHudBtn) {
+    reelsRestoreHudBtn.addEventListener("click", () => {
+      cleanHud = false;
+      syncCleanHudUI();
+    });
+  }
+
+  if (reelsSoundBtn) {
+    reelsSoundBtn.addEventListener("click", () => {
+      clearWatchClean();
+      scheduleWatchClean();
+      if (typeof window.MMUNVideoSound?.toggle === "function") {
+        window.MMUNVideoSound.toggle();
+      }
+    });
+  }
+
+  if (reelsPrevBtn) {
+    reelsPrevBtn.addEventListener("click", () => stepReel(-1));
+  }
+
+  if (reelsNextBtn) {
+    reelsNextBtn.addEventListener("click", () => stepReel(1));
+  }
+
+  window.addEventListener("popstate", () => {
+    if (reelsOpen && !foreignOverlayOpen && !(history.state && history.state.mmunReelsOverlay)) {
+      closeReelsSection(true);
+    }
+  });
+
+  document.addEventListener("keydown", (e) => {
+    if (!reelsOpen) return;
+    if (foreignOverlayOpen) return;
+    if (commentDrawerP && commentDrawerP.classList.contains("show")) return;
+    if (e.key === "Escape") {
+      e.preventDefault();
+      closeReelsSection(false);
+    } else if (e.key === "ArrowDown") {
+      e.preventDefault();
+      stepReel(1);
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      stepReel(-1);
+    } else if (e.key === " " && document.activeElement?.tagName !== "INPUT" && document.activeElement?.tagName !== "TEXTAREA") {
+      e.preventDefault();
+      const activeSlide = reelsTrack.querySelectorAll(".reel-slide")[activeSlideIndex];
+      const vid = activeSlide?.querySelector("video.reel-video");
+      if (vid) {
+        if (vid.paused) {
+          vid.play().catch(() => {});
+          showPlayStateFlash(activeSlide, "play_arrow");
+        } else {
+          vid.pause();
+          showPlayStateFlash(activeSlide, "pause");
+        }
+      }
+    }
+  });
 })();

@@ -249,12 +249,16 @@ function timeAgo(date) {
   const days    = Math.floor(hours / 24);
   const weeks   = Math.floor(days / 7);
 
+  const months  = Math.floor(days / 30);
+  const years   = Math.floor(days / 365);
+
   if (seconds < 60) return "just now";
   if (minutes < 60) return `${minutes}m ago`;
   if (hours   < 24) return `${hours}h ago`;
   if (days    < 7)  return `${days}d ago`;
   if (weeks   < 5)  return `${weeks}w ago`;
-  return `${Math.floor(days / 30)}m ago`;
+  if (months  < 12) return `${Math.max(1, months)}mo ago`;
+  return `${years}y ago`;
 }
 
 // 3. Media viewer functions (required by onclick handlers)

@@ -129,6 +129,7 @@ const userSchema = new mongoose.Schema(
     favoriteMusicPublic: { type: Boolean, default: false },
     updatesIndexes: {type: [String], default: ['0','0','0','0']},
     seenPostIds: { type: [String], default: [] },
+    savedPosts: { type: [String], default: [] },
     lastMarketingPushAt: { type: Date, default: null },
   },
   { strict: true, strictQuery: true, timestamps: true },
@@ -625,6 +626,22 @@ const postCommentSchema = new mongoose.Schema({
     ref: "Posts",
     required: true,
   },
+  parentId: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: "postComments",
+    default: null,
+    index: true,
+  },
+  replyToCommentId: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: "postComments",
+    default: null,
+  },
+  replyToAuthor: {
+    type: String,
+    trim: true,
+    default: "",
+  },
   from: {
     type: String,
     required: true,
@@ -646,6 +663,18 @@ const postCommentSchema = new mongoose.Schema({
     type: [String],
     default: [],
   },
+  isPinned: {
+    type: Boolean,
+    default: false,
+  },
+  isEdited: {
+    type: Boolean,
+    default: false,
+  },
+  editedAt: {
+    type: Date,
+    default: null,
+  },
   time: {
     type: Date,
     default: Date.now,
@@ -653,6 +682,7 @@ const postCommentSchema = new mongoose.Schema({
 });
 
 postCommentSchema.index({ postId: 1, time: 1 }, { name: "post_comments_postId_time" });
+postCommentSchema.index({ postId: 1, parentId: 1, time: 1 }, { name: "post_comments_thread_time" });
 postCommentSchema.index({ from: 1, time: -1 }, { name: "post_comments_from_time" });
 
 let postComments = mongoose.model("postComments", postCommentSchema);
@@ -1316,6 +1346,183 @@ adminAuditLogSchema.pre("save", function guardAuditSave() {
 
 const AdminAuditLog = mongoose.model("AdminAuditLog", adminAuditLogSchema);
 
+const institutionGallerySubSchema = new mongoose.Schema(
+  {
+    url: { type: String, required: true, trim: true, maxlength: 1000 },
+    caption: { type: String, default: "", trim: true, maxlength: 180 },
+    category: {
+      type: String,
+      enum: ["Campus", "Library", "Academics", "Hostels", "Sports", "Culture"],
+      default: "Campus",
+    },
+    uploadedBy: { type: String, default: "", trim: true, maxlength: 80 },
+    createdAt: { type: Date, default: Date.now },
+  },
+  { _id: true },
+);
+
+const institutionCabinetSubSchema = new mongoose.Schema(
+  {
+    username: { type: String, default: "", trim: true, maxlength: 80 },
+    fullName: { type: String, required: true, trim: true, maxlength: 90 },
+    roleTitle: { type: String, required: true, trim: true, maxlength: 80 },
+    portfolio: { type: String, default: "", trim: true, maxlength: 120 },
+    bio: { type: String, default: "", trim: true, maxlength: 320 },
+    contact: { type: String, default: "", trim: true, maxlength: 120 },
+    verified: { type: Boolean, default: true },
+  },
+  { _id: true },
+);
+
+const institutionFacultySubSchema = new mongoose.Schema(
+  {
+    name: { type: String, required: true, trim: true, maxlength: 120 },
+    deanOrRep: { type: String, default: "", trim: true, maxlength: 90 },
+    highlight: { type: String, default: "", trim: true, maxlength: 220 },
+  },
+  { _id: true },
+);
+
+const institutionClubSubSchema = new mongoose.Schema(
+  {
+    name: { type: String, required: true, trim: true, maxlength: 100 },
+    category: { type: String, default: "Academic", trim: true, maxlength: 60 },
+    schedule: { type: String, default: "", trim: true, maxlength: 120 },
+    leadUsername: { type: String, default: "", trim: true, maxlength: 80 },
+  },
+  { _id: true },
+);
+
+const institutionTraditionSubSchema = new mongoose.Schema(
+  {
+    title: { type: String, required: true, trim: true, maxlength: 100 },
+    term: { type: String, default: "", trim: true, maxlength: 60 },
+    description: { type: String, default: "", trim: true, maxlength: 300 },
+  },
+  { _id: true },
+);
+
+const institutionHighlightSubSchema = new mongoose.Schema(
+  {
+    label: { type: String, required: true, trim: true, maxlength: 80 },
+    value: { type: String, required: true, trim: true, maxlength: 80 },
+    detail: { type: String, default: "", trim: true, maxlength: 160 },
+  },
+  { _id: true },
+);
+
+const institutionPresidentApplicationSchema = new mongoose.Schema(
+  {
+    username: { type: String, required: true, trim: true, maxlength: 80 },
+    roleClaim: { type: String, default: "Student Union President", trim: true, maxlength: 80 },
+    manifesto: { type: String, required: true, trim: true, maxlength: 800 },
+    contact: { type: String, default: "", trim: true, maxlength: 140 },
+    evidenceNote: { type: String, default: "", trim: true, maxlength: 300 },
+    status: {
+      type: String,
+      enum: ["pending", "approved", "rejected"],
+      default: "pending",
+    },
+    submittedAt: { type: Date, default: Date.now },
+    reviewedBy: { type: String, default: "", trim: true, maxlength: 80 },
+    reviewedAt: { type: Date, default: null },
+  },
+  { _id: true },
+);
+
+const institutionProfileSchema = new mongoose.Schema(
+  {
+    slug: { type: String, required: true, unique: true, trim: true, lowercase: true, maxlength: 120, index: true },
+    name: { type: String, required: true, trim: true, maxlength: 140, index: true },
+    shortName: { type: String, default: "", trim: true, maxlength: 24 },
+    aliases: { type: [String], default: [], index: true },
+    institutionType: { type: String, default: "University", trim: true, maxlength: 60 },
+    foundedYear: { type: String, default: "", trim: true, maxlength: 16 },
+    location: {
+      city: { type: String, default: "", trim: true, maxlength: 80 },
+      county: { type: String, default: "", trim: true, maxlength: 80 },
+      campusAddress: { type: String, default: "", trim: true, maxlength: 160 },
+      country: { type: String, default: "Kenya", trim: true, maxlength: 60 },
+    },
+    website: { type: String, default: "", trim: true, maxlength: 260 },
+    email: { type: String, default: "", trim: true, maxlength: 140 },
+    phone: { type: String, default: "", trim: true, maxlength: 60 },
+    motto: { type: String, default: "", trim: true, maxlength: 200 },
+    tagline: { type: String, default: "", trim: true, maxlength: 260 },
+    overview: { type: String, default: "", trim: true, maxlength: 3000 },
+    anthemOrTradition: { type: String, default: "", trim: true, maxlength: 1000 },
+    verified: { type: Boolean, default: false, index: true },
+
+    // Office of the President & Student Governance
+    presidentUsername: { type: String, default: "", trim: true, maxlength: 80, index: true },
+    presidentTitle: { type: String, default: "Student Union President", trim: true, maxlength: 80 },
+    presidentTerm: { type: String, default: "2025/2026", trim: true, maxlength: 40 },
+    presidentMessage: { type: String, default: "", trim: true, maxlength: 1600 },
+    presidentMessageAt: { type: Date, default: null },
+    officeLocation: { type: String, default: "", trim: true, maxlength: 120 },
+    officeEmail: { type: String, default: "", trim: true, maxlength: 140 },
+    cabinet: { type: [institutionCabinetSubSchema], default: [] },
+    presidentApplications: { type: [institutionPresidentApplicationSchema], default: [] },
+
+    // Visuals & Aura Customization
+    crestUrl: { type: String, default: "/Assets/institutions/collegiate-crest-default.jpg", trim: true, maxlength: 1000 },
+    coverUrl: { type: String, default: "/Assets/institutions/campus-quad-hero.jpg", trim: true, maxlength: 1000 },
+    gallery: { type: [institutionGallerySubSchema], default: [] },
+    aura: {
+      preset: {
+        type: String,
+        enum: ["archival-paper", "royal-lapis", "midnight-obsidian", "botanical-sage", "sunset-bronze", "custom"],
+        default: "archival-paper",
+      },
+      primaryColor: { type: String, default: "#1E3A5F", trim: true, maxlength: 16 },
+      accentColor: { type: String, default: "#B45309", trim: true, maxlength: 16 },
+      surfaceTone: {
+        type: String,
+        enum: ["light", "warm", "dark", "tinted"],
+        default: "warm",
+      },
+      heroLayout: {
+        type: String,
+        enum: ["editorial-split", "cinematic-full", "monograph-crest"],
+        default: "editorial-split",
+      },
+      displayFont: {
+        type: String,
+        enum: ["playfair", "cormorant", "fraunces", "cinzel"],
+        default: "playfair",
+      },
+      textureStyle: {
+        type: String,
+        enum: ["hairline", "glow-mesh", "grain"],
+        default: "glow-mesh",
+      },
+      auraIntensity: {
+        type: String,
+        enum: ["subtle", "vibrant", "monumental"],
+        default: "vibrant",
+      },
+      heroBadgeText: { type: String, default: "", trim: true, maxlength: 60 },
+      showLiveStats: { type: Boolean, default: true },
+      showDirectory: { type: Boolean, default: true },
+      showFiles: { type: Boolean, default: true },
+      showArenas: { type: Boolean, default: true },
+      showClubs: { type: Boolean, default: true },
+    },
+
+    // Campus Showcase Modules
+    faculties: { type: [institutionFacultySubSchema], default: [] },
+    clubs: { type: [institutionClubSubSchema], default: [] },
+    traditions: { type: [institutionTraditionSubSchema], default: [] },
+    highlights: { type: [institutionHighlightSubSchema], default: [] },
+    applauseCount: { type: Number, default: 0, min: 0 },
+    applaudedBy: { type: [String], default: [] },
+    updatedBy: { type: String, default: "", trim: true, maxlength: 80 },
+    lastCustomizedAt: { type: Date, default: null },
+  },
+  { timestamps: true, strict: true, strictQuery: true },
+);
+const InstitutionProfile = mongoose.model("InstitutionProfile", institutionProfileSchema);
+
 export {
   userModel,
   Messages,
@@ -1350,4 +1557,5 @@ export {
   AdminCredential,
   AdminUser,
   AdminAuditLog,
+  InstitutionProfile,
 };

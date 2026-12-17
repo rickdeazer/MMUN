@@ -5,13 +5,24 @@ import {
   Group,
   JobListing,
   MabsListing,
+  Messages,
   Posts,
   StudyFile,
   TmtPost,
+  interests,
   postComments,
   userModel,
 } from "../models/models.js";
 import { buildViewerContext, canUserAccessFile } from "./files/fileHelpers.js";
+import {
+  dispatchNotic,
+  getNotifierIo,
+  notifyDirectMessageNotic,
+} from "./noticspagecontroller.js";
+import {
+  getUserPushTokens,
+  sendPushNotification,
+} from "./pushNotificationService.js";
 
 const VALID_SHARE_TYPES = new Set([
   "arena",
@@ -422,5 +433,357 @@ export async function getSharedPostDetail(req, res) {
   } catch (err) {
     console.error("[shareController] getSharedPostDetail error:", err);
     return res.status(500).json({ success: false, error: "Failed to load shared post" });
+  }
+}
+
+function escapeRegex(str = "") {
+  return String(str).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+export async function getShareTargetsHandler(req, res) {
+  try {
+    const me = String(req.user?.username || "").trim();
+    if (!me) {
+      return res.status(401).json({ success: false, users: [] });
+    }
+
+    const q = sanitizePlain(req.query?.q || "", 50);
+    const meRegex = new RegExp(`^${escapeRegex(me)}$`, "i");
+
+    // Same contact determination algorithm as chats page (middlewares/giver.js):
+    // 1) Accepted mutual chat contacts have status === "interested"
+    const interestDocs = await interests
+      .find(
+        {
+          status: "interested",
+          $or: [{ from: meRegex }, { to: meRegex }],
+        },
+        { from: 1, to: 1 },
+      )
+      .lean();
+
+    const contactUsernames = [];
+    const contactSetLower = new Set();
+    for (const item of interestDocs) {
+      const other =
+        String(item.from || "").toLowerCase() === me.toLowerCase()
+          ? String(item.to || "").trim()
+          : String(item.from || "").trim();
+      if (other && other.toLowerCase() !== me.toLowerCase() && !contactSetLower.has(other.toLowerCase())) {
+        contactSetLower.add(other.toLowerCase());
+        contactUsernames.push(other);
+      }
+    }
+
+    if (!contactUsernames.length) {
+      return res.json({ success: true, contactsOnly: true, users: [] });
+    }
+
+    const userFilter = {
+      username: { $in: contactUsernames },
+      deleted: { $ne: true },
+    };
+    if (q) {
+      const qRx = new RegExp(escapeRegex(q), "i");
+      userFilter.$or = [{ username: qRx }, { Institution: qRx }, { course: qRx }, { slogan: qRx }];
+    }
+
+    const [contactDocs, recentConversations] = await Promise.all([
+      userModel
+        .find(userFilter, {
+          username: 1,
+          profileLink: 1,
+          Institution: 1,
+          course: 1,
+          slogan: 1,
+        })
+        .lean(),
+      // 2) Aggregate direct chat Messages between me and accepted contacts (same as issueData)
+      Messages.aggregate([
+        {
+          $match: {
+            $expr: {
+              $and: [
+                { $in: ["$from", [me, ...contactUsernames]] },
+                { $in: ["$to", [me, ...contactUsernames]] },
+              ],
+            },
+          },
+        },
+        {
+          $addFields: {
+            contact: { $cond: [{ $eq: ["$from", me] }, "$to", "$from"] },
+            createdAtSafe: { $ifNull: ["$createdAt", { $toDate: "$_id" }] },
+          },
+        },
+        { $sort: { createdAtSafe: -1 } },
+        {
+          $group: {
+            _id: "$contact",
+            lastMessage: { $first: "$text" },
+            lastMessageAt: { $first: "$createdAtSafe" },
+          },
+        },
+        { $sort: { lastMessageAt: -1 } },
+      ]),
+    ]);
+
+    const userByLower = new Map();
+    for (const u of contactDocs) {
+      const uname = String(u.username || "").trim();
+      if (uname) userByLower.set(uname.toLowerCase(), u);
+    }
+
+    const ordered = [];
+    const pushedLower = new Set();
+
+    // Recently chatted contacts first
+    for (const conv of recentConversations) {
+      const key = String(conv._id || "").trim().toLowerCase();
+      const doc = userByLower.get(key);
+      if (!doc || pushedLower.has(key)) continue;
+      pushedLower.add(key);
+      ordered.push({
+        username: doc.username,
+        profileLink: doc.profileLink || "/mediafiles/defaultProfile.png",
+        institution: doc.Institution || "",
+        course: doc.course || "",
+        slogan: doc.slogan || "",
+        lastMessageAt: conv.lastMessageAt || null,
+        hasChatted: true,
+        isContact: true,
+      });
+    }
+
+    // Remaining accepted chat contacts who haven't messaged yet
+    contactDocs
+      .slice()
+      .sort((a, b) => String(a.username || "").localeCompare(String(b.username || "")))
+      .forEach((doc) => {
+        const key = String(doc.username || "").trim().toLowerCase();
+        if (!key || pushedLower.has(key)) return;
+        pushedLower.add(key);
+        ordered.push({
+          username: doc.username,
+          profileLink: doc.profileLink || "/mediafiles/defaultProfile.png",
+          institution: doc.Institution || "",
+          course: doc.course || "",
+          slogan: doc.slogan || "",
+          lastMessageAt: null,
+          hasChatted: false,
+          isContact: true,
+        });
+      });
+
+    return res.json({
+      success: true,
+      contactsOnly: true,
+      users: ordered.slice(0, 60),
+    });
+  } catch (err) {
+    console.error("[shareController] getShareTargetsHandler error:", err);
+    return res.status(500).json({ success: false, users: [] });
+  }
+}
+
+export async function sendInAppShareHandler(req, res) {
+  try {
+    const me = String(req.user?.username || "").trim();
+    if (!me) {
+      return res.status(401).json({ success: false, error: "Authentication required." });
+    }
+
+    const rawRecipients = Array.isArray(req.body?.recipients)
+      ? req.body.recipients
+      : req.body?.recipient
+        ? [req.body.recipient]
+        : [];
+    const cleanRecipients = [
+      ...new Set(
+        rawRecipients
+          .map((u) => sanitizePlain(u, 45))
+          .filter((u) => u && u.toLowerCase() !== me.toLowerCase()),
+      ),
+    ].slice(0, 10);
+
+    if (!cleanRecipients.length) {
+      return res.status(400).json({
+        success: false,
+        error: "Select at least one MMUN user to share with.",
+      });
+    }
+
+    const origin = resolveRequestOrigin(req);
+    const linkInfo = await buildShareMetadata({
+      type: req.body?.type,
+      id: req.body?.id,
+      titleHint: req.body?.title || "",
+      dateHint: req.body?.date || "",
+      origin,
+      viewerUsername: me,
+    });
+
+    if (!linkInfo.ok) {
+      return res.status(linkInfo.status || 400).json({
+        success: false,
+        error: linkInfo.error || "Could not resolve shared item.",
+      });
+    }
+
+    const note = sanitizePlain(req.body?.note || "", 260);
+    const [senderDoc, recipientDocs, interestDocs] = await Promise.all([
+      userModel.findOne({ username: me }, { username: 1, profileLink: 1 }).lean(),
+      userModel
+        .find(
+          { username: { $in: cleanRecipients }, deleted: { $ne: true } },
+          { username: 1, fcmToken: 1, webFcmTokens: 1 },
+        )
+        .lean(),
+      interests
+        .find(
+          {
+            status: "interested",
+            $or: [
+              { from: me, to: { $in: cleanRecipients } },
+              { to: me, from: { $in: cleanRecipients } },
+            ],
+          },
+          { from: 1, to: 1 },
+        )
+        .lean(),
+    ]);
+
+    if (!recipientDocs.length) {
+      return res.status(404).json({
+        success: false,
+        error: "Selected users were not found.",
+      });
+    }
+
+    const mutualSet = new Set();
+    for (const row of interestDocs) {
+      const other =
+        String(row.from || "").toLowerCase() === me.toLowerCase()
+          ? String(row.to || "").trim()
+          : String(row.from || "").trim();
+      if (other) mutualSet.add(other.toLowerCase());
+    }
+
+    const senderPic = senderDoc?.profileLink || "/mediafiles/defaultProfile.png";
+    const now = new Date();
+    const hhmm = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
+    const chatMessageBody = [
+      note,
+      linkInfo.title,
+      linkInfo.url,
+    ]
+      .filter(Boolean)
+      .join("\n");
+
+    const allowedTargetTypes = new Set([
+      "arena",
+      "nounce",
+      "timetable",
+      "post",
+      "profile",
+      "chat",
+      "notics",
+      "interest",
+      "tmt",
+      "job",
+      "mabs",
+      "application",
+    ]);
+    const mappedTargetType =
+      linkInfo.type === "user"
+        ? "profile"
+        : linkInfo.type === "group"
+          ? "chat"
+          : allowedTargetTypes.has(linkInfo.type)
+            ? linkInfo.type
+            : "notics";
+
+    const io = getNotifierIo();
+    const delivered = [];
+
+    for (const targetDoc of recipientDocs) {
+      const targetName = String(targetDoc.username || "").trim();
+      if (!targetName) continue;
+
+      if (mutualSet.has(targetName.toLowerCase())) {
+        const savedMsg = await Messages.create({
+          from: me,
+          to: targetName,
+          text: chatMessageBody,
+          type: "text",
+          time: hhmm,
+        });
+
+        if (io) {
+          const replyPayload = {
+            from: me,
+            to: targetName,
+            text: chatMessageBody,
+            type: "text",
+            time: hhmm,
+            _id: savedMsg._id.toString(),
+            userid: savedMsg._id.toString(),
+            createdAt: savedMsg.createdAt,
+          };
+          io.to(`user:${me.toLowerCase()}`)
+            .to(`user:${targetName.toLowerCase()}`)
+            .emit("serverReply", replyPayload);
+        }
+
+        notifyDirectMessageNotic(me, targetName, "text", chatMessageBody, senderPic);
+
+        const receiverTokens = getUserPushTokens(targetDoc);
+        if (receiverTokens.length) {
+          const base = origin || `https://${process.env.PRODUCTION_URL || ""}`;
+          sendPushNotification(
+            "msg",
+            receiverTokens,
+            `${me} shared with you`,
+            note || linkInfo.title,
+            `${base}/chats?user=${encodeURIComponent(me)}`,
+            true,
+            senderPic ? [senderPic] : [],
+          ).catch(() => {});
+        }
+      } else {
+        await dispatchNotic({
+          recipients: [targetName],
+          group: "social",
+          channel: "posts",
+          catchyTag: "SHARED",
+          kindLabel: "Shared Item",
+          actor: me,
+          actorAvatar: senderPic,
+          headline: "shared a post with you",
+          body: note ? `"${note}" — ${linkInfo.text}` : linkInfo.text,
+          targetType: mappedTargetType,
+          targetId: String(linkInfo.id || ""),
+          targetUrl: linkInfo.path || "/home",
+          pushTitle: `@${me} shared on MMUN`,
+          pushBody: note || linkInfo.title,
+          isHeadsUp: true,
+        });
+      }
+
+      delivered.push(targetName);
+    }
+
+    return res.json({
+      success: true,
+      sentCount: delivered.length,
+      recipients: delivered,
+      url: linkInfo.url,
+    });
+  } catch (err) {
+    console.error("[shareController] sendInAppShareHandler error:", err);
+    return res.status(500).json({
+      success: false,
+      error: "Failed to send share.",
+    });
   }
 }

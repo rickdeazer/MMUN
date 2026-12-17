@@ -839,6 +839,15 @@ function setAndroidHeaderColor(hexColor, timing = 800) {
             keywords: "interests match crush received sent accept decline profile",
         },
         {
+            title: "Institutions & Campuses",
+            url: "/institutions",
+            navPage: "",
+            color: "#1E3A5F",
+            icon: "",
+            desc: "Explore university pages, student & staff population, galleries, and campus leadership.",
+            keywords: "institution campus university college moi uon ku jkuat president population directory",
+        },
+        {
             title: "My Blog & Profile",
             url: "/userProfile",
             navPage: "",
@@ -1191,20 +1200,6 @@ function setAndroidHeaderColor(hexColor, timing = 800) {
             document.getElementById("HEADER-BTNS");
 
         if (scroller) {
-            const activeBtn = scroller.querySelector(".HEADER-BTNS.is-current-nav");
-            if (activeBtn && scroller.scrollWidth > scroller.clientWidth + 4) {
-                requestAnimationFrame(() => {
-                    const targetLeft =
-                        activeBtn.offsetLeft -
-                        scroller.clientWidth / 2 +
-                        activeBtn.clientWidth / 2;
-                    scroller.scrollTo({
-                        left: Math.max(0, targetLeft),
-                        behavior: "smooth",
-                    });
-                });
-            }
-
             if (!scroller.dataset.mmunWheelBound) {
                 scroller.dataset.mmunWheelBound = "1";
                 scroller.addEventListener(
