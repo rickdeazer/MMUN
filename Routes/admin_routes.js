@@ -28,11 +28,20 @@ import {
   getAdminFeedback,
   replyToFeedback,
   getAdminSystem,
+  getAdminSystemEnvVars,
   getAdminTeamUsers,
   createAdminTeamUser,
   updateAdminTeamUser,
   deleteAdminTeamUser,
+  getAdminNotificationUnits,
+  previewNotificationUnitReach,
+  createAdminNotificationUnit,
+  updateAdminNotificationUnit,
+  deleteAdminNotificationUnit,
+  dispatchAdminNotificationUnitNow,
+  uploadAdminNotificationBanner,
 } from "../Controllers/admin/adminController.js";
+import upload from "../multer.js";
 import {
   getAdminInterests,
   getAdminAnalytics,
@@ -43,6 +52,13 @@ import {
   getDeepQueryOptions,
   runAdminDeepQuery,
 } from "../Controllers/admin/adminDeepQueryController.js";
+import {
+  r2MigrationLimiter,
+  getR2MigrationStatus,
+  fetchR2MigrationBatch,
+  migrateSingleR2Item,
+  bulkReplaceRemainingImageKitDomains,
+} from "../Controllers/admin/r2MigrationController.js";
 
 export const adminRouter = express.Router();
 const CHART_JS_PATH = path.resolve(process.cwd(), "node_modules", "chart.js", "dist", "chart.umd.min.js");
@@ -200,6 +216,77 @@ adminRouter.post(
 );
 
 adminRouter.get(
+  "/:gateToken/api/push/units",
+  verifyAdminGate,
+  requireAdminSession,
+  requirePermission("push_view"),
+  getAdminNotificationUnits,
+);
+adminRouter.post(
+  "/:gateToken/api/push/units/preview-reach",
+  verifyAdminGate,
+  verifySameOrigin,
+  requireAdminSession,
+  requirePermission("push_view"),
+  previewNotificationUnitReach,
+);
+adminRouter.post(
+  "/:gateToken/api/push/units",
+  verifyAdminGate,
+  verifySameOrigin,
+  requireAdminSession,
+  requirePermission("push_send"),
+  adminActionLimiter,
+  createAdminNotificationUnit,
+);
+adminRouter.patch(
+  "/:gateToken/api/push/units/:id",
+  verifyAdminGate,
+  verifySameOrigin,
+  requireAdminSession,
+  requirePermission("push_send"),
+  adminActionLimiter,
+  updateAdminNotificationUnit,
+);
+adminRouter.put(
+  "/:gateToken/api/push/units/:id",
+  verifyAdminGate,
+  verifySameOrigin,
+  requireAdminSession,
+  requirePermission("push_send"),
+  adminActionLimiter,
+  updateAdminNotificationUnit,
+);
+adminRouter.delete(
+  "/:gateToken/api/push/units/:id",
+  verifyAdminGate,
+  verifySameOrigin,
+  requireAdminSession,
+  requirePermission("push_send"),
+  adminActionLimiter,
+  deleteAdminNotificationUnit,
+);
+adminRouter.post(
+  "/:gateToken/api/push/units/:id/dispatch",
+  verifyAdminGate,
+  verifySameOrigin,
+  requireAdminSession,
+  requirePermission("push_send"),
+  adminActionLimiter,
+  dispatchAdminNotificationUnitNow,
+);
+adminRouter.post(
+  "/:gateToken/api/push/upload-banner",
+  verifyAdminGate,
+  verifySameOrigin,
+  requireAdminSession,
+  requirePermission("push_send"),
+  adminActionLimiter,
+  upload.single("banner"),
+  uploadAdminNotificationBanner,
+);
+
+adminRouter.get(
   "/:gateToken/api/users",
   verifyAdminGate,
   requireAdminSession,
@@ -249,6 +336,16 @@ adminRouter.get(
   getAdminSystem,
 );
 
+adminRouter.get(
+  "/:gateToken/api/system/env-vars",
+  verifyAdminGate,
+  requireAdminSession,
+  requirePermission("system_view"),
+  requirePermission("audit_unlock"),
+  requireAuditMode,
+  getAdminSystemEnvVars,
+);
+
 // Delegated admin team accounts (mutations require Audit Mode + manage_admins)
 adminRouter.get(
   "/:gateToken/api/admin-users",
@@ -296,4 +393,40 @@ adminRouter.delete(
   requireAuditMode,
   adminActionLimiter,
   deleteAdminTeamUser,
+);
+
+// Temporary Cloudflare R2 Migration Tool endpoints
+adminRouter.get(
+  "/:gateToken/api/r2-migration/status",
+  verifyAdminGate,
+  requireAdminSession,
+  requirePermission("system_view"),
+  getR2MigrationStatus,
+);
+adminRouter.post(
+  "/:gateToken/api/r2-migration/batch",
+  verifyAdminGate,
+  verifySameOrigin,
+  requireAdminSession,
+  requirePermission("system_view"),
+  r2MigrationLimiter,
+  fetchR2MigrationBatch,
+);
+adminRouter.post(
+  "/:gateToken/api/r2-migration/migrate-item",
+  verifyAdminGate,
+  verifySameOrigin,
+  requireAdminSession,
+  requirePermission("system_view"),
+  r2MigrationLimiter,
+  migrateSingleR2Item,
+);
+adminRouter.post(
+  "/:gateToken/api/r2-migration/bulk-domain-replace",
+  verifyAdminGate,
+  verifySameOrigin,
+  requireAdminSession,
+  requirePermission("system_view"),
+  r2MigrationLimiter,
+  bulkReplaceRemainingImageKitDomains,
 );

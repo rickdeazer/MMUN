@@ -14,12 +14,83 @@ try {
 importScripts("https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js");
 importScripts("https://www.gstatic.com/firebasejs/10.14.1/firebase-messaging-compat.js");
 
+const REELS_MEDIA_CACHE = "mmun-reels-media-v1";
+const MAX_REELS_CACHE_ITEMS = 72;
+
 self.addEventListener("install", () => {
   self.skipWaiting();
 });
 
 self.addEventListener("activate", (event) => {
-  event.waitUntil(self.clients.claim());
+  event.waitUntil(
+    Promise.all([
+      self.clients.claim(),
+      caches.keys().then((keys) =>
+        Promise.all(
+          keys
+            .filter((k) => k.startsWith("mmun-reels-media-") && k !== REELS_MEDIA_CACHE)
+            .map((k) => caches.delete(k)),
+        ),
+      ),
+    ]),
+  );
+});
+
+function isCacheableReelsAsset(request) {
+  if (!request || request.method !== "GET") return false;
+  if (request.headers && request.headers.has("range")) return false;
+  let url;
+  try {
+    url = new URL(request.url);
+  } catch {
+    return false;
+  }
+  const sameOrigin = url.origin === self.location.origin;
+  const r2Origin = typeof self.__MMUN_R2_ORIGIN === "string" ? self.__MMUN_R2_ORIGIN.trim() : "";
+  const isR2Origin =
+    (r2Origin && url.origin === r2Origin) || url.hostname.endsWith(".r2.dev");
+  const isImageKit = url.hostname === "ik.imagekit.io" || url.hostname.endsWith(".imagekit.io");
+  if (!sameOrigin && !isR2Origin && !isImageKit) return false;
+
+  const p = url.pathname.toLowerCase();
+  if (p === "/api/reels/poster" || p.startsWith("/mediafiles/reels/posters/")) return true;
+  if (p.endsWith(".ts") || p.endsWith(".m4s") || p.endsWith(".m3u8")) return true;
+  return false;
+}
+
+async function trimReelsCache(cache) {
+  try {
+    const keys = await cache.keys();
+    if (keys.length > MAX_REELS_CACHE_ITEMS) {
+      const excess = keys.length - MAX_REELS_CACHE_ITEMS;
+      for (let i = 0; i < excess; i += 1) {
+        await cache.delete(keys[i]);
+      }
+    }
+  } catch {
+    // non-fatal
+  }
+}
+
+self.addEventListener("fetch", (event) => {
+  if (!isCacheableReelsAsset(event.request)) return;
+
+  event.respondWith(
+    caches.open(REELS_MEDIA_CACHE).then(async (cache) => {
+      const cached = await cache.match(event.request);
+      if (cached) {
+        return cached;
+      }
+      const netRes = await fetch(event.request);
+      if (netRes && netRes.status === 200 && (netRes.type === "basic" || netRes.type === "cors")) {
+        cache
+          .put(event.request, netRes.clone())
+          .then(() => trimReelsCache(cache))
+          .catch(() => {});
+      }
+      return netRes;
+    }),
+  );
 });
 
 function resolveTargetUrl(rawUrl) {

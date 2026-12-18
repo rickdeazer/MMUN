@@ -53,7 +53,7 @@ window.MMUNVideoSound = {
 };
 
 window.MMUNAttachVideoTimeline = function attachVideoTimeline(videoEl, rootEl) {
-  if (!videoEl || videoEl.dataset.mmunTimelineBound === "1") return;
+  if (!videoEl) return;
   const scope = rootEl || videoEl.closest(".feed-video-stage, .reel-stage") || videoEl.parentElement;
   if (!scope) return;
 
@@ -66,42 +66,75 @@ window.MMUNAttachVideoTimeline = function attachVideoTimeline(videoEl, rootEl) {
   const statEl = scope.querySelector(".mmun-buffer-stat");
 
   if (!timelineEl || !bufferEl || !playedEl) return;
-  videoEl.dataset.mmunTimelineBound = "1";
+
+  // Detach pointer handlers from previous slide's timeline if this <video> node was recycled
+  if (typeof videoEl._mmunDetachTimelineUI === "function") {
+    videoEl._mmunDetachTimelineUI();
+  }
 
   let isScrubbing = false;
 
+  const state = {
+    scope,
+    timelineWrap,
+    timelineEl,
+    bufferEl,
+    playedEl,
+    thumbEl,
+    timeEl,
+    statEl,
+    get isScrubbing() {
+      return isScrubbing;
+    },
+  };
+  videoEl._mmunTimelineState = state;
+
   const updateBufferedBar = () => {
+    const s = videoEl._mmunTimelineState;
+    if (!s || !s.bufferEl) return;
     try {
       const duration = Number.isFinite(videoEl.duration) && videoEl.duration > 0 ? videoEl.duration : 0;
       if (!duration || !videoEl.buffered || videoEl.buffered.length === 0) {
-        bufferEl.style.width = "0%";
-        if (statEl) statEl.textContent = "0% buf";
+        s.bufferEl.style.width = "0%";
+        if (s.statEl) s.statEl.textContent = "0% buf";
         return;
       }
       const bufferedEnd = videoEl.buffered.end(videoEl.buffered.length - 1);
       const pct = Math.max(0, Math.min(100, (bufferedEnd / duration) * 100));
-      bufferEl.style.width = `${pct.toFixed(1)}%`;
-      if (statEl) statEl.textContent = `${Math.round(pct)}% buf`;
+      s.bufferEl.style.width = `${pct.toFixed(1)}%`;
+      if (s.statEl) s.statEl.textContent = `${Math.round(pct)}% buf`;
     } catch {
       // Ignore transient IndexSizeError before metadata settles
     }
   };
 
   const renderPosition = (current, duration) => {
+    const s = videoEl._mmunTimelineState;
+    if (!s || !s.playedEl) return;
     const pct = duration > 0 ? Math.max(0, Math.min(100, (current / duration) * 100)) : 0;
-    playedEl.style.width = `${pct.toFixed(2)}%`;
-    if (thumbEl) thumbEl.style.left = `${pct.toFixed(2)}%`;
-    if (timeEl) {
-      timeEl.textContent = `${formatTimelineSeconds(current)} / ${formatTimelineSeconds(duration)}`;
+    s.playedEl.style.width = `${pct.toFixed(2)}%`;
+    if (s.thumbEl) s.thumbEl.style.left = `${pct.toFixed(2)}%`;
+    if (s.timeEl) {
+      s.timeEl.textContent = `${formatTimelineSeconds(current)} / ${formatTimelineSeconds(duration)}`;
     }
   };
 
   const updateProgressBar = () => {
-    if (isScrubbing) return;
+    if (videoEl._mmunTimelineState?.isScrubbing) return;
     const duration = Number.isFinite(videoEl.duration) && videoEl.duration > 0 ? videoEl.duration : 0;
     const current = Math.max(0, Math.min(duration || 0, videoEl.currentTime || 0));
     renderPosition(current, duration);
   };
+
+  if (videoEl.dataset.mmunTimelineBound !== "1") {
+    videoEl.dataset.mmunTimelineBound = "1";
+    ["progress", "loadedmetadata", "durationchange", "canplay", "canplaythrough", "seeking", "seeked", "emptied"].forEach((evt) => {
+      videoEl.addEventListener(evt, updateBufferedBar);
+    });
+    ["loadedmetadata", "durationchange", "timeupdate", "seeking", "seeked", "ended", "emptied"].forEach((evt) => {
+      videoEl.addEventListener(evt, updateProgressBar);
+    });
+  }
 
   const seekFromClientX = (clientX, commitSeek) => {
     const rect = timelineEl.getBoundingClientRect();
@@ -119,13 +152,10 @@ window.MMUNAttachVideoTimeline = function attachVideoTimeline(videoEl, rootEl) {
     }
   };
 
-  if (timelineWrap) {
-    timelineWrap.addEventListener("click", (e) => {
-      e.stopPropagation();
-    });
-  }
-
-  timelineEl.addEventListener("pointerdown", (e) => {
+  const onWrapClick = (e) => {
+    e.stopPropagation();
+  };
+  const onPointerDown = (e) => {
     e.stopPropagation();
     e.preventDefault();
     isScrubbing = true;
@@ -136,14 +166,12 @@ window.MMUNAttachVideoTimeline = function attachVideoTimeline(videoEl, rootEl) {
       } catch {}
     }
     seekFromClientX(e.clientX, true);
-  });
-
-  timelineEl.addEventListener("pointermove", (e) => {
+  };
+  const onPointerMove = (e) => {
     if (!isScrubbing) return;
     e.stopPropagation();
     seekFromClientX(e.clientX, true);
-  });
-
+  };
   const finishScrub = (e) => {
     if (!isScrubbing) return;
     e.stopPropagation();
@@ -152,16 +180,21 @@ window.MMUNAttachVideoTimeline = function attachVideoTimeline(videoEl, rootEl) {
     timelineEl.classList.remove("is-scrubbing");
   };
 
+  if (timelineWrap) timelineWrap.addEventListener("click", onWrapClick);
+  timelineEl.addEventListener("pointerdown", onPointerDown);
+  timelineEl.addEventListener("pointermove", onPointerMove);
   timelineEl.addEventListener("pointerup", finishScrub);
   timelineEl.addEventListener("pointercancel", finishScrub);
 
-  ["progress", "loadedmetadata", "durationchange", "canplay", "canplaythrough", "seeking", "seeked"].forEach((evt) => {
-    videoEl.addEventListener(evt, updateBufferedBar);
-  });
-
-  ["loadedmetadata", "durationchange", "timeupdate", "seeking", "seeked", "ended"].forEach((evt) => {
-    videoEl.addEventListener(evt, updateProgressBar);
-  });
+  videoEl._mmunDetachTimelineUI = () => {
+    isScrubbing = false;
+    timelineEl.classList.remove("is-scrubbing");
+    if (timelineWrap) timelineWrap.removeEventListener("click", onWrapClick);
+    timelineEl.removeEventListener("pointerdown", onPointerDown);
+    timelineEl.removeEventListener("pointermove", onPointerMove);
+    timelineEl.removeEventListener("pointerup", finishScrub);
+    timelineEl.removeEventListener("pointercancel", finishScrub);
+  };
 
   updateBufferedBar();
   updateProgressBar();
@@ -221,7 +254,7 @@ function updateViewer() {
 
   if (data.type === "video") {
     const video = document.createElement("video");
-    video.src = data.src;
+    ensureFeedVideoHls(video, data.src);
     video.preload = "auto";
     video.autoplay = true;
     video.controls = false;
@@ -252,6 +285,66 @@ function updateViewer() {
   }
 }
 
+function ensureFeedVideoHls(video, explicitUrl = "") {
+  if (!video) return;
+  const hlsUrl = String(explicitUrl || video.dataset.hlsSrc || "").trim();
+  const fallbackUrl = String(video.dataset.fallbackSrc || "").trim();
+  const targetUrl = hlsUrl || video.getAttribute("src") || "";
+  if (!targetUrl) return;
+
+  if (!/\.m3u8(\?|$)/i.test(targetUrl)) {
+    if (video.getAttribute("src") !== targetUrl) {
+      video.src = targetUrl;
+    }
+    return;
+  }
+
+  if (video.dataset.mmunHlsAttached === targetUrl) return;
+  if (video._mmunFeedHls) {
+    try {
+      video._mmunFeedHls.destroy();
+    } catch {}
+    video._mmunFeedHls = null;
+  }
+
+  const canPlayNative = Boolean(
+    video.canPlayType("application/vnd.apple.mpegurl") ||
+      video.canPlayType("application/x-mpegURL"),
+  );
+
+  if (typeof window.Hls !== "undefined" && window.Hls.isSupported()) {
+    const hls = new window.Hls({
+      enableWorker: true,
+      lowLatencyMode: false,
+      startLevel: 0,
+      capLevelToPlayerSize: true,
+      maxBufferLength: 10,
+      maxMaxBufferLength: 20,
+    });
+    hls.on(window.Hls.Events.ERROR, (_event, data) => {
+      if (data && data.fatal) {
+        try {
+          hls.destroy();
+        } catch {}
+        video._mmunFeedHls = null;
+        if (fallbackUrl) {
+          video.src = fallbackUrl;
+        }
+      }
+    });
+    hls.loadSource(targetUrl);
+    hls.attachMedia(video);
+    video._mmunFeedHls = hls;
+    video.dataset.mmunHlsAttached = targetUrl;
+  } else if (canPlayNative) {
+    video.src = targetUrl;
+    video.dataset.mmunHlsAttached = targetUrl;
+  } else if (fallbackUrl) {
+    video.src = fallbackUrl;
+    video.dataset.mmunHlsAttached = fallbackUrl;
+  }
+}
+
 function observeThis(post) {
   if (!post) return;
 
@@ -262,6 +355,7 @@ function observeThis(post) {
         entries.forEach((entry) => {
           const video = entry.target;
           if (entry.isIntersecting) {
+            ensureFeedVideoHls(video);
             if (currentlyPlayingVideo && currentlyPlayingVideo !== video) {
               currentlyPlayingVideo.pause();
             }
@@ -288,6 +382,7 @@ function observeThis(post) {
     const video = stage.querySelector("video");
     if (!video) return;
 
+    ensureFeedVideoHls(video);
     video.muted = !soundEnabled;
     window.MMUNAttachVideoTimeline(video, stage);
 

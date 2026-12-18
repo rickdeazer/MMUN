@@ -60,6 +60,20 @@ import {
   sanitizeReplyTo,
   saveAndNotifyFormMessage,
 } from "./Controllers/chats/chatsController.js";
+import {
+  enqueuePostVideoTranscode,
+  extractWebpPosterFromSource,
+  isImageKitConfigured,
+  persistPosterAsset,
+  prepareQueueCopyForUpload,
+  saveLocalVideoFallback,
+  serveReelWebpPoster,
+} from "./Controllers/videoStreamingController.js";
+import {
+  getR2PublicBaseUrl,
+  isR2Configured,
+  uploadToR2,
+} from "./Controllers/r2Storage.js";
 
 dotenv.config();
 const app = express();
@@ -94,12 +108,68 @@ app.get("/api/push/config", (req, res) => {
   res.setHeader("Cache-Control", "no-store");
   res.json(getFirebasePublicConfig());
 });
+app.use((req, res, next) => {
+  res.locals.r2PublicOrigin = getR2PublicBaseUrl();
+  next();
+});
 app.get("/api/push/sw-config.js", (req, res) => {
   const cfg = getFirebasePublicConfig();
+  const r2Origin = getR2PublicBaseUrl();
   res.setHeader("Content-Type", "application/javascript; charset=utf-8");
   res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate");
-  res.send(`self.__MMUN_FIREBASE_PUBLIC = ${JSON.stringify(cfg)};\n`);
+  res.send(
+    `self.__MMUN_FIREBASE_PUBLIC = ${JSON.stringify(cfg)};\nself.__MMUN_R2_ORIGIN = ${JSON.stringify(r2Origin)};\n`,
+  );
 });
+app.get("/vendor/hls.min.js", (req, res) => {
+  res.setHeader("Content-Type", "application/javascript; charset=utf-8");
+  res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
+  res.sendFile(path.resolve(process.cwd(), "node_modules", "hls.js", "dist", "hls.min.js"));
+});
+app.get("/api/reels/poster", serveReelWebpPoster);
+app.use(
+  "/mediafiles/hls",
+  express.static(path.resolve(process.cwd(), "mediafiles", "hls"), {
+    acceptRanges: true,
+    setHeaders: (res, filePath) => {
+      if (filePath.endsWith(".m3u8")) {
+        res.setHeader("Content-Type", "application/vnd.apple.mpegurl");
+        res.setHeader("Cache-Control", "public, max-age=86400");
+      } else if (filePath.endsWith(".ts")) {
+        res.setHeader("Content-Type", "video/mp2t");
+        res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
+      } else if (filePath.endsWith(".m4s") || filePath.endsWith(".mp4")) {
+        res.setHeader("Content-Type", "video/mp4");
+        res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
+      }
+    },
+  }),
+);
+app.use(
+  "/mediafiles/reels",
+  express.static(path.resolve(process.cwd(), "mediafiles", "reels"), {
+    maxAge: "365d",
+    immutable: true,
+    setHeaders: (res, filePath) => {
+      if (filePath.endsWith(".webp")) {
+        res.setHeader("Content-Type", "image/webp");
+      }
+      res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
+    },
+  }),
+);
+app.use(
+  "/mediafiles/videos",
+  express.static(path.resolve(process.cwd(), "mediafiles", "videos"), {
+    acceptRanges: true,
+    maxAge: "365d",
+    immutable: true,
+    setHeaders: (res, filePath) => {
+      if (filePath.endsWith(".webm")) res.setHeader("Content-Type", "video/webm");
+      res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
+    },
+  }),
+);
 app.use(express.static("public"));
 app.use("/", express.static("html"));
 app.use("/mediafiles", express.static("mediafiles"));
@@ -2053,27 +2123,89 @@ app.post("/deleteComment", authenticate, async (req, res) => {
 
 app.post("/posts", upload.array("media[]"), authenticate, async (req, res) => {
   const uploadedFiles = req.files || [];
+  const pendingTranscodes = [];
   try {
     const { description } = req.body;
     const mediaLinks = [];
     const mediaTypes = [];
+    const mediaPosters = [];
+    const tempJobId = new mongoose.Types.ObjectId();
 
-    for (const file of uploadedFiles) {
+    for (let idx = 0; idx < uploadedFiles.length; idx += 1) {
+      const file = uploadedFiles[idx];
+      const isVideo = Boolean(file?.mimetype?.startsWith("video"));
       let fileStream = null;
-      try {
-        fileStream = fs.createReadStream(file.path);
-        const response = await imagekit.upload({
-          file: fileStream,
-          fileName: file.filename,
-          folder: file.fieldname.startsWith("prof")
-            ? "/uploads/profile"
-            : "/uploads/gallery",
-        });
+      let queuedCopyPath = "";
+      let posterTempPath = "";
+      let tempRawR2Key = "";
+      const postIdStr = String(tempJobId);
+      const r2HlsPrefix = `uploads/hls/${postIdStr}_${idx}`;
+      const posterR2Key = `uploads/posters/${postIdStr}_${idx}.webp`;
 
-        mediaLinks.push(response.url);
-        mediaTypes.push(file.mimetype.startsWith("video") ? "video" : "image");
+      try {
+        if (isVideo && file?.path) {
+          queuedCopyPath = await prepareQueueCopyForUpload(file.path, postIdStr, idx).catch(() => "");
+          try {
+            posterTempPath = `${file.path}.poster.webp`;
+            await extractWebpPosterFromSource(file.path, posterTempPath);
+            const posterUrl = await persistPosterAsset(posterTempPath, `${postIdStr}_${idx}`, {
+              r2Key: posterR2Key,
+              deleteLocal: isR2Configured(),
+            });
+            mediaPosters[idx] = posterUrl;
+          } catch {
+            mediaPosters[idx] = "";
+          }
+        }
+
+        if (isR2Configured()) {
+          fileStream = fs.createReadStream(file.path);
+          const response = await uploadToR2({
+            file: fileStream,
+            fileName: file.filename,
+            folder: isVideo
+              ? "/uploads/tmp-raw"
+              : file.fieldname.startsWith("prof")
+                ? "/uploads/profile"
+                : "/uploads/gallery",
+            useUniqueFileName: true,
+            contentType: file.mimetype || "",
+          });
+          mediaLinks.push(response.url);
+          if (isVideo) {
+            tempRawR2Key = response.key || response.fileId || "";
+          }
+        } else if (isImageKitConfigured()) {
+          fileStream = fs.createReadStream(file.path);
+          const response = await imagekit.upload({
+            file: fileStream,
+            fileName: file.filename,
+            folder: file.fieldname.startsWith("prof")
+              ? "/uploads/profile"
+              : "/uploads/gallery",
+          });
+          mediaLinks.push(response.url);
+        } else {
+          const savedLocal = await saveLocalVideoFallback(file.path, file.filename || `post-${Date.now()}`);
+          mediaLinks.push(savedLocal.url);
+        }
+
+        mediaTypes.push(isVideo ? "video" : "image");
+        if (isVideo && queuedCopyPath) {
+          pendingTranscodes.push({
+            mediaIndex: idx,
+            inputSource: queuedCopyPath,
+            cleanupPaths: [queuedCopyPath],
+            r2KeyPrefix: r2HlsPrefix,
+            posterR2Key,
+            tempRawR2Key,
+          });
+        }
       } finally {
         fileStream?.destroy();
+        if (posterTempPath) {
+          await fs.promises.unlink(posterTempPath).catch(() => {});
+        }
         if (file?.path) {
           await fs.promises.unlink(file.path).catch(() => {});
         }
@@ -2081,24 +2213,43 @@ app.post("/posts", upload.array("media[]"), authenticate, async (req, res) => {
     }
 
     const newPost = await Posts.create({
+      _id: tempJobId,
       fromName: req.user.username,
       fromPic: req.user.profileLink || "/mediafiles/defaultProfile.png",
       description,
       mediaLinks,
       mediaTypes,
+      mediaPosters,
       date: new Date(),
       likes: 0,
       likedBy: [],
       comments: [],
     });
+
+    for (const task of pendingTranscodes) {
+      enqueuePostVideoTranscode({
+        postId: String(newPost._id),
+        mediaIndex: task.mediaIndex,
+        inputSource: task.inputSource,
+        cleanupPaths: task.cleanupPaths,
+        r2KeyPrefix: task.r2KeyPrefix,
+        posterR2Key: task.posterR2Key,
+        tempRawR2Key: task.tempRawR2Key,
+        replaceMediaLinkOnSuccess: true,
+      });
+    }
+
     distributeAnnouncementToAll(newPost);
     res.json(newPost);
   } catch (err) {
-    await Promise.all(
-      uploadedFiles.map((f) =>
+    await Promise.all([
+      ...uploadedFiles.map((f) =>
         f?.path ? fs.promises.unlink(f.path).catch(() => {}) : Promise.resolve(),
       ),
-    );
+      ...pendingTranscodes.flatMap((t) =>
+        (t.cleanupPaths || []).map((p) => (p ? fs.promises.unlink(p).catch(() => {}) : Promise.resolve())),
+      ),
+    ]);
     console.error("ImageKit upload error:", err);
     res.status(500).json({ error: "Failed to create post" });
   }

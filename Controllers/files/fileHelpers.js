@@ -617,18 +617,40 @@ export function isValidImageKitUrl(rawUrl) {
         // Ignore malformed optional env
       }
     }
-    return allowedHosts.has(host) || host.endsWith(".imagekit.io");
+    const r2Public = String(process.env.R2_PUBLIC_URL || "").trim();
+    if (r2Public) {
+      try {
+        const r2Url = new URL(r2Public);
+        if (r2Url.hostname) allowedHosts.add(r2Url.hostname.toLowerCase());
+      } catch {
+        // Ignore malformed optional env
+      }
+    }
+    return (
+      allowedHosts.has(host) ||
+      host.endsWith(".imagekit.io") ||
+      host.endsWith(".r2.dev")
+    );
   } catch {
     return false;
   }
 }
 
-export function isImageKitConfigured() {
+export function isCloudStorageConfigured() {
   return Boolean(
-    String(process.env.publicKey || "").trim() &&
-      String(process.env.privateKey || "").trim() &&
-      String(process.env.urlEndpoint || "").trim(),
+    (String(process.env.R2_ACCOUNT_ID || "").trim() &&
+      String(process.env.R2_ACCESS_KEY_ID || "").trim() &&
+      String(process.env.R2_SECRET_ACCESS_KEY || "").trim() &&
+      String(process.env.R2_BUCKET_NAME || "").trim() &&
+      String(process.env.R2_PUBLIC_URL || "").trim()) ||
+      (String(process.env.publicKey || "").trim() &&
+        String(process.env.privateKey || "").trim() &&
+        String(process.env.urlEndpoint || "").trim()),
   );
+}
+
+export function isImageKitConfigured() {
+  return isCloudStorageConfigured();
 }
 
 export function buildViewerContext(userDoc, fallbackUsername = "") {

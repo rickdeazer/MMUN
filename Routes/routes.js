@@ -20,7 +20,10 @@ import {AuthWalk} from "../Controllers/AuthWalkThrough.js";
 import { getHomeFeed } from "../Controllers/feedController.js";
 import {
   getPostsFeed,
+  getReelsFeed,
+  getUiLayoutSeed,
   markPostsSeen,
+  syncUiLayoutPreferences,
 } from "../Controllers/algorithms/posts/postsAlgorithm.js";
 import {
   createArena,
@@ -114,7 +117,7 @@ Router.get("/interests", authenticate, (req, res) => {
   res.render("interests", { user: req.user });
 });
 Router.get("/home", authenticate, sanity, unreadFinder);
-Router.get(["/home/posts", "/home/champions", "/home/people"], authenticate, sanity, unreadFinder);
+Router.get(["/home/posts", "/home/champions", "/home/people", "/home/reels"], authenticate, sanity, unreadFinder);
 Router.post("/signup", signupLimiter, upload.single("profilePic"), (req, res) => {
   validateUser(req, res);
 });
@@ -409,6 +412,9 @@ startArenaReminderScheduler();
 
 Router.post("/feed/posts", authenticate, sanity, getPostsFeed);
 Router.post("/feed/posts/seen", authenticate, sanity, markPostsSeen);
+Router.post("/feed/reels", authenticate, sanity, getReelsFeed);
+Router.get("/api/ui/layout-seed", authenticate, sanity, getUiLayoutSeed);
+Router.post("/api/ui/layout-sync", writeLimiter, authenticate, sanity, syncUiLayoutPreferences);
 
 Router.get("/arenas", authenticate, sanity, listArenas);
 Router.post(
@@ -516,7 +522,7 @@ Router.get("/sysInfo", async (req, res) => {
 
 Router.get("/profile", authenticate, async (req, res) => {
   try {
-    const user = await userModel.findOne({ username: req.user.username }).select("-password -fcmToken -webFcmTokens -pushDevices -whoViewed");
+    const user = await userModel.findOne({ username: req.user.username }).select("-password -fcmToken -webFcmTokens -pushDevices -whoViewed -reelPreferences -seenPostIds");
     if (!user) return res.status(404).json({ success: false, message: "User not found" });
     res.json(user);
   } catch (err) {

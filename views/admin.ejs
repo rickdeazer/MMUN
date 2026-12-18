@@ -39,12 +39,14 @@
       <button type="button" class="nav-item" data-section="deep-query" data-perm="deep_query">Deep Query</button>
       <button type="button" class="nav-item" data-section="interests" data-perm="interests">Interests</button>
       <button type="button" class="nav-item" data-section="push" data-perm="push_view">Push Deliveries</button>
+      <button type="button" class="nav-item" data-section="units" data-perm="push_view">Notification Units</button>
       <button type="button" class="nav-item" data-section="users" data-perm="users_view">Users &amp; Roles</button>
       <button type="button" class="nav-item" data-section="feedback" data-perm="feedback_view">Feedback &amp; Queue</button>
       <button type="button" class="nav-item" data-section="content" data-perm="content_view">Content &amp; Files</button>
       <button type="button" class="nav-item" data-section="explorer" data-perm="explorer_read">Database Explorer</button>
       <button type="button" class="nav-item" data-section="team" data-perm="manage_admins">Admin Team</button>
       <button type="button" class="nav-item" data-section="system" data-perm="system_view">System &amp; Security</button>
+      <button type="button" class="nav-item" data-section="r2-migration" data-perm="system_view">R2 Migration</button>
     </nav>
 
     <div class="sidebar-foot">
@@ -772,6 +774,65 @@
         </div>
       </section>
 
+      <!-- DYNAMIC NOTIFICATION UNITS -->
+      <section id="section-units" class="console-section" hidden>
+        <div class="section-bar">
+          <h2 id="unitsCountHeading" class="section-heading">Dynamic Notification Units &amp; Schedules</h2>
+          <div class="bar-controls wrap-controls">
+            <input
+              id="unitSearchInput"
+              type="search"
+              class="control-input"
+              placeholder="Search unit, path, variant…"
+              maxlength="80"
+            />
+            <select id="unitStatusFilter" class="control-select" aria-label="Unit status">
+              <option value="all">All units</option>
+              <option value="enabled">Active only</option>
+              <option value="paused">Paused only</option>
+            </select>
+            <button id="createUnitBtn" type="button" class="btn-primary">+ New Unit</button>
+          </div>
+        </div>
+
+        <div id="unitsSummaryBar" class="units-summary-bar">
+          <div class="unit-stat-cell">
+            <span class="unit-stat-label">Active Units</span>
+            <span id="unitsActiveStat" class="unit-stat-value">—</span>
+          </div>
+          <div class="unit-stat-cell">
+            <span class="unit-stat-label">Paused Units</span>
+            <span id="unitsPausedStat" class="unit-stat-value">—</span>
+          </div>
+          <div class="unit-stat-cell">
+            <span class="unit-stat-label">Loaded Variants</span>
+            <span id="unitsVariantsStat" class="unit-stat-value">—</span>
+          </div>
+          <div class="unit-stat-cell">
+            <span class="unit-stat-label">Next Adaptive Wake (EAT)</span>
+            <span id="unitsNextWakeStat" class="unit-stat-value mono-meta">—</span>
+          </div>
+        </div>
+
+        <div class="table-frame">
+          <table id="unitsDirectoryTable" class="data-table">
+            <thead>
+              <tr>
+                <th>Unit &amp; Banner</th>
+                <th>Schedule &amp; Next Wake</th>
+                <th>Target Cohort</th>
+                <th>Variants</th>
+                <th>Last Delivery</th>
+                <th class="num">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><td colspan="6" class="empty-cell">Loading notification unit profiles…</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
       <!-- USERS & ROLES -->
       <section id="section-users" class="console-section" hidden>
         <div class="section-bar">
@@ -1077,6 +1138,39 @@
         </div>
 
         <div class="section-bar">
+          <h2 id="envVarsHeading" class="section-heading">Environment Variables (Temporary · Read-Only)</h2>
+          <div class="bar-controls wrap-controls">
+            <input
+              id="envSearchInput"
+              type="search"
+              class="control-input"
+              placeholder="Filter key or value…"
+              maxlength="80"
+              disabled
+            />
+            <button id="envReloadBtn" type="button" class="btn-secondary" disabled>Reload</button>
+            <button id="envCopyAllBtn" type="button" class="btn-primary" disabled>Copy All (.env)</button>
+          </div>
+        </div>
+        <div id="envVarsLockNotice" class="inline-notice is-warn">
+          Audit Mode required: Unlock <strong>Audit Mode</strong> in the top bar to view and copy server environment variables (read-only).
+        </div>
+        <div id="envVarsTableWrap" class="table-frame" hidden>
+          <table id="envVarsTable" class="data-table">
+            <thead>
+              <tr>
+                <th>Key</th>
+                <th>Value (Read-Only)</th>
+                <th class="num">Copy</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><td colspan="3" class="empty-cell">Unlock Audit Mode to view environment variables.</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="section-bar">
           <h2 class="section-heading">Rotating Path Slot Layout</h2>
         </div>
         <div class="table-frame">
@@ -1112,6 +1206,115 @@
             </thead>
             <tbody>
               <tr><td colspan="7" class="empty-cell">Loading audit log…</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- TEMPORARY R2 MIGRATION -->
+      <section id="section-r2-migration" class="console-section" hidden>
+        <div class="section-bar">
+          <h2 class="section-heading">Cloudflare R2 Media Migration (Temporary)</h2>
+          <div class="bar-controls wrap-controls">
+            <select id="r2PrioritySelect" class="control-select" aria-label="Migration priority">
+              <option value="videos">Priority 1: Reels Videos Only</option>
+              <option value="images">Priority 2: Images &amp; Avatars Only</option>
+              <option value="all" selected>Auto Priority (Videos First, Then Images)</option>
+            </select>
+            <select id="r2BatchSizeSelect" class="control-select" aria-label="Batch size">
+              <option value="10">Batch: 10 items</option>
+              <option value="25" selected>Batch: 25 items</option>
+              <option value="50">Batch: 50 items</option>
+            </select>
+            <button id="r2MigrateBatchBtn" type="button" class="btn-primary">Migrate Next Batch</button>
+            <button id="r2StopBatchBtn" type="button" class="btn-secondary" hidden>Stop After Current</button>
+            <button id="r2RetryFailedBtn" type="button" class="btn-secondary" disabled>Retry Failed (0)</button>
+            <button id="r2BulkReplaceBtn" type="button" class="btn-ghost">Bulk Domain Replace</button>
+          </div>
+        </div>
+
+        <div id="r2ConfigBanner" class="inline-notice" hidden></div>
+
+        <div id="r2BulkConfirmBar" class="r2-confirm-bar" hidden>
+          <div class="r2-confirm-copy">
+            <strong>Safety Utility: Bulk Domain Replace</strong>
+            <span class="cell-sub">
+              Swaps any remaining ImageKit URLs across the database directly to your R2_PUBLIC_URL while preserving the exact object paths. Run only after file transfers finish or files already exist on R2.
+            </span>
+          </div>
+          <div class="bar-controls">
+            <button id="r2BulkConfirmYesBtn" type="button" class="btn-primary">Run Bulk Replace</button>
+            <button id="r2BulkConfirmNoBtn" type="button" class="btn-ghost">Cancel</button>
+          </div>
+        </div>
+
+        <div class="units-summary-bar">
+          <div class="unit-stat-cell">
+            <span class="unit-stat-label">Reels Videos (High Priority)</span>
+            <span id="r2VideosCount" class="unit-stat-value">—</span>
+          </div>
+          <div class="unit-stat-cell">
+            <span class="unit-stat-label">Images, Avatars &amp; Files</span>
+            <span id="r2ImagesCount" class="unit-stat-value">—</span>
+          </div>
+          <div class="unit-stat-cell">
+            <span class="unit-stat-label">Total Remaining ImageKit</span>
+            <span id="r2TotalCount" class="unit-stat-value">—</span>
+          </div>
+          <div class="unit-stat-cell">
+            <span class="unit-stat-label">Sequential Batch Progress</span>
+            <span id="r2BatchProgressText" class="unit-stat-value mono-meta">Idle</span>
+          </div>
+        </div>
+
+        <div class="r2-progress-card">
+          <div class="r2-progress-meta">
+            <span id="r2RunStatusLine" class="mono-meta">Ready to process 1 item at a time cleanly within 512MB RAM.</span>
+            <span id="r2RunCounterLine" class="mono-meta">0 / 0 completed</span>
+          </div>
+          <div class="r2-progress-track">
+            <div id="r2ProgressBarFill" class="r2-progress-fill" style="width: 0%"></div>
+          </div>
+        </div>
+
+        <div class="section-bar">
+          <h2 class="section-heading">Migration Run Log (Success / Failed)</h2>
+          <button id="r2ClearLogBtn" type="button" class="btn-ghost">Clear Log</button>
+        </div>
+        <div class="table-frame">
+          <table id="r2LogTable" class="data-table">
+            <thead>
+              <tr>
+                <th>Time</th>
+                <th>Type</th>
+                <th>Record</th>
+                <th>Preserved R2 Key</th>
+                <th>Status</th>
+                <th>Result / Error</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><td colspan="6" class="empty-cell">Click "Migrate Next Batch" to start sequential migration.</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="section-bar">
+          <h2 class="section-heading">Next Up in Queue (Priority Order)</h2>
+          <button id="r2RescanBtn" type="button" class="btn-secondary">Rescan Database</button>
+        </div>
+        <div class="table-frame">
+          <table id="r2PreviewTable" class="data-table">
+            <thead>
+              <tr>
+                <th>Priority</th>
+                <th>Collection &amp; Target</th>
+                <th>Source ImageKit URL</th>
+                <th>Destination R2 Key</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><td colspan="4" class="empty-cell">Loading queue preview…</td></tr>
             </tbody>
           </table>
         </div>

@@ -1178,3 +1178,369 @@ body.is-audit-expiring .audit-timer {
   cursor: not-allowed;
 }
 
+/* ---------- Dynamic Notification Units & Wide Editor Drawer ---------- */
+.console-drawer.is-wide {
+  width: min(760px, 100vw);
+}
+
+.units-summary-bar {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.unit-stat-cell {
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  padding: 10px 12px;
+  display: grid;
+  gap: 3px;
+}
+
+.unit-stat-label {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--ink-muted);
+}
+
+.unit-stat-value {
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.unit-row-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 200px;
+}
+
+.unit-banner-thumb {
+  width: 44px;
+  height: 44px;
+  object-fit: cover;
+  border-radius: 3px;
+  border: 1px solid var(--border);
+  background: var(--bg-head);
+  flex-shrink: 0;
+}
+
+.unit-row-actions {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  flex-wrap: nowrap;
+}
+
+.unit-row-actions .btn-secondary,
+.unit-row-actions .btn-ghost,
+.unit-row-actions .btn-danger-ghost {
+  padding: 4px 8px;
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+
+.unit-editor-section {
+  background: var(--bg-canvas);
+  border: 1px solid var(--border);
+  padding: 12px;
+  display: grid;
+  gap: 10px;
+}
+
+.unit-editor-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.unit-banner-preview-wrap {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.unit-banner-preview {
+  width: 96px;
+  height: 60px;
+  object-fit: cover;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-surface);
+  border-radius: 2px;
+  flex-shrink: 0;
+}
+
+.unit-banner-controls {
+  flex: 1;
+  min-width: 220px;
+  display: grid;
+  gap: 8px;
+}
+
+.weekday-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.weekday-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 8px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-surface);
+  border-radius: 2px;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.weekday-pill input {
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.cohort-picker-grid {
+  display: grid;
+  gap: 10px;
+}
+
+.cohort-box {
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  padding: 9px 10px;
+  display: grid;
+  gap: 7px;
+}
+
+.cohort-box-title {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--ink-secondary);
+}
+
+.cohort-check-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+}
+
+.cohort-input-row {
+  display: flex;
+  gap: 6px;
+}
+
+.cohort-input-row .control-input {
+  flex: 1;
+  min-width: 0;
+}
+
+.cohort-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.cohort-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 7px;
+  background: var(--accent-tint);
+  color: var(--accent);
+  border: 1px solid var(--border);
+  border-radius: 2px;
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.cohort-chip button {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  padding: 0 2px;
+  font-size: 13px;
+  line-height: 1;
+}
+
+.cohort-reach-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 10px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  font-size: 12.5px;
+}
+
+.variant-list {
+  display: grid;
+  gap: 8px;
+  max-height: 440px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.variant-row {
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  padding: 9px 10px;
+  display: grid;
+  gap: 6px;
+}
+
+.variant-row-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.variant-row-label {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--ink-muted);
+}
+
+.variant-row input,
+.variant-row textarea {
+  width: 100%;
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  color: var(--ink);
+  background: var(--bg-canvas);
+  border: 1px solid var(--border-strong);
+  padding: 5px 8px;
+  border-radius: 2px;
+}
+
+.variant-row textarea {
+  min-height: 54px;
+  resize: vertical;
+}
+
+.variant-row-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+@media (max-width: 900px) {
+  .units-summary-bar {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .unit-editor-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.r2-progress-card {
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  padding: 12px 14px;
+  margin-bottom: 16px;
+  display: grid;
+  gap: 8px;
+}
+
+.r2-progress-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.r2-progress-track {
+  width: 100%;
+  height: 8px;
+  background: var(--bg-canvas);
+  border: 1px solid var(--border);
+  border-radius: 2px;
+  overflow: hidden;
+}
+
+.r2-progress-fill {
+  height: 100%;
+  background: var(--accent);
+  transition: width 180ms ease;
+}
+
+.r2-confirm-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  margin-bottom: 14px;
+  background: var(--bg-surface);
+  border: 1px solid var(--warn);
+  border-radius: 3px;
+}
+
+.r2-confirm-copy {
+  display: grid;
+  gap: 3px;
+  max-width: 680px;
+}
+
+.r2-badge {
+  display: inline-block;
+  padding: 2px 6px;
+  border-radius: 2px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  border: 1px solid var(--border);
+}
+
+.r2-badge.is-video {
+  background: var(--accent-tint);
+  color: var(--accent);
+}
+
+.r2-badge.is-image {
+  background: var(--bg-canvas);
+  color: var(--ink-muted);
+}
+
+.env-val-code {
+  display: block;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--ink);
+  word-break: break-all;
+  white-space: pre-wrap;
+  max-height: 110px;
+  overflow-y: auto;
+  user-select: all;
+}
+
+.env-row-actions {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  flex-wrap: nowrap;
+}
+
+.env-row-actions .btn-secondary,
+.env-row-actions .btn-ghost {
+  padding: 4px 8px;
+  font-size: 11.5px;
+  white-space: nowrap;
+}

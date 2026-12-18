@@ -4,19 +4,46 @@ dotenv.config();
 import multer from "multer";
 import fs from "fs";
 import ImageKit from "imagekit";
+import {
+  isR2Configured,
+  uploadToR2,
+  deleteFromR2,
+} from "./Controllers/r2Storage.js";
 
-export const imagekit =
+const legacyImageKit =
   process.env.publicKey && process.env.privateKey && process.env.urlEndpoint
     ? new ImageKit({
         publicKey: process.env.publicKey,
         privateKey: process.env.privateKey,
         urlEndpoint: process.env.urlEndpoint,
       })
-    : {
-        upload: async () => {
-          throw new Error("ImageKit is not configured (missing publicKey/privateKey/urlEndpoint)");
-        },
-      };
+    : null;
+
+export const imagekit = {
+  upload: async (options = {}) => {
+    if (isR2Configured()) {
+      return uploadToR2(options);
+    }
+    if (legacyImageKit) {
+      return legacyImageKit.upload(options);
+    }
+    throw new Error(
+      "Cloudflare R2 is not configured (set R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_BUCKET_NAME, and R2_PUBLIC_URL)",
+    );
+  },
+  deleteFile: async (fileIdOrKey) => {
+    if (isR2Configured() && fileIdOrKey && !/^[a-f0-9]{24}$/i.test(String(fileIdOrKey))) {
+      return deleteFromR2(fileIdOrKey);
+    }
+    if (legacyImageKit && fileIdOrKey) {
+      return legacyImageKit.deleteFile(fileIdOrKey);
+    }
+    if (isR2Configured() && fileIdOrKey) {
+      return deleteFromR2(fileIdOrKey);
+    }
+    return false;
+  },
+};
 const ensureDir = (dir) => {
   if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
 };

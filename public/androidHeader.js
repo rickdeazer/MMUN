@@ -161,6 +161,335 @@ function setAndroidHeaderColor(hexColor, timing = 800) {
 (function initUnifiedHeaderNav() {
     if (typeof window === "undefined" || typeof document === "undefined") return;
 
+    const LAST_PAGE_KEY = "mmun_nav_state_v1";
+    const SESSION_BOOT_KEY = "mmun_session_restored_v1";
+    const RENDER_CACHE_KEY = "mmun_render_cache";
+    const BLOCKED_LAST_PAGE_PREFIXES = [
+        "/login",
+        "/signup",
+        "/logout",
+        "/admin",
+        "/call",
+        "/user",
+        "/modern/",
+        "/editprofile",
+        "/api/",
+        "/feed/",
+        "/privacypolicy",
+        "/about",
+        "/contacts",
+    ];
+
+    function isTrackableInternalUrl(rawUrl) {
+        const val = String(rawUrl || "").trim();
+        if (!val.startsWith("/") || val.startsWith("//")) return false;
+        const pathOnly = val.split("?")[0].split("#")[0].toLowerCase().replace(/\/+$/, "") || "/";
+        for (const prefix of BLOCKED_LAST_PAGE_PREFIXES) {
+            if (pathOnly === prefix || pathOnly.startsWith(prefix)) return false;
+        }
+        return true;
+    }
+
+    function saveLastVisitedPage(customUrl) {
+        try {
+            const candidate = customUrl
+                ? String(customUrl).trim()
+                : `${window.location.pathname || "/"}${window.location.search || ""}`;
+            if (!isTrackableInternalUrl(candidate)) return;
+            localStorage.setItem(
+                LAST_PAGE_KEY,
+                JSON.stringify({ p: candidate, t: Date.now() })
+            );
+        } catch {}
+    }
+
+    function readLastVisitedPage() {
+        try {
+            const raw = localStorage.getItem(LAST_PAGE_KEY);
+            if (!raw) return "";
+            let target = "";
+            if (raw.startsWith("{")) {
+                const parsed = JSON.parse(raw);
+                target = String(parsed?.p || "").trim();
+            } else {
+                target = raw.trim();
+            }
+            return isTrackableInternalUrl(target) ? target : "";
+        } catch {
+            return "";
+        }
+    }
+
+    window.mmunSaveLastPage = saveLastVisitedPage;
+
+    // Restore last visited page once per fresh browser/app session when launching at default home entry
+    try {
+        const alreadyBooted = sessionStorage.getItem(SESSION_BOOT_KEY) === "1";
+        sessionStorage.setItem(SESSION_BOOT_KEY, "1");
+        const cleanPath = String(window.location.pathname || "/")
+            .toLowerCase()
+            .replace(/\/+$/, "") || "/";
+        const isDefaultEntry =
+            (cleanPath === "/" || cleanPath === "/home") &&
+            !window.location.search &&
+            !window.location.hash;
+
+        if (!alreadyBooted && isDefaultEntry) {
+            const savedTarget = readLastVisitedPage();
+            const savedClean = savedTarget.split("?")[0].toLowerCase().replace(/\/+$/, "") || "/";
+            if (savedTarget && savedClean !== "/" && savedClean !== "/home") {
+                if (
+                    savedClean === "/home/posts" ||
+                    savedClean === "/home/reels" ||
+                    savedClean === "/home/champions" ||
+                    savedClean === "/home/people"
+                ) {
+                    if (typeof window.history?.replaceState === "function") {
+                        window.history.replaceState(null, "", savedTarget);
+                    }
+                } else {
+                    window.location.replace(savedTarget);
+                    return;
+                }
+            }
+        } else {
+            saveLastVisitedPage();
+        }
+    } catch {}
+
+    // Encrypted localStorage buffer for Reels watch & like preferences (opaque in DevTools, flushed on page change)
+    const MMUNSurfaceCache = (function createSurfaceCache() {
+        const watchMap = new Map();
+        const likeMap = new Map();
+        let cryptoKey = null;
+        let keyPromise = null;
+        let sealQueue = Promise.resolve();
+        let hasDirtyMemory = false;
+
+        function bytesToBase64(bytes) {
+            let bin = "";
+            for (let i = 0; i < bytes.length; i++) {
+                bin += String.fromCharCode(bytes[i]);
+            }
+            return btoa(bin);
+        }
+
+        function base64ToBytes(b64) {
+            const bin = atob(String(b64 || ""));
+            const out = new Uint8Array(bin.length);
+            for (let i = 0; i < bin.length; i++) {
+                out[i] = bin.charCodeAt(i);
+            }
+            return out;
+        }
+
+        function ensureCryptoKey() {
+            if (cryptoKey) return Promise.resolve(cryptoKey);
+            if (!window.crypto?.subtle) return Promise.resolve(null);
+            if (keyPromise) return keyPromise;
+            keyPromise = fetch("/api/ui/layout-seed", {
+                method: "GET",
+                credentials: "same-origin",
+                cache: "no-store",
+            })
+                .then((res) => (res.ok ? res.json() : null))
+                .then((data) => {
+                    if (!data?.k) return null;
+                    const raw = base64ToBytes(data.k);
+                    if (raw.length !== 32) return null;
+                    return window.crypto.subtle.importKey(
+                        "raw",
+                        raw,
+                        { name: "AES-GCM" },
+                        false,
+                        ["encrypt"]
+                    );
+                })
+                .then((imported) => {
+                    cryptoKey = imported || null;
+                    if (!cryptoKey) keyPromise = null;
+                    return cryptoKey;
+                })
+                .catch(() => {
+                    keyPromise = null;
+                    return null;
+                });
+            return keyPromise;
+        }
+
+        async function writeSealedEnvelope() {
+            if (!hasDirtyMemory) return "";
+            const w = [];
+            for (const [id, entry] of watchMap.entries()) {
+                w.push({
+                    i: id,
+                    s: Math.round((Number(entry.s) || 0) * 10) / 10,
+                    c: entry.c ? 1 : 0,
+                });
+            }
+            const l = [];
+            for (const [id, val] of likeMap.entries()) {
+                l.push({ i: id, v: val ? 1 : 0 });
+            }
+            if (!w.length && !l.length) {
+                try {
+                    localStorage.removeItem(RENDER_CACHE_KEY);
+                } catch {}
+                return "";
+            }
+            const key = await ensureCryptoKey();
+            if (!key || !window.crypto?.subtle) return "";
+
+            const iv = window.crypto.getRandomValues(new Uint8Array(12));
+            const plainBytes = new TextEncoder().encode(
+                JSON.stringify({ w: w.slice(-45), l: l.slice(-45) })
+            );
+            const cipherBuf = await window.crypto.subtle.encrypt(
+                { name: "AES-GCM", iv },
+                key,
+                plainBytes
+            );
+            const cipherBytes = new Uint8Array(cipherBuf);
+            const combined = new Uint8Array(iv.length + cipherBytes.length);
+            combined.set(iv, 0);
+            combined.set(cipherBytes, iv.length);
+
+            const envelope = JSON.stringify({ v: 1, b: bytesToBase64(combined) });
+            try {
+                localStorage.setItem(RENDER_CACHE_KEY, envelope);
+            } catch {}
+            return envelope;
+        }
+
+        function queueSeal() {
+            sealQueue = sealQueue
+                .then(() => writeSealedEnvelope())
+                .catch(() => "");
+            return sealQueue;
+        }
+
+        function dispatchEnvelope(envelopeStr) {
+            if (!envelopeStr) return false;
+            try {
+                localStorage.removeItem(RENDER_CACHE_KEY);
+            } catch {}
+            watchMap.clear();
+            likeMap.clear();
+            hasDirtyMemory = false;
+
+            if (typeof navigator.sendBeacon === "function") {
+                try {
+                    const blob = new Blob([envelopeStr], { type: "application/json" });
+                    if (navigator.sendBeacon("/api/ui/layout-sync", blob)) {
+                        return true;
+                    }
+                } catch {}
+            }
+            fetch("/api/ui/layout-sync", {
+                method: "POST",
+                credentials: "same-origin",
+                keepalive: true,
+                headers: { "Content-Type": "application/json" },
+                body: envelopeStr,
+            }).catch(() => {});
+            return true;
+        }
+
+        function flushPendingSync() {
+            try {
+                if (typeof window._mmunFlushActiveReelWatch === "function") {
+                    window._mmunFlushActiveReelWatch();
+                }
+            } catch {}
+            let stored = "";
+            try {
+                stored = localStorage.getItem(RENDER_CACHE_KEY) || "";
+            } catch {}
+            if (stored && stored.startsWith("{")) {
+                dispatchEnvelope(stored);
+            }
+        }
+
+        async function flushForNavigation() {
+            try {
+                if (typeof window._mmunFlushActiveReelWatch === "function") {
+                    window._mmunFlushActiveReelWatch();
+                }
+            } catch {}
+            if (hasDirtyMemory) {
+                await Promise.race([
+                    queueSeal(),
+                    new Promise((resolve) => setTimeout(resolve, 160)),
+                ]);
+            }
+            let stored = "";
+            try {
+                stored = localStorage.getItem(RENDER_CACHE_KEY) || "";
+            } catch {}
+            if (stored && stored.startsWith("{")) {
+                dispatchEnvelope(stored);
+            }
+        }
+
+        // Flush any sealed buffer left from an abrupt close once the next page loads
+        try {
+            const leftover = localStorage.getItem(RENDER_CACHE_KEY) || "";
+            if (leftover && leftover.startsWith("{")) {
+                dispatchEnvelope(leftover);
+            }
+        } catch {}
+
+        // Pre-warm key if user already has Reels UI on this page
+        if (document.getElementById("reelsSection")) {
+            ensureCryptoKey();
+        }
+
+        return {
+            recordWatch(postId, seconds, completed) {
+                const id = String(postId || "").trim();
+                if (!/^[a-fA-F0-9]{24}$/.test(id)) return;
+                const prev = watchMap.get(id) || { s: 0, c: false };
+                const addSec = Math.max(0, Math.min(3600, Number(seconds) || 0));
+                watchMap.set(id, {
+                    s: Math.min(3600, prev.s + addSec),
+                    c: prev.c || Boolean(completed),
+                });
+                hasDirtyMemory = true;
+                queueSeal();
+            },
+            recordLike(postId, isLiked) {
+                const id = String(postId || "").trim();
+                if (!/^[a-fA-F0-9]{24}$/.test(id)) return;
+                likeMap.set(id, isLiked ? 1 : 0);
+                hasDirtyMemory = true;
+                queueSeal();
+            },
+            flushSync: flushPendingSync,
+            flushForNavigation,
+        };
+    })();
+
+    window.MMUNSurfaceCache = MMUNSurfaceCache;
+
+    window.addEventListener("pagehide", () => MMUNSurfaceCache.flushSync());
+    document.addEventListener("visibilitychange", () => {
+        if (document.visibilityState === "hidden") {
+            MMUNSurfaceCache.flushSync();
+        }
+    });
+    document.addEventListener(
+        "click",
+        (e) => {
+            const anchor = e.target.closest("a[href]");
+            if (!anchor) return;
+            const href = anchor.getAttribute("href") || "";
+            if (href.startsWith("/") && !href.startsWith("//") && !anchor.hasAttribute("download")) {
+                MMUNSurfaceCache.flushSync();
+            }
+        },
+        true
+    );
+
     function injectNavStyles() {
         if (document.getElementById("mmun-header-nav-styles")) return;
         const style = document.createElement("style");
@@ -590,6 +919,14 @@ function setAndroidHeaderColor(hexColor, timing = 800) {
             desc: "Campus people, student posts, and top champions.",
         },
         {
+            navPage: "reels",
+            title: "Reels",
+            url: "/home/reels",
+            color: "#05070C",
+            icon: "/Assets/postsHomePage.svg",
+            desc: "Full-screen personalized campus short video feed (FYP).",
+        },
+        {
             navPage: "chats",
             title: "Chats",
             url: "/chats",
@@ -640,6 +977,15 @@ function setAndroidHeaderColor(hexColor, timing = 800) {
     ];
 
     const MMUN_HELP_INDEX = [
+        {
+            title: "Home · Campus Reels (Video FYP)",
+            url: "/home/reels",
+            navPage: "reels",
+            color: "#05070C",
+            icon: "/Assets/postsHomePage.svg",
+            desc: "Watch personalized vertical campus videos, swipe, like, comment, and save.",
+            keywords: "reels video fyp for you short clips watch swipe unmute trending explore following",
+        },
         {
             title: "Files & Notes Hub",
             url: "/files",
@@ -896,6 +1242,11 @@ function setAndroidHeaderColor(hexColor, timing = 800) {
         const url = String(item?.url || "").trim();
         if (!url.startsWith("/") || url.startsWith("//")) return;
         closeHelpPopover();
+        if (url === "/home/reels" && typeof window.openReelsFeed === "function") {
+            window.openReelsFeed();
+            return;
+        }
+        saveLastVisitedPage(url);
         if (typeof window.mmunNavGo === "function") {
             const matchedNavBtn = item.navPage
                 ? document.querySelector(`#HEADER-BTNS .HEADER-BTNS[data-nav-page="${item.navPage}"]`)
@@ -908,10 +1259,14 @@ function setAndroidHeaderColor(hexColor, timing = 800) {
             if (matchedNavBtn && matchedNavBtn.classList) {
                 matchedNavBtn.classList.add("is-nav-loading");
             }
-            window.location.assign(url);
+            MMUNSurfaceCache.flushForNavigation().finally(() => {
+                window.location.assign(url);
+            });
             return;
         }
-        window.location.assign(url);
+        MMUNSurfaceCache.flushForNavigation().finally(() => {
+            window.location.assign(url);
+        });
     }
 
     function renderHelpItemHtml(item, idx, isLegend) {
@@ -1240,6 +1595,8 @@ function setAndroidHeaderColor(hexColor, timing = 800) {
             return false;
         }
 
+        saveLastVisitedPage(safeUrl);
+
         const bar = document.getElementById("HEADER-BTNS");
         if (bar) {
             if (bar.classList.contains("is-nav-busy")) return false;
@@ -1249,10 +1606,12 @@ function setAndroidHeaderColor(hexColor, timing = 800) {
         if (header) header.classList.add("is-nav-sweeping");
         if (btnEl && btnEl.classList) btnEl.classList.add("is-nav-loading");
 
-        requestAnimationFrame(() => {
-            setTimeout(() => {
-                window.location.assign(safeUrl);
-            }, 65);
+        MMUNSurfaceCache.flushForNavigation().finally(() => {
+            requestAnimationFrame(() => {
+                setTimeout(() => {
+                    window.location.assign(safeUrl);
+                }, 45);
+            });
         });
         return false;
     };

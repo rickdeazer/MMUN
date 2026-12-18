@@ -1210,6 +1210,9 @@ function showPosts (){
   atTopsets();
   filters.style.display = 'none';
   headerMenu.style.top = "100px";
+  if (typeof window.mmunSaveLastPage === "function") {
+    window.mmunSaveLastPage("/home/posts");
+  }
 
   if (
     !postsFeedState.loading &&
@@ -1240,6 +1243,9 @@ function showChampions(){
   createPostSection.style.display = "none";
   championsSection.style.display = "block";
   filters.style.display = 'none';
+  if (typeof window.mmunSaveLastPage === "function") {
+    window.mmunSaveLastPage("/home/champions");
+  }
 }
 function showCreatePosts(){
   saveActiveTabScroll();
@@ -1265,6 +1271,9 @@ function showPeople (){
   mainSection.scrollTop = savedPeopleScrollTop;
   mainSection.style.scrollBehavior = prevBehavior;
   headerMenu.style.top = savedPeopleScrollTop >= 100 ? "100px" : "180px";
+  if (typeof window.mmunSaveLastPage === "function") {
+    window.mmunSaveLastPage("/home/people");
+  }
 }
 
 champsBtn.addEventListener("click", () => {
@@ -1371,6 +1380,11 @@ function attachLikeListeners(post) {
     else audioUnClick.play();
 
     syncPostLikeUI(postId, nextLiked, optimisticCount, true);
+    const cachedPost = loadedPostsMap.get(String(postId));
+    const hasVideo = cachedPost && Array.isArray(cachedPost.mediaLinks) && cachedPost.mediaLinks.some((src, idx) => isPostMediaVideo(cachedPost, src, idx));
+    if (hasVideo && typeof window.MMUNSurfaceCache?.recordLike === "function") {
+      window.MMUNSurfaceCache.recordLike(postId, nextLiked);
+    }
 
     try {
       const response = await fetch(`/posts/${postId}/like`, {
@@ -2071,6 +2085,9 @@ function createPostElement(postData, eagerImages = false) {
     commentCount,
     mediaLinks: mediaArray,
     mediaTypes: Array.isArray(postData.mediaTypes) ? postData.mediaTypes : [],
+    mediaPosters: Array.isArray(postData.mediaPosters) ? postData.mediaPosters : [],
+    mediaHlsLinks: Array.isArray(postData.mediaHlsLinks) ? postData.mediaHlsLinks : [],
+    mediaVariantStreams: Array.isArray(postData.mediaVariantStreams) ? postData.mediaVariantStreams : [],
     likes: postData.likes ?? postData.likesCount ?? 0,
     likedBy: Array.isArray(postData.likedBy) ? [...postData.likedBy] : [],
   });
@@ -2095,6 +2112,21 @@ function createPostElement(postData, eagerImages = false) {
             const isLast = index === 3 && extra > 0;
             const itemIsVideo = isPostMediaVideo(postData, src, index);
             const isVideoClass = itemIsVideo ? "video-1" : "video-n";
+            const posterUrl = itemIsVideo
+              ? escapePostHtml(
+                  (Array.isArray(postData.mediaPosters) && postData.mediaPosters[index]) ||
+                    `/api/reels/poster?postId=${encodeURIComponent(String(postId))}&index=${index}`,
+                )
+              : "";
+            const hlsCandidate =
+              itemIsVideo &&
+              Array.isArray(postData.mediaHlsLinks) &&
+              postData.mediaHlsLinks[index]
+                ? String(postData.mediaHlsLinks[index]).trim()
+                : "";
+            const effectiveVideoSrc = itemIsVideo && hlsCandidate ? hlsCandidate : src;
+            const isM3u8Src = itemIsVideo && /\.m3u8(\?|$)/i.test(effectiveVideoSrc);
+            const fallbackMp4Src = itemIsVideo && !/\.m3u8(\?|$)/i.test(src) ? src : "";
             return `
               <div class="media-box ${isOneMedia ? `borderNone ${isVideoClass}` : ""} ${isLast ? "dark" : ""}">
                 ${
@@ -2103,7 +2135,7 @@ function createPostElement(postData, eagerImages = false) {
                         <div class="feed-video-loader loads" style="display:none;">
                           <div class="loadB"></div>
                         </div>
-                        <video class="feed-post-video ${isOneMedia ? "oneMedia" : "notOneMedia"}" src="${src}" playsinline muted preload="metadata" loop data-index="${index}" data-post-id="${postId}"></video>
+                        <video class="feed-post-video ${isOneMedia ? "oneMedia" : "notOneMedia"}" ${isM3u8Src ? `data-hls-src="${escapePostHtml(effectiveVideoSrc)}"` : `src="${escapePostHtml(effectiveVideoSrc)}"`} ${fallbackMp4Src ? `data-fallback-src="${escapePostHtml(fallbackMp4Src)}"` : ""} poster="${posterUrl}" playsinline webkit-playsinline x5-playsinline muted preload="metadata" loop data-index="${index}" data-post-id="${postId}"></video>
                         <div class="feed-video-overlay-actions">
                           <button type="button" class="feed-video-ctrl-btn feed-video-mute-btn" aria-label="Toggle video sound" title="Mute or unmute">
                             <span class="material-symbols-outlined">${soundOn ? "volume_up" : "volume_off"}</span>
@@ -3470,6 +3502,12 @@ if (window.AndroidInterface && window.AndroidInterface.requestFcmToken) {
       if (typeof showPeople === "function") showPeople();
       return;
     }
+    if (cleanPath === "/home/reels" || reqTab === "reels" || params.get("openReels") === "1") {
+      if (typeof window.openReelsFeed === "function") {
+        window.openReelsFeed();
+      }
+      return;
+    }
 
     const wantsPosts = cleanPath === "/home/posts" || reqTab === "posts" || Boolean(validPostId);
     if (!wantsPosts) return;
@@ -3563,9 +3601,276 @@ if (window.AndroidInterface && window.AndroidInterface.requestFcmToken) {
   let activeFeedTab = "explore";
   let autoAdvance = false;
   let cleanHud = false;
+  let watchCleanActive = false;
   let watchIdleTimer = null;
+  let nextPreloadTimer = null;
   let reelsObserver = null;
   const renderedSlideKeys = new Set();
+  const reelsOrderedPostIds = [];
+  const reelsFeedStateByTab = {
+    explore: { loading: false, hasMore: true, seenIds: [], seenSet: new Set() },
+    following: { loading: false, hasMore: true, seenIds: [], seenSet: new Set() },
+  };
+  const reelWatchTracker = {
+    postId: "",
+    playingSinceMs: 0,
+    accumulatedSec: 0,
+    completed: false,
+  };
+
+  // Detect browser codec support once for progressive fallback prioritization
+  const codecProbeVideo = document.createElement("video");
+  const supportsAv1 =
+    typeof codecProbeVideo.canPlayType === "function" &&
+    codecProbeVideo.canPlayType('video/mp4; codecs="av01.0.04M.08"') !== "";
+  const supportsVp9 =
+    typeof codecProbeVideo.canPlayType === "function" &&
+    codecProbeVideo.canPlayType('video/webm; codecs="vp9,opus"') !== "";
+  const supportsNativeHls =
+    typeof codecProbeVideo.canPlayType === "function" &&
+    codecProbeVideo.canPlayType("application/vnd.apple.mpegurl") !== "";
+
+  function resolveBestReelStream(item) {
+    if (!item) return { url: "", isHls: false, mimeType: "" };
+    const hlsUrl = String(item.hlsUrl || "").trim();
+    const isDirectHls = /\.m3u8(\?.*)?$/i.test(hlsUrl || item.src || "");
+    const effectiveHls = hlsUrl || (isDirectHls ? String(item.src || "").trim() : "");
+
+    if (effectiveHls && ((typeof window.Hls === "function" && window.Hls.isSupported()) || supportsNativeHls)) {
+      return { url: effectiveHls, isHls: true, mimeType: "application/vnd.apple.mpegurl" };
+    }
+    if (item.av1Url && supportsAv1) {
+      return { url: item.av1Url, isHls: false, mimeType: "video/mp4" };
+    }
+    if (item.vp9Url && supportsVp9) {
+      return { url: item.vp9Url, isHls: false, mimeType: "video/webm" };
+    }
+    return { url: String(item.src || "").trim(), isHls: false, mimeType: "video/mp4" };
+  }
+
+  // Exact 3-slot recycled <video> node pool: [slot0, slot1, slot2] mapped via (slideIndex % 3)
+  function createPooledVideoSlot(poolIndex) {
+    const video = document.createElement("video");
+    video.className = "reel-video";
+    video.playsInline = true;
+    video.setAttribute("playsinline", "");
+    video.setAttribute("webkit-playsinline", "");
+    video.setAttribute("x5-playsinline", "true");
+    video.disableRemotePlayback = true;
+    video.preload = "metadata";
+    video.muted = true;
+
+    const slot = {
+      poolIndex,
+      video,
+      hls: null,
+      slideIndex: -1,
+      sourceKey: "",
+      streamUrl: "",
+      isHls: false,
+      mode: "idle",
+      slideRef: null,
+    };
+
+    const getLoader = () => slot.slideRef?.querySelector(".reel-loader") || null;
+    const getStage = () => slot.slideRef?.querySelector(".reel-stage") || null;
+    const getSpeedBadge = () => slot.slideRef?.querySelector(".reel-speed-badge") || null;
+    const isSlotActive = () =>
+      Boolean(slot.slideRef && slot.slideIndex === activeSlideIndex && reelsOpen);
+
+    video.addEventListener("waiting", () => {
+      const loader = getLoader();
+      if (loader && !video.paused) loader.classList.remove("hidden");
+    });
+    ["playing", "canplay", "loadeddata"].forEach((evt) => {
+      video.addEventListener(evt, () => {
+        getLoader()?.classList.add("hidden");
+        if (evt === "playing" || evt === "loadeddata") {
+          getStage()?.classList.add("is-video-ready");
+        }
+      });
+    });
+    video.addEventListener("pause", () => {
+      getLoader()?.classList.add("hidden");
+      if (isSlotActive() && reelWatchTracker.playingSinceMs > 0) {
+        reelWatchTracker.accumulatedSec += Math.max(
+          0,
+          (Date.now() - reelWatchTracker.playingSinceMs) / 1000,
+        );
+        reelWatchTracker.playingSinceMs = 0;
+      }
+    });
+    video.addEventListener("play", () => {
+      if (isSlotActive()) {
+        if (!reelWatchTracker.playingSinceMs) {
+          reelWatchTracker.playingSinceMs = Date.now();
+        }
+        if (!watchCleanActive) {
+          scheduleWatchClean();
+        }
+      }
+    });
+    video.addEventListener("ended", () => {
+      if (isSlotActive()) {
+        reelWatchTracker.completed = true;
+        flushCurrentReelWatchSample();
+      }
+      if (autoAdvance && reelsOpen && isSlotActive()) {
+        stepReel(1);
+      }
+    });
+
+    // Stage gestures attached once per recycled <video> node
+    let singleTapTimer = null;
+    let holdTimer = null;
+    let isFastForwarding = false;
+    let lastTapTime = 0;
+    let tapStartedWatchClean = false;
+
+    video.addEventListener("pointerdown", (e) => {
+      if (e.button !== 0 && e.pointerType === "mouse") return;
+      tapStartedWatchClean = reelsSection.classList.contains("is-watch-clean");
+      if (tapStartedWatchClean) {
+        clearWatchClean();
+      }
+      clearTimeout(holdTimer);
+      isFastForwarding = false;
+      holdTimer = setTimeout(() => {
+        isFastForwarding = true;
+        video.playbackRate = 2;
+        getSpeedBadge()?.classList.remove("hidden");
+      }, 380);
+    });
+
+    const endHold = () => {
+      clearTimeout(holdTimer);
+      if (isFastForwarding) {
+        video.playbackRate = 1;
+        getSpeedBadge()?.classList.add("hidden");
+        scheduleWatchClean();
+      }
+    };
+    video.addEventListener("pointerup", endHold);
+    video.addEventListener("pointercancel", endHold);
+    video.addEventListener("pointerleave", endHold);
+
+    video.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const slide = slot.slideRef;
+      const stage = getStage();
+      if (!slide || !stage) return;
+      if (isFastForwarding) {
+        isFastForwarding = false;
+        return;
+      }
+      const now = Date.now();
+      if (now - lastTapTime < 260) {
+        clearTimeout(singleTapTimer);
+        lastTapTime = 0;
+        tapStartedWatchClean = false;
+        spawnHeartBurst(stage, e.clientX, e.clientY);
+        toggleReelLike(slide, true);
+        scheduleWatchClean();
+        return;
+      }
+      lastTapTime = now;
+      const wokeHud = tapStartedWatchClean;
+      tapStartedWatchClean = false;
+      clearTimeout(singleTapTimer);
+      singleTapTimer = setTimeout(() => {
+        if (wokeHud && !video.paused) {
+          scheduleWatchClean();
+          return;
+        }
+        if (video.paused) {
+          video.muted = !(typeof window.MMUNVideoSound?.get === "function" ? window.MMUNVideoSound.get() : false);
+          video.play().catch(() => {});
+          showPlayStateFlash(slide, "play_arrow");
+        } else {
+          video.pause();
+          showPlayStateFlash(slide, "pause");
+        }
+      }, 230);
+    });
+
+    return slot;
+  }
+
+  const reelVideoPool = [
+    createPooledVideoSlot(0),
+    createPooledVideoSlot(1),
+    createPooledVideoSlot(2),
+  ];
+
+  function abortAndClearSlot(slot) {
+    if (!slot) return;
+    if (slot.hls) {
+      try {
+        slot.hls.stopLoad();
+        slot.hls.destroy();
+      } catch {}
+      slot.hls = null;
+    }
+    const v = slot.video;
+    try {
+      v.pause();
+      v.playbackRate = 1;
+    } catch {}
+    if (typeof v._mmunDetachTimelineUI === "function") {
+      v._mmunDetachTimelineUI();
+    }
+    if (v.getAttribute("src")) {
+      v.removeAttribute("src");
+      try {
+        v.load();
+      } catch {}
+    }
+    v.removeAttribute("poster");
+    if (slot.slideRef) {
+      const st = slot.slideRef.querySelector(".reel-stage");
+      st?.classList.remove("is-video-ready");
+      slot.slideRef.querySelector(".reel-loader")?.classList.add("hidden");
+      slot.slideRef.querySelector(".reel-speed-badge")?.classList.add("hidden");
+    }
+    if (v.parentNode) {
+      v.parentNode.removeChild(v);
+    }
+    slot.slideRef = null;
+    slot.slideIndex = -1;
+    slot.sourceKey = "";
+    slot.streamUrl = "";
+    slot.isHls = false;
+    slot.mode = "idle";
+  }
+
+  function parkAllPoolSlots() {
+    if (nextPreloadTimer) {
+      clearTimeout(nextPreloadTimer);
+      nextPreloadTimer = null;
+    }
+    for (const slot of reelVideoPool) {
+      abortAndClearSlot(slot);
+    }
+  }
+
+  function flushCurrentReelWatchSample() {
+    if (!reelWatchTracker.postId) return;
+    if (reelWatchTracker.playingSinceMs > 0) {
+      const elapsedSec = Math.max(0, (Date.now() - reelWatchTracker.playingSinceMs) / 1000);
+      reelWatchTracker.accumulatedSec += elapsedSec;
+      reelWatchTracker.playingSinceMs = 0;
+    }
+    const sec = Math.round(reelWatchTracker.accumulatedSec * 10) / 10;
+    if ((sec >= 0.4 || reelWatchTracker.completed) && typeof window.MMUNSurfaceCache?.recordWatch === "function") {
+      window.MMUNSurfaceCache.recordWatch(
+        reelWatchTracker.postId,
+        sec,
+        reelWatchTracker.completed
+      );
+    }
+    reelWatchTracker.accumulatedSec = 0;
+    reelWatchTracker.completed = false;
+  }
 
   function escapeHtmlAttr(value) {
     return String(value || "")
@@ -3583,6 +3888,7 @@ if (window.AndroidInterface && window.AndroidInterface.requestFcmToken) {
   }
 
   function clearWatchClean() {
+    watchCleanActive = false;
     if (watchIdleTimer) {
       clearTimeout(watchIdleTimer);
       watchIdleTimer = null;
@@ -3599,6 +3905,11 @@ if (window.AndroidInterface && window.AndroidInterface.requestFcmToken) {
     if (commentDrawerP && commentDrawerP.classList.contains("show")) return;
     if (reelsTrack.querySelector(".reel-more-popover.open")) return;
 
+    if (watchCleanActive) {
+      reelsSection.classList.add("is-watch-clean");
+      return;
+    }
+
     const activeSlide = reelsTrack.querySelectorAll(".reel-slide")[activeSlideIndex];
     const video = activeSlide?.querySelector("video.reel-video");
     if (!video || video.paused || video.ended) return;
@@ -3611,6 +3922,7 @@ if (window.AndroidInterface && window.AndroidInterface.requestFcmToken) {
       const currentSlide = reelsTrack.querySelectorAll(".reel-slide")[activeSlideIndex];
       const currentVideo = currentSlide?.querySelector("video.reel-video");
       if (currentVideo && !currentVideo.paused && !currentVideo.ended) {
+        watchCleanActive = true;
         reelsSection.classList.add("is-watch-clean");
       }
     }, 5000);
@@ -3618,6 +3930,7 @@ if (window.AndroidInterface && window.AndroidInterface.requestFcmToken) {
 
   window._mmunReelsClearWatchClean = clearWatchClean;
   window._mmunReelsScheduleWatchClean = scheduleWatchClean;
+  window._mmunFlushActiveReelWatch = flushCurrentReelWatchSample;
 
   function syncCleanHudUI() {
     reelsSection.classList.toggle("is-clean-hud", cleanHud);
@@ -3630,9 +3943,9 @@ if (window.AndroidInterface && window.AndroidInterface.requestFcmToken) {
   }
 
   function syncAutoNextUI() {
-    reelsTrack.querySelectorAll("video.reel-video").forEach((v) => {
-      v.loop = !autoAdvance;
-    });
+    for (const slot of reelVideoPool) {
+      slot.video.loop = !autoAdvance;
+    }
     reelsTrack.querySelectorAll(".reel-pop-autonext span:last-child").forEach((lbl) => {
       lbl.textContent = autoAdvance ? "Disable auto-scroll" : "Auto-scroll next";
     });
@@ -3655,29 +3968,129 @@ if (window.AndroidInterface && window.AndroidInterface.requestFcmToken) {
     });
   }
 
+  async function fetchMoreReels(tab = activeFeedTab) {
+    const cleanTab = tab === "following" ? "following" : "explore";
+    const state = reelsFeedStateByTab[cleanTab];
+    if (!state || state.loading || !state.hasMore) return [];
+
+    state.loading = true;
+    try {
+      const res = await fetch("/feed/reels", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          tab: cleanTab,
+          seenIds: state.seenIds,
+          limit: 8,
+        }),
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      const items = Array.isArray(data.items) ? data.items : [];
+      state.hasMore = Boolean(data.hasMore);
+
+      for (const postData of items) {
+        const idStr = String(postData._id || "").trim();
+        if (!idStr) continue;
+        if (!state.seenSet.has(idStr)) {
+          state.seenSet.add(idStr);
+          state.seenIds.push(idStr);
+        }
+        const normalizedMedia = Array.isArray(postData.mediaLinks)
+          ? postData.mediaLinks.filter(Boolean)
+          : Array.isArray(postData.mediaLink)
+            ? postData.mediaLink.filter(Boolean)
+            : postData.mediaLink
+              ? [postData.mediaLink]
+              : [];
+        if (!loadedPostsMap.has(idStr)) {
+          loadedPostsMap.set(idStr, {
+            ...postData,
+            _id: idStr,
+            commentCount: Number(
+              postData.commentCount ??
+                (Array.isArray(postData.comments) ? postData.comments.length : 0)
+            ),
+            mediaLinks: normalizedMedia,
+            mediaTypes: Array.isArray(postData.mediaTypes) ? postData.mediaTypes : [],
+            mediaPosters: Array.isArray(postData.mediaPosters) ? postData.mediaPosters : [],
+            mediaHlsLinks: Array.isArray(postData.mediaHlsLinks) ? postData.mediaHlsLinks : [],
+            mediaVariantStreams: Array.isArray(postData.mediaVariantStreams) ? postData.mediaVariantStreams : [],
+            likes: postData.likes ?? postData.likesCount ?? 0,
+            likedBy: Array.isArray(postData.likedBy) ? [...postData.likedBy] : [],
+          });
+        } else {
+          const existing = loadedPostsMap.get(idStr);
+          if (existing) {
+            if (Array.isArray(postData.mediaPosters)) existing.mediaPosters = postData.mediaPosters;
+            if (Array.isArray(postData.mediaHlsLinks)) existing.mediaHlsLinks = postData.mediaHlsLinks;
+            if (Array.isArray(postData.mediaVariantStreams)) existing.mediaVariantStreams = postData.mediaVariantStreams;
+          }
+        }
+        if (!reelsOrderedPostIds.includes(idStr)) {
+          reelsOrderedPostIds.push(idStr);
+        }
+      }
+      return items;
+    } catch (err) {
+      console.warn("Reels FYP fetch fallback to loaded feed:", err);
+      state.hasMore = false;
+      return [];
+    } finally {
+      state.loading = false;
+    }
+  }
+
   function collectOrderedVideoItems() {
     const items = [];
-    for (const post of loadedPostsMap.values()) {
+    const seenPostKeys = new Set();
+
+    const appendPostVideos = (post) => {
+      if (!post) return;
+      const pid = String(post._id || "");
+      if (!pid || seenPostKeys.has(pid)) return;
       const authorName = String(post.fromName || "").trim();
       if (
         activeFeedTab === "following" &&
         !post.isFollowingAuthor &&
         authorName !== String(mainUser || "").trim()
       ) {
-        continue;
+        return;
       }
       const links = Array.isArray(post.mediaLinks) ? post.mediaLinks : [];
+      const posters = Array.isArray(post.mediaPosters) ? post.mediaPosters : [];
+      const hlsLinks = Array.isArray(post.mediaHlsLinks) ? post.mediaHlsLinks : [];
+      const variants = Array.isArray(post.mediaVariantStreams) ? post.mediaVariantStreams : [];
+      let added = false;
       links.forEach((src, mediaIndex) => {
         if (isPostMediaVideo(post, src, mediaIndex)) {
+          added = true;
+          const variant = variants[mediaIndex] && typeof variants[mediaIndex] === "object" ? variants[mediaIndex] : {};
+          const poster =
+            String(posters[mediaIndex] || "").trim() ||
+            `/api/reels/poster?postId=${encodeURIComponent(pid)}&index=${mediaIndex}`;
           items.push({
-            key: `${post._id}::${mediaIndex}`,
-            postId: String(post._id),
+            key: `${pid}::${mediaIndex}`,
+            postId: pid,
             mediaIndex,
             src,
+            hlsUrl: String(hlsLinks[mediaIndex] || variant.hlsUrl || "").trim(),
+            vp9Url: String(variant.vp9Url || "").trim(),
+            av1Url: String(variant.av1Url || "").trim(),
+            poster,
             post,
           });
         }
       });
+      if (added) seenPostKeys.add(pid);
+    };
+
+    for (const pid of reelsOrderedPostIds) {
+      appendPostVideos(loadedPostsMap.get(pid));
+    }
+    for (const post of loadedPostsMap.values()) {
+      appendPostVideos(post);
     }
     return items;
   }
@@ -3685,8 +4098,10 @@ if (window.AndroidInterface && window.AndroidInterface.requestFcmToken) {
   function updateReelsNavState(index) {
     const slides = reelsTrack.querySelectorAll(".reel-slide");
     const total = slides.length;
+    const tabState = reelsFeedStateByTab[activeFeedTab];
+    const hasMoreAny = Boolean(tabState?.hasMore) || postsFeedState.hasMore;
     if (reelsPrevBtn) reelsPrevBtn.disabled = index <= 0;
-    if (reelsNextBtn) reelsNextBtn.disabled = index >= total - 1 && !postsFeedState.hasMore;
+    if (reelsNextBtn) reelsNextBtn.disabled = index >= total - 1 && !hasMoreAny;
   }
 
   function showPlayStateFlash(slide, iconName) {
@@ -3715,47 +4130,224 @@ if (window.AndroidInterface && window.AndroidInterface.requestFcmToken) {
     setTimeout(() => burst.remove(), 750);
   }
 
+  function attachPooledVideoToSlide(slide, slideIdx, mode, initialSeekSeconds = null) {
+    if (!slide || slideIdx < 0) return null;
+    const item = slide._reelItem;
+    if (!item) return null;
+
+    const slot = reelVideoPool[slideIdx % 3];
+    const stage = slide.querySelector(".reel-stage");
+    if (!slot || !stage) return null;
+
+    const video = slot.video;
+    const soundOn = typeof window.MMUNVideoSound?.get === "function" ? window.MMUNVideoSound.get() : true;
+    const stream = resolveBestReelStream(item);
+    const posterUrl = String(item.poster || slide.dataset.poster || "").trim();
+
+    const needsReload =
+      slot.slideIndex !== slideIdx ||
+      slot.sourceKey !== item.key ||
+      slot.slideRef !== slide ||
+      slot.streamUrl !== stream.url;
+
+    if (needsReload) {
+      abortAndClearSlot(slot);
+      slot.slideRef = slide;
+      slot.slideIndex = slideIdx;
+      slot.sourceKey = item.key;
+      slot.streamUrl = stream.url;
+      slot.isHls = stream.isHls;
+
+      if (posterUrl) video.setAttribute("poster", posterUrl);
+      stage.classList.remove("is-video-ready");
+      stage.insertBefore(video, stage.firstChild);
+
+      if (typeof window.MMUNAttachVideoTimeline === "function") {
+        window.MMUNAttachVideoTimeline(video, stage);
+      }
+
+      if (stream.isHls && typeof window.Hls === "function" && window.Hls.isSupported()) {
+        const isNextMode = mode === "next";
+        const hls = new window.Hls({
+          enableWorker: true,
+          lowLatencyMode: false,
+          startLevel: 0,
+          capLevelToPlayerSize: true,
+          autoStartLoad: true,
+          maxBufferLength: isNextMode ? 3 : 12,
+          maxMaxBufferLength: isNextMode ? 4 : 24,
+          maxBufferSize: isNextMode ? 3 * 1000 * 1000 : 25 * 1000 * 1000,
+          backBufferLength: 12,
+        });
+        slot.hls = hls;
+        hls.on(window.Hls.Events.ERROR, (_evt, data) => {
+          if (data?.fatal) {
+            if (data.type === window.Hls.ErrorTypes.NETWORK_ERROR) {
+              try {
+                hls.startLoad();
+              } catch {}
+            } else if (data.type === window.Hls.ErrorTypes.MEDIA_ERROR) {
+              try {
+                hls.recoverMediaError();
+              } catch {}
+            } else {
+              // Graceful progressive fallback if HLS manifest fails
+              try {
+                hls.destroy();
+              } catch {}
+              slot.hls = null;
+              slot.isHls = false;
+              if (item.src && item.src !== stream.url) {
+                video.src = item.src;
+                video.preload = mode === "current" ? "auto" : "metadata";
+              }
+            }
+          }
+        });
+        hls.loadSource(stream.url);
+        hls.attachMedia(video);
+      } else {
+        video.src = stream.url;
+        video.preload = mode === "current" ? "auto" : "metadata";
+      }
+    } else if (slot.hls && mode === "current" && slot.mode !== "current") {
+      // Promote preloaded Next slot into active high-buffer ABR playback with zero glitch
+      try {
+        slot.hls.config.maxBufferLength = 12;
+        slot.hls.config.maxMaxBufferLength = 24;
+        slot.hls.config.maxBufferSize = 25 * 1000 * 1000;
+        slot.hls.nextLevel = -1;
+        slot.hls.startLoad();
+      } catch {}
+    } else if (!slot.hls) {
+      video.preload = mode === "current" ? "auto" : "metadata";
+    }
+
+    slot.mode = mode;
+    video.loop = !autoAdvance;
+
+    if (mode === "current") {
+      video.muted = !soundOn;
+      if (typeof initialSeekSeconds === "number" && initialSeekSeconds > 0) {
+        const applySeek = () => {
+          try {
+            if (Number.isFinite(video.duration) && video.duration > 0) {
+              video.currentTime = Math.min(initialSeekSeconds, Math.max(0, video.duration - 0.1));
+            }
+          } catch {}
+        };
+        if (video.readyState >= 1) applySeek();
+        else video.addEventListener("loadedmetadata", applySeek, { once: true });
+      }
+      if (video.readyState >= 2) {
+        stage.classList.add("is-video-ready");
+      }
+      const playPromise = video.play();
+      if (playPromise && typeof playPromise.then === "function") {
+        playPromise
+          .then(() => {
+            reelWatchTracker.playingSinceMs = Date.now();
+            if (!watchCleanActive) {
+              scheduleWatchClean();
+            }
+          })
+          .catch((err) => {
+            if (
+              !video.muted &&
+              (err?.name === "NotAllowedError" ||
+                /notallowed|gesture|interact/i.test(String(err?.message || "")))
+            ) {
+              video.muted = true;
+              if (typeof window.MMUNVideoSound?.set === "function") {
+                window.MMUNVideoSound.set(false);
+              }
+              video
+                .play()
+                .then(() => {
+                  reelWatchTracker.playingSinceMs = Date.now();
+                  if (!watchCleanActive) scheduleWatchClean();
+                })
+                .catch(() => {});
+            }
+          });
+      }
+    } else {
+      try {
+        video.pause();
+        if (mode === "next" && video.readyState >= 1 && video.currentTime > 0.1) {
+          video.currentTime = 0;
+        }
+      } catch {}
+    }
+
+    return slot;
+  }
+
   function activateSlideAt(index, initialSeekSeconds = null) {
     const slides = Array.from(reelsTrack.querySelectorAll(".reel-slide"));
     if (!slides.length) return;
     const safeIdx = Math.max(0, Math.min(slides.length - 1, index));
+
+    const prevPostId = reelWatchTracker.postId;
+    const nextPostId = String(slides[safeIdx]?.dataset?.postId || "").trim();
+    if (prevPostId && prevPostId !== nextPostId) {
+      flushCurrentReelWatchSample();
+    }
+    reelWatchTracker.postId = nextPostId;
+    reelWatchTracker.playingSinceMs = 0;
+
     activeSlideIndex = safeIdx;
     updateReelsNavState(safeIdx);
-    clearWatchClean();
+    reelsSection.classList.toggle("is-watch-clean", watchCleanActive && !cleanHud);
 
-    const soundOn = typeof window.MMUNVideoSound?.get === "function" ? window.MMUNVideoSound.get() : false;
+    // 3-Slot Window: only [safeIdx - 1, safeIdx, safeIdx + 1] remain active
+    const prevIdx = safeIdx - 1;
+    const nextIdx = safeIdx + 1 < slides.length ? safeIdx + 1 : -1;
+    const windowIndices = new Set([safeIdx]);
+    if (prevIdx >= 0) windowIndices.add(prevIdx);
+    if (nextIdx >= 0) windowIndices.add(nextIdx);
 
-    slides.forEach((slide, idx) => {
-      const video = slide.querySelector("video.reel-video");
-      if (!video) return;
-      video.loop = !autoAdvance;
+    if (nextPreloadTimer) {
+      clearTimeout(nextPreloadTimer);
+      nextPreloadTimer = null;
+    }
 
-      if (idx === safeIdx) {
-        video.preload = "auto";
-        video.muted = !soundOn;
-        if (typeof initialSeekSeconds === "number" && initialSeekSeconds > 0) {
-          const applySeek = () => {
-            try {
-              if (Number.isFinite(video.duration) && video.duration > 0) {
-                video.currentTime = Math.min(initialSeekSeconds, Math.max(0, video.duration - 0.1));
-              }
-            } catch {}
-          };
-          if (video.readyState >= 1) applySeek();
-          else video.addEventListener("loadedmetadata", applySeek, { once: true });
-        }
-        video.play().then(() => {
-          scheduleWatchClean();
-        }).catch(() => {});
-      } else {
-        video.pause();
-        if (idx === safeIdx + 1) {
-          video.preload = "auto";
-        }
+    // Cancel pending network requests & destroy HLS on any skipped/out-of-window slot immediately
+    for (const slot of reelVideoPool) {
+      const targetSlide = slides[slot.slideIndex];
+      const expectedKey = targetSlide?._reelItem?.key || "";
+      if (!windowIndices.has(slot.slideIndex) || (expectedKey && slot.sourceKey !== expectedKey)) {
+        abortAndClearSlot(slot);
       }
-    });
+    }
 
-    if (safeIdx >= slides.length - 2 && postsFeedState.hasMore && !postsFeedState.loading) {
+    // 1. Play Current immediately
+    attachPooledVideoToSlide(slides[safeIdx], safeIdx, "current", initialSeekSeconds);
+
+    // 2. Keep Previous paused and ready if they swipe back
+    if (prevIdx >= 0 && slides[prevIdx]) {
+      attachPooledVideoToSlide(slides[prevIdx], prevIdx, "prev");
+    }
+
+    // 3. Debounce Next preload (metadata + first 2-3s chunk) so fast flicks never clog network queue
+    if (nextIdx >= 0 && slides[nextIdx]) {
+      nextPreloadTimer = setTimeout(() => {
+        nextPreloadTimer = null;
+        if (!reelsOpen || activeSlideIndex !== safeIdx) return;
+        const freshSlides = reelsTrack.querySelectorAll(".reel-slide");
+        if (freshSlides[nextIdx]) {
+          attachPooledVideoToSlide(freshSlides[nextIdx], nextIdx, "next");
+        }
+      }, 110);
+    }
+
+    const tabState = reelsFeedStateByTab[activeFeedTab];
+    if (safeIdx >= slides.length - 2 && tabState && tabState.hasMore && !tabState.loading) {
+      fetchMoreReels(activeFeedTab).then(() => {
+        renderMissingReelSlides();
+        updateReelsNavState(activeSlideIndex);
+      });
+    } else if (safeIdx >= slides.length - 2 && postsFeedState.hasMore && !postsFeedState.loading) {
       fetchMorePosts(false).then(() => {
         renderMissingReelSlides();
         updateReelsNavState(activeSlideIndex);
@@ -3800,6 +4392,9 @@ if (window.AndroidInterface && window.AndroidInterface.requestFcmToken) {
     else if (!nextLiked && typeof audioUnClick !== "undefined") audioUnClick.play?.();
 
     syncPostLikeUI(postId, nextLiked, optimisticCount, true);
+    if (typeof window.MMUNSurfaceCache?.recordLike === "function") {
+      window.MMUNSurfaceCache.recordLike(postId, nextLiked);
+    }
 
     try {
       const response = await fetch(`/posts/${encodeURIComponent(postId)}/like`, {
@@ -3840,10 +4435,17 @@ if (window.AndroidInterface && window.AndroidInterface.requestFcmToken) {
     slide.dataset.reelKey = item.key;
     slide.dataset.postId = postId;
     slide.dataset.mediaIndex = String(item.mediaIndex);
+    slide.dataset.rawSrc = String(item.src || "");
+    slide.dataset.poster = String(item.poster || "");
+    slide._reelItem = item;
+
+    const posterMarkup = item.poster
+      ? `<img class="reel-poster-backdrop" src="${escapeHtmlAttr(item.poster)}" alt="" decoding="async" loading="lazy" />`
+      : "";
 
     slide.innerHTML = `
       <div class="reel-stage">
-        <video class="reel-video" src="${escapeHtmlAttr(item.src)}" playsinline ${autoAdvance ? "" : "loop"} preload="metadata" ${soundOn ? "" : "muted"}></video>
+        ${posterMarkup}
 
         <div class="reel-loader loads hidden">
           <div class="loadB"></div>
@@ -3947,115 +4549,17 @@ if (window.AndroidInterface && window.AndroidInterface.requestFcmToken) {
       </div>
     `;
 
-    const video = slide.querySelector("video.reel-video");
     const stage = slide.querySelector(".reel-stage");
-    const loader = slide.querySelector(".reel-loader");
-    const speedBadge = slide.querySelector(".reel-speed-badge");
-
-    if (typeof window.MMUNAttachVideoTimeline === "function") {
-      window.MMUNAttachVideoTimeline(video, stage);
-    }
-
-    if (loader && video) {
-      video.addEventListener("waiting", () => {
-        if (!video.paused) loader.classList.remove("hidden");
-      });
-      ["playing", "canplay", "loadeddata", "pause"].forEach((evt) => {
-        video.addEventListener(evt, () => {
-          loader.classList.add("hidden");
-        });
-      });
-    }
-
-    if (video) {
-      video.addEventListener("play", () => {
-        const slidesList = Array.from(reelsTrack.querySelectorAll(".reel-slide"));
-        if (slidesList[activeSlideIndex] === slide) {
-          clearWatchClean();
-          scheduleWatchClean();
-        }
-      });
-      video.addEventListener("pause", () => {
-        const slidesList = Array.from(reelsTrack.querySelectorAll(".reel-slide"));
-        if (slidesList[activeSlideIndex] === slide) {
-          clearWatchClean();
-        }
-      });
-      video.addEventListener("ended", () => {
-        clearWatchClean();
-        if (autoAdvance && reelsOpen) {
-          stepReel(1);
-        }
-      });
-
-      // Stage gestures: Single-tap wakes HUD / toggles play-pause, Double-tap heart burst + like, Long-press 2x speed
-      let singleTapTimer = null;
-      let holdTimer = null;
-      let isFastForwarding = false;
-      let lastTapTime = 0;
-      let tapStartedWatchClean = false;
-
-      video.addEventListener("pointerdown", (e) => {
-        if (e.button !== 0 && e.pointerType === "mouse") return;
-        tapStartedWatchClean = reelsSection.classList.contains("is-watch-clean");
-        if (tapStartedWatchClean) {
-          clearWatchClean();
-        }
-        clearTimeout(holdTimer);
-        isFastForwarding = false;
-        holdTimer = setTimeout(() => {
-          isFastForwarding = true;
-          video.playbackRate = 2;
-          if (speedBadge) speedBadge.classList.remove("hidden");
-        }, 380);
-      });
-
-      const endHold = () => {
-        clearTimeout(holdTimer);
-        if (isFastForwarding) {
-          video.playbackRate = 1;
-          if (speedBadge) speedBadge.classList.add("hidden");
-          scheduleWatchClean();
-        }
-      };
-      video.addEventListener("pointerup", endHold);
-      video.addEventListener("pointercancel", endHold);
-      video.addEventListener("pointerleave", endHold);
-
-      video.addEventListener("click", (e) => {
-        e.stopPropagation();
-        if (isFastForwarding) {
-          isFastForwarding = false;
+    // Click on stage background toggles HUD or forwards to play/pause when video isn't mounted yet
+    if (stage) {
+      stage.addEventListener("click", (e) => {
+        if (e.target.closest(".reel-actions, .reel-bottom-hud, .reel-more-popover, .mmun-timeline-wrap, button, a")) {
           return;
         }
-        const now = Date.now();
-        if (now - lastTapTime < 260) {
-          clearTimeout(singleTapTimer);
-          lastTapTime = 0;
-          tapStartedWatchClean = false;
-          spawnHeartBurst(stage, e.clientX, e.clientY);
-          toggleReelLike(slide, true);
-          scheduleWatchClean();
-          return;
+        const vid = stage.querySelector("video.reel-video");
+        if (vid && e.target !== vid) {
+          vid.click();
         }
-        lastTapTime = now;
-        const wokeHud = tapStartedWatchClean;
-        tapStartedWatchClean = false;
-        clearTimeout(singleTapTimer);
-        singleTapTimer = setTimeout(() => {
-          if (wokeHud && !video.paused) {
-            scheduleWatchClean();
-            return;
-          }
-          if (video.paused) {
-            video.muted = !(typeof window.MMUNVideoSound?.get === "function" ? window.MMUNVideoSound.get() : false);
-            video.play().catch(() => {});
-            showPlayStateFlash(slide, "play_arrow");
-          } else {
-            video.pause();
-            showPlayStateFlash(slide, "pause");
-          }
-        }, 230);
       });
     }
 
@@ -4119,7 +4623,6 @@ if (window.AndroidInterface && window.AndroidInterface.requestFcmToken) {
     if (commentBtn) {
       commentBtn.addEventListener("click", (e) => {
         e.stopPropagation();
-        clearWatchClean();
         if (postId && typeof window.openPostCommentsDrawer === "function") {
           window.openPostCommentsDrawer(postId);
         }
@@ -4318,9 +4821,35 @@ if (window.AndroidInterface && window.AndroidInterface.requestFcmToken) {
     updateReelsNavState(0);
   }
 
-  function switchReelsTab(nextTab) {
+  function snapReelsTrackTopInstant(restoreStyles = false, prevStyles = null) {
+    const styles = prevStyles || {
+      scrollBehavior: reelsTrack.style.scrollBehavior,
+      scrollSnapType: reelsTrack.style.scrollSnapType,
+      overflowAnchor: reelsTrack.style.overflowAnchor,
+    };
+    reelsTrack.style.scrollBehavior = "auto";
+    reelsTrack.style.scrollSnapType = "none";
+    reelsTrack.style.overflowAnchor = "none";
+    reelsTrack.scrollTop = 0;
+
+    if (restoreStyles) {
+      requestAnimationFrame(() => {
+        reelsTrack.scrollTop = 0;
+        requestAnimationFrame(() => {
+          reelsTrack.scrollTop = 0;
+          reelsTrack.style.scrollSnapType = styles.scrollSnapType || "";
+          reelsTrack.style.scrollBehavior = styles.scrollBehavior || "";
+          reelsTrack.style.overflowAnchor = styles.overflowAnchor || "";
+        });
+      });
+    }
+    return styles;
+  }
+
+  async function switchReelsTab(nextTab) {
     const cleanTab = nextTab === "following" ? "following" : "explore";
     if (activeFeedTab === cleanTab) return;
+    flushCurrentReelWatchSample();
     activeFeedTab = cleanTab;
     reelsTabButtons.forEach((btn) => {
       const isSelected = btn.dataset.reelsTab === cleanTab;
@@ -4328,16 +4857,45 @@ if (window.AndroidInterface && window.AndroidInterface.requestFcmToken) {
       btn.setAttribute("aria-selected", String(isSelected));
     });
 
+    const prevStyles = snapReelsTrackTopInstant(false);
+    if (reelsObserver) {
+      reelsObserver.disconnect();
+    }
+    parkAllPoolSlots();
+
     renderedSlideKeys.clear();
     reelsTrack.innerHTML = "";
+    reelsTrack.scrollTop = 0;
     activeSlideIndex = 0;
     renderMissingReelSlides();
+    reelsTrack.scrollTop = 0;
+
+    const tabState = reelsFeedStateByTab[cleanTab];
+    if (!reelsTrack.querySelector(".reel-slide") && tabState?.hasMore) {
+      reelsTrack.innerHTML = `
+        <div class="reels-empty-state">
+          <div class="loadB"></div>
+          <p>Loading ${cleanTab === "following" ? "Following" : "Explore"} Reels...</p>
+        </div>
+      `;
+      reelsTrack.scrollTop = 0;
+      await fetchMoreReels(cleanTab);
+      if (!reelsOpen || activeFeedTab !== cleanTab) {
+        snapReelsTrackTopInstant(true, prevStyles);
+        return;
+      }
+      const loadingPlaceholder = reelsTrack.querySelector(".reels-empty-state");
+      if (loadingPlaceholder) loadingPlaceholder.remove();
+      renderMissingReelSlides();
+      reelsTrack.scrollTop = 0;
+    }
 
     const slides = reelsTrack.querySelectorAll(".reel-slide");
     if (!slides.length) {
       renderEmptyReelsMessage();
+      snapReelsTrackTopInstant(true, prevStyles);
     } else {
-      reelsTrack.scrollTop = 0;
+      snapReelsTrackTopInstant(true, prevStyles);
       activateSlideAt(0);
     }
   }
@@ -4346,8 +4904,15 @@ if (window.AndroidInterface && window.AndroidInterface.requestFcmToken) {
     btn.addEventListener("click", () => switchReelsTab(btn.dataset.reelsTab));
   });
 
-  reelsSection.addEventListener("pointerdown", () => {
+  reelsSection.addEventListener("pointerdown", (e) => {
     if (!reelsOpen) return;
+    if (
+      e.target.closest(
+        ".reel-actions, .reel-action-btn, .reel-bottom-hud, .reels-topbar, .reels-desktop-nav, .reel-more-popover, .mmun-timeline-wrap, .reels-restore-hud-btn, button, a"
+      )
+    ) {
+      return;
+    }
     if (reelsSection.classList.contains("is-watch-clean")) {
       clearWatchClean();
       scheduleWatchClean();
@@ -4358,8 +4923,9 @@ if (window.AndroidInterface && window.AndroidInterface.requestFcmToken) {
 
   reelsTrack.addEventListener("scroll", () => {
     if (!reelsOpen) return;
-    clearWatchClean();
-    scheduleWatchClean();
+    if (!watchCleanActive) {
+      scheduleWatchClean();
+    }
   }, { passive: true });
 
   if (!window._mmunReelPopoverOutsideBound) {
@@ -4380,6 +4946,7 @@ if (window.AndroidInterface && window.AndroidInterface.requestFcmToken) {
   };
 
   window._mmunResetReelsSlides = function () {
+    parkAllPoolSlots();
     renderedSlideKeys.clear();
     reelsTrack.innerHTML = "";
     activeSlideIndex = 0;
@@ -4394,6 +4961,7 @@ if (window.AndroidInterface && window.AndroidInterface.requestFcmToken) {
         b.classList.toggle("is-active", isSelected);
         b.setAttribute("aria-selected", String(isSelected));
       });
+      parkAllPoolSlots();
       renderedSlideKeys.clear();
       reelsTrack.innerHTML = "";
     }
@@ -4408,6 +4976,12 @@ if (window.AndroidInterface && window.AndroidInterface.requestFcmToken) {
     reelsOpen = true;
     clearWatchClean();
     document.body.dataset.reelsOpen = "1";
+    if (typeof window.mmunSaveLastPage === "function") {
+      window.mmunSaveLastPage("/home/reels");
+    }
+    if (typeof window.MMUNVideoSound?.set === "function") {
+      window.MMUNVideoSound.set(true);
+    }
     ensureSavedPostIdsLoaded();
     if (typeof window.pauseAllFeedVideos === "function") {
       window.pauseAllFeedVideos();
@@ -4419,12 +4993,19 @@ if (window.AndroidInterface && window.AndroidInterface.requestFcmToken) {
       const fallbackKey = `${postId || "clip"}::${mediaIndex}`;
       if (!renderedSlideKeys.has(fallbackKey)) {
         renderedSlideKeys.add(fallbackKey);
+        const existingPost = postId ? loadedPostsMap.get(postId) : null;
         const slide = buildReelSlideElement({
           key: fallbackKey,
           postId,
           mediaIndex,
           src: clickedSrc,
-          post: {
+          hlsUrl: String(existingPost?.mediaHlsLinks?.[mediaIndex] || "").trim(),
+          vp9Url: String(existingPost?.mediaVariantStreams?.[mediaIndex]?.vp9Url || "").trim(),
+          av1Url: String(existingPost?.mediaVariantStreams?.[mediaIndex]?.av1Url || "").trim(),
+          poster:
+            String(existingPost?.mediaPosters?.[mediaIndex] || videoEl.poster || "").trim() ||
+            (postId ? `/api/reels/poster?postId=${encodeURIComponent(postId)}&index=${mediaIndex}` : ""),
+          post: existingPost || {
             _id: postId,
             fromName: postCard?.querySelector(".POST-HEADER strong")?.textContent || "Campus Creator",
             fromPic: postCard?.querySelector(".POST-HEADER img.profileImg")?.src || "/default-avatar.png",
@@ -4449,7 +5030,7 @@ if (window.AndroidInterface && window.AndroidInterface.requestFcmToken) {
       (s) => s.dataset.postId === postId && Number(s.dataset.mediaIndex) === mediaIndex,
     );
     if (targetIdx === -1 && clickedSrc) {
-      targetIdx = slides.findIndex((s) => s.querySelector("video.reel-video")?.src === clickedSrc);
+      targetIdx = slides.findIndex((s) => s.dataset.rawSrc === clickedSrc || s._reelItem?.src === clickedSrc);
     }
     if (targetIdx === -1) targetIdx = 0;
 
@@ -4464,6 +5045,12 @@ if (window.AndroidInterface && window.AndroidInterface.requestFcmToken) {
 
     activateSlideAt(targetIdx, startTime);
 
+    if (slides.length - targetIdx <= 3 && reelsFeedStateByTab.explore.hasMore) {
+      fetchMoreReels("explore").then(() => {
+        if (reelsOpen) renderMissingReelSlides();
+      });
+    }
+
     if (!(history.state && history.state.mmunReelsOverlay)) {
       history.pushState({ mmunReelsOverlay: true, postId }, "");
     }
@@ -4474,6 +5061,12 @@ if (window.AndroidInterface && window.AndroidInterface.requestFcmToken) {
     reelsOpen = true;
     clearWatchClean();
     document.body.dataset.reelsOpen = "1";
+    if (typeof window.mmunSaveLastPage === "function") {
+      window.mmunSaveLastPage("/home/reels");
+    }
+    if (typeof window.MMUNVideoSound?.set === "function") {
+      window.MMUNVideoSound.set(true);
+    }
     ensureSavedPostIdsLoaded();
     if (typeof window.pauseAllFeedVideos === "function") {
       window.pauseAllFeedVideos();
@@ -4495,6 +5088,27 @@ if (window.AndroidInterface && window.AndroidInterface.requestFcmToken) {
     }
 
     renderMissingReelSlides();
+
+    const activeState = reelsFeedStateByTab[activeFeedTab];
+    if (!reelsTrack.querySelector(".reel-slide") && activeState?.hasMore) {
+      if (!reelsTrack.querySelector(".reels-empty-state")) {
+        reelsTrack.innerHTML = `
+          <div class="reels-empty-state">
+            <div class="loadB"></div>
+            <p>Loading Campus Reels...</p>
+          </div>
+        `;
+      }
+      await fetchMoreReels(activeFeedTab);
+      if (!reelsOpen) return;
+      const loadingPlaceholder = reelsTrack.querySelector(".reels-empty-state");
+      if (loadingPlaceholder) loadingPlaceholder.remove();
+      renderMissingReelSlides();
+    } else if (activeState?.hasMore && reelsFeedStateByTab[activeFeedTab].seenIds.length === 0) {
+      fetchMoreReels(activeFeedTab).then(() => {
+        if (reelsOpen) renderMissingReelSlides();
+      });
+    }
 
     let attempts = 0;
     while (
@@ -4539,6 +5153,8 @@ if (window.AndroidInterface && window.AndroidInterface.requestFcmToken) {
 
   function closeReelsSection(fromPopstate = false) {
     if (!reelsOpen) return;
+    flushCurrentReelWatchSample();
+    reelWatchTracker.postId = "";
     if (commentDrawerP && commentDrawerP.classList.contains("show")) {
       closePostComments();
     }
@@ -4548,12 +5164,17 @@ if (window.AndroidInterface && window.AndroidInterface.requestFcmToken) {
     syncCleanHudUI();
     reelsOpen = false;
     delete document.body.dataset.reelsOpen;
+    if (typeof window.mmunSaveLastPage === "function") {
+      if (postsSection && getComputedStyle(postsSection).display !== "none") {
+        window.mmunSaveLastPage("/home/posts");
+      } else if (championsSection && getComputedStyle(championsSection).display !== "none") {
+        window.mmunSaveLastPage("/home/champions");
+      } else {
+        window.mmunSaveLastPage("/home/people");
+      }
+    }
 
-    reelsTrack.querySelectorAll("video").forEach((v) => {
-      try {
-        v.pause();
-      } catch {}
-    });
+    parkAllPoolSlots();
 
     reelsSection.classList.add("hidden");
     reelsSection.setAttribute("aria-hidden", "true");

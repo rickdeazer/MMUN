@@ -242,12 +242,14 @@
     "deep-query": "Deep Query",
     interests: "Interests",
     push: "Push Deliveries",
+    units: "Notification Units",
     users: "Users & Roles",
     feedback: "Feedback & Queue",
     content: "Content & Files",
     explorer: "Database Explorer",
     team: "Admin Team",
     system: "System & Security",
+    "r2-migration": "Cloudflare R2 Migration",
   };
   const SECTION_PERMS = {
     overview: "overview",
@@ -255,12 +257,14 @@
     "deep-query": "deep_query",
     interests: "interests",
     push: "push_view",
+    units: "push_view",
     users: "users_view",
     feedback: "feedback_view",
     content: "content_view",
     explorer: "explorer_read",
     team: "manage_admins",
     system: "system_view",
+    "r2-migration": "system_view",
   };
 
   let activeSection = "overview";
@@ -298,11 +302,14 @@
     deepQuery: null,
     interests: null,
     push: null,
+    units: null,
     feedback: null,
     explorerRows: [],
     team: null,
     auditLogs: [],
   };
+  let envVarsCache = [];
+  let envVarsLoading = false;
 
   const sidebar = document.getElementById("adminSidebar");
   const sidebarBackdrop = document.getElementById("sidebarBackdrop");
@@ -335,10 +342,11 @@
     if (tbody) tbody.innerHTML = html;
   }
 
-  function openDrawer(title, subtitle, bodyHtml) {
+  function openDrawer(title, subtitle, bodyHtml, { wide = false } = {}) {
     if (!drawer || !drawerBody) return;
     if (drawerTitle) drawerTitle.textContent = title;
     if (drawerSubtitle) drawerSubtitle.textContent = subtitle || "";
+    drawer.classList.toggle("is-wide", Boolean(wide));
     drawerBody.innerHTML = bodyHtml;
     drawer.hidden = false;
     drawer.setAttribute("aria-hidden", "false");
@@ -347,6 +355,7 @@
 
   function closeDrawer() {
     if (!drawer) return;
+    drawer.classList.remove("is-wide");
     drawer.hidden = true;
     drawer.setAttribute("aria-hidden", "true");
     if (drawerBackdrop) drawerBackdrop.hidden = true;
@@ -1532,6 +1541,873 @@
     }
   }
 
+  /* ---------- Dynamic Notification Units ---------- */
+  const DAY_SHORT_LABELS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+
+  function safeBannerSrc(raw) {
+    const s = String(raw || "").trim();
+    if (!s) return "/mediafiles/MMUNlogo_production.png";
+    if ((s.startsWith("/") && !s.startsWith("//")) || /^https:\/\/[^\s]+$/i.test(s)) {
+      return s;
+    }
+    return "/mediafiles/MMUNlogo_production.png";
+  }
+
+  function formatUnitScheduleSummary(u) {
+    const days = Array.isArray(u.activeDays) ? u.activeDays : [0, 1, 2, 3, 4, 5, 6];
+    const dayTag =
+      days.length === 7
+        ? "Daily"
+        : days.map((d) => DAY_SHORT_LABELS[d] || "").filter(Boolean).join(",");
+    if (u.scheduleMode === "interval") {
+      return `${dayTag} · Every ${u.intervalHours || 6}h (${String(u.activeStartHourEat ?? 8).padStart(2, "0")}:00–${String(u.activeEndHourEat ?? 21).padStart(2, "0")}:00 EAT)`;
+    }
+    const times = Array.isArray(u.dailyTimesEat) && u.dailyTimesEat.length ? u.dailyTimesEat.join(", ") : "12:00";
+    return `${dayTag} @ ${times} EAT`;
+  }
+
+  function formatAudienceSummary(ta = {}) {
+    const tags = [];
+    if (ta.roles?.length) tags.push(`Roles: ${ta.roles.join(", ")}`);
+    if (ta.years?.length) tags.push(`Years: ${ta.years.join(", ")}`);
+    if (ta.courses?.length) tags.push(`Courses: ${ta.courses.join(", ")}`);
+    if (ta.institutions?.length) tags.push(`Inst: ${ta.institutions.join(", ")}`);
+    if (ta.genders?.length) tags.push(`Gender: ${ta.genders.join(", ")}`);
+    if (ta.usernames?.length) tags.push(`Users: ${ta.usernames.length}`);
+    if (Number(ta.inactiveHoursMin) > 0) tags.push(`Inactive ≥ ${ta.inactiveHoursMin}h`);
+    return tags.length ? tags.join(" · ") : "All active users";
+  }
+
+  function renderUnitsTable() {
+    const payload = dataCache.units;
+    if (!payload) return;
+    const allUnits = payload.units || [];
+    const q = (document.getElementById("unitSearchInput")?.value || "").trim().toLowerCase();
+    const statusFilter = document.getElementById("unitStatusFilter")?.value || "all";
+
+    const filtered = allUnits.filter((u) => {
+      if (statusFilter === "enabled" && !u.enabled) return false;
+      if (statusFilter === "paused" && u.enabled) return false;
+      if (!q) return true;
+      const hay = [
+        u.name,
+        u.slug,
+        u.unitKey,
+        u.redirectUrl,
+        u.description,
+        ...(u.variants || []).map((v) => `${v.title} ${v.body}`),
+      ]
+        .join(" ")
+        .toLowerCase();
+      return hay.includes(q);
+    });
+
+    const activeCount = allUnits.filter((u) => u.enabled).length;
+    const pausedCount = allUnits.length - activeCount;
+    const totalVariants = allUnits.reduce((sum, u) => sum + (u.variants?.length || 0), 0);
+    const earliestWake = allUnits
+      .filter((u) => u.enabled && u.nextRunAt)
+      .map((u) => new Date(u.nextRunAt).getTime())
+      .filter((t) => Number.isFinite(t))
+      .sort((a, b) => a - b)[0];
+
+    const setStat = (id, val) => {
+      const el = document.getElementById(id);
+      if (el) el.textContent = val;
+    };
+    setStat("unitsActiveStat", fmtNum(activeCount));
+    setStat("unitsPausedStat", fmtNum(pausedCount));
+    setStat("unitsVariantsStat", fmtNum(totalVariants));
+    setStat("unitsNextWakeStat", earliestWake ? fmtTime(new Date(earliestWake).toISOString()) : "Idle");
+
+    const heading = document.getElementById("unitsCountHeading");
+    if (heading) heading.textContent = `Dynamic Notification Units (${fmtNum(allUnits.length)})`;
+
+    const canEdit = can("push_send");
+    setTableBody(
+      "unitsDirectoryTable",
+      filtered.length
+        ? filtered
+            .map((u) => {
+              const idx = allUnits.indexOf(u);
+              const thumb = safeBannerSrc(u.bannerImage);
+              const statusBadge = u.enabled
+                ? '<span class="tone-ok">Active</span>'
+                : '<span class="tone-muted">Paused</span>';
+              const nextWake = u.enabled && u.nextRunAt ? fmtTime(u.nextRunAt) : "Paused";
+              const lastStat = u.lastRunAt
+                ? `${fmtTime(u.lastRunAt)}<div class="cell-sub">${esc(u.lastRunStatus || `${fmtNum(u.totalPushed)} total push`)}</div>`
+                : '<span class="tone-muted">Never run</span>';
+              const variantSub =
+                u.lastVariantIndex >= 0
+                  ? `Last sent #${u.lastVariantIndex + 1}`
+                  : "Fresh rotation";
+              return `
+                <tr>
+                  <td>
+                    <div class="unit-row-head">
+                      <img class="unit-banner-thumb" src="${esc(thumb)}" alt="" loading="lazy" />
+                      <div>
+                        <div class="cell-primary">${esc(u.name)} ${statusBadge}</div>
+                        <div class="cell-sub mono-cell">${esc(u.unitKey)} → ${esc(u.redirectUrl)}</div>
+                      </div>
+                    </div>
+                  </td>
+                  <td class="cell-wrap">
+                    <div>${esc(formatUnitScheduleSummary(u))}</div>
+                    <div class="cell-sub mono-cell">Next: ${esc(nextWake)} · Cooldown ${fmtNum(u.cooldownHours)}h</div>
+                  </td>
+                  <td class="cell-wrap">${esc(formatAudienceSummary(u.targetAudience))}</td>
+                  <td>
+                    <div class="cell-primary">${fmtNum(u.variants?.length || 0)} versions</div>
+                    <div class="cell-sub">${esc(variantSub)}</div>
+                  </td>
+                  <td class="cell-wrap">${lastStat}</td>
+                  <td class="num">
+                    <div class="unit-row-actions">
+                      <button type="button" class="btn-secondary" data-unit-edit="${idx}">${canEdit ? "Edit" : "View"}</button>
+                      ${
+                        canEdit
+                          ? `
+                        <button type="button" class="btn-secondary" data-unit-send="${idx}">Send</button>
+                        <button type="button" class="btn-ghost" data-unit-toggle="${idx}">${u.enabled ? "Pause" : "Resume"}</button>
+                        <button type="button" class="btn-danger-ghost" data-unit-delete="${idx}" data-armed="0">Delete</button>`
+                          : ""
+                      }
+                    </div>
+                  </td>
+                </tr>`;
+            })
+            .join("")
+        : '<tr><td colspan="6" class="empty-cell">No notification units match this filter. Click "+ New Unit" to create one.</td></tr>',
+    );
+  }
+
+  async function loadUnits() {
+    try {
+      const data = await apiRequest("/api/push/units");
+      dataCache.units = data;
+      renderUnitsTable();
+      loadedSections.add("units");
+    } catch (err) {
+      setTableBody("unitsDirectoryTable", `<tr><td colspan="6" class="empty-cell">${esc(err.message)}</td></tr>`);
+      showToast(err.message, "err");
+    }
+  }
+
+  function openUnitDispatchDrawer(unit) {
+    if (!can("push_send") || !unit) return;
+    const variants = Array.isArray(unit.variants) ? unit.variants : [];
+    openDrawer(
+      `Dispatch: ${unit.name}`,
+      `Send immediately to targeted cohort or test a single user`,
+      `
+        <form id="unitDispatchForm" class="drawer-form">
+          <div class="field-group">
+            <label for="udTestUsername">Test Username (optional — leave blank to send to full unit cohort)</label>
+            <input id="udTestUsername" type="text" maxlength="64" placeholder="e.g. your own username for safe preview" />
+          </div>
+          <div class="field-group">
+            <label for="udVariantSelect">Message Variant</label>
+            <select id="udVariantSelect" class="control-select">
+              <option value="-1">Auto-rotate (next unseen variant)</option>
+              ${variants
+                .map((v, i) => `<option value="${i}">#${i + 1}: ${esc((v.title || "").slice(0, 75))}</option>`)
+                .join("")}
+            </select>
+          </div>
+          <label class="perm-check-item">
+            <input id="udIgnoreQuiet" type="checkbox" checked />
+            <span>Bypass EAT quiet hours (10 PM – 6:30 AM) for this manual send</span>
+          </label>
+          <label class="perm-check-item">
+            <input id="udRespectCooldown" type="checkbox" />
+            <span>Skip users who already received a marketing push recently</span>
+          </label>
+          <div class="cohort-box">
+            <div class="cohort-box-title">Unit Cohort Summary</div>
+            <div class="cell-sub">${esc(formatAudienceSummary(unit.targetAudience))}</div>
+            <div class="cell-sub mono-cell">Redirect: ${esc(unit.redirectUrl)} · Banner: ${esc(unit.bannerImage)}</div>
+          </div>
+          <button id="udSubmitBtn" type="submit" class="btn-primary">Dispatch Now</button>
+        </form>
+      `,
+    );
+
+    document.getElementById("unitDispatchForm")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const btn = document.getElementById("udSubmitBtn");
+      const testUsername = (document.getElementById("udTestUsername")?.value || "").trim();
+      const rawIdx = Number(document.getElementById("udVariantSelect")?.value ?? -1);
+      const ignoreQuietHours = Boolean(document.getElementById("udIgnoreQuiet")?.checked);
+      const respectUserCooldown = Boolean(document.getElementById("udRespectCooldown")?.checked);
+
+      btn.disabled = true;
+      btn.textContent = "Dispatching…";
+      try {
+        const res = await apiRequest(`/api/push/units/${encodeURIComponent(unit.id)}/dispatch`, {
+          method: "POST",
+          body: {
+            testUsername,
+            variantIndex: rawIdx >= 0 ? rawIdx : null,
+            ignoreQuietHours,
+            respectUserCooldown,
+          },
+        });
+        const r = res.result || {};
+        closeDrawer();
+        showToast(
+          r.skipped
+            ? `Skipped: ${r.reason}`
+            : `Sent "${unit.name}" (#${(r.variantIndex ?? 0) + 1}): ${fmtNum(r.totalSent)}/${fmtNum(r.totalEligible)} push · ${fmtNum(r.created)} in-app`,
+          r.skipped ? "err" : "ok",
+        );
+        loadUnits();
+        loadedSections.delete("push");
+      } catch (err) {
+        showToast(err.message, "err");
+        btn.disabled = false;
+        btn.textContent = "Dispatch Now";
+      }
+    });
+  }
+
+  function openUnitEditorDrawer(existing = null) {
+    const canEdit = can("push_send");
+    const isEdit = Boolean(existing);
+    const opts = dataCache.units?.options || {
+      roles: ["Student", "Class Rep", "Lecturer", "Official", "President", "Admin", "Founder"],
+      years: ["1st Year", "2nd Year", "3rd Year", "4th Year", "5th Year", "6th Year"],
+      courses: [],
+      institutions: [],
+      genders: ["Female", "Male"],
+      unitKeys: ["tmt", "sit", "arenas", "posts", "reels", "files", "jobs", "mabs", "chats", "custom"],
+      contextTypes: ["none", "tmt_dinner", "tmt_sit", "arena_spotlight", "posts_or_reels", "study_files", "jobs_mabs"],
+      noticChannels: ["notics", "arenas", "posts", "nounces", "messages"],
+    };
+    const presets = dataCache.units?.bannerPresets || [];
+
+    const unit = existing
+      ? JSON.parse(JSON.stringify(existing))
+      : {
+          name: "",
+          description: "",
+          unitKey: "custom",
+          contextType: "none",
+          enabled: true,
+          bannerImage: "/mediafiles/MMUNlogo_production.png",
+          redirectUrl: "/notics",
+          alsoSaveInAppNotic: true,
+          noticGroup: "activity",
+          noticChannel: "notics",
+          kindLabel: "Campus Update",
+          catchyTag: "UPDATE:",
+          ctaLabel: "Open",
+          isHeadsUp: true,
+          bypassQuietHours: false,
+          scheduleMode: "daily_times",
+          dailyTimesEat: ["18:00"],
+          intervalHours: 6,
+          activeStartHourEat: 8,
+          activeEndHourEat: 21,
+          activeDays: [0, 1, 2, 3, 4, 5, 6],
+          cooldownHours: 10,
+          skipActiveMinutes: 15,
+          targetAudience: {
+            roles: [],
+            years: [],
+            courses: [],
+            institutions: [],
+            genders: [],
+            usernames: [],
+            inactiveHoursMin: 0,
+          },
+          variants: [{ title: "", body: "", bannerImage: "" }],
+        };
+
+    const stateCourses = [...(unit.targetAudience?.courses || [])];
+    const stateInstitutions = [...(unit.targetAudience?.institutions || [])];
+    const stateVariants = (Array.isArray(unit.variants) && unit.variants.length
+      ? unit.variants
+      : [{ title: "", body: "", bannerImage: "" }]
+    ).map((v) => ({ ...v }));
+
+    const roleSet = new Set((unit.targetAudience?.roles || []).map((v) => v.toLowerCase()));
+    const yearSet = new Set((unit.targetAudience?.years || []).map((v) => v.toLowerCase()));
+    const genderSet = new Set((unit.targetAudience?.genders || []).map((v) => v.toLowerCase()));
+    const daySet = new Set(Array.isArray(unit.activeDays) ? unit.activeDays : [0, 1, 2, 3, 4, 5, 6]);
+    const roAttr = canEdit ? "" : " disabled";
+
+    openDrawer(
+      isEdit ? `Edit Unit: ${unit.name}` : "Create Notification Unit Profile",
+      isEdit ? `${unit.slug} · ${stateVariants.length} variants` : "Configure banner, cadence, cohort & 20+ variants",
+      `
+        <form id="unitProfileForm" class="drawer-form" autocomplete="off">
+          <div class="unit-editor-section">
+            <div class="cohort-box-title">1. Unit Profile &amp; Destination</div>
+            <div class="unit-editor-grid">
+              <div class="field-group">
+                <label for="ueName">Unit Profile Name</label>
+                <input id="ueName" type="text" required minlength="2" maxlength="100" value="${esc(unit.name)}" placeholder="e.g. TMT Evening Dinner"${roAttr} />
+              </div>
+              <div class="field-group">
+                <label for="ueRedirect">Target Page Path</label>
+                <input id="ueRedirect" type="text" required maxlength="240" value="${esc(unit.redirectUrl)}" placeholder="/tmt?mode=tmt"${roAttr} />
+              </div>
+              <div class="field-group">
+                <label for="ueUnitKey">Module Key</label>
+                <select id="ueUnitKey" class="control-select"${roAttr}>
+                  ${opts.unitKeys.map((k) => `<option value="${esc(k)}"${k === unit.unitKey ? " selected" : ""}>${esc(k.toUpperCase())}</option>`).join("")}
+                </select>
+              </div>
+              <div class="field-group">
+                <label for="ueContext">Smart Exclusion Context</label>
+                <select id="ueContext" class="control-select"${roAttr}>
+                  ${opts.contextTypes.map((c) => `<option value="${esc(c)}"${c === unit.contextType ? " selected" : ""}>${esc(c)}</option>`).join("")}
+                </select>
+              </div>
+            </div>
+            <div class="field-group">
+              <label for="ueDescription">Internal Description</label>
+              <input id="ueDescription" type="text" maxlength="260" value="${esc(unit.description)}" placeholder="Notes for ops team"${roAttr} />
+            </div>
+            <div class="unit-editor-grid">
+              <div class="field-group">
+                <label for="ueNoticChannel">Notics Channel</label>
+                <select id="ueNoticChannel" class="control-select"${roAttr}>
+                  ${opts.noticChannels.map((c) => `<option value="${esc(c)}"${c === unit.noticChannel ? " selected" : ""}>${esc(c)}</option>`).join("")}
+                </select>
+              </div>
+              <div class="field-group">
+                <label for="ueCtaLabel">Button CTA Label</label>
+                <input id="ueCtaLabel" type="text" maxlength="40" value="${esc(unit.ctaLabel || "Open")}"${roAttr} />
+              </div>
+              <div class="field-group">
+                <label for="ueKindLabel">Badge Label</label>
+                <input id="ueKindLabel" type="text" maxlength="60" value="${esc(unit.kindLabel || "Campus Update")}"${roAttr} />
+              </div>
+              <div class="field-group">
+                <label for="ueCatchyTag">Tag Prefix</label>
+                <input id="ueCatchyTag" type="text" maxlength="32" value="${esc(unit.catchyTag || "UPDATE:")}"${roAttr} />
+              </div>
+            </div>
+            <div class="cohort-check-row">
+              <label class="perm-check-item"><input id="ueEnabled" type="checkbox"${unit.enabled ? " checked" : ""}${roAttr} /> <span>Enabled (active schedule)</span></label>
+              <label class="perm-check-item"><input id="ueSaveInApp" type="checkbox"${unit.alsoSaveInAppNotic ? " checked" : ""}${roAttr} /> <span>Also save in In-App Notics</span></label>
+              <label class="perm-check-item"><input id="ueHeadsUp" type="checkbox"${unit.isHeadsUp ? " checked" : ""}${roAttr} /> <span>High-priority heads-up push</span></label>
+              <label class="perm-check-item"><input id="ueBypassQuiet" type="checkbox"${unit.bypassQuietHours ? " checked" : ""}${roAttr} /> <span>Allow during quiet hours</span></label>
+            </div>
+          </div>
+
+          <div class="unit-editor-section">
+            <div class="cohort-box-title">2. Image Burner (Rich Push Banner)</div>
+            <div class="unit-banner-preview-wrap">
+              <img id="ueBannerPreview" class="unit-banner-preview" src="${esc(safeBannerSrc(unit.bannerImage))}" alt="Banner preview" />
+              <div class="unit-banner-controls">
+                <div class="field-group">
+                  <label for="ueBannerUrl">Banner Image URL or Path</label>
+                  <input id="ueBannerUrl" type="text" maxlength="1000" value="${esc(unit.bannerImage)}" placeholder="/mediafiles/..."${roAttr} />
+                </div>
+                <div class="unit-editor-grid">
+                  <div class="field-group">
+                    <label for="ueBannerPreset">Choose Existing App Image</label>
+                    <select id="ueBannerPreset" class="control-select"${roAttr}>
+                      <option value="">Select preset…</option>
+                      ${presets.map((p) => `<option value="${esc(p.url)}"${p.url === unit.bannerImage ? " selected" : ""}>${esc(p.label)}</option>`).join("")}
+                    </select>
+                  </div>
+                  <div class="field-group">
+                    <label for="ueBannerUpload">Upload New Banner (≤5MB)</label>
+                    <input id="ueBannerUpload" type="file" accept="image/png,image/jpeg,image/webp,image/gif"${roAttr} />
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="unit-editor-section">
+            <div class="cohort-box-title">3. Target Durations &amp; Cadence (Africa/Nairobi EAT)</div>
+            <div class="unit-editor-grid">
+              <div class="field-group">
+                <label for="ueScheduleMode">Schedule Mode</label>
+                <select id="ueScheduleMode" class="control-select"${roAttr}>
+                  <option value="daily_times"${unit.scheduleMode !== "interval" ? " selected" : ""}>Exact Daily Times (EAT)</option>
+                  <option value="interval"${unit.scheduleMode === "interval" ? " selected" : ""}>Repeating Hour Interval</option>
+                </select>
+              </div>
+              <div class="field-group" id="ueDailyTimesWrap">
+                <label for="ueDailyTimes">Daily Times (24h HH:MM, comma-separated)</label>
+                <input id="ueDailyTimes" type="text" value="${esc((unit.dailyTimesEat || ["12:00"]).join(", "))}" placeholder="14:30, 19:30"${roAttr} />
+              </div>
+              <div class="field-group" id="ueIntervalWrap">
+                <label for="ueIntervalHours">Interval (Every N Hours)</label>
+                <input id="ueIntervalHours" type="number" min="1" max="168" value="${esc(unit.intervalHours || 6)}"${roAttr} />
+              </div>
+              <div class="field-group" id="ueWindowStartWrap">
+                <label for="ueStartHour">Active Start Hour (0–23 EAT)</label>
+                <input id="ueStartHour" type="number" min="0" max="23" value="${esc(unit.activeStartHourEat ?? 8)}"${roAttr} />
+              </div>
+              <div class="field-group" id="ueWindowEndWrap">
+                <label for="ueEndHour">Active End Hour (0–23 EAT)</label>
+                <input id="ueEndHour" type="number" min="0" max="23" value="${esc(unit.activeEndHourEat ?? 21)}"${roAttr} />
+              </div>
+              <div class="field-group">
+                <label for="ueCooldownHours">Per-User Cooldown (Hours)</label>
+                <input id="ueCooldownHours" type="number" min="0" max="168" value="${esc(unit.cooldownHours ?? 10)}"${roAttr} />
+              </div>
+              <div class="field-group">
+                <label for="ueSkipActiveMins">Skip If Online Recently (Mins)</label>
+                <input id="ueSkipActiveMins" type="number" min="0" max="1440" value="${esc(unit.skipActiveMinutes ?? 15)}"${roAttr} />
+              </div>
+            </div>
+            <div class="field-group">
+              <label>Active Days</label>
+              <div class="weekday-pills">
+                ${DAY_SHORT_LABELS.map(
+                  (lbl, d) => `
+                  <label class="weekday-pill">
+                    <input type="checkbox" name="ueDay" value="${d}"${daySet.has(d) ? " checked" : ""}${roAttr} />
+                    <span>${lbl}</span>
+                  </label>`,
+                ).join("")}
+              </div>
+            </div>
+          </div>
+
+          <div class="unit-editor-section">
+            <div class="cohort-box-title">4. Target User Group (Leave empty to target all users)</div>
+            <div class="cohort-picker-grid">
+              <div class="cohort-box">
+                <div class="cohort-box-title">User Roles / Categories</div>
+                <div class="cohort-check-row">
+                  ${opts.roles
+                    .map(
+                      (r) => `
+                      <label class="perm-check-item">
+                        <input type="checkbox" name="ueRole" value="${esc(r)}"${roleSet.has(r.toLowerCase()) ? " checked" : ""}${roAttr} />
+                        <span>${esc(r)}</span>
+                      </label>`,
+                    )
+                    .join("")}
+                </div>
+              </div>
+
+              <div class="cohort-box">
+                <div class="cohort-box-title">Academic Years (Matches "4", "4th Year", "Fourth Year", etc.)</div>
+                <div class="cohort-check-row">
+                  ${opts.years
+                    .map(
+                      (y) => `
+                      <label class="perm-check-item">
+                        <input type="checkbox" name="ueYear" value="${esc(y)}"${yearSet.has(y.toLowerCase()) ? " checked" : ""}${roAttr} />
+                        <span>${esc(y)}</span>
+                      </label>`,
+                    )
+                    .join("")}
+                </div>
+              </div>
+
+              <div class="cohort-box">
+                <div class="cohort-box-title">Specific Courses / Programmes</div>
+                <div class="cohort-input-row">
+                  <input id="ueCourseInput" type="search" class="control-input" list="ueCoursesDatalist" placeholder="Type course e.g. Computer Science"${roAttr} />
+                  <datalist id="ueCoursesDatalist">${opts.courses.map((c) => `<option value="${esc(c)}"></option>`).join("")}</datalist>
+                  ${canEdit ? '<button id="ueAddCourseBtn" type="button" class="btn-secondary">Add</button>' : ""}
+                </div>
+                <div id="ueCourseChips" class="cohort-chips"></div>
+              </div>
+
+              <div class="cohort-box">
+                <div class="cohort-box-title">Specific Institutions</div>
+                <div class="cohort-input-row">
+                  <input id="ueInstInput" type="search" class="control-input" list="ueInstDatalist" placeholder="Type institution name"${roAttr} />
+                  <datalist id="ueInstDatalist">${opts.institutions.map((i) => `<option value="${esc(i)}"></option>`).join("")}</datalist>
+                  ${canEdit ? '<button id="ueAddInstBtn" type="button" class="btn-secondary">Add</button>' : ""}
+                </div>
+                <div id="ueInstChips" class="cohort-chips"></div>
+              </div>
+
+              <div class="unit-editor-grid">
+                <div class="cohort-box">
+                  <div class="cohort-box-title">Gender Filter</div>
+                  <div class="cohort-check-row">
+                    ${opts.genders
+                      .map(
+                        (g) => `
+                        <label class="perm-check-item">
+                          <input type="checkbox" name="ueGender" value="${esc(g)}"${genderSet.has(g.toLowerCase()) ? " checked" : ""}${roAttr} />
+                          <span>${esc(g)}</span>
+                        </label>`,
+                      )
+                      .join("")}
+                  </div>
+                </div>
+                <div class="cohort-box">
+                  <div class="field-group">
+                    <label for="ueInactiveHours">Inactive At Least (Hours)</label>
+                    <input id="ueInactiveHours" type="number" min="0" max="720" value="${esc(unit.targetAudience?.inactiveHoursMin || 0)}"${roAttr} />
+                  </div>
+                </div>
+              </div>
+
+              <div class="field-group">
+                <label for="ueUsernames">Only Specific Usernames (optional, comma-separated)</label>
+                <input id="ueUsernames" type="text" value="${esc((unit.targetAudience?.usernames || []).join(", "))}" placeholder="Leave empty for cohort rules above"${roAttr} />
+              </div>
+
+              <div class="cohort-reach-bar">
+                <span id="ueReachText" class="mono-meta">Click Check Reach to preview matching users</span>
+                <button id="ueCheckReachBtn" type="button" class="btn-secondary">Check Reach</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="unit-editor-section">
+            <div class="drawer-toolbar">
+              <div class="cohort-box-title">5. Rotating Message Versions (<span id="ueVariantCount">${stateVariants.length}</span>)</div>
+              ${canEdit ? '<button id="ueAddVariantBtn" type="button" class="btn-secondary">+ Add Variant</button>' : ""}
+            </div>
+            <div class="cell-sub">Supports optional placeholders like {firstName}, {course}, {year}. Scheduler prevents repeating recent versions.</div>
+            <div id="ueVariantList" class="variant-list"></div>
+          </div>
+
+          ${
+            canEdit
+              ? `
+            <div class="drawer-toolbar">
+              <button id="ueSaveBtn" type="submit" class="btn-primary">${isEdit ? "Save Unit Changes" : "Create Unit Profile"}</button>
+              ${isEdit ? '<button id="ueDeleteInDrawerBtn" type="button" class="btn-danger-ghost" data-armed="0">Delete Unit</button>' : ""}
+            </div>`
+              : ""
+          }
+        </form>
+      `,
+      { wide: true },
+    );
+
+    const scheduleModeSel = document.getElementById("ueScheduleMode");
+    const syncScheduleFields = () => {
+      const isInterval = scheduleModeSel?.value === "interval";
+      const dWrap = document.getElementById("ueDailyTimesWrap");
+      const iWrap = document.getElementById("ueIntervalWrap");
+      const sWrap = document.getElementById("ueWindowStartWrap");
+      const eWrap = document.getElementById("ueWindowEndWrap");
+      if (dWrap) dWrap.hidden = isInterval;
+      if (iWrap) iWrap.hidden = !isInterval;
+      if (sWrap) sWrap.hidden = !isInterval;
+      if (eWrap) eWrap.hidden = !isInterval;
+    };
+    syncScheduleFields();
+    scheduleModeSel?.addEventListener("change", syncScheduleFields);
+
+    const bannerUrlInput = document.getElementById("ueBannerUrl");
+    const bannerPreviewImg = document.getElementById("ueBannerPreview");
+    const bannerPresetSel = document.getElementById("ueBannerPreset");
+    const updateBannerPreview = (url) => {
+      if (bannerPreviewImg) bannerPreviewImg.src = safeBannerSrc(url);
+    };
+    bannerUrlInput?.addEventListener("input", () => updateBannerPreview(bannerUrlInput.value));
+    bannerPresetSel?.addEventListener("change", () => {
+      if (!bannerPresetSel.value || !bannerUrlInput) return;
+      bannerUrlInput.value = bannerPresetSel.value;
+      updateBannerPreview(bannerPresetSel.value);
+    });
+
+    document.getElementById("ueBannerUpload")?.addEventListener("change", async (e) => {
+      const file = e.target?.files?.[0];
+      if (!file || !canEdit) return;
+      const fd = new FormData();
+      fd.append("banner", file);
+      showToast("Uploading banner image…", "info");
+      try {
+        const resp = await fetch(`${basePath}/api/push/upload-banner`, {
+          method: "POST",
+          headers: { Accept: "application/json", "X-Requested-With": "XMLHttpRequest" },
+          body: fd,
+          credentials: "same-origin",
+        });
+        const data = await resp.json().catch(() => ({ ok: false, error: "Upload failed." }));
+        if (!resp.ok || !data.ok || !data.url) {
+          throw new Error(data.error || "Banner upload failed.");
+        }
+        if (bannerUrlInput) bannerUrlInput.value = data.url;
+        updateBannerPreview(data.url);
+        showToast("Banner image uploaded.", "ok");
+      } catch (err) {
+        showToast(err.message, "err");
+      } finally {
+        e.target.value = "";
+      }
+    });
+
+    const renderChips = (containerId, list, attrName) => {
+      const el = document.getElementById(containerId);
+      if (!el) return;
+      el.innerHTML = list.length
+        ? list
+            .map(
+              (val, idx) => `
+              <span class="cohort-chip">
+                <span>${esc(val)}</span>
+                ${canEdit ? `<button type="button" data-${attrName}="${idx}" aria-label="Remove ${esc(val)}">×</button>` : ""}
+              </span>`,
+            )
+            .join("")
+        : '<span class="mono-meta">Any</span>';
+    };
+
+    const refreshChips = () => {
+      renderChips("ueCourseChips", stateCourses, "rm-course");
+      renderChips("ueInstChips", stateInstitutions, "rm-inst");
+    };
+    refreshChips();
+
+    const addCourse = () => {
+      const inp = document.getElementById("ueCourseInput");
+      const val = (inp?.value || "").trim();
+      if (!val) return;
+      if (!stateCourses.some((x) => x.toLowerCase() === val.toLowerCase())) {
+        stateCourses.push(val);
+        refreshChips();
+      }
+      if (inp) inp.value = "";
+    };
+    const addInst = () => {
+      const inp = document.getElementById("ueInstInput");
+      const val = (inp?.value || "").trim();
+      if (!val) return;
+      if (!stateInstitutions.some((x) => x.toLowerCase() === val.toLowerCase())) {
+        stateInstitutions.push(val);
+        refreshChips();
+      }
+      if (inp) inp.value = "";
+    };
+    document.getElementById("ueAddCourseBtn")?.addEventListener("click", addCourse);
+    document.getElementById("ueCourseInput")?.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        addCourse();
+      }
+    });
+    document.getElementById("ueAddInstBtn")?.addEventListener("click", addInst);
+    document.getElementById("ueInstInput")?.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        addInst();
+      }
+    });
+    document.getElementById("ueCourseChips")?.addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-rm-course]");
+      if (!btn || !canEdit) return;
+      stateCourses.splice(Number(btn.getAttribute("data-rm-course")), 1);
+      refreshChips();
+    });
+    document.getElementById("ueInstChips")?.addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-rm-inst]");
+      if (!btn || !canEdit) return;
+      stateInstitutions.splice(Number(btn.getAttribute("data-rm-inst")), 1);
+      refreshChips();
+    });
+
+    const collectTargetAudience = () => {
+      const checked = (name) =>
+        [...document.querySelectorAll(`#unitProfileForm input[name="${name}"]:checked`)].map(
+          (cb) => cb.value,
+        );
+      const usernamesRaw = document.getElementById("ueUsernames")?.value || "";
+      const usernames = usernamesRaw
+        .split(/[\n,;]+/)
+        .map((u) => u.trim())
+        .filter(Boolean);
+      return {
+        roles: checked("ueRole"),
+        years: checked("ueYear"),
+        courses: [...stateCourses],
+        institutions: [...stateInstitutions],
+        genders: checked("ueGender"),
+        usernames,
+        inactiveHoursMin: Number(document.getElementById("ueInactiveHours")?.value || 0),
+      };
+    };
+
+    const runReachCheck = async () => {
+      const reachText = document.getElementById("ueReachText");
+      if (reachText) reachText.textContent = "Calculating matching cohort…";
+      try {
+        const res = await apiRequest("/api/push/units/preview-reach", {
+          method: "POST",
+          body: { targetAudience: collectTargetAudience() },
+        });
+        if (reachText) {
+          reachText.textContent = `Matches ${fmtNum(res.matchedUsers)} users (${fmtNum(res.pushDevicesUsers)} with push tokens)`;
+        }
+      } catch (err) {
+        if (reachText) reachText.textContent = err.message;
+      }
+    };
+    document.getElementById("ueCheckReachBtn")?.addEventListener("click", runReachCheck);
+    runReachCheck();
+
+    const syncVariantInputsIntoState = () => {
+      document.querySelectorAll("#ueVariantList .variant-row").forEach((row) => {
+        const idx = Number(row.getAttribute("data-v-idx"));
+        if (!stateVariants[idx]) return;
+        stateVariants[idx].title = row.querySelector(".vr-title")?.value || "";
+        stateVariants[idx].body = row.querySelector(".vr-body")?.value || "";
+        stateVariants[idx].bannerImage = row.querySelector(".vr-banner")?.value || "";
+      });
+    };
+
+    const renderVariantsList = () => {
+      const listEl = document.getElementById("ueVariantList");
+      const countEl = document.getElementById("ueVariantCount");
+      if (countEl) countEl.textContent = fmtNum(stateVariants.length);
+      if (!listEl) return;
+      listEl.innerHTML = stateVariants
+        .map(
+          (v, idx) => `
+          <div class="variant-row" data-v-idx="${idx}">
+            <div class="variant-row-head">
+              <span class="variant-row-label">Variant #${idx + 1}${unit.lastVariantIndex === idx ? " · LAST SENT" : ""}</span>
+              <div class="variant-row-actions">
+                ${
+                  canEdit && stateVariants.length > 1
+                    ? `<button type="button" class="btn-ghost" data-v-remove="${idx}">Remove</button>`
+                    : ""
+                }
+              </div>
+            </div>
+            <input class="vr-title" type="text" maxlength="140" value="${esc(v.title)}" placeholder="Notification title"${roAttr} />
+            <textarea class="vr-body" maxlength="500" placeholder="Notification message body">${esc(v.body)}</textarea>
+            <input class="vr-banner" type="text" maxlength="1000" value="${esc(v.bannerImage || "")}" placeholder="Optional banner override URL (leave blank for unit banner)"${roAttr} />
+          </div>`,
+        )
+        .join("");
+    };
+    renderVariantsList();
+
+    document.getElementById("ueAddVariantBtn")?.addEventListener("click", () => {
+      syncVariantInputsIntoState();
+      if (stateVariants.length >= 60) {
+        showToast("Maximum 60 variants per unit.", "info");
+        return;
+      }
+      stateVariants.push({ title: "", body: "", bannerImage: "" });
+      renderVariantsList();
+      const listEl = document.getElementById("ueVariantList");
+      if (listEl) listEl.scrollTop = listEl.scrollHeight;
+    });
+
+    document.getElementById("ueVariantList")?.addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-v-remove]");
+      if (!btn || !canEdit) return;
+      syncVariantInputsIntoState();
+      if (stateVariants.length <= 1) return;
+      stateVariants.splice(Number(btn.getAttribute("data-v-remove")), 1);
+      renderVariantsList();
+    });
+
+    document.getElementById("ueDeleteInDrawerBtn")?.addEventListener("click", async (e) => {
+      const btn = e.currentTarget;
+      if (!isEdit || !canEdit) return;
+      if (btn.getAttribute("data-armed") !== "1") {
+        btn.setAttribute("data-armed", "1");
+        btn.textContent = "Confirm Delete";
+        return;
+      }
+      btn.disabled = true;
+      btn.textContent = "Deleting…";
+      try {
+        await apiRequest(`/api/push/units/${encodeURIComponent(unit.id)}`, { method: "DELETE" });
+        closeDrawer();
+        showToast(`Deleted "${unit.name}".`, "ok");
+        loadUnits();
+      } catch (err) {
+        showToast(err.message, "err");
+        btn.disabled = false;
+        btn.setAttribute("data-armed", "0");
+        btn.textContent = "Delete Unit";
+      }
+    });
+
+    document.getElementById("unitProfileForm")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (!canEdit) return;
+      syncVariantInputsIntoState();
+      const cleanVariants = stateVariants
+        .map((v) => ({
+          title: (v.title || "").trim(),
+          body: (v.body || "").trim(),
+          bannerImage: (v.bannerImage || "").trim(),
+        }))
+        .filter((v) => v.title && v.body);
+
+      if (!cleanVariants.length) {
+        showToast("Add at least one variant with both a title and a message body.", "err");
+        return;
+      }
+
+      const activeDays = [...document.querySelectorAll('#unitProfileForm input[name="ueDay"]:checked')].map(
+        (cb) => Number(cb.value),
+      );
+      const bodyPayload = {
+        name: (document.getElementById("ueName")?.value || "").trim(),
+        description: (document.getElementById("ueDescription")?.value || "").trim(),
+        unitKey: document.getElementById("ueUnitKey")?.value || "custom",
+        contextType: document.getElementById("ueContext")?.value || "none",
+        enabled: Boolean(document.getElementById("ueEnabled")?.checked),
+        bannerImage: (document.getElementById("ueBannerUrl")?.value || "").trim(),
+        redirectUrl: (document.getElementById("ueRedirect")?.value || "/notics").trim(),
+        alsoSaveInAppNotic: Boolean(document.getElementById("ueSaveInApp")?.checked),
+        noticChannel: document.getElementById("ueNoticChannel")?.value || "notics",
+        kindLabel: (document.getElementById("ueKindLabel")?.value || "Campus Update").trim(),
+        catchyTag: (document.getElementById("ueCatchyTag")?.value || "UPDATE:").trim(),
+        ctaLabel: (document.getElementById("ueCtaLabel")?.value || "Open").trim(),
+        isHeadsUp: Boolean(document.getElementById("ueHeadsUp")?.checked),
+        bypassQuietHours: Boolean(document.getElementById("ueBypassQuiet")?.checked),
+        scheduleMode: document.getElementById("ueScheduleMode")?.value || "daily_times",
+        dailyTimesEat: document.getElementById("ueDailyTimes")?.value || "12:00",
+        intervalHours: Number(document.getElementById("ueIntervalHours")?.value || 6),
+        activeStartHourEat: Number(document.getElementById("ueStartHour")?.value ?? 8),
+        activeEndHourEat: Number(document.getElementById("ueEndHour")?.value ?? 21),
+        activeDays,
+        cooldownHours: Number(document.getElementById("ueCooldownHours")?.value ?? 10),
+        skipActiveMinutes: Number(document.getElementById("ueSkipActiveMins")?.value ?? 15),
+        targetAudience: collectTargetAudience(),
+        variants: cleanVariants,
+      };
+
+      const saveBtn = document.getElementById("ueSaveBtn");
+      if (saveBtn) {
+        saveBtn.disabled = true;
+        saveBtn.textContent = isEdit ? "Saving…" : "Creating…";
+      }
+      try {
+        if (isEdit) {
+          await apiRequest(`/api/push/units/${encodeURIComponent(unit.id)}`, {
+            method: "PATCH",
+            body: bodyPayload,
+          });
+          showToast(`Saved "${bodyPayload.name}" (${cleanVariants.length} variants).`, "ok");
+        } else {
+          await apiRequest("/api/push/units", {
+            method: "POST",
+            body: bodyPayload,
+          });
+          showToast(`Created unit "${bodyPayload.name}" (${cleanVariants.length} variants).`, "ok");
+        }
+        closeDrawer();
+        loadUnits();
+      } catch (err) {
+        showToast(err.message, "err");
+        if (saveBtn) {
+          saveBtn.disabled = false;
+          saveBtn.textContent = isEdit ? "Save Unit Changes" : "Create Unit Profile";
+        }
+      }
+    });
+  }
+
   /* ---------- Users ---------- */
   async function loadUsers(page = 1) {
     usersPage = page;
@@ -2193,6 +3069,186 @@
   }
 
   /* ---------- System ---------- */
+  async function copyTextToClipboard(text) {
+    const value = String(text ?? "");
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+      try {
+        await navigator.clipboard.writeText(value);
+        return true;
+      } catch {
+        // Fallback below for restricted frames/WebViews
+      }
+    }
+    const ta = document.createElement("textarea");
+    ta.value = value;
+    ta.setAttribute("readonly", "");
+    ta.style.position = "fixed";
+    ta.style.left = "-9999px";
+    ta.style.top = "0";
+    document.body.appendChild(ta);
+    ta.select();
+    let copied = false;
+    try {
+      copied = document.execCommand("copy");
+    } catch {
+      copied = false;
+    }
+    document.body.removeChild(ta);
+    return copied;
+  }
+
+  function formatEnvFileLine(key, val) {
+    const raw = String(val ?? "");
+    if (!raw) return `${key}=`;
+    if (/[\r\n"\\$`#\s]/.test(raw)) {
+      const escaped = raw
+        .replace(/\\/g, "\\\\")
+        .replace(/"/g, '\\"')
+        .replace(/\r/g, "\\r")
+        .replace(/\n/g, "\\n");
+      return `${key}="${escaped}"`;
+    }
+    return `${key}=${raw}`;
+  }
+
+  function getFilteredEnvVars() {
+    const q = (document.getElementById("envSearchInput")?.value || "").trim().toLowerCase();
+    return envVarsCache
+      .map((entry, idx) => ({ ...entry, idx }))
+      .filter((entry) => {
+        if (!q) return true;
+        return (
+          entry.key.toLowerCase().includes(q) ||
+          entry.value.toLowerCase().includes(q)
+        );
+      });
+  }
+
+  function renderEnvVarsTable() {
+    const noticeEl = document.getElementById("envVarsLockNotice");
+    const wrapEl = document.getElementById("envVarsTableWrap");
+    const headingEl = document.getElementById("envVarsHeading");
+    const searchEl = document.getElementById("envSearchInput");
+    const reloadEl = document.getElementById("envReloadBtn");
+    const copyAllEl = document.getElementById("envCopyAllBtn");
+
+    const allowed = auditActive && can("system_view") && can("audit_unlock");
+    if (!allowed) {
+      envVarsCache = [];
+      if (headingEl) headingEl.textContent = "Environment Variables (Temporary · Read-Only)";
+      if (noticeEl) noticeEl.hidden = false;
+      if (wrapEl) wrapEl.hidden = true;
+      if (searchEl) searchEl.disabled = true;
+      if (reloadEl) reloadEl.disabled = true;
+      if (copyAllEl) copyAllEl.disabled = true;
+      setTableBody(
+        "envVarsTable",
+        '<tr><td colspan="3" class="empty-cell">Unlock Audit Mode to view environment variables.</td></tr>',
+      );
+      return;
+    }
+
+    if (noticeEl) noticeEl.hidden = true;
+    if (wrapEl) wrapEl.hidden = false;
+    if (searchEl) searchEl.disabled = false;
+    if (reloadEl) reloadEl.disabled = envVarsLoading;
+
+    if (envVarsLoading && envVarsCache.length === 0) {
+      if (copyAllEl) copyAllEl.disabled = true;
+      setTableBody("envVarsTable", '<tr><td colspan="3" class="empty-cell">Loading environment variables…</td></tr>');
+      return;
+    }
+
+    const filtered = getFilteredEnvVars();
+    if (headingEl) {
+      headingEl.textContent = `Environment Variables (${filtered.length}${filtered.length !== envVarsCache.length ? ` / ${envVarsCache.length}` : ""} · Read-Only)`;
+    }
+    if (copyAllEl) copyAllEl.disabled = filtered.length === 0;
+
+    if (!filtered.length) {
+      setTableBody(
+        "envVarsTable",
+        `<tr><td colspan="3" class="empty-cell">${envVarsCache.length ? "No variables match your filter." : "No environment variables found."}</td></tr>`,
+      );
+      return;
+    }
+
+    setTableBody(
+      "envVarsTable",
+      filtered
+        .map(
+          (entry) => `
+            <tr>
+              <td class="mono-cell cell-primary">${esc(entry.key)}</td>
+              <td class="cell-wrap"><code class="env-val-code">${esc(entry.value || "(empty)")}</code></td>
+              <td class="num">
+                <div class="env-row-actions">
+                  <button type="button" class="btn-secondary" data-copy-env-val="${entry.idx}">Copy</button>
+                  <button type="button" class="btn-ghost" data-copy-env-line="${entry.idx}">KEY=VAL</button>
+                </div>
+              </td>
+            </tr>`,
+        )
+        .join(""),
+    );
+  }
+
+  async function loadSystemEnvVars() {
+    if (!auditActive || !can("system_view") || !can("audit_unlock")) {
+      renderEnvVarsTable();
+      return;
+    }
+    if (envVarsLoading) return;
+    envVarsLoading = true;
+    renderEnvVarsTable();
+    try {
+      const data = await apiRequest("/api/system/env-vars");
+      envVarsCache = Array.isArray(data.variables) ? data.variables : [];
+    } catch (err) {
+      envVarsCache = [];
+      showToast(err.message, "err");
+      if (String(err.message || "").toLowerCase().includes("audit mode")) {
+        setAuditUiState(false, null, false);
+      }
+    } finally {
+      envVarsLoading = false;
+      renderEnvVarsTable();
+    }
+  }
+
+  document.getElementById("envSearchInput")?.addEventListener("input", () => {
+    renderEnvVarsTable();
+  });
+
+  document.getElementById("envReloadBtn")?.addEventListener("click", () => {
+    loadSystemEnvVars();
+  });
+
+  document.getElementById("envCopyAllBtn")?.addEventListener("click", async () => {
+    if (!auditActive) return;
+    const rows = getFilteredEnvVars();
+    if (!rows.length) return;
+    const payload = rows.map((r) => formatEnvFileLine(r.key, r.value)).join("\n");
+    const ok = await copyTextToClipboard(payload);
+    showToast(ok ? `Copied ${rows.length} variables in .env format.` : "Clipboard copy blocked by browser.", ok ? "ok" : "err");
+  });
+
+  document.getElementById("envVarsTable")?.addEventListener("click", async (e) => {
+    const valBtn = e.target.closest("[data-copy-env-val]");
+    const lineBtn = e.target.closest("[data-copy-env-line]");
+    const btn = valBtn || lineBtn;
+    if (!btn || !auditActive) return;
+    const idx = Number(btn.getAttribute(valBtn ? "data-copy-env-val" : "data-copy-env-line"));
+    const item = envVarsCache[idx];
+    if (!item) return;
+    const text = valBtn ? item.value : formatEnvFileLine(item.key, item.value);
+    const ok = await copyTextToClipboard(text);
+    showToast(
+      ok ? `Copied ${valBtn ? item.key : `${item.key}=...`}` : "Clipboard copy blocked by browser.",
+      ok ? "ok" : "err",
+    );
+  });
+
   async function loadSystem() {
     try {
       const data = await apiRequest("/api/system");
@@ -2247,6 +3303,11 @@
               .join("")
           : '<tr><td colspan="7" class="empty-cell">No audit events recorded yet.</td></tr>',
       );
+      if (auditActive) {
+        loadSystemEnvVars();
+      } else {
+        renderEnvVarsTable();
+      }
       loadedSections.add("system");
     } catch (err) {
       setTableBody("systemDiagnosticsTable", `<tr><td colspan="3" class="empty-cell">${esc(err.message)}</td></tr>`);
@@ -2265,12 +3326,14 @@
     else if (activeSection === "deep-query") loadDeepQuery(force ? 1 : dqPage, dqExactUser);
     else if (activeSection === "interests") loadInterests(interestsPage);
     else if (activeSection === "push") loadPushLogs();
+    else if (activeSection === "units") loadUnits();
     else if (activeSection === "users") loadUsers(usersPage);
     else if (activeSection === "feedback") loadFeedback();
     else if (activeSection === "content") loadContent();
     else if (activeSection === "explorer") loadExplorer(force ? 1 : explorerPage, force);
     else if (activeSection === "team") loadAdminTeam();
     else if (activeSection === "system") loadSystem();
+    else if (activeSection === "r2-migration") loadR2MigrationStatus();
   }
 
   function switchSection(target, force = false) {
@@ -2340,6 +3403,71 @@
     searchTimer = setTimeout(loadPushLogs, 280);
   });
   document.getElementById("openDirectPushBtn")?.addEventListener("click", () => openDirectPushDrawer(""));
+
+  document.getElementById("unitSearchInput")?.addEventListener("input", renderUnitsTable);
+  document.getElementById("unitStatusFilter")?.addEventListener("change", renderUnitsTable);
+  document.getElementById("createUnitBtn")?.addEventListener("click", () => {
+    if (!can("push_send")) {
+      showToast("Your account does not have permission to create units.", "err");
+      return;
+    }
+    openUnitEditorDrawer(null);
+  });
+  document.getElementById("unitsDirectoryTable")?.addEventListener("click", async (e) => {
+    const allUnits = dataCache.units?.units || [];
+    const editBtn = e.target.closest("[data-unit-edit]");
+    if (editBtn) {
+      const unit = allUnits[Number(editBtn.getAttribute("data-unit-edit"))];
+      if (unit) openUnitEditorDrawer(unit);
+      return;
+    }
+    const sendBtn = e.target.closest("[data-unit-send]");
+    if (sendBtn) {
+      const unit = allUnits[Number(sendBtn.getAttribute("data-unit-send"))];
+      if (unit) openUnitDispatchDrawer(unit);
+      return;
+    }
+    const toggleBtn = e.target.closest("[data-unit-toggle]");
+    if (toggleBtn) {
+      const unit = allUnits[Number(toggleBtn.getAttribute("data-unit-toggle"))];
+      if (!unit) return;
+      toggleBtn.disabled = true;
+      try {
+        await apiRequest(`/api/push/units/${encodeURIComponent(unit.id)}`, {
+          method: "PATCH",
+          body: { enabled: !unit.enabled },
+        });
+        showToast(`${!unit.enabled ? "Resumed" : "Paused"} "${unit.name}".`, "ok");
+        loadUnits();
+      } catch (err) {
+        showToast(err.message, "err");
+        toggleBtn.disabled = false;
+      }
+      return;
+    }
+    const delBtn = e.target.closest("[data-unit-delete]");
+    if (delBtn) {
+      const unit = allUnits[Number(delBtn.getAttribute("data-unit-delete"))];
+      if (!unit) return;
+      if (delBtn.getAttribute("data-armed") !== "1") {
+        delBtn.setAttribute("data-armed", "1");
+        delBtn.textContent = "Confirm?";
+        return;
+      }
+      delBtn.disabled = true;
+      delBtn.textContent = "…";
+      try {
+        await apiRequest(`/api/push/units/${encodeURIComponent(unit.id)}`, { method: "DELETE" });
+        showToast(`Deleted "${unit.name}".`, "ok");
+        loadUnits();
+      } catch (err) {
+        showToast(err.message, "err");
+        delBtn.disabled = false;
+        delBtn.setAttribute("data-armed", "0");
+        delBtn.textContent = "Delete";
+      }
+    }
+  });
 
   pushActionsBtn?.addEventListener("click", (e) => {
     e.stopPropagation();
@@ -2579,6 +3707,7 @@
   }
 
   function setAuditUiState(active, expiresAtIso = null, notifyExpired = false) {
+    const wasActive = auditActive;
     auditActive = Boolean(active);
     auditExpiresAtMs = auditActive && expiresAtIso ? new Date(expiresAtIso).getTime() : 0;
     if (auditTickTimer) {
@@ -2591,6 +3720,11 @@
     body.classList.toggle("is-audit-armed", auditActive);
     body.classList.remove("is-audit-expiring");
     syncAuditLockControls();
+    if (!auditActive) {
+      renderEnvVarsTable();
+    } else if (!wasActive && activeSection === "system") {
+      loadSystemEnvVars();
+    }
 
     if (auditActive && auditExpiresAtMs > Date.now()) {
       const tick = () => {
@@ -2895,6 +4029,332 @@
     );
   });
 
+  /* ---------- Temporary Cloudflare R2 Migration UI ---------- */
+  const r2State = {
+    running: false,
+    stopRequested: false,
+    r2Configured: false,
+    r2PublicUrl: "",
+    failedItems: [],
+    logs: [],
+  };
+
+  function syncR2ActionButtons() {
+    const migrateBtn = document.getElementById("r2MigrateBatchBtn");
+    const stopBtn = document.getElementById("r2StopBatchBtn");
+    const retryBtn = document.getElementById("r2RetryFailedBtn");
+    const bulkBtn = document.getElementById("r2BulkReplaceBtn");
+    const rescanBtn = document.getElementById("r2RescanBtn");
+    const prioSel = document.getElementById("r2PrioritySelect");
+    const sizeSel = document.getElementById("r2BatchSizeSelect");
+
+    if (migrateBtn) migrateBtn.disabled = r2State.running || !r2State.r2Configured;
+    if (stopBtn) {
+      stopBtn.hidden = !r2State.running;
+      stopBtn.disabled = !r2State.running || r2State.stopRequested;
+    }
+    if (retryBtn) {
+      retryBtn.textContent = `Retry Failed (${r2State.failedItems.length})`;
+      retryBtn.disabled = r2State.running || !r2State.r2Configured || r2State.failedItems.length === 0;
+    }
+    if (bulkBtn) bulkBtn.disabled = r2State.running || !r2State.r2Configured;
+    if (rescanBtn) rescanBtn.disabled = r2State.running;
+    if (prioSel) prioSel.disabled = r2State.running;
+    if (sizeSel) sizeSel.disabled = r2State.running;
+  }
+
+  function renderR2LogTable() {
+    if (!r2State.logs.length) {
+      setTableBody(
+        "r2LogTable",
+        '<tr><td colspan="6" class="empty-cell">Click "Migrate Next Batch" to start sequential migration.</td></tr>',
+      );
+      return;
+    }
+    const rowsHtml = r2State.logs
+      .slice(0, 150)
+      .map((entry) => {
+        const badgeClass = entry.priority === "video" ? "is-video" : "is-image";
+        const typeLabel = entry.priority === "video" ? "VIDEO → HLS" : "IMAGE / FILE";
+        const statusHtml = entry.ok
+          ? '<span class="tone-ok">SUCCESS</span>'
+          : '<span class="tone-err">FAILED</span>';
+        const resultText = entry.ok
+          ? entry.tiers?.length
+            ? `HLS (${entry.tiers.join("/")}) + WebP poster`
+            : entry.newUrl || "Migrated"
+          : entry.error || "Failed";
+        return `
+          <tr>
+            <td class="mono-cell">${esc(entry.time)}</td>
+            <td><span class="r2-badge ${badgeClass}">${esc(typeLabel)}</span></td>
+            <td class="cell-wrap">${esc(entry.label)}<div class="cell-sub mono-cell">${esc(entry.collection)} · ${esc(entry.docId)}</div></td>
+            <td class="mono-cell cell-wrap">${esc(entry.r2Key || "—")}</td>
+            <td>${statusHtml}</td>
+            <td class="cell-wrap ${entry.ok ? "" : "tone-err"}">${esc(resultText)}</td>
+          </tr>
+        `;
+      })
+      .join("");
+    setTableBody("r2LogTable", rowsHtml);
+  }
+
+  function updateR2ProgressUi({ completed, total, statusText }) {
+    const progressTextEl = document.getElementById("r2BatchProgressText");
+    const counterLineEl = document.getElementById("r2RunCounterLine");
+    const statusLineEl = document.getElementById("r2RunStatusLine");
+    const fillEl = document.getElementById("r2ProgressBarFill");
+
+    const pct = total > 0 ? Math.min(100, Math.round((completed / total) * 100)) : 0;
+    if (progressTextEl) {
+      progressTextEl.textContent = total > 0 ? `${completed} / ${total} (${pct}%)` : "Idle";
+    }
+    if (counterLineEl) {
+      counterLineEl.textContent = `${completed} / ${total} completed`;
+    }
+    if (statusLineEl && statusText) {
+      statusLineEl.textContent = statusText;
+    }
+    if (fillEl) {
+      fillEl.style.width = `${pct}%`;
+    }
+  }
+
+  async function loadR2MigrationStatus() {
+    const bannerEl = document.getElementById("r2ConfigBanner");
+    try {
+      const data = await apiRequest("/api/r2-migration/status");
+      r2State.r2Configured = Boolean(data.r2Configured);
+      r2State.r2PublicUrl = data.r2PublicUrl || "";
+
+      const vCount = document.getElementById("r2VideosCount");
+      const iCount = document.getElementById("r2ImagesCount");
+      const tCount = document.getElementById("r2TotalCount");
+      if (vCount) vCount.textContent = fmtNum(data.counts?.reelsVideos || 0);
+      if (iCount) iCount.textContent = fmtNum(data.counts?.imagesAndFiles || 0);
+      if (tCount) tCount.textContent = fmtNum(data.counts?.total || 0);
+
+      if (bannerEl) {
+        if (!r2State.r2Configured) {
+          bannerEl.textContent =
+            "Cloudflare R2 env variables are not configured yet (R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_BUCKET_NAME, R2_PUBLIC_URL). Add them to your environment and restart before migrating.";
+          bannerEl.hidden = false;
+        } else {
+          bannerEl.textContent = `R2 Active · Bucket: ${data.bucketName || "configured"} · Public URL: ${r2State.r2PublicUrl}`;
+          bannerEl.hidden = false;
+        }
+      }
+
+      const preview = Array.isArray(data.preview) ? data.preview : [];
+      if (!preview.length) {
+        setTableBody(
+          "r2PreviewTable",
+          '<tr><td colspan="4" class="empty-cell">No ImageKit items remaining in database.</td></tr>',
+        );
+      } else {
+        setTableBody(
+          "r2PreviewTable",
+          preview
+            .map((item) => {
+              const badgeClass = item.priority === "video" ? "is-video" : "is-image";
+              const prioLabel = item.priority === "video" ? "HIGH · VIDEO" : "SECOND · ASSET";
+              return `
+                <tr>
+                  <td><span class="r2-badge ${badgeClass}">${esc(prioLabel)}</span></td>
+                  <td class="cell-wrap">${esc(item.label)}<div class="cell-sub mono-cell">${esc(item.collection)}.${esc(item.field)}</div></td>
+                  <td class="mono-cell cell-wrap">${esc(item.sourceUrl)}</td>
+                  <td class="mono-cell cell-wrap">${esc(item.r2KeyPreview || "—")}</td>
+                </tr>
+              `;
+            })
+            .join(""),
+        );
+      }
+      syncR2ActionButtons();
+    } catch (err) {
+      showToast(err.message, "err");
+      if (bannerEl) {
+        bannerEl.textContent = err.message;
+        bannerEl.hidden = false;
+      }
+      syncR2ActionButtons();
+    }
+  }
+
+  async function processR2SequentialBatch(items, { isRetry = false } = {}) {
+    if (r2State.running) return;
+    if (!Array.isArray(items) || items.length === 0) {
+      showToast("No matching ImageKit items remaining for that filter.", "info");
+      return;
+    }
+
+    r2State.running = true;
+    r2State.stopRequested = false;
+    if (isRetry) {
+      r2State.failedItems = [];
+    }
+    syncR2ActionButtons();
+
+    const total = items.length;
+    let completed = 0;
+    let okCount = 0;
+    let failCount = 0;
+
+    updateR2ProgressUi({
+      completed: 0,
+      total,
+      statusText: `Starting sequential migration (${total} item${total === 1 ? "" : "s"}, 1 at a time)…`,
+    });
+
+    for (let i = 0; i < total; i += 1) {
+      if (r2State.stopRequested) {
+        updateR2ProgressUi({
+          completed,
+          total,
+          statusText: `Paused by admin after ${completed} / ${total} items.`,
+        });
+        break;
+      }
+
+      const item = items[i];
+      updateR2ProgressUi({
+        completed,
+        total,
+        statusText: `Migrating (${i + 1}/${total}): ${item.label}…`,
+      });
+
+      const stamp = new Date().toLocaleTimeString("en-GB", { hour12: false });
+      try {
+        const res = await apiRequest("/api/r2-migration/migrate-item", {
+          method: "POST",
+          body: { item },
+        });
+        okCount += 1;
+        r2State.logs.unshift({
+          time: stamp,
+          priority: item.priority,
+          label: item.label,
+          collection: item.collection,
+          docId: item.docId,
+          r2Key: res.r2Key || item.r2KeyPreview,
+          newUrl: res.newUrl || "",
+          tiers: res.tiers || [],
+          ok: true,
+        });
+      } catch (err) {
+        failCount += 1;
+        const alreadyQueued = r2State.failedItems.some((f) => f.id === item.id);
+        if (!alreadyQueued) {
+          r2State.failedItems.push(item);
+        }
+        r2State.logs.unshift({
+          time: stamp,
+          priority: item.priority,
+          label: item.label,
+          collection: item.collection,
+          docId: item.docId,
+          r2Key: item.r2KeyPreview || "",
+          error: err.message || "Migration failed",
+          ok: false,
+        });
+      }
+
+      completed += 1;
+      renderR2LogTable();
+      updateR2ProgressUi({
+        completed,
+        total,
+        statusText: `Completed ${completed}/${total} (${okCount} succeeded, ${failCount} failed)`,
+      });
+      syncR2ActionButtons();
+    }
+
+    r2State.running = false;
+    r2State.stopRequested = false;
+    syncR2ActionButtons();
+    showToast(`Batch finished: ${okCount} succeeded, ${failCount} failed.`, failCount > 0 ? "info" : "ok");
+    await loadR2MigrationStatus();
+  }
+
+  document.getElementById("r2MigrateBatchBtn")?.addEventListener("click", async () => {
+    if (r2State.running) return;
+    const priority = document.getElementById("r2PrioritySelect")?.value || "all";
+    const limit = Number(document.getElementById("r2BatchSizeSelect")?.value || "25");
+    try {
+      const data = await apiRequest("/api/r2-migration/batch", {
+        method: "POST",
+        body: { priority, limit },
+      });
+      await processR2SequentialBatch(data.batch || [], { isRetry: false });
+    } catch (err) {
+      showToast(err.message, "err");
+    }
+  });
+
+  document.getElementById("r2StopBatchBtn")?.addEventListener("click", () => {
+    if (!r2State.running) return;
+    r2State.stopRequested = true;
+    syncR2ActionButtons();
+    showToast("Will stop cleanly right after the current item finishes.", "info");
+  });
+
+  document.getElementById("r2RetryFailedBtn")?.addEventListener("click", async () => {
+    if (r2State.running || r2State.failedItems.length === 0) return;
+    const snapshot = [...r2State.failedItems];
+    await processR2SequentialBatch(snapshot, { isRetry: true });
+  });
+
+  document.getElementById("r2RescanBtn")?.addEventListener("click", () => {
+    loadR2MigrationStatus();
+  });
+
+  document.getElementById("r2ClearLogBtn")?.addEventListener("click", () => {
+    r2State.logs = [];
+    renderR2LogTable();
+  });
+
+  document.getElementById("r2BulkReplaceBtn")?.addEventListener("click", () => {
+    const bar = document.getElementById("r2BulkConfirmBar");
+    if (bar) bar.hidden = !bar.hidden;
+  });
+
+  document.getElementById("r2BulkConfirmNoBtn")?.addEventListener("click", () => {
+    const bar = document.getElementById("r2BulkConfirmBar");
+    if (bar) bar.hidden = true;
+  });
+
+  document.getElementById("r2BulkConfirmYesBtn")?.addEventListener("click", async (e) => {
+    const btn = e.currentTarget;
+    const bar = document.getElementById("r2BulkConfirmBar");
+    btn.disabled = true;
+    btn.textContent = "Replacing…";
+    try {
+      const res = await apiRequest("/api/r2-migration/bulk-domain-replace", { method: "POST" });
+      if (bar) bar.hidden = true;
+      r2State.logs.unshift({
+        time: new Date().toLocaleTimeString("en-GB", { hour12: false }),
+        priority: "image",
+        label: "Bulk Domain Replace (Safety Sweep)",
+        collection: "All DB",
+        docId: `${res.updatedDocs || 0} docs`,
+        r2Key: res.r2PublicUrl || r2State.r2PublicUrl,
+        newUrl: `Updated ${res.updatedRefs || 0} URL references across ${res.updatedDocs || 0} docs`,
+        ok: true,
+      });
+      renderR2LogTable();
+      showToast(
+        `Replaced ${res.updatedRefs || 0} residual ImageKit links across ${res.updatedDocs || 0} documents.`,
+        "ok",
+      );
+      await loadR2MigrationStatus();
+    } catch (err) {
+      showToast(err.message, "err");
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "Run Bulk Replace";
+    }
+  });
+
   // Apply client-side permission visibility (enforced server-side on every endpoint)
   let firstAllowedSection = null;
   document.querySelectorAll(".nav-item[data-section]").forEach((btn) => {
@@ -2910,6 +4370,8 @@
     const wrap = pushActionsBtn.closest(".action-menu-wrap");
     if (wrap) wrap.hidden = true;
   }
+  const createUnitBtn = document.getElementById("createUnitBtn");
+  if (createUnitBtn && !can("push_send")) createUnitBtn.hidden = true;
 
   if (can("audit_unlock")) refreshAuditStatus();
   if (firstAllowedSection) {

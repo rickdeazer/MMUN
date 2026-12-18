@@ -6,6 +6,7 @@ import {
   Notic,
   NoticPreference,
   NoticsSubscription,
+  NotificationUnit,
   Posts,
   StudyFile,
   TmtPost,
@@ -18,7 +19,13 @@ import {
   sendBatchPushNotification,
   sendPushNotification,
 } from "./pushNotificationService.js";
-import { streamMarketingNotification } from "./notifications_pushers/notificationsDistributor.js";
+import {
+  dispatchNotificationUnit,
+  ensureDefaultNotificationUnits,
+  rescheduleNotificationUnitsTimer,
+  runDueNotificationUnits,
+  setUnitSchedulerIo,
+} from "./notifications_pushers/unitSchedulerEngine.js";
 import { normalizeCourse, normalizeYear } from "./files/fileHelpers.js";
 
 /* ══════════════════════════════════════════════════════════════
@@ -33,6 +40,7 @@ let ioInstance = null;
 
 export function setNotifierIo(io) {
   ioInstance = io;
+  setUnitSchedulerIo(io);
 }
 
 export function getNotifierIo() {
@@ -1639,133 +1647,38 @@ export async function notifyTmtRated({
   });
 }
 
-function getEatDateKey() {
-  try {
-    return new Date().toLocaleDateString("en-CA", { timeZone: "Africa/Nairobi" });
-  } catch {
-    return new Date().toISOString().slice(0, 10);
-  }
-}
-
 export async function dispatchEveningDinnerTmtPrompt() {
   if (!isDbReady()) return { created: 0, pushed: 0 };
-  const dateKey = getEatDateKey();
-  const startOfDay = new Date(Date.now() - 16 * 60 * 60 * 1000);
-  const activeDinnerOwners = await TmtPost.distinct("owner", {
-    destination: "Dinner",
-    cancelled: { $ne: true },
-    createdAt: { $gte: startOfDay },
-  }).catch(() => []);
-
-  const copies = [
-    {
-      headline: "Evening Dinner Walk: Do you need someone to take you to dinner this evening?",
-      body: "Post your Dinner TMT in just one click — meet a comrade heading out for supper tonight.",
-      pushTitle: "Evening Dinner on MMUN 🍽️",
-      pushBody: "Need someone to take you to dinner this evening? Post with just one click!",
-    },
-    {
-      headline: "Heading out for dinner soon? Find reliable company in one tap.",
-      body: "Do you need someone to take you to dinner this evening? Tap once to post your Dinner walk.",
-      pushTitle: "Don't walk to dinner alone ✨",
-      pushBody: "Do you need someone to take you dinner this evening? Post with just one click on TMT.",
-    },
-    {
-      headline: "Dinner plans tonight? Ask for a campus walk partner in 1 click!",
-      body: "Instant 1-click Dinner posting is ready — launch now and let reliable comrades see your walk.",
-      pushTitle: "Need company for dinner? 🍽️",
-      pushBody: "Need someone to walk you to dinner this evening? Tap to post in one click.",
-    },
-  ];
-  const dayNum = Number(dateKey.split("-")[2] || 1) || 1;
-  const pick = copies[dayNum % copies.length];
-
-  return broadcastNoticAnnouncement({
-    actor: "MMUN",
-    actorAvatar: "/mediafiles/MMUNlogo_production.png",
-    excludeUsernames: activeDinnerOwners,
-    limit: 500,
-    group: "social",
-    channel: "notics",
-    catchyTag: "TMT_DINNER:",
-    kindLabel: "Evening Dinner 🍽️",
-    kindMod: "is-arena",
-    headline: pick.headline,
-    body: pick.body,
-    targetType: "tmt",
-    targetId: "",
-    targetUrl: "/tmt?oneClick=Dinner&mode=tmt",
-    buttons: [{ action: "open-tmt", label: "1-Click Dinner Post", style: "is-primary" }],
-    detail: {
-      title: "1-Click Evening Dinner TMT",
-      meta: "Scheduled Campus Check-in",
-      notes: "Tapping 1-Click Dinner Post immediately publishes a Dinner TMT 30 minutes from now.",
-    },
-    pushTitle: pick.pushTitle,
-    pushBody: pick.pushBody,
-    isHeadsUp: true,
-    dedupeKey: `tmt-evening-dinner:${dateKey}`,
-  });
+  await ensureDefaultNotificationUnits();
+  const unit = await NotificationUnit.findOne({
+    slug: "tmt-evening-dinner",
+    enabled: true,
+  }).lean();
+  if (!unit) {
+    return { created: 0, pushed: 0, skipped: true, reason: "tmt-evening-dinner unit disabled or deleted" };
+  }
+  const stats = await dispatchNotificationUnit(unit, { respectUserCooldown: false });
+  return {
+    created: Number(stats?.created || 0),
+    pushed: Number(stats?.totalSent || 0),
+    ...stats,
+  };
 }
 
 export async function dispatchSitCompanionshipPrompt(slotTag = "daily") {
   if (!isDbReady()) return { created: 0, pushed: 0 };
-  const dateKey = getEatDateKey();
-  const activeSitOwners = await TmtPost.distinct("owner", {
-    mode: "sit",
-    cancelled: { $ne: true },
-    meetupAt: { $gt: new Date() },
-  }).catch(() => []);
-
-  const copies = [
-    {
-      headline: "Are you somewhere alone on campus and need some company?",
-      body: "Post where you are sitting on MMUN SIT — accept someone you trust and share your exact spot privately.",
-      pushTitle: "Need some company right now? 🪑",
-      pushBody: "Are you somewhere alone and need some company? Ask for company on MMUN SIT.",
-    },
-    {
-      headline: "Studying at the Library or chilling solo? Invite someone to sit with you!",
-      body: "Drop your general spot on SIT and only reveal your exact seat once you accept a trusted companion.",
-      pushTitle: "Ask for company on MMUN ✨",
-      pushBody: "Sitting solo at the Library or Student Centre? Post on SIT and find good company.",
-    },
-    {
-      headline: "Don't study or wait in silence alone — ask for company on MMUN.",
-      body: "Share where you are sitting now, check applicant ratings first, and send exact details only to who you accept.",
-      pushTitle: "Looking for study or chill company? 🪑",
-      pushBody: "Somewhere alone and need company? Share a SIT post on MMUN in seconds.",
-    },
-  ];
-  const dayNum = (Number(dateKey.split("-")[2] || 1) || 1) + (slotTag === "evening" ? 1 : 0);
-  const pick = copies[dayNum % copies.length];
-
-  return broadcastNoticAnnouncement({
-    actor: "MMUN",
-    actorAvatar: "/mediafiles/MMUNlogo_production.png",
-    excludeUsernames: activeSitOwners,
-    limit: 500,
-    group: "social",
-    channel: "notics",
-    catchyTag: "SIT_COMPANY:",
-    kindLabel: "Sit Together 🪑",
-    kindMod: "is-arena",
-    headline: pick.headline,
-    body: pick.body,
-    targetType: "tmt",
-    targetId: "",
-    targetUrl: "/tmt?mode=sit&openCompose=1",
-    buttons: [{ action: "open-tmt", label: "Ask for Company", style: "is-primary" }],
-    detail: {
-      title: "MMUN SIT · Find Campus Company",
-      meta: "Privacy-first · Exact spot shared only after you accept",
-      notes: "Post your building or area (like Library) and reveal exact seat details privately once you accept someone.",
-    },
-    pushTitle: pick.pushTitle,
-    pushBody: pick.pushBody,
-    isHeadsUp: true,
-    dedupeKey: `tmt-sit-company:${dateKey}:${slotTag}`,
-  });
+  await ensureDefaultNotificationUnits();
+  const slug = slotTag === "evening" ? "sit-evening-company" : "sit-afternoon-company";
+  const unit = await NotificationUnit.findOne({ slug, enabled: true }).lean();
+  if (!unit) {
+    return { created: 0, pushed: 0, skipped: true, reason: `${slug} unit disabled or deleted` };
+  }
+  const stats = await dispatchNotificationUnit(unit, { respectUserCooldown: false });
+  return {
+    created: Number(stats?.created || 0),
+    pushed: Number(stats?.totalSent || 0),
+    ...stats,
+  };
 }
 
 export function notifyJobsOrMabsEvent({
@@ -2477,197 +2390,80 @@ export async function sendAdminDirectNotification({
   };
 }
 
-const SCHEDULED_MARKETING_COOLDOWN_MS = 6 * 60 * 60 * 1000;
-const SCHEDULED_SKIP_ACTIVE_MINUTES = 20;
-let scheduledMarketingRunning = false;
-
-function formatShortCampusDate(val) {
-  if (!val) return "";
-  const d = new Date(val);
-  if (Number.isNaN(d.getTime())) return "";
-  return d.toLocaleDateString("en-US", {
-    weekday: "short",
-    month: "short",
-    day: "numeric",
-  });
-}
-
-async function pickSmartMarketingTarget() {
-  const now = new Date();
-  const in48h = new Date(now.getTime() + 48 * 60 * 60 * 1000);
-  const last24h = new Date(now.getTime() - 24 * 60 * 60 * 1000);
-
-  // 1. Upcoming Arenas in the next 48 hours not yet promoted
-  const upcomingArenas = await Arena.find(
-    { marketingNotifiedAt: null, date: { $gte: now, $lte: in48h } },
-    { _id: 1, title: 1, desc: 1, venue: 1, date: 1, images: 1, image: 1, host: 1, hostPic: 1, attendees: 1, inspiredBy: 1 },
-  )
-    .sort({ date: 1 })
-    .limit(5)
-    .lean();
-
-  if (upcomingArenas.length) {
-    upcomingArenas.sort(
-      (a, b) =>
-        (b.attendees?.length || 0) + (b.inspiredBy?.length || 0) -
-        ((a.attendees?.length || 0) + (a.inspiredBy?.length || 0)),
-    );
-    const arena = upcomingArenas[0];
-    const imgs = Array.isArray(arena.images) && arena.images.length
-      ? arena.images.filter(Boolean)
-      : arena.image
-        ? [arena.image]
-        : arena.hostPic
-          ? [arena.hostPic]
-          : [];
-    const when = formatShortCampusDate(arena.date);
-    const meta = [arena.venue, when].filter(Boolean).join(" • ");
-    const desc = shortStudyPreview(arena.desc, 95);
-    return {
-      Model: Arena,
-      docId: arena._id,
-      title: `Coming Up: ${shortStudyPreview(arena.title, 55)}`,
-      message: [meta, desc].filter(Boolean).join(" — ") || "Don't miss this upcoming Arena on MMUN!",
-      redirectUrl: buildTargetUrl("/notics/arenas"),
-      isHeadsUp: true,
-      images: imgs,
-      excludeUsernames: [arena.host, ...(arena.attendees || [])].filter(Boolean),
-    };
-  }
-
-  // 2. Un-promoted Arena created in last 24h
-  const recentArenas = await Arena.find(
-    { marketingNotifiedAt: null, createdAt: { $gte: last24h } },
-    { _id: 1, title: 1, desc: 1, venue: 1, date: 1, images: 1, image: 1, host: 1, hostPic: 1, attendees: 1, inspiredBy: 1 },
-  )
-    .sort({ createdAt: -1 })
-    .limit(5)
-    .lean();
-
-  if (recentArenas.length) {
-    recentArenas.sort(
-      (a, b) =>
-        (b.attendees?.length || 0) + (b.inspiredBy?.length || 0) -
-        ((a.attendees?.length || 0) + (a.inspiredBy?.length || 0)),
-    );
-    const arena = recentArenas[0];
-    const imgs = Array.isArray(arena.images) && arena.images.length
-      ? arena.images.filter(Boolean)
-      : arena.image
-        ? [arena.image]
-        : arena.hostPic
-          ? [arena.hostPic]
-          : [];
-    const desc = shortStudyPreview(arena.desc, 100);
-    return {
-      Model: Arena,
-      docId: arena._id,
-      title: `Trending Arena: ${shortStudyPreview(arena.title, 50)}`,
-      message: [arena.venue, desc].filter(Boolean).join(" — ") || `Check out ${arena.host || "this"} Arena on MMUN!`,
-      redirectUrl: buildTargetUrl("/notics/arenas"),
-      isHeadsUp: true,
-      images: imgs,
-      excludeUsernames: [arena.host, ...(arena.attendees || [])].filter(Boolean),
-    };
-  }
-
-  // 3. Un-promoted Post from last 24h
-  const recentPosts = await Posts.find(
-    { marketingNotifiedAt: null, date: { $gte: last24h } },
-    { _id: 1, fromName: 1, fromPic: 1, description: 1, mediaLinks: 1, mediaTypes: 1, likes: 1 },
-  )
-    .sort({ likes: -1, date: -1 })
-    .limit(10)
-    .lean();
-
-  if (recentPosts.length) {
-    const chosen = recentPosts.find((p) => String(p.description || "").trim().length > 10) || recentPosts[0];
-    const mediaLinks = Array.isArray(chosen.mediaLinks) ? chosen.mediaLinks : [];
-    const mediaTypes = Array.isArray(chosen.mediaTypes) ? chosen.mediaTypes : [];
-    const imgs = mediaLinks.filter((url, idx) => url && mediaTypes[idx] !== "video");
-    if (!imgs.length && chosen.fromPic) imgs.push(chosen.fromPic);
-    const author = String(chosen.fromName || "MMUN").trim();
-    const desc = shortStudyPreview(chosen.description, 120);
-    return {
-      Model: Posts,
-      docId: chosen._id,
-      title: imgs.length > 1 ? `${author} posted ${imgs.length} photos` : `Catch up with ${author}`,
-      message: desc || "New moments on MMUN — tap to see what everyone is talking about!",
-      redirectUrl: buildTargetUrl("/home"),
-      isHeadsUp: false,
-      images: imgs,
-      excludeUsernames: author ? [author] : [],
-    };
-  }
-
-  // 4. Un-promoted public campus-wide study file from last 24h
-  const recentPublicFile = await StudyFile.findOne(
-    { visibility: "public", marketingNotifiedAt: null, createdAt: { $gte: last24h } },
-    { _id: 1, slug: 1, title: 1, unitCode: 1, description: 1, owner: 1, ownerAvatar: 1, fileTypeLabel: 1, sourceType: 1 },
-  )
-    .sort({ likesCount: -1, downloadsCount: -1, createdAt: -1 })
-    .lean();
-
-  if (recentPublicFile) {
-    const unitTag = recentPublicFile.unitCode ? ` (${recentPublicFile.unitCode})` : "";
-    const title = shortStudyPreview(recentPublicFile.title || "New campus notes", 54);
-    const desc = shortStudyPreview(recentPublicFile.description, 100);
-    return {
-      Model: StudyFile,
-      docId: recentPublicFile._id,
-      title: `Study Notes${unitTag}: ${title}`,
-      message: desc || `Shared by @${recentPublicFile.owner} — open Files & Notes to read or download.`,
-      redirectUrl: buildTargetUrl(buildStudyFileTargetUrl(recentPublicFile)),
-      isHeadsUp: recentPublicFile.sourceType === "lecturer" || recentPublicFile.sourceType === "official",
-      images: recentPublicFile.ownerAvatar ? [recentPublicFile.ownerAvatar] : [],
-      excludeUsernames: recentPublicFile.owner ? [recentPublicFile.owner] : [],
-    };
-  }
-
-  return null;
-}
-
 /**
- * Centralized scheduled highlight dispatcher invoked by the cron job or admin route.
+ * Centralized scheduled highlight dispatcher backed by dynamic NotificationUnit profiles.
  */
-export async function dispatchScheduledMarketingNotification({ ignoreQuietHours = false } = {}) {
-  if (scheduledMarketingRunning || !isDbReady()) {
-    return { skipped: true, totalSent: 0, totalEligible: 0, staleCount: 0 };
+export async function dispatchScheduledMarketingNotification({
+  ignoreQuietHours = false,
+  unitId = null,
+} = {}) {
+  if (!isDbReady()) {
+    return { skipped: true, reason: "Database offline", totalSent: 0, totalEligible: 0, staleCount: 0 };
   }
 
-  if (!ignoreQuietHours && isInsideQuietHours()) {
-    return { skipped: true, reason: "quiet-hours", totalSent: 0, totalEligible: 0, staleCount: 0 };
-  }
-
-  scheduledMarketingRunning = true;
   try {
-    const target = await pickSmartMarketingTarget();
-    if (!target) {
-      return { skipped: true, reason: "no-target", totalSent: 0, totalEligible: 0, staleCount: 0 };
+    await ensureDefaultNotificationUnits();
+
+    if (unitId) {
+      const targetUnit = await NotificationUnit.findById(unitId).lean();
+      if (!targetUnit) {
+        return { skipped: true, reason: "Notification unit not found", totalSent: 0, totalEligible: 0, staleCount: 0 };
+      }
+      const stats = await dispatchNotificationUnit(targetUnit, {
+        ignoreQuietHours,
+        respectUserCooldown: false,
+      });
+      await rescheduleNotificationUnitsTimer();
+      return stats;
     }
 
-    const stats = await streamMarketingNotification({
-      title: target.title,
-      message: target.message,
-      redirectUrl: target.redirectUrl,
-      isHeadsUp: target.isHeadsUp,
-      images: target.images,
-      excludeUsernames: target.excludeUsernames,
-      cooldownMs: SCHEDULED_MARKETING_COOLDOWN_MS,
-      skipActiveMinutes: SCHEDULED_SKIP_ACTIVE_MINUTES,
+    const due = await runDueNotificationUnits({ ignoreQuietHours });
+    if (due.ran > 0) {
+      const totalSent = due.results.reduce((sum, r) => sum + Number(r.totalSent || 0), 0);
+      const totalEligible = due.results.reduce((sum, r) => sum + Number(r.totalEligible || 0), 0);
+      const staleCount = due.results.reduce((sum, r) => sum + Number(r.staleCount || 0), 0);
+      const created = due.results.reduce((sum, r) => sum + Number(r.created || 0), 0);
+      return {
+        skipped: false,
+        status: `Dispatched ${due.ran} due unit(s): ${totalSent}/${totalEligible} push, ${created} in-app`,
+        ran: due.ran,
+        created,
+        totalSent,
+        totalEligible,
+        staleCount,
+        results: due.results,
+      };
+    }
+
+    // Manual trigger when no unit is currently due: dispatch the next queued enabled unit immediately
+    const nextUnit = await NotificationUnit.findOne({ enabled: true })
+      .sort({ nextRunAt: 1, lastRunAt: 1 })
+      .lean();
+    if (!nextUnit) {
+      return {
+        skipped: true,
+        reason: "No active notification units configured.",
+        totalSent: 0,
+        totalEligible: 0,
+        staleCount: 0,
+      };
+    }
+
+    const stats = await dispatchNotificationUnit(nextUnit, {
+      ignoreQuietHours,
+      respectUserCooldown: false,
     });
-
-    await target.Model.updateOne(
-      { _id: target.docId },
-      { $set: { marketingNotifiedAt: new Date() } },
-    );
-
-    return { skipped: false, ...stats };
+    await rescheduleNotificationUnitsTimer();
+    return {
+      skipped: Boolean(stats.skipped),
+      status: stats.skipped
+        ? `Skipped ${nextUnit.name}: ${stats.reason}`
+        : `Dispatched "${nextUnit.name}": ${stats.totalSent}/${stats.totalEligible} push, ${stats.created} in-app`,
+      ...stats,
+    };
   } catch (err) {
     console.error("[noticspagecontroller] dispatchScheduledMarketingNotification error:", err.message);
     return { skipped: false, error: err.message, totalSent: 0, totalEligible: 0, staleCount: 0 };
-  } finally {
-    scheduledMarketingRunning = false;
   }
 }
 

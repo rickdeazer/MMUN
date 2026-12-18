@@ -130,6 +130,14 @@ const userSchema = new mongoose.Schema(
     updatesIndexes: {type: [String], default: ['0','0','0','0']},
     seenPostIds: { type: [String], default: [] },
     savedPosts: { type: [String], default: [] },
+    reelPreferences: {
+      watchedIds: { type: [String], default: [] },
+      likedIds: { type: [String], default: [] },
+      creatorScores: { type: Map, of: Number, default: {} },
+      tagScores: { type: Map, of: Number, default: {} },
+      totalWatchedSeconds: { type: Number, default: 0 },
+      updatedAt: { type: Date, default: null },
+    },
     lastMarketingPushAt: { type: Date, default: null },
   },
   { strict: true, strictQuery: true, timestamps: true },
@@ -588,6 +596,7 @@ let followers = mongoose.model("Followers", followersLbl);
 let settingsL = new mongoose.Schema({
   totalOnline: { type: Number, default: 0 },
   appState: { type: Boolean, default: true },
+  notificationUnitsSeededAt: { type: Date, default: null },
 });
 
 let settings = mongoose.model("criticalSettings", settingsL);
@@ -597,6 +606,9 @@ let PostsL = new mongoose.Schema({
   description: String,
   mediaLinks: [String],
   mediaTypes: [String],
+  mediaPosters: { type: [String], default: [] },
+  mediaHlsLinks: { type: [String], default: [] },
+  mediaVariantStreams: { type: [mongoose.Schema.Types.Mixed], default: [] },
   date: { type: Date, default: Date.now },
   likes: { type: Number, default: 0 },
   comments: { type: Array, default: [] },
@@ -1523,6 +1535,108 @@ const institutionProfileSchema = new mongoose.Schema(
 );
 const InstitutionProfile = mongoose.model("InstitutionProfile", institutionProfileSchema);
 
+const notificationVariantSubSchema = new mongoose.Schema(
+  {
+    title: { type: String, required: true, trim: true, maxlength: 140 },
+    body: { type: String, required: true, trim: true, maxlength: 360 },
+    bannerImage: { type: String, default: "", trim: true, maxlength: 1000 },
+  },
+  { _id: false },
+);
+
+const notificationUnitSchema = new mongoose.Schema(
+  {
+    slug: {
+      type: String,
+      required: true,
+      unique: true,
+      trim: true,
+      lowercase: true,
+      maxlength: 80,
+      index: true,
+    },
+    name: { type: String, required: true, trim: true, maxlength: 100 },
+    description: { type: String, default: "", trim: true, maxlength: 260 },
+    unitKey: {
+      type: String,
+      enum: ["tmt", "sit", "arenas", "posts", "reels", "files", "jobs", "mabs", "chats", "custom"],
+      default: "custom",
+      index: true,
+    },
+    contextType: {
+      type: String,
+      enum: ["none", "tmt_dinner", "tmt_sit", "arena_spotlight", "posts_or_reels", "study_files", "jobs_mabs"],
+      default: "none",
+    },
+    enabled: { type: Boolean, default: true, index: true },
+
+    // Banner image ("image burner") + target path
+    bannerImage: {
+      type: String,
+      default: "/mediafiles/MMUNlogo_production.png",
+      trim: true,
+      maxlength: 1000,
+    },
+    redirectUrl: { type: String, default: "/notics", trim: true, maxlength: 240 },
+
+    // In-app Notics integration metadata
+    alsoSaveInAppNotic: { type: Boolean, default: true },
+    noticGroup: { type: String, enum: ["activity", "social"], default: "activity" },
+    noticChannel: {
+      type: String,
+      enum: ["posts", "messages", "arenas", "nounces", "notics"],
+      default: "notics",
+    },
+    kindLabel: { type: String, default: "Campus Update", trim: true, maxlength: 60 },
+    catchyTag: { type: String, default: "UPDATE:", trim: true, maxlength: 32 },
+    ctaLabel: { type: String, default: "Open", trim: true, maxlength: 40 },
+    isHeadsUp: { type: Boolean, default: true },
+    bypassQuietHours: { type: Boolean, default: false },
+
+    // Rotating message variations (20 seeded by default, editable by admin)
+    variants: { type: [notificationVariantSubSchema], default: [] },
+    lastVariantIndex: { type: Number, default: -1 },
+    recentVariantIndices: { type: [Number], default: [] },
+
+    // Target durations & cadence (Africa/Nairobi EAT)
+    scheduleMode: {
+      type: String,
+      enum: ["daily_times", "interval"],
+      default: "daily_times",
+    },
+    dailyTimesEat: { type: [String], default: ["12:00"] },
+    intervalHours: { type: Number, default: 6, min: 1, max: 168 },
+    activeStartHourEat: { type: Number, default: 8, min: 0, max: 23 },
+    activeEndHourEat: { type: Number, default: 21, min: 0, max: 23 },
+    activeDays: { type: [Number], default: [0, 1, 2, 3, 4, 5, 6] },
+    cooldownHours: { type: Number, default: 10, min: 0, max: 168 },
+    skipActiveMinutes: { type: Number, default: 15, min: 0, max: 1440 },
+
+    // Dynamic audience targeting
+    targetAudience: {
+      roles: { type: [String], default: [] },
+      years: { type: [String], default: [] },
+      courses: { type: [String], default: [] },
+      institutions: { type: [String], default: [] },
+      genders: { type: [String], default: [] },
+      usernames: { type: [String], default: [] },
+      inactiveHoursMin: { type: Number, default: 0, min: 0, max: 720 },
+    },
+
+    // Lightweight adaptive scheduler tracking
+    nextRunAt: { type: Date, default: null, index: true },
+    lastRunAt: { type: Date, default: null },
+    lastRunStatus: { type: String, default: "", trim: true, maxlength: 160 },
+    lastVariantTitle: { type: String, default: "", trim: true, maxlength: 140 },
+    totalRuns: { type: Number, default: 0, min: 0 },
+    totalPushed: { type: Number, default: 0, min: 0 },
+    updatedBy: { type: String, default: "system", trim: true, maxlength: 64 },
+  },
+  { timestamps: true, strict: true, strictQuery: true },
+);
+notificationUnitSchema.index({ enabled: 1, nextRunAt: 1 }, { name: "notif_unit_due_idx" });
+const NotificationUnit = mongoose.model("NotificationUnit", notificationUnitSchema);
+
 export {
   userModel,
   Messages,
@@ -1558,4 +1672,5 @@ export {
   AdminUser,
   AdminAuditLog,
   InstitutionProfile,
+  NotificationUnit,
 };

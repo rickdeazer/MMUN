@@ -18,6 +18,12 @@
     <link rel="icon" type="image/png" sizes="32x32" href="/icons/mmun-32.png" />
     <link rel="icon" type="image/png" sizes="16x16" href="/icons/mmun-16.png" />
     <link rel="manifest" href="/manifest.json" />
+    <% if (typeof r2PublicOrigin === "string" && r2PublicOrigin) { %>
+    <link rel="preconnect" href="<%= r2PublicOrigin %>" crossorigin />
+    <link rel="dns-prefetch" href="<%= r2PublicOrigin %>" />
+    <% } %>
+    <link rel="preconnect" href="https://ik.imagekit.io" crossorigin />
+    <link rel="dns-prefetch" href="https://ik.imagekit.io" />
   </head>
   <body class="body">
     <div id="HOME-PAGE">
@@ -731,6 +737,7 @@
     <script src="/dist/androidHeader.js"></script>
     <script src="/dist/webPushClient.js"></script>
     <script src="/dist/shareHelper.js"></script>
+    <script src="/vendor/hls.min.js"></script>
     <script src="/dist/homepage.js"></script>
     <script src="/dist/updatesFacilitator.js"></script>
 </html>

@@ -1,3 +1,4 @@
+import crypto from "crypto";
 import mongoose from "mongoose";
 import {
   Posts,
@@ -5,12 +6,26 @@ import {
   userModel,
   followers,
 } from "../../../models/models.js";
+import {
+  applyVideoCdnUrl,
+  enqueuePostVideoTranscode,
+} from "../../videoStreamingController.js";
 
 const DEFAULT_POST_LIMIT = 8;
 const MAX_POST_LIMIT = 25;
 const MAX_SESSION_SEEN_IDS = 600;
 const MAX_HISTORY_SEEN_IDS = 180;
+const MAX_REEL_WATCHED_IDS = 240;
+const MAX_REEL_LIKED_IDS = 160;
+const MAX_PREF_MAP_KEYS = 60;
 const TRENDING_WINDOW_DAYS = 14;
+const VIDEO_FILE_REGEX = /\.(mp4|webm|ogg|mov|m4v|m3u8)(\?.*)?$/i;
+const STOP_WORDS = new Set([
+  "this", "that", "with", "from", "have", "just", "your", "they", "what",
+  "when", "where", "which", "will", "about", "there", "their", "been",
+  "were", "here", "more", "some", "like", "very", "into", "than", "then",
+  "also", "only", "campus", "mmun", "video", "reel", "post", "today",
+]);
 
 export function parseSeenPostIds(raw, maxCount = MAX_SESSION_SEEN_IDS) {
   if (!raw) return [];
@@ -403,13 +418,42 @@ export async function fetchRankedPostsFeed({
     const idStr = String(doc._id);
     const fromName = String(doc.fromName || "").trim();
     const authorMeta = authorMetaMap[fromName];
-    const mediaLinks = Array.isArray(doc.mediaLinks)
+    const rawMediaLinks = Array.isArray(doc.mediaLinks)
       ? doc.mediaLinks.filter(Boolean)
       : Array.isArray(doc.mediaLink)
         ? doc.mediaLink.filter(Boolean)
         : doc.mediaLink
           ? [doc.mediaLink]
           : [];
+    const mediaLinks = rawMediaLinks.map((u) => applyVideoCdnUrl(u));
+    const rawTypes = Array.isArray(doc.mediaTypes) ? doc.mediaTypes : [];
+    const rawPosters = Array.isArray(doc.mediaPosters) ? doc.mediaPosters : [];
+    const rawHls = Array.isArray(doc.mediaHlsLinks) ? doc.mediaHlsLinks : [];
+    const rawVariants = Array.isArray(doc.mediaVariantStreams) ? doc.mediaVariantStreams : [];
+
+    const mediaPosters = mediaLinks.map((src, idx) => {
+      const explicitPoster = String(rawPosters[idx] || "").trim();
+      if (explicitPoster) return applyVideoCdnUrl(explicitPoster);
+      const isVid = rawTypes[idx] === "video" || VIDEO_FILE_REGEX.test(String(src || ""));
+      return isVid ? `/api/reels/poster?postId=${encodeURIComponent(idStr)}&index=${idx}` : "";
+    });
+
+    const mediaHlsLinks = mediaLinks.map((src, idx) => {
+      const explicitHls = String(rawHls[idx] || "").trim();
+      if (explicitHls) return applyVideoCdnUrl(explicitHls);
+      return /\.m3u8(\?.*)?$/i.test(String(src || "")) ? src : "";
+    });
+
+    const mediaVariantStreams = rawVariants.map((entry) => {
+      if (!entry || typeof entry !== "object") return null;
+      return {
+        ...entry,
+        hlsUrl: entry.hlsUrl ? applyVideoCdnUrl(entry.hlsUrl) : "",
+        vp9Url: entry.vp9Url ? applyVideoCdnUrl(entry.vp9Url) : "",
+        av1Url: entry.av1Url ? applyVideoCdnUrl(entry.av1Url) : "",
+      };
+    });
+
     const commentCount =
       commentCountMap[idStr] ?? (Array.isArray(doc.comments) ? doc.comments.length : 0);
 
@@ -420,6 +464,9 @@ export async function fetchRankedPostsFeed({
       fromPic: authorMeta?.profileLink || doc.fromPic || "/default-avatar.png",
       mediaLinks,
       mediaLink: mediaLinks,
+      mediaPosters,
+      mediaHlsLinks,
+      mediaVariantStreams,
       likedBy: Array.isArray(doc.likedBy) ? doc.likedBy : [],
       likes: Number(doc.likes ?? (Array.isArray(doc.likedBy) ? doc.likedBy.length : 0)),
       commentCount,
@@ -493,3 +540,627 @@ export async function markPostsSeen(req, res) {
     return res.status(500).json({ success: false, error: "Could not record seen posts" });
   }
 }
+
+function deriveUiSealKey(username, weekOffset = 0) {
+  const secret = String(process.env.JWT_SECRET || "").trim();
+  const cleanUser = String(username || "").trim();
+  if (!secret || !cleanUser) return null;
+  const weekBucket = Math.floor(Date.now() / (7 * 24 * 3600 * 1000)) + weekOffset;
+  return crypto
+    .createHmac("sha256", secret)
+    .update(`mmun:ui-surface:v1:${cleanUser}:${weekBucket}`)
+    .digest();
+}
+
+function decryptSealedPayload(username, encodedBlob) {
+  if (typeof encodedBlob !== "string" || !encodedBlob || encodedBlob.length > 24000) {
+    return null;
+  }
+  let raw;
+  try {
+    raw = Buffer.from(encodedBlob, "base64");
+  } catch {
+    return null;
+  }
+  if (!raw || raw.length < 28 || raw.length > 16384) return null;
+
+  const iv = raw.subarray(0, 12);
+  const tag = raw.subarray(raw.length - 16);
+  const ciphertext = raw.subarray(12, raw.length - 16);
+
+  for (const offset of [0, -1]) {
+    const key = deriveUiSealKey(username, offset);
+    if (!key) continue;
+    try {
+      const decipher = crypto.createDecipheriv("aes-256-gcm", key, iv);
+      decipher.setAuthTag(tag);
+      const plain = Buffer.concat([decipher.update(ciphertext), decipher.final()]).toString("utf8");
+      const parsed = JSON.parse(plain);
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+        return parsed;
+      }
+    } catch {
+      // Try prior week bucket before rejecting
+    }
+  }
+  return null;
+}
+
+function extractReelTopics(description) {
+  const text = String(description || "").toLowerCase();
+  if (!text) return [];
+  const topics = new Set();
+  const hashtagMatches = text.match(/#[a-z0-9_]{2,32}/g) || [];
+  for (const h of hashtagMatches) {
+    topics.add(h);
+  }
+  const words = text.replace(/https?:\/\/\S+/g, " ").match(/[a-z][a-z0-9_]{3,24}/g) || [];
+  for (const w of words) {
+    if (!STOP_WORDS.has(w)) {
+      topics.add(w);
+    }
+    if (topics.size >= 14) break;
+  }
+  return [...topics];
+}
+
+function mapToPlainObject(maybeMap) {
+  if (!maybeMap) return {};
+  if (maybeMap instanceof Map) {
+    return Object.fromEntries(maybeMap.entries());
+  }
+  if (typeof maybeMap === "object" && !Array.isArray(maybeMap)) {
+    return { ...maybeMap };
+  }
+  return {};
+}
+
+function trimTopScoredEntries(scoreObj, maxEntries = MAX_PREF_MAP_KEYS) {
+  const entries = Object.entries(scoreObj || {})
+    .filter(([k, v]) => k && Number.isFinite(Number(v)) && Math.abs(Number(v)) >= 0.05)
+    .sort((a, b) => Math.abs(Number(b[1])) - Math.abs(Number(a[1])))
+    .slice(0, maxEntries);
+  return Object.fromEntries(entries.map(([k, v]) => [k, Math.round(Number(v) * 100) / 100]));
+}
+
+export async function getUiLayoutSeed(req, res) {
+  try {
+    const username = String(req.user?.username || "").trim();
+    const key = deriveUiSealKey(username, 0);
+    if (!key) {
+      return res.status(401).json({ ok: false });
+    }
+    res.setHeader("Cache-Control", "no-store");
+    return res.json({ k: key.toString("base64") });
+  } catch (err) {
+    console.error("[postsAlgorithm] Failed to issue UI layout seed:", err);
+    return res.status(500).json({ ok: false });
+  }
+}
+
+export async function syncUiLayoutPreferences(req, res) {
+  try {
+    const username = String(req.user?.username || "").trim();
+    if (!username) {
+      return res.status(401).json({ ok: false });
+    }
+
+    let bodyObj = req.body;
+    if (typeof bodyObj === "string") {
+      try {
+        bodyObj = JSON.parse(bodyObj);
+      } catch {
+        return res.status(400).json({ ok: false });
+      }
+    }
+    if (!bodyObj || typeof bodyObj !== "object" || Number(bodyObj.v) !== 1) {
+      return res.status(400).json({ ok: false });
+    }
+
+    const decoded = decryptSealedPayload(username, bodyObj.b);
+    if (!decoded) {
+      return res.status(400).json({ ok: false });
+    }
+
+    const rawWatched = Array.isArray(decoded.w) ? decoded.w.slice(0, 50) : [];
+    const rawLikes = Array.isArray(decoded.l) ? decoded.l.slice(0, 50) : [];
+
+    const watchedUpdates = [];
+    const likeUpdates = [];
+    const postIdSet = new Set();
+
+    for (const entry of rawWatched) {
+      if (!entry || typeof entry !== "object") continue;
+      const id = String(entry.i || "").trim();
+      if (!mongoose.Types.ObjectId.isValid(id)) continue;
+      const secs = Number(entry.s);
+      const safeSecs = Number.isFinite(secs) ? Math.max(0, Math.min(3600, secs)) : 0;
+      const completed = Boolean(entry.c);
+      watchedUpdates.push({ id, secs: safeSecs, completed });
+      postIdSet.add(id);
+    }
+
+    for (const entry of rawLikes) {
+      if (!entry || typeof entry !== "object") continue;
+      const id = String(entry.i || "").trim();
+      if (!mongoose.Types.ObjectId.isValid(id)) continue;
+      const val = Number(entry.v) === 1 ? 1 : 0;
+      likeUpdates.push({ id, liked: val === 1 });
+      postIdSet.add(id);
+    }
+
+    if (!postIdSet.size) {
+      return res.json({ ok: true, applied: 0 });
+    }
+
+    const validObjIds = [...postIdSet].map((id) => new mongoose.Types.ObjectId(id));
+    const [viewerDoc, referencedPosts] = await Promise.all([
+      userModel
+        .findOne(
+          { username },
+          { reelPreferences: 1, seenPostIds: 1 }
+        )
+        .lean(),
+      Posts.find(
+        { _id: { $in: validObjIds } },
+        { fromName: 1, description: 1 }
+      ).lean(),
+    ]);
+
+    if (!viewerDoc) {
+      return res.status(404).json({ ok: false });
+    }
+
+    const postMetaMap = new Map();
+    for (const p of referencedPosts) {
+      postMetaMap.set(String(p._id), {
+        author: String(p.fromName || "").trim(),
+        topics: extractReelTopics(p.description),
+      });
+    }
+
+    const existingPrefs = viewerDoc.reelPreferences || {};
+    const watchedList = Array.isArray(existingPrefs.watchedIds)
+      ? existingPrefs.watchedIds.map((x) => String(x)).filter(Boolean)
+      : [];
+    const likedSet = new Set(
+      Array.isArray(existingPrefs.likedIds)
+        ? existingPrefs.likedIds.map((x) => String(x)).filter(Boolean)
+        : []
+    );
+    const creatorScores = mapToPlainObject(existingPrefs.creatorScores);
+    const tagScores = mapToPlainObject(existingPrefs.tagScores);
+    let totalWatchedSeconds = Number(existingPrefs.totalWatchedSeconds || 0) || 0;
+
+    const watchedSet = new Set(watchedList);
+    const newlySeenIds = [];
+
+    for (const item of watchedUpdates) {
+      const meta = postMetaMap.get(item.id);
+      if (!meta) continue;
+      totalWatchedSeconds += item.secs;
+
+      if (item.secs >= 2 || item.completed) {
+        if (watchedSet.has(item.id)) {
+          const idx = watchedList.indexOf(item.id);
+          if (idx !== -1) watchedList.splice(idx, 1);
+        } else {
+          watchedSet.add(item.id);
+        }
+        watchedList.push(item.id);
+        newlySeenIds.push(item.id);
+      }
+
+      const watchWeight = item.completed || item.secs >= 15
+        ? 1.5
+        : item.secs >= 4
+          ? 0.7
+          : item.secs < 1.5
+            ? -0.25
+            : 0.25;
+
+      if (meta.author && meta.author !== username) {
+        const nextC = (Number(creatorScores[meta.author]) || 0) + watchWeight;
+        creatorScores[meta.author] = Math.max(-10, Math.min(40, nextC));
+      }
+      for (const topic of meta.topics) {
+        const nextT = (Number(tagScores[topic]) || 0) + watchWeight * 0.6;
+        tagScores[topic] = Math.max(-10, Math.min(30, nextT));
+      }
+    }
+
+    for (const item of likeUpdates) {
+      const meta = postMetaMap.get(item.id);
+      if (!meta) continue;
+      if (item.liked) {
+        likedSet.delete(item.id);
+        likedSet.add(item.id);
+      } else {
+        likedSet.delete(item.id);
+      }
+      const likeWeight = item.liked ? 2.5 : -1.2;
+      if (meta.author && meta.author !== username) {
+        const nextC = (Number(creatorScores[meta.author]) || 0) + likeWeight;
+        creatorScores[meta.author] = Math.max(-10, Math.min(40, nextC));
+      }
+      for (const topic of meta.topics) {
+        const nextT = (Number(tagScores[topic]) || 0) + likeWeight * 0.7;
+        tagScores[topic] = Math.max(-10, Math.min(30, nextT));
+      }
+    }
+
+    const nextWatchedIds = watchedList.slice(-MAX_REEL_WATCHED_IDS);
+    const nextLikedIds = [...likedSet].slice(-MAX_REEL_LIKED_IDS);
+
+    const updateDoc = {
+      $set: {
+        "reelPreferences.watchedIds": nextWatchedIds,
+        "reelPreferences.likedIds": nextLikedIds,
+        "reelPreferences.creatorScores": trimTopScoredEntries(creatorScores, MAX_PREF_MAP_KEYS),
+        "reelPreferences.tagScores": trimTopScoredEntries(tagScores, MAX_PREF_MAP_KEYS),
+        "reelPreferences.totalWatchedSeconds": Math.round(totalWatchedSeconds),
+        "reelPreferences.updatedAt": new Date(),
+      },
+    };
+
+    if (newlySeenIds.length) {
+      updateDoc.$push = {
+        seenPostIds: {
+          $each: [...new Set(newlySeenIds)].slice(0, 40),
+          $slice: -MAX_HISTORY_SEEN_IDS,
+        },
+      };
+    }
+
+    await userModel.updateOne({ username }, updateDoc);
+    return res.json({ ok: true, applied: watchedUpdates.length + likeUpdates.length });
+  } catch (err) {
+    console.error("[postsAlgorithm] Failed to sync UI layout preferences:", err);
+    return res.status(500).json({ ok: false });
+  }
+}
+
+export async function fetchRankedReelsFeed({
+  postsModel = Posts,
+  commentsModel = postComments,
+  usersModel = userModel,
+  followersModel = followers,
+  req,
+}) {
+  const rawLimit = Number(req.body?.limit ?? req.query?.limit ?? 8);
+  const limit = Number.isFinite(rawLimit)
+    ? Math.max(1, Math.min(MAX_POST_LIMIT, Math.floor(rawLimit)))
+    : 8;
+  const tab = String(req.body?.tab || req.query?.tab || "explore").trim().toLowerCase();
+
+  const viewerUsername = req.user?.username?.trim() || "";
+  const sessionSeenObjIds = parseSeenPostIds(
+    req.body?.seenIds ?? req.query?.seen,
+    MAX_SESSION_SEEN_IDS
+  );
+
+  const [viewerDoc, followDocs, recentLikedPosts, recentCommentDocs] = viewerUsername
+    ? await Promise.all([
+        usersModel
+          .findOne(
+            { username: viewerUsername },
+            { Institution: 1, course: 1, year: 1, seenPostIds: 1, reelPreferences: 1 }
+          )
+          .lean(),
+        followersModel
+          .find({ from: viewerUsername }, { to: 1, _id: 0 })
+          .limit(300)
+          .lean(),
+        postsModel
+          .find({ likedBy: viewerUsername }, { fromName: 1, description: 1 })
+          .sort({ date: -1 })
+          .limit(30)
+          .lean(),
+        commentsModel
+          .find({ from: viewerUsername }, { to: 1 })
+          .sort({ time: -1 })
+          .limit(30)
+          .lean(),
+      ])
+    : [null, [], [], []];
+
+  const followedSet = new Set(
+    (followDocs || []).map((f) => String(f.to || "").trim()).filter(Boolean)
+  );
+
+  const prefs = viewerDoc?.reelPreferences || {};
+  const prefCreatorScores = mapToPlainObject(prefs.creatorScores);
+  const prefTagScores = mapToPlainObject(prefs.tagScores);
+
+  const creatorAffinityMap = { ...prefCreatorScores };
+  const tagAffinityMap = { ...prefTagScores };
+
+  for (const p of recentLikedPosts || []) {
+    const a = String(p.fromName || "").trim();
+    if (a && a !== viewerUsername) {
+      creatorAffinityMap[a] = (Number(creatorAffinityMap[a]) || 0) + 1;
+    }
+    for (const topic of extractReelTopics(p.description)) {
+      tagAffinityMap[topic] = (Number(tagAffinityMap[topic]) || 0) + 0.5;
+    }
+  }
+  for (const c of recentCommentDocs || []) {
+    const a = String(c.to || "").trim();
+    if (a && a !== viewerUsername) {
+      creatorAffinityMap[a] = (Number(creatorAffinityMap[a]) || 0) + 1.4;
+    }
+  }
+
+  const watchedIdStrSet = new Set([
+    ...parseSeenPostIds(prefs.watchedIds, MAX_REEL_WATCHED_IDS).map((id) => String(id)),
+    ...parseSeenPostIds(viewerDoc?.seenPostIds, MAX_HISTORY_SEEN_IDS).map((id) => String(id)),
+  ]);
+  const likedIdStrSet = new Set(
+    parseSeenPostIds(prefs.likedIds, MAX_REEL_LIKED_IDS).map((id) => String(id))
+  );
+
+  const videoFilter = {
+    $or: [
+      { mediaTypes: "video" },
+      { mediaLinks: { $elemMatch: { $regex: VIDEO_FILE_REGEX } } },
+    ],
+  };
+
+  if (tab === "following") {
+    const allowedAuthors = [...followedSet, ...(viewerUsername ? [viewerUsername] : [])];
+    if (!allowedAuthors.length) {
+      return { items: [], hasMore: false, nextCursor: null };
+    }
+    videoFilter.fromName = { $in: allowedAuthors };
+  }
+
+  const sessionExcludeFilter = buildNotInFilter(sessionSeenObjIds);
+  const allWatchedExcludeIds = [
+    ...sessionSeenObjIds,
+    ...parseSeenPostIds([...watchedIdStrSet], MAX_REEL_WATCHED_IDS),
+  ];
+  const unseenQuery = {
+    ...videoFilter,
+    ...buildNotInFilter(allWatchedExcludeIds),
+  };
+
+  const nowMs = Date.now();
+  const trendingSince = new Date(nowMs - TRENDING_WINDOW_DAYS * 24 * 3600 * 1000);
+  const preferredCreators = Object.entries(creatorAffinityMap)
+    .filter(([, score]) => Number(score) > 0.5)
+    .sort((a, b) => Number(b[1]) - Number(a[1]))
+    .slice(0, 20)
+    .map(([name]) => name);
+
+  const [freshReels, preferredReels, trendingReels] = await Promise.all([
+    postsModel.find(unseenQuery).sort({ date: -1, _id: -1 }).limit(limit * 3).lean(),
+    preferredCreators.length
+      ? postsModel
+          .find({ ...unseenQuery, fromName: { $in: preferredCreators } })
+          .sort({ date: -1, _id: -1 })
+          .limit(limit * 2)
+          .lean()
+      : Promise.resolve([]),
+    postsModel
+      .find({ ...unseenQuery, date: { $gte: trendingSince } })
+      .sort({ likes: -1, date: -1 })
+      .limit(limit * 2)
+      .lean(),
+  ]);
+
+  const candidateMap = new Map();
+  for (const doc of [...preferredReels, ...freshReels, ...trendingReels]) {
+    const idStr = String(doc._id);
+    if (!candidateMap.has(idStr)) {
+      candidateMap.set(idStr, { ...doc, _previouslySeen: false });
+    }
+  }
+
+  let hasFallbackMore = false;
+  if (candidateMap.size < limit && watchedIdStrSet.size > 0) {
+    const fallbackDocs = await postsModel
+      .find({ ...videoFilter, ...sessionExcludeFilter })
+      .sort({ date: -1, _id: -1 })
+      .limit(limit * 3)
+      .lean();
+    for (const doc of fallbackDocs) {
+      const idStr = String(doc._id);
+      if (!candidateMap.has(idStr)) {
+        candidateMap.set(idStr, {
+          ...doc,
+          _previouslySeen: watchedIdStrSet.has(idStr),
+        });
+      }
+    }
+    hasFallbackMore = fallbackDocs.length > limit;
+  }
+
+  const candidates = [...candidateMap.values()];
+  if (!candidates.length) {
+    return { items: [], hasMore: false, nextCursor: null };
+  }
+
+  const postObjIds = candidates.map((p) => p._id);
+  const postStrIds = postObjIds.map((id) => String(id));
+  const authorNames = [
+    ...new Set(candidates.map((p) => String(p.fromName || "").trim()).filter(Boolean)),
+  ];
+
+  const [commentCountsAgg, authorDocs] = await Promise.all([
+    commentsModel.aggregate([
+      { $match: { postId: { $in: [...postObjIds, ...postStrIds] } } },
+      { $group: { _id: "$postId", count: { $sum: 1 } } },
+    ]),
+    authorNames.length
+      ? usersModel
+          .find(
+            { username: { $in: authorNames } },
+            { username: 1, Institution: 1, course: 1, year: 1, profileLink: 1 }
+          )
+          .lean()
+      : Promise.resolve([]),
+  ]);
+
+  const commentCountMap = {};
+  for (const row of commentCountsAgg) {
+    const key = String(row._id);
+    commentCountMap[key] = (commentCountMap[key] || 0) + Number(row.count || 0);
+  }
+
+  const authorMetaMap = {};
+  for (const u of authorDocs) {
+    const uname = String(u.username || "").trim();
+    if (!uname) continue;
+    authorMetaMap[uname] = {
+      institution: String(u.Institution || "").trim().toLowerCase(),
+      course: String(u.course || "").trim().toLowerCase(),
+      year: String(u.year || "").trim().toLowerCase(),
+      profileLink: u.profileLink || "",
+    };
+  }
+
+  const viewerInst = String(viewerDoc?.Institution || "").trim().toLowerCase();
+  const viewerCourse = String(viewerDoc?.course || "").trim().toLowerCase();
+  const viewerYear = String(viewerDoc?.year || "").trim().toLowerCase();
+
+  const scored = candidates.map((doc) => {
+    const idStr = String(doc._id);
+    const fromName = String(doc.fromName || "").trim();
+    const authorMeta = authorMetaMap[fromName] || {};
+    const ts = doc.date || doc.createdAt;
+    const ageHours = ts ? Math.max(0, (nowMs - new Date(ts).getTime()) / 3600000) : 720;
+
+    let topicAffinity = 0;
+    for (const topic of extractReelTopics(doc.description)) {
+      topicAffinity += Number(tagAffinityMap[topic] || 0);
+    }
+    const topicBoost = Math.max(-10, Math.min(24, topicAffinity * 2.4));
+
+    const baseScore = scorePost(
+      doc,
+      {
+        likes: Math.max(
+          Number(doc.likes || 0),
+          Array.isArray(doc.likedBy) ? doc.likedBy.length : 0
+        ),
+        comments:
+          commentCountMap[idStr] ||
+          (Array.isArray(doc.comments) ? doc.comments.length : 0),
+        hasMedia: true,
+        isFollowing: followedSet.has(fromName),
+        creatorAffinity: Number(creatorAffinityMap[fromName] || 0),
+        isOwnFreshPost: Boolean(viewerUsername && fromName === viewerUsername && ageHours < 2),
+        sameInstitution: Boolean(viewerInst && authorMeta.institution && viewerInst === authorMeta.institution),
+        sameCourse: Boolean(viewerCourse && authorMeta.course && viewerCourse === authorMeta.course),
+        sameYear: Boolean(viewerYear && authorMeta.year && viewerYear === authorMeta.year),
+        previouslySeen: Boolean(doc._previouslySeen),
+        userVariety01: userPostSeed01(viewerUsername, idStr, nowMs),
+      },
+      nowMs
+    );
+
+    const likedRewatchPenalty = likedIdStrSet.has(idStr) && doc._previouslySeen ? -12 : 0;
+
+    return {
+      doc,
+      score: baseScore + topicBoost + likedRewatchPenalty,
+    };
+  });
+
+  scored.sort((a, b) => b.score - a.score);
+  const selected = applyPostDiversityAndExploration(scored, limit, nowMs);
+  const hasMore = candidates.length > selected.length || hasFallbackMore;
+
+  let backfillDispatched = 0;
+  const items = selected.map((doc) => {
+    const idStr = String(doc._id);
+    const fromName = String(doc.fromName || "").trim();
+    const authorMeta = authorMetaMap[fromName];
+    const rawMediaLinks = Array.isArray(doc.mediaLinks)
+      ? doc.mediaLinks.filter(Boolean)
+      : Array.isArray(doc.mediaLink)
+        ? doc.mediaLink.filter(Boolean)
+        : doc.mediaLink
+          ? [doc.mediaLink]
+          : [];
+    const mediaLinks = rawMediaLinks.map((u) => applyVideoCdnUrl(u));
+    const rawTypes = Array.isArray(doc.mediaTypes) ? doc.mediaTypes : [];
+    const rawPosters = Array.isArray(doc.mediaPosters) ? doc.mediaPosters : [];
+    const rawHls = Array.isArray(doc.mediaHlsLinks) ? doc.mediaHlsLinks : [];
+    const rawVariants = Array.isArray(doc.mediaVariantStreams) ? doc.mediaVariantStreams : [];
+
+    const mediaPosters = mediaLinks.map((src, idx) => {
+      const explicitPoster = String(rawPosters[idx] || "").trim();
+      if (explicitPoster) return applyVideoCdnUrl(explicitPoster);
+      const isVid = rawTypes[idx] === "video" || VIDEO_FILE_REGEX.test(String(src || ""));
+      return isVid ? `/api/reels/poster?postId=${encodeURIComponent(idStr)}&index=${idx}` : "";
+    });
+
+    const mediaHlsLinks = mediaLinks.map((src, idx) => {
+      const explicitHls = String(rawHls[idx] || "").trim();
+      if (explicitHls) return applyVideoCdnUrl(explicitHls);
+      if (/\.m3u8(\?.*)?$/i.test(String(src || ""))) return src;
+      const isVid = rawTypes[idx] === "video" || VIDEO_FILE_REGEX.test(String(src || ""));
+      if (isVid && backfillDispatched < 1 && rawMediaLinks[idx] && /^https?:\/\//i.test(rawMediaLinks[idx])) {
+        backfillDispatched += 1;
+        enqueuePostVideoTranscode({
+          postId: idStr,
+          mediaIndex: idx,
+          inputSource: rawMediaLinks[idx],
+        });
+      }
+      return "";
+    });
+
+    const mediaVariantStreams = rawVariants.map((entry) => {
+      if (!entry || typeof entry !== "object") return null;
+      return {
+        ...entry,
+        hlsUrl: entry.hlsUrl ? applyVideoCdnUrl(entry.hlsUrl) : "",
+        vp9Url: entry.vp9Url ? applyVideoCdnUrl(entry.vp9Url) : "",
+        av1Url: entry.av1Url ? applyVideoCdnUrl(entry.av1Url) : "",
+      };
+    });
+
+    const commentCount =
+      commentCountMap[idStr] ?? (Array.isArray(doc.comments) ? doc.comments.length : 0);
+
+    const { _previouslySeen, ...cleanDoc } = doc;
+    return {
+      ...cleanDoc,
+      fromName,
+      fromPic: authorMeta?.profileLink || doc.fromPic || "/default-avatar.png",
+      mediaLinks,
+      mediaLink: mediaLinks,
+      mediaPosters,
+      mediaHlsLinks,
+      mediaVariantStreams,
+      likedBy: Array.isArray(doc.likedBy) ? doc.likedBy : [],
+      likes: Number(doc.likes ?? (Array.isArray(doc.likedBy) ? doc.likedBy.length : 0)),
+      commentCount,
+      isFollowingAuthor: followedSet.has(fromName),
+    };
+  });
+
+  const lastDoc = selected[selected.length - 1];
+  const nextCursor = hasMore && lastDoc ? String(lastDoc._id) : null;
+
+  return { items, hasMore, nextCursor };
+}
+
+export async function getReelsFeed(req, res) {
+  try {
+    const result = await fetchRankedReelsFeed({ req });
+    return res.json({
+      success: true,
+      ...result,
+    });
+  } catch (err) {
+    console.error("[postsAlgorithm] Failed to fetch ranked reels:", err);
+    return res.status(500).json({
+      success: false,
+      error: "Failed to load reels",
+    });
+  }
+}
+

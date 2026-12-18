@@ -638,4 +638,15 @@
   </body>
   <script src="/dist/login.js"></script>
   <script src="/dist/androidTokenForFCM.js"></script>
+  <script>
+    (function () {
+      try {
+        sessionStorage.removeItem("mmun_session_restored_v1");
+        if (String(window.location.pathname || "").toLowerCase().startsWith("/logout")) {
+          localStorage.removeItem("mmun_nav_state_v1");
+          localStorage.removeItem("mmun_render_cache");
+        }
+      } catch (e) {}
+    })();
+  </script>
   </html>

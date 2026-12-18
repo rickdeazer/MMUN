@@ -1,4 +1,6 @@
 import crypto from "crypto";
+import fs from "fs";
+import path from "path";
 import bcrypt from "bcrypt";
 import jwt from "jsonwebtoken";
 import mongoose from "mongoose";
@@ -22,17 +24,33 @@ import {
   TmtPost,
   StudyFile,
   PushDeliveryLog,
+  NotificationUnit,
   AdminCredential,
   AdminUser,
   AdminAuditLog,
 } from "../../models/models.js";
+import { imagekit } from "../../multer.js";
 import { isFirebasePushReady } from "../pushNotificationService.js";
 import {
   dispatchScheduledMarketingNotification,
   sendPreferenceTestPush,
   sendAdminDirectNotification,
 } from "../noticspagecontroller.js";
+import {
+  computeNextRunAt,
+  dispatchNotificationUnit,
+  ensureDefaultNotificationUnits,
+  estimateCohortReach,
+  parseDailyTimeStrings,
+  rescheduleNotificationUnitsTimer,
+  sanitizeActiveDays,
+  sanitizeBannerImageUrl,
+  sanitizeInternalPath,
+  sanitizeTargetAudience,
+} from "../notifications_pushers/unitSchedulerEngine.js";
+import { DEFAULT_BANNER_PRESETS } from "../notifications_pushers/unitCampaignDefaults.js";
 import { escapeRegex, isImageKitConfigured } from "../files/fileHelpers.js";
+import { getR2PublicBaseUrl, isR2Configured } from "../r2Storage.js";
 import { createRateLimiter, getClientIp } from "../../middlewares/rateLimiter.js";
 
 const ADMIN_COOKIE_NAME = "mmun_admin_session";
@@ -2190,8 +2208,15 @@ export async function getAdminSystem(req, res) {
           detail: "Used for Android & Web FCM delivery",
         },
         {
-          metric: "ImageKit Storage",
-          value: isImageKitConfigured() ? "Configured" : "Local fallback",
+          metric: "Cloudflare R2 Storage",
+          value: isR2Configured() ? "Configured (Active)" : "Not configured",
+          detail: isR2Configured()
+            ? `Public CDN: ${getR2PublicBaseUrl()} · Bucket: ${process.env.R2_BUCKET_NAME}`
+            : "Set R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_BUCKET_NAME, R2_PUBLIC_URL",
+        },
+        {
+          metric: "Legacy Media Fallback",
+          value: isImageKitConfigured() ? "Available" : "Local fallback",
           detail: "Study file & media uploads",
         },
         {
@@ -2271,6 +2296,49 @@ export async function getAdminSystem(req, res) {
   } catch (err) {
     console.error("Admin system error:", err.message);
     return res.status(500).json({ ok: false, error: "Failed to load system diagnostics." });
+  }
+}
+
+export function getAdminSystemEnvVars(req, res) {
+  try {
+    if (!req.admin || !req.auditGrant) {
+      return res.status(423).json({
+        ok: false,
+        auditRequired: true,
+        error: "Audit Mode is locked or expired. Unlock Audit Mode to view environment variables.",
+      });
+    }
+    if (!hasPermission(req.admin, "system_view") || !hasPermission(req.admin, "audit_unlock")) {
+      return res.status(403).json({
+        ok: false,
+        error: "Your admin account is not permitted to inspect environment variables.",
+      });
+    }
+
+    const entries = Object.keys(process.env)
+      .sort((a, b) => a.localeCompare(b))
+      .map((key) => ({
+        key,
+        value: process.env[key] === undefined ? "" : String(process.env[key]),
+      }));
+
+    writeAuditLog({
+      event: "env_vars_viewed",
+      actor: req.admin.username,
+      ip: getClientIp(req),
+      status: "ok",
+      detail: `Viewed ${entries.length} read-only environment variables under Audit Mode`,
+    });
+
+    return res.json({
+      ok: true,
+      readOnly: true,
+      count: entries.length,
+      variables: entries,
+    });
+  } catch (err) {
+    console.error("Admin env vars error:", err.message);
+    return res.status(500).json({ ok: false, error: "Failed to read environment variables." });
   }
 }
 
@@ -2562,5 +2630,591 @@ export async function deleteAdminTeamUser(req, res) {
   } catch (err) {
     console.error("Admin team delete error:", err.message);
     return res.status(500).json({ ok: false, error: "Failed to delete admin user." });
+  }
+}
+
+/* ---------- Dynamic Notification Units & Campaign Profiles ---------- */
+const VALID_UNIT_KEYS = new Set([
+  "tmt",
+  "sit",
+  "arenas",
+  "posts",
+  "reels",
+  "files",
+  "jobs",
+  "mabs",
+  "chats",
+  "custom",
+]);
+const VALID_UNIT_CONTEXTS = new Set([
+  "none",
+  "tmt_dinner",
+  "tmt_sit",
+  "arena_spotlight",
+  "posts_or_reels",
+  "study_files",
+  "jobs_mabs",
+]);
+const VALID_NOTIC_CHANNELS = new Set(["posts", "messages", "arenas", "nounces", "notics"]);
+const ALLOWED_BANNER_MIMES = new Map([
+  ["image/jpeg", ".jpg"],
+  ["image/jpg", ".jpg"],
+  ["image/png", ".png"],
+  ["image/webp", ".webp"],
+  ["image/gif", ".gif"],
+]);
+const CANONICAL_YEAR_OPTIONS = [
+  "1st Year",
+  "2nd Year",
+  "3rd Year",
+  "4th Year",
+  "5th Year",
+  "6th Year",
+];
+
+function slugifyUnitName(raw) {
+  const clean = String(raw || "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 64);
+  return clean || `unit-${Date.now().toString(36)}`;
+}
+
+function sanitizeUnitVariants(rawVariants) {
+  if (!Array.isArray(rawVariants)) {
+    return { error: "Message variants must be provided as an array." };
+  }
+  const clean = [];
+  for (const item of rawVariants.slice(0, 60)) {
+    if (!item || typeof item !== "object") continue;
+    const title = String(item.title || "").replace(/\s+/g, " ").trim().slice(0, 140);
+    const body = String(item.body || "").replace(/\s+/g, " ").trim().slice(0, 500);
+    if (!title || !body) continue;
+    const variantBanner =
+      typeof item.bannerImage === "string" && item.bannerImage.trim()
+        ? sanitizeBannerImageUrl(item.bannerImage, "")
+        : "";
+    clean.push({ title, body, bannerImage: variantBanner });
+  }
+  if (!clean.length) {
+    return { error: "Provide at least 1 complete message variant (title and body)." };
+  }
+  return { variants: clean };
+}
+
+function serializeUnitForAdmin(doc) {
+  return {
+    id: String(doc._id),
+    slug: doc.slug || "",
+    name: doc.name || "",
+    description: doc.description || "",
+    unitKey: doc.unitKey || "custom",
+    contextType: doc.contextType || "none",
+    enabled: doc.enabled !== false,
+    bannerImage: doc.bannerImage || "/mediafiles/MMUNlogo_production.png",
+    redirectUrl: doc.redirectUrl || "/notics",
+    alsoSaveInAppNotic: doc.alsoSaveInAppNotic !== false,
+    noticGroup: doc.noticGroup || "activity",
+    noticChannel: doc.noticChannel || "notics",
+    kindLabel: doc.kindLabel || "Campus Update",
+    catchyTag: doc.catchyTag || "UPDATE:",
+    ctaLabel: doc.ctaLabel || "Open",
+    isHeadsUp: doc.isHeadsUp !== false,
+    bypassQuietHours: Boolean(doc.bypassQuietHours),
+    variants: Array.isArray(doc.variants)
+      ? doc.variants.map((v) => ({
+          title: v.title || "",
+          body: v.body || "",
+          bannerImage: v.bannerImage || "",
+        }))
+      : [],
+    lastVariantIndex: Number.isInteger(doc.lastVariantIndex) ? doc.lastVariantIndex : -1,
+    lastVariantTitle: doc.lastVariantTitle || "",
+    scheduleMode: doc.scheduleMode || "daily_times",
+    dailyTimesEat: Array.isArray(doc.dailyTimesEat) ? doc.dailyTimesEat : ["12:00"],
+    intervalHours: Number(doc.intervalHours || 6),
+    activeStartHourEat: Number(doc.activeStartHourEat ?? 8),
+    activeEndHourEat: Number(doc.activeEndHourEat ?? 21),
+    activeDays: Array.isArray(doc.activeDays) ? doc.activeDays : [0, 1, 2, 3, 4, 5, 6],
+    cooldownHours: Number(doc.cooldownHours ?? 10),
+    skipActiveMinutes: Number(doc.skipActiveMinutes ?? 15),
+    targetAudience: sanitizeTargetAudience(doc.targetAudience || {}),
+    nextRunAt: doc.nextRunAt || null,
+    lastRunAt: doc.lastRunAt || null,
+    lastRunStatus: doc.lastRunStatus || "",
+    totalRuns: Number(doc.totalRuns || 0),
+    totalPushed: Number(doc.totalPushed || 0),
+    createdBy: doc.createdBy || "system",
+    updatedBy: doc.updatedBy || "system",
+    createdAt: doc.createdAt || null,
+    updatedAt: doc.updatedAt || null,
+  };
+}
+
+function buildValidatedUnitPayload(body, existing = null) {
+  const src = body && typeof body === "object" ? body : {};
+  const payload = {};
+
+  if (src.name !== undefined || !existing) {
+    const cleanName = typeof src.name === "string" ? src.name.replace(/\s+/g, " ").trim().slice(0, 100) : "";
+    if (cleanName.length < 2) {
+      return { error: "Unit profile name must be at least 2 characters." };
+    }
+    payload.name = cleanName;
+  }
+
+  if (src.description !== undefined || !existing) {
+    payload.description =
+      typeof src.description === "string" ? src.description.replace(/\s+/g, " ").trim().slice(0, 260) : "";
+  }
+
+  if (src.unitKey !== undefined || !existing) {
+    const key = typeof src.unitKey === "string" ? src.unitKey.trim().toLowerCase() : "custom";
+    payload.unitKey = VALID_UNIT_KEYS.has(key) ? key : "custom";
+  }
+
+  if (src.contextType !== undefined || !existing) {
+    const ctx = typeof src.contextType === "string" ? src.contextType.trim() : "none";
+    payload.contextType = VALID_UNIT_CONTEXTS.has(ctx) ? ctx : "none";
+  }
+
+  if (typeof src.enabled === "boolean") {
+    payload.enabled = src.enabled;
+  } else if (!existing) {
+    payload.enabled = true;
+  }
+
+  if (src.bannerImage !== undefined || !existing) {
+    payload.bannerImage = sanitizeBannerImageUrl(
+      src.bannerImage,
+      existing?.bannerImage || "/mediafiles/MMUNlogo_production.png",
+    );
+  }
+
+  if (src.redirectUrl !== undefined || !existing) {
+    payload.redirectUrl = sanitizeInternalPath(src.redirectUrl, existing?.redirectUrl || "/notics");
+  }
+
+  if (typeof src.alsoSaveInAppNotic === "boolean") payload.alsoSaveInAppNotic = src.alsoSaveInAppNotic;
+  else if (!existing) payload.alsoSaveInAppNotic = true;
+
+  if (src.noticGroup !== undefined || !existing) {
+    payload.noticGroup = src.noticGroup === "social" ? "social" : "activity";
+  }
+
+  if (src.noticChannel !== undefined || !existing) {
+    const ch = typeof src.noticChannel === "string" ? src.noticChannel.trim().toLowerCase() : "notics";
+    payload.noticChannel = VALID_NOTIC_CHANNELS.has(ch) ? ch : "notics";
+  }
+
+  if (src.kindLabel !== undefined || !existing) {
+    payload.kindLabel =
+      typeof src.kindLabel === "string" && src.kindLabel.trim()
+        ? src.kindLabel.trim().slice(0, 60)
+        : existing?.kindLabel || "Campus Update";
+  }
+
+  if (src.catchyTag !== undefined || !existing) {
+    payload.catchyTag =
+      typeof src.catchyTag === "string" && src.catchyTag.trim()
+        ? src.catchyTag.trim().slice(0, 32)
+        : existing?.catchyTag || "UPDATE:";
+  }
+
+  if (src.ctaLabel !== undefined || !existing) {
+    payload.ctaLabel =
+      typeof src.ctaLabel === "string" && src.ctaLabel.trim()
+        ? src.ctaLabel.trim().slice(0, 40)
+        : existing?.ctaLabel || "Open";
+  }
+
+  if (typeof src.isHeadsUp === "boolean") payload.isHeadsUp = src.isHeadsUp;
+  else if (!existing) payload.isHeadsUp = true;
+
+  if (typeof src.bypassQuietHours === "boolean") payload.bypassQuietHours = src.bypassQuietHours;
+  else if (!existing) payload.bypassQuietHours = false;
+
+  if (src.variants !== undefined || !existing) {
+    const vCheck = sanitizeUnitVariants(src.variants);
+    if (vCheck.error) return { error: vCheck.error };
+    payload.variants = vCheck.variants;
+  }
+
+  if (src.scheduleMode !== undefined || !existing) {
+    payload.scheduleMode = src.scheduleMode === "interval" ? "interval" : "daily_times";
+  }
+
+  if (src.dailyTimesEat !== undefined || !existing) {
+    const parsedTimes = parseDailyTimeStrings(src.dailyTimesEat);
+    if ((payload.scheduleMode || existing?.scheduleMode || "daily_times") === "daily_times" && !parsedTimes.length) {
+      return { error: "Provide at least one valid EAT time in HH:MM format (e.g. 14:30, 19:30)." };
+    }
+    payload.dailyTimesEat = parsedTimes.length ? parsedTimes : existing?.dailyTimesEat || ["12:00"];
+  }
+
+  if (src.intervalHours !== undefined || !existing) {
+    payload.intervalHours = clampInt(src.intervalHours, existing?.intervalHours || 6, 1, 168);
+  }
+  if (src.activeStartHourEat !== undefined || !existing) {
+    payload.activeStartHourEat = clampInt(src.activeStartHourEat, existing?.activeStartHourEat ?? 8, 0, 23);
+  }
+  if (src.activeEndHourEat !== undefined || !existing) {
+    const startVal = payload.activeStartHourEat ?? existing?.activeStartHourEat ?? 8;
+    payload.activeEndHourEat = Math.max(
+      startVal,
+      clampInt(src.activeEndHourEat, existing?.activeEndHourEat ?? 21, 0, 23),
+    );
+  }
+  if (src.activeDays !== undefined || !existing) {
+    payload.activeDays = sanitizeActiveDays(src.activeDays);
+  }
+  if (src.cooldownHours !== undefined || !existing) {
+    payload.cooldownHours = clampInt(src.cooldownHours, existing?.cooldownHours ?? 10, 0, 168);
+  }
+  if (src.skipActiveMinutes !== undefined || !existing) {
+    payload.skipActiveMinutes = clampInt(src.skipActiveMinutes, existing?.skipActiveMinutes ?? 15, 0, 1440);
+  }
+
+  if (src.targetAudience !== undefined || !existing) {
+    payload.targetAudience = sanitizeTargetAudience(src.targetAudience || {});
+  }
+
+  return { payload };
+}
+
+export async function getAdminNotificationUnits(req, res) {
+  try {
+    if (!isDbReady()) {
+      return res.status(503).json({ ok: false, error: "Database is connecting." });
+    }
+    await ensureDefaultNotificationUnits();
+
+    const [units, rawCourses, rawInstitutions, rawRoles, rawYears, rawGenders] = await Promise.all([
+      NotificationUnit.find({}).sort({ enabled: -1, nextRunAt: 1, name: 1 }).lean(),
+      userModel.distinct("course", { course: { $type: "string", $ne: "" } }),
+      userModel.distinct("Institution", { Institution: { $type: "string", $ne: "" } }),
+      userModel.distinct("Role", { Role: { $type: "string", $ne: "" } }),
+      userModel.distinct("year", { year: { $type: "string", $ne: "" } }),
+      userModel.distinct("gender", { gender: { $type: "string", $ne: "" } }),
+    ]);
+
+    const cleanSort = (list) =>
+      [...new Set(list.map((v) => String(v || "").trim()).filter(Boolean))].sort((a, b) =>
+        a.localeCompare(b),
+      );
+
+    const roleOptions = cleanSort([...Array.from(VALID_ROLES), ...rawRoles]);
+    const yearOptions = cleanSort([...CANONICAL_YEAR_OPTIONS, ...rawYears]);
+
+    return res.json({
+      ok: true,
+      units: units.map(serializeUnitForAdmin),
+      options: {
+        roles: roleOptions,
+        years: yearOptions,
+        courses: cleanSort(rawCourses).slice(0, 160),
+        institutions: cleanSort(rawInstitutions).slice(0, 80),
+        genders: cleanSort(["Female", "Male", ...rawGenders]),
+        unitKeys: Array.from(VALID_UNIT_KEYS),
+        contextTypes: Array.from(VALID_UNIT_CONTEXTS),
+        noticChannels: Array.from(VALID_NOTIC_CHANNELS),
+      },
+      bannerPresets: DEFAULT_BANNER_PRESETS,
+      imagekitConfigured: isImageKitConfigured(),
+    });
+  } catch (err) {
+    console.error("Admin get notification units error:", err.message);
+    return res.status(500).json({ ok: false, error: "Failed to load notification unit profiles." });
+  }
+}
+
+export async function previewNotificationUnitReach(req, res) {
+  try {
+    if (!isDbReady()) {
+      return res.status(503).json({ ok: false, error: "Database is connecting." });
+    }
+    const targetAudience = req.body?.targetAudience || {};
+    const stats = await estimateCohortReach(targetAudience);
+    return res.json({ ok: true, ...stats });
+  } catch (err) {
+    console.error("Admin unit reach preview error:", err.message);
+    return res.status(500).json({ ok: false, error: "Failed to calculate cohort reach." });
+  }
+}
+
+export async function createAdminNotificationUnit(req, res) {
+  try {
+    if (!isDbReady()) {
+      return res.status(503).json({ ok: false, error: "Database is connecting." });
+    }
+    const check = buildValidatedUnitPayload(req.body, null);
+    if (check.error) {
+      return res.status(400).json({ ok: false, error: check.error });
+    }
+
+    const baseSlug = slugifyUnitName(req.body?.slug || check.payload.name);
+    let uniqueSlug = baseSlug;
+    const collision = await NotificationUnit.exists({ slug: uniqueSlug });
+    if (collision) {
+      uniqueSlug = `${baseSlug.slice(0, 56)}-${crypto.randomBytes(2).toString("hex")}`;
+    }
+
+    const now = new Date();
+    const docData = {
+      ...check.payload,
+      slug: uniqueSlug,
+      createdBy: req.admin.username,
+      updatedBy: req.admin.username,
+    };
+    docData.nextRunAt = computeNextRunAt(docData, now);
+
+    const created = await NotificationUnit.create(docData);
+    await rescheduleNotificationUnitsTimer();
+
+    writeAuditLog({
+      event: "notif_unit_create",
+      actor: req.admin.username,
+      ip: getClientIp(req),
+      status: "ok",
+      collectionName: "NotificationUnit",
+      documentId: String(created._id),
+      changes: [
+        { field: "name", before: null, after: created.name },
+        { field: "variants", before: 0, after: created.variants?.length || 0 },
+      ],
+      detail: `Created notification unit "${created.name}" (${created.variants?.length || 0} variants)`,
+    });
+
+    return res.status(201).json({ ok: true, unit: serializeUnitForAdmin(created.toObject()) });
+  } catch (err) {
+    console.error("Admin create notification unit error:", err.message);
+    return res.status(500).json({ ok: false, error: "Failed to create notification unit." });
+  }
+}
+
+export async function updateAdminNotificationUnit(req, res) {
+  try {
+    if (!isDbReady()) {
+      return res.status(503).json({ ok: false, error: "Database is connecting." });
+    }
+    const id = typeof req.params?.id === "string" ? req.params.id.trim() : "";
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({ ok: false, error: "Invalid notification unit ID." });
+    }
+
+    const existing = await NotificationUnit.findById(id).lean();
+    if (!existing) {
+      return res.status(404).json({ ok: false, error: "Notification unit not found." });
+    }
+
+    const check = buildValidatedUnitPayload(req.body, existing);
+    if (check.error) {
+      return res.status(400).json({ ok: false, error: check.error });
+    }
+
+    const mergedForSchedule = { ...existing, ...check.payload };
+    const scheduleTouched =
+      req.body?.enabled !== undefined ||
+      req.body?.scheduleMode !== undefined ||
+      req.body?.dailyTimesEat !== undefined ||
+      req.body?.intervalHours !== undefined ||
+      req.body?.activeStartHourEat !== undefined ||
+      req.body?.activeEndHourEat !== undefined ||
+      req.body?.activeDays !== undefined;
+
+    if (scheduleTouched) {
+      check.payload.nextRunAt = computeNextRunAt(mergedForSchedule, new Date());
+    }
+    check.payload.updatedBy = req.admin.username;
+
+    const updated = await NotificationUnit.findByIdAndUpdate(
+      existing._id,
+      { $set: check.payload },
+      { new: true },
+    ).lean();
+
+    await rescheduleNotificationUnitsTimer();
+
+    const changes = [];
+    if (check.payload.name && check.payload.name !== existing.name) {
+      changes.push({ field: "name", before: existing.name, after: check.payload.name });
+    }
+    if (typeof check.payload.enabled === "boolean" && check.payload.enabled !== existing.enabled) {
+      changes.push({ field: "enabled", before: existing.enabled, after: check.payload.enabled });
+    }
+    if (check.payload.bannerImage && check.payload.bannerImage !== existing.bannerImage) {
+      changes.push({ field: "bannerImage", before: existing.bannerImage, after: check.payload.bannerImage });
+    }
+    if (Array.isArray(check.payload.variants)) {
+      changes.push({
+        field: "variants",
+        before: existing.variants?.length || 0,
+        after: check.payload.variants.length,
+      });
+    }
+
+    writeAuditLog({
+      event: "notif_unit_update",
+      actor: req.admin.username,
+      ip: getClientIp(req),
+      status: "ok",
+      collectionName: "NotificationUnit",
+      documentId: String(existing._id),
+      changes,
+      detail: `Updated notification unit "${updated?.name || existing.name}"`,
+    });
+
+    return res.json({ ok: true, unit: serializeUnitForAdmin(updated) });
+  } catch (err) {
+    console.error("Admin update notification unit error:", err.message);
+    return res.status(500).json({ ok: false, error: "Failed to update notification unit." });
+  }
+}
+
+export async function deleteAdminNotificationUnit(req, res) {
+  try {
+    if (!isDbReady()) {
+      return res.status(503).json({ ok: false, error: "Database is connecting." });
+    }
+    const id = typeof req.params?.id === "string" ? req.params.id.trim() : "";
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({ ok: false, error: "Invalid notification unit ID." });
+    }
+
+    const existing = await NotificationUnit.findByIdAndDelete(id).lean();
+    if (!existing) {
+      return res.status(404).json({ ok: false, error: "Notification unit not found." });
+    }
+
+    await rescheduleNotificationUnitsTimer();
+
+    writeAuditLog({
+      event: "notif_unit_delete",
+      actor: req.admin.username,
+      ip: getClientIp(req),
+      status: "ok",
+      collectionName: "NotificationUnit",
+      documentId: String(existing._id),
+      changes: [{ field: "name", before: existing.name, after: null }],
+      detail: `Deleted notification unit "${existing.name}" (${existing.slug})`,
+    });
+
+    return res.json({ ok: true, id: String(existing._id), name: existing.name });
+  } catch (err) {
+    console.error("Admin delete notification unit error:", err.message);
+    return res.status(500).json({ ok: false, error: "Failed to delete notification unit." });
+  }
+}
+
+export async function dispatchAdminNotificationUnitNow(req, res) {
+  try {
+    if (!isDbReady()) {
+      return res.status(503).json({ ok: false, error: "Database is connecting." });
+    }
+    const id = typeof req.params?.id === "string" ? req.params.id.trim() : "";
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({ ok: false, error: "Invalid notification unit ID." });
+    }
+
+    const unit = await NotificationUnit.findById(id).lean();
+    if (!unit) {
+      return res.status(404).json({ ok: false, error: "Notification unit not found." });
+    }
+
+    const ignoreQuietHours = req.body?.ignoreQuietHours !== false;
+    const rawIdx = req.body?.variantIndex;
+    const variantIndex =
+      Number.isInteger(Number(rawIdx)) && Number(rawIdx) >= 0 ? Number(rawIdx) : null;
+    const testUsername = typeof req.body?.testUsername === "string" ? req.body.testUsername.trim().slice(0, 64) : "";
+    const respectUserCooldown = Boolean(req.body?.respectUserCooldown);
+
+    const stats = await dispatchNotificationUnit(unit, {
+      ignoreQuietHours,
+      variantIndex,
+      testUsername,
+      respectUserCooldown,
+    });
+    await rescheduleNotificationUnitsTimer();
+
+    const updated = await NotificationUnit.findById(id).lean();
+
+    writeAuditLog({
+      event: "notif_unit_dispatch",
+      actor: req.admin.username,
+      ip: getClientIp(req),
+      status: "ok",
+      collectionName: "NotificationUnit",
+      documentId: String(unit._id),
+      detail: `Manual dispatch "${unit.name}"${testUsername ? ` (test @${testUsername})` : ""}: sent=${stats.totalSent || 0}/${stats.totalEligible || 0}, inApp=${stats.created || 0}`,
+    });
+
+    return res.json({
+      ok: true,
+      result: stats,
+      unit: updated ? serializeUnitForAdmin(updated) : null,
+    });
+  } catch (err) {
+    console.error("Admin dispatch unit error:", err.message);
+    return res.status(500).json({ ok: false, error: "Failed to dispatch notification unit." });
+  }
+}
+
+export async function uploadAdminNotificationBanner(req, res) {
+  const file = req.file;
+  const tempPath = file?.path ? path.resolve(file.path) : "";
+  try {
+    if (!file || !tempPath) {
+      return res.status(400).json({ ok: false, error: "Select a banner image file to upload." });
+    }
+
+    const ext = ALLOWED_BANNER_MIMES.get(String(file.mimetype || "").toLowerCase());
+    if (!ext) {
+      return res.status(400).json({
+        ok: false,
+        error: "Unsupported image format. Upload JPEG, PNG, WebP, or GIF.",
+      });
+    }
+
+    if (Number(file.size || 0) > 5 * 1024 * 1024) {
+      return res.status(400).json({ ok: false, error: "Banner image must be 5 MB or smaller." });
+    }
+
+    let finalUrl = "";
+    if (isImageKitConfigured()) {
+      const buffer = await fs.promises.readFile(tempPath);
+      const uploaded = await imagekit.upload({
+        file: buffer,
+        fileName: `banner-${Date.now()}-${crypto.randomBytes(3).toString("hex")}${ext}`,
+        folder: "/mmun-notification-banners",
+      });
+      finalUrl = uploaded?.url || "";
+    }
+
+    if (!finalUrl) {
+      const bannerDir = path.resolve(process.cwd(), "mediafiles", "banners");
+      await fs.promises.mkdir(bannerDir, { recursive: true });
+      const destFilename = `unit-banner-${Date.now()}-${crypto.randomBytes(4).toString("hex")}${ext}`;
+      const destPath = path.resolve(bannerDir, destFilename);
+      await fs.promises.copyFile(tempPath, destPath);
+      finalUrl = `/mediafiles/banners/${destFilename}`;
+    }
+
+    writeAuditLog({
+      event: "notif_unit_banner_upload",
+      actor: req.admin.username,
+      ip: getClientIp(req),
+      status: "ok",
+      detail: `Uploaded notification banner -> ${finalUrl}`,
+    });
+
+    return res.status(201).json({ ok: true, url: finalUrl });
+  } catch (err) {
+    console.error("Admin banner upload error:", err.message);
+    return res.status(500).json({ ok: false, error: "Failed to process banner upload." });
+  } finally {
+    if (tempPath) {
+      fs.promises.unlink(tempPath).catch(() => {});
+    }
   }
 }

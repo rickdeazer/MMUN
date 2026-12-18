@@ -3,6 +3,7 @@ import mongoose from "mongoose";
 import axios from "axios";
 import { StudyFile, StudyFileComment, userModel } from "../../models/models.js";
 import { imagekit } from "../../multer.js";
+import { deleteFromR2, isR2Configured, isR2PublicUrl, uploadToR2 } from "../r2Storage.js";
 import { resolveRequestOrigin } from "../shareController.js";
 import {
   notifyStudyFileComment,
@@ -618,15 +619,23 @@ export async function uploadStudyFile(req, res) {
     const folder = `/mmun-files/${courseFolder}/${yearFolder}`;
 
     readStream = fs.createReadStream(tempPath);
-    const ikResponse = await imagekit.upload({
-      file: readStream,
-      fileName: safeFileName,
-      folder,
-      useUniqueFileName: true,
-    });
+    const ikResponse = isR2Configured()
+      ? await uploadToR2({
+          file: readStream,
+          fileName: safeFileName,
+          folder,
+          useUniqueFileName: true,
+          contentType: validation.spec.mime,
+        })
+      : await imagekit.upload({
+          file: readStream,
+          fileName: safeFileName,
+          folder,
+          useUniqueFileName: true,
+        });
 
     if (!ikResponse || !ikResponse.url) {
-      throw new Error("ImageKit did not return a valid file URL.");
+      throw new Error("Cloud storage did not return a valid file URL.");
     }
 
     const createdDoc = await StudyFile.create({
@@ -916,7 +925,11 @@ export async function deleteStudyFile(req, res) {
       StudyFileComment.deleteMany({ fileId: doc._id }),
     ]);
 
-    if (doc.imagekitFileId && isImageKitConfigured()) {
+    if (isR2Configured() && (isR2PublicUrl(doc.fileUrl) || (doc.imagekitFileId && !/^[a-f0-9]{24}$/i.test(doc.imagekitFileId)))) {
+      deleteFromR2(isR2PublicUrl(doc.fileUrl) ? doc.fileUrl : doc.imagekitFileId).catch((r2Err) => {
+        console.error("[filesController] R2 cleanup warning:", r2Err?.message || r2Err);
+      });
+    } else if (doc.imagekitFileId && isImageKitConfigured()) {
       imagekit.deleteFile(doc.imagekitFileId).catch((ikErr) => {
         console.error("[filesController] ImageKit cleanup warning:", ikErr?.message || ikErr);
       });
