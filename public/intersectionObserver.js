@@ -451,7 +451,7 @@ function openMediaViewer(media) {
 
   activePostMedia = post;
 
-  const mediaElems = post.querySelectorAll(".fb-media img, .fb-media video");
+  const mediaElems = post.querySelectorAll(".fb-media img:not(.fb-media-bg), .fb-media video");
   activeMedia = [...mediaElems].map((el) => ({
     src: el.currentSrc || el.src,
     type: el.tagName.toLowerCase(),

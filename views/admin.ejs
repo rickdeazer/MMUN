@@ -1227,7 +1227,7 @@
               <option value="50">Batch: 50 items</option>
             </select>
             <button id="r2MigrateBatchBtn" type="button" class="btn-primary">Migrate Next Batch</button>
-            <button id="r2StopBatchBtn" type="button" class="btn-secondary" hidden>Stop After Current</button>
+            <button id="r2StopBatchBtn" type="button" class="btn-danger" hidden>Cancel Migration</button>
             <button id="r2RetryFailedBtn" type="button" class="btn-secondary" disabled>Retry Failed (0)</button>
             <button id="r2BulkReplaceBtn" type="button" class="btn-ghost">Bulk Domain Replace</button>
           </div>
@@ -1262,23 +1262,89 @@
             <span id="r2TotalCount" class="unit-stat-value">—</span>
           </div>
           <div class="unit-stat-cell">
-            <span class="unit-stat-label">Sequential Batch Progress</span>
+            <span class="unit-stat-label">Job Status &amp; Progress</span>
             <span id="r2BatchProgressText" class="unit-stat-value mono-meta">Idle</span>
           </div>
         </div>
 
         <div class="r2-progress-card">
           <div class="r2-progress-meta">
-            <span id="r2RunStatusLine" class="mono-meta">Ready to process 1 item at a time cleanly within 512MB RAM.</span>
+            <div class="r2-status-head">
+              <span id="r2JobStateBadge" class="r2-state-pill is-idle">IDLE</span>
+              <span id="r2RunStatusLine" class="mono-meta">Ready to process 1 item at a time with full rollback safety.</span>
+            </div>
             <span id="r2RunCounterLine" class="mono-meta">0 / 0 completed</span>
           </div>
           <div class="r2-progress-track">
             <div id="r2ProgressBarFill" class="r2-progress-fill" style="width: 0%"></div>
           </div>
+          <div id="r2BatchBreakdown" class="r2-breakdown mono-meta">
+            Passed: 0 · Failed: 0 · Skipped: 0 · Cancelled: 0
+          </div>
+        </div>
+
+        <div id="r2ActiveItemCard" class="r2-live-card" hidden>
+          <div class="r2-live-head">
+            <div class="r2-live-title-wrap">
+              <span id="r2ActiveItemBadge" class="r2-badge is-image">IMAGE / FILE</span>
+              <strong id="r2ActiveItemTitle">—</strong>
+              <span id="r2ActiveItemTarget" class="mono-meta cell-sub"></span>
+            </div>
+            <span id="r2ActiveStagePill" class="r2-stage-pill">CHECKING</span>
+          </div>
+          <div class="r2-stage-steps" id="r2StageSteps" aria-label="Migration stages">
+            <span class="r2-step" data-step="checking">1. Check</span>
+            <span class="r2-step" data-step="downloading">2. Download</span>
+            <span class="r2-step" data-step="probing">3. Probe</span>
+            <span class="r2-step" data-step="transcoding">4. Transcode</span>
+            <span class="r2-step" data-step="uploading">5. Upload R2</span>
+            <span class="r2-step" data-step="poster">6. Poster</span>
+            <span class="r2-step" data-step="verifying">7. Verify</span>
+            <span class="r2-step" data-step="updating_db">8. Save DB</span>
+          </div>
+          <div class="r2-progress-meta">
+            <span id="r2ActiveStageLabel" class="mono-meta">—</span>
+            <span id="r2ActiveItemPct" class="mono-meta">0%</span>
+          </div>
+          <div class="r2-progress-track is-item">
+            <div id="r2ItemProgressBarFill" class="r2-progress-fill is-item" style="width: 0%"></div>
+          </div>
+          <div class="r2-progress-meta">
+            <span id="r2ActiveDetailLine" class="cell-sub mono-meta"></span>
+            <span id="r2ActiveElapsedLine" class="cell-sub mono-meta"></span>
+          </div>
+          <div id="r2StageTrailWrap" class="r2-stage-trail" hidden>
+            <div class="r2-trail-title mono-meta">Live Stage Activity</div>
+            <ul id="r2StageTrailList" class="r2-trail-list"></ul>
+          </div>
+        </div>
+
+        <div id="r2FailedSection" hidden>
+          <div class="section-bar">
+            <h2 id="r2FailedHeading" class="section-heading">Failed Items (Unchanged in MongoDB — Safe to Retry)</h2>
+            <button id="r2RetryAllInlineBtn" type="button" class="btn-secondary">Retry All Failed</button>
+          </div>
+          <div class="table-frame">
+            <table id="r2FailedTable" class="data-table">
+              <thead>
+                <tr>
+                  <th>Type</th>
+                  <th>Item</th>
+                  <th>Failed Stage</th>
+                  <th>Attempts</th>
+                  <th>Error Reason</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr><td colspan="6" class="empty-cell">No failed items.</td></tr>
+              </tbody>
+            </table>
+          </div>
         </div>
 
         <div class="section-bar">
-          <h2 class="section-heading">Migration Run Log (Success / Failed)</h2>
+          <h2 class="section-heading">Migration Run Log (Persisted Across Refresh)</h2>
           <button id="r2ClearLogBtn" type="button" class="btn-ghost">Clear Log</button>
         </div>
         <div class="table-frame">
@@ -1289,7 +1355,7 @@
                 <th>Type</th>
                 <th>Record</th>
                 <th>Preserved R2 Key</th>
-                <th>Status</th>
+                <th>Status / Stage</th>
                 <th>Result / Error</th>
               </tr>
             </thead>

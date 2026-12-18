@@ -67,36 +67,98 @@ export function applyVideoCdnUrl(rawUrl) {
   return `${cdnBase}${normalizedPath}`;
 }
 
-function runCommand(bin, args, timeoutMs = 180000) {
+function createAbortError(message = "Operation cancelled by admin") {
+  const err = new Error(message);
+  err.name = "AbortError";
+  return err;
+}
+
+function throwIfAborted(signal) {
+  if (signal?.aborted) {
+    throw signal.reason instanceof Error ? signal.reason : createAbortError();
+  }
+}
+
+function parseFfmpegTimeSeconds(text) {
+  const matches = String(text || "").match(/time=(\d{2}):(\d{2}):(\d{2}(?:\.\d+)?)/g);
+  if (!matches || !matches.length) return null;
+  const last = matches[matches.length - 1];
+  const m = last.match(/time=(\d{2}):(\d{2}):(\d{2}(?:\.\d+)?)/);
+  if (!m) return null;
+  return Number(m[1]) * 3600 + Number(m[2]) * 60 + Number(m[3]);
+}
+
+function runCommand(bin, args, timeoutMs = 180000, options = {}) {
+  const { signal = null, onStderr = null } = options;
   return new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(signal.reason instanceof Error ? signal.reason : createAbortError());
+      return;
+    }
+
     const proc = spawn(bin, args, { stdio: ["ignore", "pipe", "pipe"] });
     let stdout = "";
     let stderr = "";
-    let timedOut = false;
+    let settled = false;
+
+    const cleanup = () => {
+      clearTimeout(timer);
+      if (signal) {
+        signal.removeEventListener("abort", onAbort);
+      }
+    };
+
+    const fail = (err) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      reject(err);
+    };
+
+    const killProc = () => {
+      try {
+        proc.kill("SIGTERM");
+      } catch {}
+      setTimeout(() => {
+        try {
+          if (!proc.killed) proc.kill("SIGKILL");
+        } catch {}
+      }, 1000);
+    };
+
+    const onAbort = () => {
+      killProc();
+      fail(signal.reason instanceof Error ? signal.reason : createAbortError());
+    };
 
     const timer = setTimeout(() => {
-      timedOut = true;
-      try {
-        proc.kill("SIGKILL");
-      } catch {}
-      reject(new Error(`${bin} timed out after ${timeoutMs}ms`));
+      killProc();
+      fail(new Error(`${bin} timed out after ${timeoutMs}ms`));
     }, timeoutMs);
+
+    if (signal) {
+      signal.addEventListener("abort", onAbort, { once: true });
+    }
 
     proc.stdout.on("data", (chunk) => {
       if (stdout.length < 256000) stdout += chunk.toString();
     });
     proc.stderr.on("data", (chunk) => {
-      if (stderr.length < 256000) stderr += chunk.toString();
+      const str = chunk.toString();
+      if (stderr.length < 256000) stderr += str;
+      if (onStderr) {
+        try {
+          onStderr(str);
+        } catch {}
+      }
     });
 
-    proc.on("error", (err) => {
-      clearTimeout(timer);
-      reject(err);
-    });
+    proc.on("error", (err) => fail(err));
 
     proc.on("close", (code) => {
-      clearTimeout(timer);
-      if (timedOut) return;
+      if (settled) return;
+      settled = true;
+      cleanup();
       if (code === 0) {
         resolve({ stdout, stderr });
       } else {
@@ -106,7 +168,7 @@ function runCommand(bin, args, timeoutMs = 180000) {
   });
 }
 
-export async function probeVideoStream(inputSource) {
+export async function probeVideoStream(inputSource, options = {}) {
   try {
     const { stdout } = await runCommand(
       FFPROBE_BIN,
@@ -120,6 +182,7 @@ export async function probeVideoStream(inputSource) {
         String(inputSource),
       ],
       20000,
+      { signal: options.signal || null },
     );
     const meta = JSON.parse(stdout || "{}");
     const streams = Array.isArray(meta.streams) ? meta.streams : [];
@@ -281,7 +344,8 @@ function selectHlsRenditions(sourceHeight = 0) {
   return [allTiers[0]];
 }
 
-async function uploadHlsDirectoryToR2(hlsDir, r2Prefix) {
+async function uploadHlsDirectoryToR2(hlsDir, r2Prefix, options = {}) {
+  const { signal = null, onProgress = null, onUploadedKey = null } = options;
   const normalizedPrefix = normalizeR2Key(r2Prefix);
   const masterPath = path.join(hlsDir, "master.m3u8");
   if (!fs.existsSync(masterPath)) {
@@ -293,45 +357,81 @@ async function uploadHlsDirectoryToR2(hlsDir, r2Prefix) {
     .map((d) => d.name)
     .sort();
 
+  const plan = [];
   for (const sub of subdirs) {
     const subDirPath = path.join(hlsDir, sub);
     const playlistFile = path.join(subDirPath, "index.m3u8");
     if (!fs.existsSync(playlistFile)) continue;
-
     const files = await fs.promises.readdir(subDirPath);
     const tsFiles = files.filter((f) => f.endsWith(".ts")).sort();
+    plan.push({ sub, subDirPath, playlistFile, tsFiles });
+  }
 
-    // Small sequential/2-wide batches keep Render RAM low while keeping R2 uploads snappy
+  const totalFiles =
+    plan.reduce((sum, entry) => sum + entry.tsFiles.length + 1, 0) + 1;
+  let uploadedCount = 0;
+
+  const emit = (label) => {
+    if (onProgress) {
+      onProgress({
+        uploaded: uploadedCount,
+        total: totalFiles,
+        percent: totalFiles > 0 ? Math.min(99, Math.round((uploadedCount / totalFiles) * 100)) : 0,
+        detail: label,
+      });
+    }
+  };
+
+  for (const entry of plan) {
+    const { sub, subDirPath, playlistFile, tsFiles } = entry;
     const BATCH_SIZE = 3;
     for (let i = 0; i < tsFiles.length; i += BATCH_SIZE) {
+      throwIfAborted(signal);
       const slice = tsFiles.slice(i, i + BATCH_SIZE);
       await Promise.all(
-        slice.map((segName) =>
-          uploadFileToR2({
-            key: `${normalizedPrefix}/${sub}/${segName}`,
+        slice.map(async (segName) => {
+          const segKey = `${normalizedPrefix}/${sub}/${segName}`;
+          await uploadFileToR2({
+            key: segKey,
             filePath: path.join(subDirPath, segName),
             contentType: "video/mp2t",
             cacheControl: "public, max-age=31536000, immutable",
-          }),
-        ),
+            abortSignal: signal || undefined,
+          });
+          if (onUploadedKey) onUploadedKey(segKey);
+          uploadedCount += 1;
+          emit(`Uploaded ${uploadedCount}/${totalFiles} (${sub}/${segName})`);
+        }),
       );
     }
 
+    throwIfAborted(signal);
+    const plKey = `${normalizedPrefix}/${sub}/index.m3u8`;
     await uploadFileToR2({
-      key: `${normalizedPrefix}/${sub}/index.m3u8`,
+      key: plKey,
       filePath: playlistFile,
       contentType: "application/vnd.apple.mpegurl",
       cacheControl: "public, max-age=60",
+      abortSignal: signal || undefined,
     });
+    if (onUploadedKey) onUploadedKey(plKey);
+    uploadedCount += 1;
+    emit(`Uploaded ${uploadedCount}/${totalFiles} (${sub}/index.m3u8)`);
   }
 
+  throwIfAborted(signal);
   // Upload master playlist last so all referenced playlists and segments exist
+  const masterKey = `${normalizedPrefix}/master.m3u8`;
   const masterUploaded = await uploadFileToR2({
-    key: `${normalizedPrefix}/master.m3u8`,
+    key: masterKey,
     filePath: masterPath,
     contentType: "application/vnd.apple.mpegurl",
     cacheControl: "public, max-age=60",
+    abortSignal: signal || undefined,
   });
+  if (onUploadedKey) onUploadedKey(masterKey);
+  uploadedCount += 1;
+  emit(`Uploaded ${uploadedCount}/${totalFiles} (master.m3u8)`);
 
   return masterUploaded.url;
 }
@@ -438,6 +538,13 @@ export async function transcodeInputToAdaptiveHls(inputSource, jobKey, options =
     ? normalizeR2Key(options.posterR2Key)
     : `${r2Prefix}/poster.webp`;
 
+  const signal = options.signal || null;
+  const onProgress = typeof options.onProgress === "function" ? options.onProgress : null;
+  const onUploadedKey = typeof options.onUploadedKey === "function" ? options.onUploadedKey : null;
+  const emitStage = (stage, label, percent = 0, detail = "") => {
+    if (onProgress) onProgress({ stage, label, percent, detail });
+  };
+
   let hlsUrl = `/mediafiles/hls/${safeKey}/master.m3u8`;
   let vp9Url = "";
   let posterUrl = "";
@@ -445,13 +552,16 @@ export async function transcodeInputToAdaptiveHls(inputSource, jobKey, options =
   const vp9Path = path.join(RAW_VIDEO_DIR, `${safeKey}_vp9.webm`);
 
   try {
-    const info = await probeVideoStream(inputSource);
+    throwIfAborted(signal);
+    emitStage("probing", "Probing video stream", 5, "Inspecting resolution, duration, and audio track…");
+    const info = await probeVideoStream(inputSource, { signal });
     if (!info.hasVideo) {
       throw new Error("Source has no video stream");
     }
 
     const minSide = info.width && info.height ? Math.min(info.width, info.height) : info.height || 720;
     const tiers = selectHlsRenditions(minSide);
+    const tierNames = tiers.map((t) => t.name).join("/");
     await Promise.all(
       tiers.map((tier) => fs.promises.mkdir(path.join(outDir, tier.name), { recursive: true })),
     );
@@ -538,15 +648,51 @@ export async function transcodeInputToAdaptiveHls(inputSource, jobKey, options =
       path.join(outDir, "%v", "index.m3u8"),
     );
 
-    await runCommand(FFMPEG_BIN, args, 240000);
+    const durLabel = info.duration > 0 ? `${Math.floor(info.duration / 60)}:${String(Math.floor(info.duration % 60)).padStart(2, "0")}` : "unknown";
+    emitStage(
+      "transcoding",
+      `Transcoding HLS (${tierNames})`,
+      10,
+      `${info.width || "?"}x${info.height || "?"} · Duration ${durLabel}`,
+    );
+
+    let lastFfmpegEmit = 0;
+    await runCommand(FFMPEG_BIN, args, 240000, {
+      signal,
+      onStderr: (chunk) => {
+        if (!onProgress) return;
+        const sec = parseFfmpegTimeSeconds(chunk);
+        if (sec === null) return;
+        const now = Date.now();
+        if (now - lastFfmpegEmit < 450) return;
+        lastFfmpegEmit = now;
+        const ratio = info.duration > 0 ? Math.min(1, sec / info.duration) : 0;
+        const pct = Math.round(10 + ratio * 45);
+        const curLbl = `${Math.floor(sec / 60)}:${String(Math.floor(sec % 60)).padStart(2, "0")}`;
+        emitStage(
+          "transcoding",
+          `Transcoding HLS (${tierNames})`,
+          pct,
+          info.duration > 0 ? `Encoded ${curLbl} / ${durLabel}` : `Encoded ${curLbl}`,
+        );
+      },
+    });
 
     const masterPath = path.join(outDir, "master.m3u8");
     if (!fs.existsSync(masterPath)) {
       throw new Error("HLS master.m3u8 was not produced");
     }
 
+    throwIfAborted(signal);
     if (isR2Configured()) {
-      hlsUrl = await uploadHlsDirectoryToR2(outDir, r2Prefix);
+      emitStage("uploading", "Uploading HLS segments to R2", 56, "Preparing segment upload…");
+      hlsUrl = await uploadHlsDirectoryToR2(outDir, r2Prefix, {
+        signal,
+        onUploadedKey,
+        onProgress: ({ percent, detail }) => {
+          emitStage("uploading", "Uploading HLS segments to R2", Math.round(56 + (percent * 0.30)), detail);
+        },
+      });
       await fs.promises.rm(outDir, { recursive: true, force: true }).catch(() => {});
     } else {
       try {
@@ -560,9 +706,11 @@ export async function transcodeInputToAdaptiveHls(inputSource, jobKey, options =
       }
     }
 
+    throwIfAborted(signal);
     // Optional secondary VP9 WebM rendition when explicitly enabled
     if (process.env.ENABLE_VP9_ENCODE === "1") {
       try {
+        emitStage("transcoding", "Encoding optional VP9 WebM", 88, "Creating secondary WebM stream…");
         const vp9Args = [
           "-y",
           "-threads",
@@ -590,15 +738,18 @@ export async function transcodeInputToAdaptiveHls(inputSource, jobKey, options =
           vp9Args.push("-an");
         }
         vp9Args.push(vp9Path);
-        await runCommand(FFMPEG_BIN, vp9Args, 180000);
+        await runCommand(FFMPEG_BIN, vp9Args, 180000, { signal });
         if (fs.existsSync(vp9Path)) {
           if (isR2Configured()) {
+            const vp9Key = `${r2Prefix}/vp9.webm`;
             const vp9Up = await uploadFileToR2({
-              key: `${r2Prefix}/vp9.webm`,
+              key: vp9Key,
               filePath: vp9Path,
               contentType: "video/webm",
               cacheControl: "public, max-age=31536000, immutable",
+              abortSignal: signal || undefined,
             });
+            if (onUploadedKey) onUploadedKey(vp9Key);
             vp9Url = vp9Up.url;
             await fs.promises.unlink(vp9Path).catch(() => {});
           } else {
@@ -606,19 +757,25 @@ export async function transcodeInputToAdaptiveHls(inputSource, jobKey, options =
           }
         }
       } catch (vp9Err) {
+        if (signal?.aborted) throw vp9Err;
         console.warn("[videoStreaming] Optional VP9 encode skipped:", vp9Err.message);
         await fs.promises.unlink(vp9Path).catch(() => {});
       }
     }
 
+    throwIfAborted(signal);
     // Ensure crisp WebP poster exists alongside HLS stream on R2
     try {
+      emitStage("poster", "Generating & uploading WebP poster", 92, "Extracting preview frame…");
       await extractWebpPosterFromSource(inputSource, posterLocalPath);
       posterUrl = await persistPosterAsset(posterLocalPath, safeKey, {
         r2Key: posterR2Key,
         deleteLocal: true,
         throwOnError: false,
       });
+      if (posterUrl && isR2Configured() && onUploadedKey) {
+        onUploadedKey(posterR2Key);
+      }
     } catch {
       // Non-fatal
     }

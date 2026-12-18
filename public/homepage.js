@@ -258,6 +258,127 @@ function openForeignUserOverlay(username) {
   }
 }
 
+let mainUsersWindowObserver = null;
+let mainUsersCardCounter = 0;
+let mainUsersTopReadyCount = 0;
+let mainUsersWarmQueued = false;
+
+function activateMainUserPhoto(cardEl) {
+  if (!cardEl) return;
+  const imgDiv = cardEl.querySelector(".MAIN-USERS-IMG");
+  const img = cardEl.querySelector(".main-user-photo");
+  if (!imgDiv || !img) return;
+  imgDiv.classList.remove("is-window-idle");
+  if (!img.getAttribute("src") && img.dataset.src) {
+    img.src = img.dataset.src;
+  }
+}
+
+function deactivateMainUserPhoto(cardEl) {
+  if (!cardEl) return;
+  const imgDiv = cardEl.querySelector(".MAIN-USERS-IMG");
+  if (!imgDiv) return;
+  imgDiv.classList.add("is-window-idle");
+}
+
+function warmNextMainUserPhotos() {
+  if (mainUsersWarmQueued || !mainSection) return;
+  mainUsersWarmQueued = true;
+  const cards = mainSection.querySelectorAll(".MAIN-USERS");
+  for (let i = 2; i <= 3 && i < cards.length; i += 1) {
+    activateMainUserPhoto(cards[i]);
+  }
+}
+
+function syncVisibleMainUserPhotos() {
+  if (!mainSection || mainSection.style.display === "none") return;
+  const rootRect = mainSection.getBoundingClientRect();
+  const buffer = Math.max(window.innerHeight || 800, rootRect.height || 800) * 1.5;
+  mainSection.querySelectorAll(".MAIN-USERS").forEach((card) => {
+    const rect = card.getBoundingClientRect();
+    if (rect.bottom >= rootRect.top - buffer && rect.top <= rootRect.bottom + buffer) {
+      activateMainUserPhoto(card);
+    }
+  });
+}
+
+function ensureMainUsersWindowObserver() {
+  if (mainUsersWindowObserver || typeof IntersectionObserver === "undefined" || !mainSection) {
+    return mainUsersWindowObserver;
+  }
+  mainUsersWindowObserver = new IntersectionObserver(
+    (entries) => {
+      for (const entry of entries) {
+        if (entry.isIntersecting) {
+          activateMainUserPhoto(entry.target);
+        } else {
+          deactivateMainUserPhoto(entry.target);
+        }
+      }
+    },
+    { root: mainSection, rootMargin: "220% 0px 220% 0px", threshold: 0 },
+  );
+  return mainUsersWindowObserver;
+}
+
+function attachMainUserPhoto(userDiv, imgDiv, profileImg, username, cardIndex, fallbackImg) {
+  const img = document.createElement("img");
+  img.className = "main-user-photo";
+  img.alt = username ? `${username} profile` : "User profile";
+  img.decoding = "async";
+  img.dataset.src = profileImg;
+  img.dataset.fallback = fallbackImg;
+
+  const isTopVisible = cardIndex < 2;
+  img.loading = isTopVisible ? "eager" : "lazy";
+  try {
+    img.fetchPriority = isTopVisible ? "high" : "low";
+  } catch {}
+
+  const markLoaded = () => {
+    img.classList.add("is-loaded");
+    if (isTopVisible) {
+      mainUsersTopReadyCount += 1;
+      if (mainUsersTopReadyCount >= 2) {
+        warmNextMainUserPhotos();
+      }
+    }
+  };
+
+  img.addEventListener("load", markLoaded, { once: true });
+  img.addEventListener("error", () => {
+    if (img.dataset.fallbackTried !== "1" && fallbackImg) {
+      img.dataset.fallbackTried = "1";
+      img.src = fallbackImg;
+      return;
+    }
+    markLoaded();
+  });
+
+  imgDiv.appendChild(img);
+
+  if (isTopVisible) {
+    imgDiv.classList.remove("is-window-idle");
+    img.src = profileImg;
+    if (img.complete && img.naturalWidth > 0) {
+      markLoaded();
+    }
+    setTimeout(warmNextMainUserPhotos, 700);
+  } else {
+    imgDiv.classList.add("is-window-idle");
+  }
+
+  const obs = ensureMainUsersWindowObserver();
+  if (obs) {
+    obs.observe(userDiv);
+  } else if (!isTopVisible) {
+    activateMainUserPhoto(userDiv);
+  }
+
+  imgDiv.classList.toggle("bg-fixed", backStyle == 0);
+  imgDiv.classList.toggle("bg-local", backStyle != 0);
+}
+
 commentInput.hidden = true;
 function renderHomepage(arr) {
   if (Array.isArray(arr) && arr.length) {
@@ -273,6 +394,13 @@ function renderHomepage(arr) {
     });
     window._mmunHomeUserCache = cache;
   }
+  if (mainUsersWindowObserver) {
+    mainUsersWindowObserver.disconnect();
+  }
+  mainUsersCardCounter = 0;
+  mainUsersTopReadyCount = 0;
+  mainUsersWarmQueued = false;
+
   mainSection.innerHTML = ``;
   mainSection.appendChild(commentModal);
   let isArray = arr?.[0]? true : false;
@@ -289,9 +417,8 @@ function renderHomepage(arr) {
     
     let imgDiv = document.createElement("div");
     imgDiv.className = "MAIN-USERS-IMG";
-    imgDiv.style.backgroundImage = `url('${profileImg}')`;
-    imgDiv.style.backgroundSize = "cover";
-    imgDiv.style.backgroundPosition = "center";
+    const cardIdx = mainUsersCardCounter++;
+    attachMainUserPhoto(userDiv, imgDiv, profileImg, u.username, cardIdx, "/uploads/defaultProfile3.png");
     let majorDiv = document.createElement("div");
     majorDiv.className = "slogan_seen"
 
@@ -336,12 +463,6 @@ function renderHomepage(arr) {
     blogTitle.innerText = `${u.blogTitle}`;
     imgDiv.appendChild(blogTitle)
     };
-  
-    if (backStyle == 0) {
-    imgDiv.classList.add("bg-fixed");
-    } else {
-      imgDiv.classList.add("bg-local");
-    }
 
 
 
@@ -531,16 +652,8 @@ function addHomepage(arr) {
     imgDiv.appendChild(blogTitle)
     };
     imgDiv.className = "MAIN-USERS-IMG";
-    imgDiv.style.backgroundImage = `url('${profileImg}')`;
-    imgDiv.style.backgroundSize = "cover";
-    imgDiv.style.backgroundPosition = "center";
-    if (backStyle == 0) {
-      imgDiv.style.backgroundAttachment = "fixed";
-      body.style.backgroundAttachment = "fixed";
-    } else {
-      imgDiv.style.backgroundAttachment = "local";
-      body.style.backgroundAttachment = "local";
-    }
+    const cardIdx = mainUsersCardCounter++;
+    attachMainUserPhoto(userDiv, imgDiv, profileImg, u.username, cardIdx, "/mediafiles/defaultProfile2.png");
 
     let commentBtn = document.createElement("div");
     commentBtn.classList.add("openComment");
@@ -765,8 +878,15 @@ function fetchOthers() {
     .finally(() => {
       setTimeout(() => {
         loaderB.style.display = "none";
-        feedState.loading = false;  // ✅ unlock only after everything is done
-      }, 500);
+        feedState.loading = false;
+        if (
+          mainSection &&
+          mainSection.style.display !== "none" &&
+          mainSection.scrollTop >= mainSection.scrollHeight - mainSection.clientHeight - 1400
+        ) {
+          fetchOthers();
+        }
+      }, 120);
     });
 }
 
@@ -1006,11 +1126,7 @@ let changeDisplay = (value, style) => {
   document.querySelectorAll(".MAIN-USERS-IMG").forEach((el) => {
     el.classList.toggle("bg-fixed", useFixed);
     el.classList.toggle("bg-local", !useFixed);
-    el.style.backgroundAttachment = useFixed ? "fixed" : "local";
   });
-  if (body) {
-    body.style.backgroundAttachment = useFixed ? "fixed" : "local";
-  }
 
   alertDiv.style.display = "flex";
   alertDiv.innerHTML = `<span>Scroll Behaviour: ${style}</span>Your Scroll Behaviour is now set to ${style}. Click on the logo again to toggle.`;
@@ -1081,11 +1197,9 @@ mainSection.addEventListener("scroll", () => {
     setAndroidHeaderColor('#1B5A7B');
     if (
       mainSection.scrollTop >=
-      mainSection.scrollHeight - mainSection.clientHeight - 1200
+      mainSection.scrollHeight - mainSection.clientHeight - 1400
     ) {
-      setTimeout(() => {
-        fetchOthers();
-      }, 1000);
+      fetchOthers();
     }
   } else {
     atTopsets();
@@ -1271,6 +1385,7 @@ function showPeople (){
   mainSection.scrollTop = savedPeopleScrollTop;
   mainSection.style.scrollBehavior = prevBehavior;
   headerMenu.style.top = savedPeopleScrollTop >= 100 ? "100px" : "180px";
+  syncVisibleMainUserPhotos();
   if (typeof window.mmunSaveLastPage === "function") {
     window.mmunSaveLastPage("/home/people");
   }
@@ -1913,13 +2028,15 @@ function showSaveToast(message = "Post saved to your collection", isError = fals
   }, 2400);
 }
 
-const POST_PAGE_SIZE = 8;
+const INITIAL_POST_PAGE_SIZE = 4;
+const NEXT_POST_PAGE_SIZE = 6;
 const MAX_LOCAL_SEEN_HISTORY = 180;
 const SEEN_HISTORY_KEY = `mmun_seen_posts_${String(mainUser || "guest").trim()}`;
 let postsBannerInterval = null;
 let postsSeenFlushTimer = null;
 let pendingSeenToFlush = [];
 let postsViewObserver = null;
+let renderedPostIndexCounter = 0;
 const loadedPostsMap = new Map();
 const postsFeedState = {
   seenIds: [],
@@ -2052,7 +2169,8 @@ document.addEventListener("visibilitychange", () => {
   }
 });
 
-function createPostElement(postData, eagerImages = false) {
+function createPostElement(postData, eagerImages = false, postIndex = 99) {
+  const isTopVisiblePost = Boolean(eagerImages) && postIndex < 2;
   const post = document.createElement("div");
   post.classList.add("POST-ITEM");
   const postId = postData._id;
@@ -2101,12 +2219,13 @@ function createPostElement(postData, eagerImages = false) {
     const extra = mediaCount - 4;
     const isOneMedia = mediaArray.length === 1;
 
-    const bgStyle = mediaCount > 2
-      ? `style="background-image: url('${mediaArray[mediaArray.length - 1]}'); background-size: cover; background-position: center;"`
+    const bgImgMarkup = mediaCount > 2
+      ? `<img class="fb-media-bg" src="${escapePostHtml(mediaArray[mediaArray.length - 1])}" alt="" loading="lazy" decoding="async" fetchpriority="low" aria-hidden="true" />`
       : "";
 
     mediaHTML = `
-      <div ${bgStyle} class="fb-media media-${Math.min(mediaCount, 4)}">
+      <div class="fb-media media-${Math.min(mediaCount, 4)}">
+        ${bgImgMarkup}
         ${visibleMedia
           .map((src, index) => {
             const isLast = index === 3 && extra > 0;
@@ -2158,7 +2277,7 @@ function createPostElement(postData, eagerImages = false) {
                           </div>
                         </div>
                       </div>`
-                    : `<img src="${src}" data-index="${index}" data-full="true" alt="Post media ${index + 1}" onclick="openMediaViewer(this)" loading="${eagerImages ? "eager" : "lazy"}"/>`
+                    : `<img src="${escapePostHtml(src)}" data-index="${index}" data-full="true" alt="Post media ${index + 1}" onclick="openMediaViewer(this)" loading="${isTopVisiblePost ? "eager" : "lazy"}" fetchpriority="${isTopVisiblePost ? "high" : "low"}" decoding="async"/>`
                 }
                 ${isLast ? `<div class="media-overlay">+${extra}</div>` : ""}
               </div>
@@ -2182,7 +2301,7 @@ function createPostElement(postData, eagerImages = false) {
   post.innerHTML = `
     <div class="POST-HEADER" onclick="visitUser('${safeAuthor}',this)"
          style="display:flex;align-items:center;padding:10px 15px;">
-      <img class="profileImg" src="${postData.fromPic || "/default-avatar.png"}" alt="${authorLabel}">
+      <img class="profileImg" src="${postData.fromPic || "/default-avatar.png"}" alt="${authorLabel}" loading="${isTopVisiblePost ? "eager" : "lazy"}" decoding="async" fetchpriority="${isTopVisiblePost ? "high" : "low"}">
       <div>
         <strong>${authorLabel}</strong><br>
         <small style="color:#aaa;">${postData.date || postData.createdAt ? timeAgo(postData.date || postData.createdAt) : "Just now"}</small>
@@ -2285,6 +2404,21 @@ function createPostElement(postData, eagerImages = false) {
   return post;
 }
 
+function warmUpcomingPostImages(fromIndex = 2, count = 2) {
+  if (!postsContainer) return;
+  const cards = postsContainer.querySelectorAll(".POST-ITEM");
+  const end = Math.min(cards.length, fromIndex + count);
+  for (let i = fromIndex; i < end; i += 1) {
+    const firstImg = cards[i]?.querySelector(".media-box img");
+    if (firstImg && firstImg.getAttribute("src")) {
+      firstImg.loading = "eager";
+      try {
+        firstImg.fetchPriority = "low";
+      } catch {}
+    }
+  }
+}
+
 function appendPostsBatch(posts, eagerImages = false) {
   const anchor =
     document.getElementById("postsScrollSentinel") ||
@@ -2298,9 +2432,10 @@ function appendPostsBatch(posts, eagerImages = false) {
     postsFeedState.seenSet.add(idStr);
     postsFeedState.seenIds.push(idStr);
 
-    const el = createPostElement(postData, eagerImages);
+    const postIdx = renderedPostIndexCounter++;
+    const el = createPostElement(postData, eagerImages, postIdx);
     frag.appendChild(el);
-    createdEls.push(el);
+    createdEls.push({ el, postIdx });
   }
 
   if (anchor && anchor.parentNode === postsContainer) {
@@ -2309,12 +2444,44 @@ function appendPostsBatch(posts, eagerImages = false) {
     postsContainer.appendChild(frag);
   }
 
-  for (const el of createdEls) {
+  const topVisibleImgs = [];
+  for (const { el, postIdx } of createdEls) {
     observeThis(el);
     observePostVisibility(el);
     attachLikeListeners(el);
     attachShareListeners(el);
     attachMoreMenuListeners(el);
+    if (eagerImages && postIdx < 2) {
+      el.querySelectorAll(".media-box img").forEach((img) => {
+        if (!img.complete) topVisibleImgs.push(img);
+      });
+    }
+  }
+
+  if (eagerImages && createdEls.length > 0) {
+    if (topVisibleImgs.length === 0) {
+      warmUpcomingPostImages(2, 2);
+    } else {
+      let remaining = topVisibleImgs.length;
+      let warmed = false;
+      const onDone = () => {
+        remaining -= 1;
+        if (remaining <= 0 && !warmed) {
+          warmed = true;
+          warmUpcomingPostImages(2, 2);
+        }
+      };
+      topVisibleImgs.forEach((img) => {
+        img.addEventListener("load", onDone, { once: true });
+        img.addEventListener("error", onDone, { once: true });
+      });
+      setTimeout(() => {
+        if (!warmed) {
+          warmed = true;
+          warmUpcomingPostImages(2, 2);
+        }
+      }, 900);
+    }
   }
 
   if (typeof window._mmunSyncReelsSlides === "function") {
@@ -2337,7 +2504,7 @@ async function fetchMorePosts(isInitial = false) {
       body: JSON.stringify({
         seenIds: postsFeedState.seenIds,
         seenHistory: getCrossSessionSeenIds(),
-        limit: POST_PAGE_SIZE,
+        limit: isInitial ? INITIAL_POST_PAGE_SIZE : NEXT_POST_PAGE_SIZE,
       }),
     });
     if (!res.ok) throw new Error(`HTTP error! status: ${res.status}`);
@@ -2370,7 +2537,11 @@ async function fetchMorePosts(isInitial = false) {
   } finally {
     postsFeedState.loading = false;
     if (bottomLoader) bottomLoader.style.display = "none";
-    requestAnimationFrame(() => maybeFetchMorePosts());
+    if (isInitial) {
+      setTimeout(() => maybeFetchMorePosts(), 250);
+    } else {
+      requestAnimationFrame(() => maybeFetchMorePosts());
+    }
   }
 }
 
@@ -2383,7 +2554,7 @@ function maybeFetchMorePosts() {
   const sentinel = document.getElementById("postsScrollSentinel");
   if (sentinel) {
     const rect = sentinel.getBoundingClientRect();
-    if (rect.top <= window.innerHeight + 1000) {
+    if (rect.top <= window.innerHeight + 1400) {
       fetchMorePosts(false);
       return;
     }
@@ -2392,7 +2563,7 @@ function maybeFetchMorePosts() {
   if (
     postsSection.scrollHeight > postsSection.clientHeight + 20 &&
     postsSection.scrollTop + postsSection.clientHeight >=
-      postsSection.scrollHeight - 1000
+      postsSection.scrollHeight - 1400
   ) {
     fetchMorePosts(false);
   }
@@ -2408,7 +2579,7 @@ function observePostsSentinel() {
         maybeFetchMorePosts();
       }
     },
-    { root: null, rootMargin: "0px 0px 1000px 0px", threshold: 0 }
+    { root: null, rootMargin: "0px 0px 1400px 0px", threshold: 0 }
   );
   postsSentinelObserver.observe(sentinel);
 }
@@ -2416,6 +2587,7 @@ function observePostsSentinel() {
 async function renderPosts() {
   savedPostsScrollY = 0;
   savedPostsScrollTop = 0;
+  renderedPostIndexCounter = 0;
   loadedPostsMap.clear();
   if (typeof window._mmunResetReelsSlides === "function") {
     window._mmunResetReelsSlides();

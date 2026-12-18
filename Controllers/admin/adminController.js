@@ -385,12 +385,20 @@ function isValidGateToken(rawToken, gateSpec = getActiveGateConfig().spec) {
   return false;
 }
 
+export function isAdminFrameProtectionEnabled() {
+  const raw = String(process.env.ADMIN_FRAME_PROTECTION ?? "").trim().toLowerCase();
+  if (!raw) return true;
+  return !["0", "false", "off", "no"].includes(raw);
+}
+
 export function setAdminSecurityHeaders(res) {
   res.setHeader("X-Robots-Tag", "noindex, nofollow, noarchive, nosnippet");
   res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate, private");
   res.setHeader("Pragma", "no-cache");
   res.setHeader("Referrer-Policy", "no-referrer");
-  res.setHeader("X-Frame-Options", "SAMEORIGIN");
+  if (isAdminFrameProtectionEnabled()) {
+    res.setHeader("X-Frame-Options", "SAMEORIGIN");
+  }
   res.setHeader("X-Content-Type-Options", "nosniff");
 }
 

@@ -15,6 +15,7 @@ import {
   Notic,
   NotificationUnit,
   Posts,
+  R2MigrationJob,
   StudyFile,
   Timetable,
   TmtPost,
@@ -24,8 +25,10 @@ import {
 } from "../../models/models.js";
 import { createRateLimiter, getClientIp } from "../../middlewares/rateLimiter.js";
 import {
+  deleteFromR2,
   downloadImageKitMediaToFile,
   extractImageKitPathInfo,
+  getR2KeyUrl,
   getR2PublicBaseUrl,
   headR2Object,
   isAllowedImageKitUrl,
@@ -872,70 +875,1126 @@ async function applyMigratedUrlToRecord({ collection, docId, field, index, newUr
         }
       }
     }
-    if (updated) {
-      await userModel.updateOne({ _id: docId }, { $set: { gallaryLinks: parts.join(",") } });
-    }
+    if (!updated) throw new Error("Source URL no longer found inside gallaryLinks.");
+    const res = await userModel.updateOne({ _id: docId }, { $set: { gallaryLinks: parts.join(",") } });
+    if (!res.matchedCount) throw new Error("User document was not matched during DB update.");
     return;
   }
 
   if (collection === "InstitutionProfile" && field === "gallery.url") {
     if (!Number.isInteger(index) || index < 0) throw new Error("Invalid gallery index");
-    await InstitutionProfile.updateOne(
+    const res = await InstitutionProfile.updateOne(
       { _id: docId },
       { $set: { [`gallery.${index}.url`]: newUrl } },
     );
+    if (!res.matchedCount) throw new Error("Institution record no longer exists.");
     return;
   }
 
   if (collection === "NotificationUnit" && field === "variants.bannerImage") {
     if (!Number.isInteger(index) || index < 0) throw new Error("Invalid variant index");
-    await NotificationUnit.updateOne(
+    const res = await NotificationUnit.updateOne(
       { _id: docId },
       { $set: { [`variants.${index}.bannerImage`]: newUrl } },
     );
+    if (!res.matchedCount) throw new Error("Notification unit record no longer exists.");
     return;
   }
 
   if (collection === "StudyFile" && field === "fileUrl") {
     const setObj = { fileUrl: newUrl };
     if (newR2Key) setObj.imagekitFileId = newR2Key;
-    await StudyFile.updateOne({ _id: docId }, { $set: setObj });
+    const res = await StudyFile.updateOne({ _id: docId }, { $set: setObj });
+    if (!res.matchedCount) throw new Error("StudyFile record no longer exists.");
     return;
   }
 
   if (field === "mediaLinks" || field === "mediaPosters" || field === "profileImages" || field === "images") {
     if (!Number.isInteger(index) || index < 0) throw new Error(`Invalid array index for ${field}`);
-    await Model.updateOne({ _id: docId }, { $set: { [`${field}.${index}`]: newUrl } });
+    const res = await Model.updateOne({ _id: docId }, { $set: { [`${field}.${index}`]: newUrl } });
+    if (!res.matchedCount) throw new Error(`${collection} record no longer exists.`);
     return;
   }
 
   if (["profileLink", "fromPic", "ownerAvatar", "icon", "uiTheme.wallpaper", "image", "text", "senderAvatar", "mediaUrl", "authorAvatar", "hostPic", "mediaImage", "actorAvatar", "avatar", "postImage", "crestUrl", "coverUrl", "bannerImage", "signatureUrl"].includes(field)) {
-    await Model.updateOne({ _id: docId }, { $set: { [field]: newUrl } });
+    const res = await Model.updateOne({ _id: docId }, { $set: { [field]: newUrl } });
+    if (!res.matchedCount) throw new Error(`${collection} record no longer exists.`);
     return;
   }
 
   throw new Error(`Unsupported target field "${field}" on ${collection}`);
 }
 
+/* ---------- Persisted Migration Job State & Atomic Runner ---------- */
+const MAX_PERSISTED_LOGS = 200;
+const MAX_STAGE_EVENTS = 40;
+const PROGRESS_PERSIST_INTERVAL_MS = 1200;
+
+let activeJobRunning = false;
+let activeAbortController = null;
+let activeJobMemory = null;
+let lastJobPersistAt = 0;
+
+function formatClock(date = new Date()) {
+  return date.toLocaleTimeString("en-GB", { hour12: false });
+}
+
+function formatBytesShort(bytes) {
+  const b = Number(bytes || 0);
+  if (!b || b < 0) return "0 B";
+  if (b < 1024) return `${b} B`;
+  if (b < 1024 * 1024) return `${(b / 1024).toFixed(1)} KB`;
+  return `${(b / (1024 * 1024)).toFixed(2)} MB`;
+}
+
+function isAbortError(err, signal) {
+  if (signal?.aborted) return true;
+  if (!err) return false;
+  return err.name === "AbortError" || /cancelled by admin|download aborted|aborted/i.test(String(err.message || ""));
+}
+
+function createEmptyJobState() {
+  return {
+    singletonKey: "primary",
+    status: "idle",
+    mode: "idle",
+    actor: "",
+    priority: "all",
+    batchSize: 25,
+    startedAt: null,
+    finishedAt: null,
+    totalCount: 0,
+    completedCount: 0,
+    successCount: 0,
+    failedCount: 0,
+    skippedCount: 0,
+    cancelledCount: 0,
+    currentIndex: 0,
+    currentItem: null,
+    currentStage: "idle",
+    currentStageLabel: "Idle",
+    currentPercent: 0,
+    currentBytesDone: 0,
+    currentBytesTotal: 0,
+    currentDetail: "",
+    currentStartedAt: null,
+    cancelRequested: false,
+    statusMessage: "Ready to migrate 1 item at a time with full stage visibility and rollback safety.",
+    stageEvents: [],
+    queue: [],
+    failedItems: [],
+    logs: [],
+  };
+}
+
+function sanitizeJobForClient(job) {
+  const src = job || createEmptyJobState();
+  return {
+    status: src.status || "idle",
+    mode: src.mode || "idle",
+    actor: src.actor || "",
+    priority: src.priority || "all",
+    batchSize: Number(src.batchSize || 25),
+    startedAt: src.startedAt || null,
+    finishedAt: src.finishedAt || null,
+    totalCount: Number(src.totalCount || 0),
+    completedCount: Number(src.completedCount || 0),
+    successCount: Number(src.successCount || 0),
+    failedCount: Number(src.failedCount || 0),
+    skippedCount: Number(src.skippedCount || 0),
+    cancelledCount: Number(src.cancelledCount || 0),
+    currentIndex: Number(src.currentIndex || 0),
+    currentItem: src.currentItem || null,
+    currentStage: src.currentStage || "idle",
+    currentStageLabel: src.currentStageLabel || "Idle",
+    currentPercent: Number(src.currentPercent || 0),
+    currentBytesDone: Number(src.currentBytesDone || 0),
+    currentBytesTotal: Number(src.currentBytesTotal || 0),
+    currentDetail: src.currentDetail || "",
+    currentStartedAt: src.currentStartedAt || null,
+    cancelRequested: Boolean(src.cancelRequested),
+    statusMessage: src.statusMessage || "",
+    stageEvents: Array.isArray(src.stageEvents) ? src.stageEvents.slice(0, MAX_STAGE_EVENTS) : [],
+    failedItems: Array.isArray(src.failedItems) ? src.failedItems : [],
+    logs: Array.isArray(src.logs) ? src.logs.slice(0, MAX_PERSISTED_LOGS) : [],
+    queueRemaining: Array.isArray(src.queue)
+      ? Math.max(0, src.queue.length - Number(src.completedCount || 0))
+      : 0,
+    isRunning: activeJobRunning && (src.status === "running" || src.status === "cancelling"),
+  };
+}
+
+function normalizeItemSnapshot(raw, fallbackOverrides = {}) {
+  return {
+    id: String(raw.id || `${raw.collection}:${raw.docId}:${raw.field}:${raw.index ?? "0"}`),
+    collection: String(raw.collection || "").trim(),
+    docId: String(raw.docId || "").trim(),
+    field: String(raw.field || "").trim(),
+    index: raw.index === null || raw.index === undefined ? null : Number(raw.index),
+    sourceUrl: String(raw.sourceUrl || "").trim(),
+    r2KeyPreview: String(raw.r2KeyPreview || "").trim(),
+    priority: raw.priority === "video" ? "video" : "image",
+    kind: ["reel_video", "image", "file"].includes(raw.kind) ? raw.kind : "image",
+    label: String(raw.label || `${raw.collection} ${raw.field}`).trim(),
+    attempts: Number(raw.attempts || 0),
+    failedStage: String(raw.failedStage || "").trim(),
+    lastError: String(raw.lastError || "").trim(),
+    lastAttemptAt: raw.lastAttemptAt || null,
+    ...fallbackOverrides,
+  };
+}
+
+async function persistJobState(jobState, { force = false } = {}) {
+  if (!jobState) return;
+  const now = Date.now();
+  if (!force && now - lastJobPersistAt < PROGRESS_PERSIST_INTERVAL_MS) return;
+  lastJobPersistAt = now;
+
+  try {
+    const payload = {
+      status: jobState.status,
+      mode: jobState.mode,
+      actor: jobState.actor,
+      priority: jobState.priority,
+      batchSize: jobState.batchSize,
+      startedAt: jobState.startedAt,
+      finishedAt: jobState.finishedAt,
+      totalCount: jobState.totalCount,
+      completedCount: jobState.completedCount,
+      successCount: jobState.successCount,
+      failedCount: jobState.failedCount,
+      skippedCount: jobState.skippedCount,
+      cancelledCount: jobState.cancelledCount,
+      currentIndex: jobState.currentIndex,
+      currentItem: jobState.currentItem,
+      currentStage: jobState.currentStage,
+      currentStageLabel: jobState.currentStageLabel,
+      currentPercent: jobState.currentPercent,
+      currentBytesDone: jobState.currentBytesDone,
+      currentBytesTotal: jobState.currentBytesTotal,
+      currentDetail: jobState.currentDetail,
+      currentStartedAt: jobState.currentStartedAt,
+      cancelRequested: jobState.cancelRequested,
+      statusMessage: String(jobState.statusMessage || "").slice(0, 400),
+      stageEvents: (jobState.stageEvents || []).slice(0, MAX_STAGE_EVENTS),
+      queue: jobState.queue || [],
+      failedItems: jobState.failedItems || [],
+      logs: (jobState.logs || []).slice(0, MAX_PERSISTED_LOGS),
+    };
+    await R2MigrationJob.updateOne(
+      { singletonKey: "primary" },
+      { $set: payload },
+      { upsert: true },
+    );
+  } catch (err) {
+    console.warn("[r2Migration] Failed persisting job state:", err.message);
+  }
+}
+
+async function loadOrRecoverJob() {
+  if (activeJobRunning && activeJobMemory) {
+    return activeJobMemory;
+  }
+
+  let doc = null;
+  try {
+    doc = await R2MigrationJob.findOne({ singletonKey: "primary" }).lean();
+  } catch (err) {
+    console.warn("[r2Migration] Failed loading job state:", err.message);
+  }
+
+  if (!doc) {
+    activeJobMemory = createEmptyJobState();
+    return activeJobMemory;
+  }
+
+  const job = { ...createEmptyJobState(), ...doc };
+
+  // Recover cleanly if server restarted mid-migration
+  if (!activeJobRunning && (job.status === "running" || job.status === "cancelling")) {
+    const interruptedItem = job.currentItem ? normalizeItemSnapshot(job.currentItem) : null;
+    if (interruptedItem) {
+      const existingIdx = job.failedItems.findIndex((f) => f.id === interruptedItem.id);
+      const updatedFail = normalizeItemSnapshot(interruptedItem, {
+        attempts: (interruptedItem.attempts || 0) + 1,
+        failedStage: job.currentStage || "interrupted",
+        lastError: "Server restarted mid-item. MongoDB URL was kept unchanged unless verification finished. Safe to retry.",
+        lastAttemptAt: new Date(),
+      });
+      if (existingIdx >= 0) job.failedItems[existingIdx] = updatedFail;
+      else job.failedItems.unshift(updatedFail);
+
+      job.logs.unshift({
+        id: crypto.randomBytes(6).toString("hex"),
+        time: formatClock(),
+        timestamp: new Date(),
+        priority: interruptedItem.priority,
+        label: interruptedItem.label,
+        collection: interruptedItem.collection,
+        docId: interruptedItem.docId,
+        itemId: interruptedItem.id,
+        r2Key: interruptedItem.r2KeyPreview || "",
+        status: "failed",
+        ok: false,
+        stage: job.currentStage || "interrupted",
+        error: updatedFail.lastError,
+        durationMs: 0,
+        bytes: 0,
+        rolledBack: false,
+      });
+      job.logs = job.logs.slice(0, MAX_PERSISTED_LOGS);
+    }
+
+    job.status = "interrupted";
+    job.finishedAt = new Date();
+    job.cancelRequested = false;
+    job.currentStage = "interrupted";
+    job.currentStageLabel = "Interrupted by restart";
+    job.currentDetail = "Previous run was interrupted. Review failed items and retry safely.";
+    job.statusMessage = `Run interrupted after ${job.completedCount} / ${job.totalCount}. Failed items are preserved below for safe retry.`;
+    job.currentItem = null;
+    await persistJobState(job, { force: true });
+  }
+
+  activeJobMemory = job;
+  return job;
+}
+
+function pushStageEvent(job, stage, message) {
+  if (!job) return;
+  const cleanMsg = String(message || "").slice(0, 400);
+  const last = job.stageEvents?.[0];
+  if (last && last.stage === stage && last.message === cleanMsg) return;
+  job.stageEvents.unshift({
+    time: formatClock(),
+    stage: String(stage || "info"),
+    message: cleanMsg,
+  });
+  if (job.stageEvents.length > MAX_STAGE_EVENTS) {
+    job.stageEvents.length = MAX_STAGE_EVENTS;
+  }
+}
+
+async function rollbackUploadedR2Keys(keys, onProgress) {
+  const uniqueKeys = [...new Set((keys || []).filter(Boolean))];
+  if (!uniqueKeys.length) return 0;
+  if (onProgress) {
+    onProgress("rollback", "Rolling back partial R2 upload", 0, `Removing ${uniqueKeys.length} incomplete object${uniqueKeys.length === 1 ? "" : "s"} from R2…`);
+  }
+  let removed = 0;
+  for (const key of uniqueKeys) {
+    try {
+      const ok = await deleteFromR2(key);
+      if (ok) removed += 1;
+    } catch (err) {
+      console.warn(`[r2Migration] Rollback delete failed for ${key}:`, err.message);
+    }
+  }
+  return removed;
+}
+
+async function readCurrentFieldValue(item) {
+  const Model = MODEL_REGISTRY.get(item.collection);
+  if (!Model || !mongoose.isValidObjectId(item.docId)) return { exists: false, value: null };
+
+  const projection = { [item.field]: 1 };
+  if (item.collection === "Users" && item.field === "gallaryLinks") {
+    const doc = await userModel.findById(item.docId, { gallaryLinks: 1 }).lean();
+    if (!doc) return { exists: false, value: null };
+    const parts = String(doc.gallaryLinks || "").split(",").map((s) => s.trim());
+    const idx = Number.isInteger(item.index) ? item.index : -1;
+    const val = idx >= 0 ? parts[idx] : parts.find((p) => p === item.sourceUrl) || "";
+    return { exists: true, value: val || "" };
+  }
+  if (item.collection === "InstitutionProfile" && item.field === "gallery.url") {
+    const doc = await InstitutionProfile.findById(item.docId, { gallery: 1 }).lean();
+    if (!doc) return { exists: false, value: null };
+    const val = Array.isArray(doc.gallery) && Number.isInteger(item.index) ? doc.gallery[item.index]?.url || "" : "";
+    return { exists: true, value: val };
+  }
+  if (item.collection === "NotificationUnit" && item.field === "variants.bannerImage") {
+    const doc = await NotificationUnit.findById(item.docId, { variants: 1 }).lean();
+    if (!doc) return { exists: false, value: null };
+    const val = Array.isArray(doc.variants) && Number.isInteger(item.index) ? doc.variants[item.index]?.bannerImage || "" : "";
+    return { exists: true, value: val };
+  }
+
+  const doc = await Model.findById(item.docId, projection).lean();
+  if (!doc) return { exists: false, value: null };
+  const parts = item.field.split(".");
+  let val = parts.reduce((acc, k) => (acc ? acc[k] : undefined), doc);
+  if (Array.isArray(val) && Number.isInteger(item.index)) {
+    val = val[item.index];
+  }
+  return { exists: true, value: val ?? "" };
+}
+
+async function executeSingleItemMigration(item, { signal = null, onStage = null } = {}) {
+  const collection = String(item.collection || "").trim();
+  const docId = String(item.docId || "").trim();
+  const field = String(item.field || "").trim();
+  const index = item.index === null || item.index === undefined ? null : Number(item.index);
+  const sourceUrl = String(item.sourceUrl || "").trim();
+  const kind = String(item.kind || "image").trim();
+
+  if (!MODEL_REGISTRY.has(collection) || !mongoose.isValidObjectId(docId) || !field || !sourceUrl) {
+    throw new Error("Invalid migration item descriptor.");
+  }
+  if (!isAllowedImageKitUrl(sourceUrl)) {
+    throw new Error("Source URL is not an allowed ImageKit URL.");
+  }
+
+  const startedAt = Date.now();
+  const newlyUploadedKeys = [];
+  let lastStage = "checking";
+  let tempFilePath = "";
+  let totalBytes = 0;
+
+  const report = (stage, label, percent = 0, detail = "", bytesDone = 0, bytesTotal = 0) => {
+    lastStage = stage;
+    if (onStage) onStage({ stage, label, percent, detail, bytesDone, bytesTotal });
+  };
+
+  await fs.promises.mkdir(MIGRATION_TMP_DIR, { recursive: true });
+  const tempToken = `${Date.now()}-${crypto.randomBytes(4).toString("hex")}`;
+
+  try {
+    report("checking", "Checking record state", 2, "Confirming source URL is still pending in MongoDB…");
+    const current = await readCurrentFieldValue({ collection, docId, field, index, sourceUrl });
+    if (!current.exists) {
+      return {
+        skipped: true,
+        reason: "Document no longer exists in MongoDB.",
+        collection,
+        docId,
+        field,
+        index,
+        sourceUrl,
+        durationMs: Date.now() - startedAt,
+      };
+    }
+    if (current.value && !isAllowedImageKitUrl(String(current.value))) {
+      return {
+        skipped: true,
+        reason: "Record already migrated to a non-ImageKit URL.",
+        collection,
+        docId,
+        field,
+        index,
+        sourceUrl,
+        newUrl: String(current.value),
+        durationMs: Date.now() - startedAt,
+      };
+    }
+
+    const info = extractImageKitPathInfo(sourceUrl);
+
+    if (collection === "Posts" && kind === "reel_video") {
+      const mediaIdx = Number.isInteger(index) && index >= 0 ? index : 0;
+      const tempExt = info.ext && info.ext !== ".m3u8" ? info.ext : ".mp4";
+      tempFilePath = path.join(MIGRATION_TMP_DIR, `vid_${tempToken}${tempExt}`);
+
+      let inputSource = info.sourceUrl;
+      if (info.ext !== ".m3u8") {
+        report("downloading", "Downloading source video", 4, "Connecting to ImageKit CDN…");
+        const dl = await downloadImageKitMediaToFile(info.sourceUrl, tempFilePath, {
+          maxBytes: 300 * 1024 * 1024,
+          signal,
+          onProgress: ({ loaded, total, percent }) => {
+            totalBytes = total || loaded;
+            const detail =
+              total > 0
+                ? `${formatBytesShort(loaded)} / ${formatBytesShort(total)} (${percent}%)`
+                : `${formatBytesShort(loaded)} downloaded`;
+            report("downloading", "Downloading source video", Math.max(4, Math.round(percent * 0.2)), detail, loaded, total);
+          },
+        });
+        inputSource = dl.filePath;
+        totalBytes = dl.bytes;
+      } else {
+        report("downloading", "Reading source HLS stream", 15, "Streaming manifest directly from ImageKit…");
+      }
+
+      if (signal?.aborted) throw signal.reason || new Error("Migration cancelled by admin");
+
+      const r2Prefix = info.withoutExt;
+      const posterR2Key = `${r2Prefix}/poster.webp`;
+      const result = await transcodeInputToAdaptiveHls(inputSource, `mig_${docId}_${mediaIdx}_${tempToken}`, {
+        r2KeyPrefix: r2Prefix,
+        posterR2Key,
+        signal,
+        onUploadedKey: (key) => newlyUploadedKeys.push(key),
+        onProgress: ({ stage, label, percent, detail }) => {
+          const mappedPct = Math.min(94, Math.max(20, Math.round(20 + (percent * 0.74))));
+          report(stage, label, mappedPct, detail, totalBytes, totalBytes);
+        },
+      });
+
+      if (signal?.aborted) throw signal.reason || new Error("Migration cancelled by admin");
+
+      report("verifying", "Verifying HLS master playlist on R2", 95, `HEAD ${r2Prefix}/master.m3u8`);
+      const masterHead = await headR2Object(`${r2Prefix}/master.m3u8`);
+      if (!masterHead || Number(masterHead.ContentLength || 0) <= 0) {
+        throw new Error("Verification failed: master.m3u8 missing or empty on R2. MongoDB left unchanged.");
+      }
+
+      report("updating_db", "Updating MongoDB Post record", 98, "Saving verified HLS URL to Posts collection…");
+      const updateSet = {
+        [`mediaLinks.${mediaIdx}`]: result.hlsUrl,
+        [`mediaHlsLinks.${mediaIdx}`]: result.hlsUrl,
+        [`mediaVariantStreams.${mediaIdx}`]: {
+          hlsUrl: result.hlsUrl,
+          vp9Url: result.vp9Url || "",
+          codec: result.codec,
+          tiers: result.tiers,
+          updatedAt: new Date().toISOString(),
+        },
+      };
+      if (result.posterUrl) {
+        updateSet[`mediaPosters.${mediaIdx}`] = result.posterUrl;
+      }
+      const dbRes = await Posts.updateOne({ _id: docId }, { $set: updateSet });
+      if (!dbRes.matchedCount) {
+        throw new Error("Post record no longer exists during MongoDB save.");
+      }
+
+      report("done", "HLS migrated & verified", 100, `Saved (${result.tiers.join("/")})`, totalBytes, totalBytes);
+      return {
+        ok: true,
+        skipped: false,
+        collection,
+        docId,
+        field,
+        index: mediaIdx,
+        sourceUrl,
+        newUrl: result.hlsUrl,
+        posterUrl: result.posterUrl || "",
+        r2Key: `${r2Prefix}/master.m3u8`,
+        tiers: result.tiers,
+        bytes: totalBytes,
+        durationMs: Date.now() - startedAt,
+      };
+    }
+
+    // Standard Image / Avatar / Document / Poster migration preserving exact ImageKit path key
+    report("checking", "Checking if object exists on R2", 8, `HEAD ${info.r2Key}`);
+    const existingHead = await headR2Object(info.r2Key);
+    let finalUrl = "";
+    let expectedSize = 0;
+
+    if (existingHead && Number(existingHead.ContentLength || 0) > 0) {
+      expectedSize = Number(existingHead.ContentLength || 0);
+      totalBytes = expectedSize;
+      finalUrl = getR2KeyUrl(info.r2Key);
+      report("verifying", "Reusing verified existing R2 object", 80, `${info.r2Key} (${formatBytesShort(expectedSize)})`, expectedSize, expectedSize);
+    } else {
+      const tempExt = info.ext || ".bin";
+      tempFilePath = path.join(MIGRATION_TMP_DIR, `asset_${tempToken}${tempExt}`);
+      report("downloading", "Downloading from ImageKit", 12, `Fetching ${info.r2Key}…`);
+      const dl = await downloadImageKitMediaToFile(info.sourceUrl, tempFilePath, {
+        maxBytes: 60 * 1024 * 1024,
+        signal,
+        onProgress: ({ loaded, total, percent }) => {
+          totalBytes = total || loaded;
+          const detail =
+            total > 0
+              ? `${formatBytesShort(loaded)} / ${formatBytesShort(total)} (${percent}%)`
+              : `${formatBytesShort(loaded)} downloaded`;
+          report("downloading", "Downloading from ImageKit", Math.max(12, Math.round(12 + percent * 0.43)), detail, loaded, total);
+        },
+      });
+      expectedSize = dl.bytes;
+      totalBytes = dl.bytes;
+
+      if (signal?.aborted) throw signal.reason || new Error("Migration cancelled by admin");
+
+      report("uploading", "Uploading to Cloudflare R2", 60, `PUT ${info.r2Key} (${formatBytesShort(dl.bytes)})`, dl.bytes, dl.bytes);
+      const uploaded = await uploadFileToR2({
+        key: info.r2Key,
+        filePath: dl.filePath,
+        contentType: dl.contentType,
+        abortSignal: signal || undefined,
+      });
+      newlyUploadedKeys.push(info.r2Key);
+      finalUrl = uploaded.url;
+
+      if (signal?.aborted) throw signal.reason || new Error("Migration cancelled by admin");
+
+      report("verifying", "Verifying uploaded object on R2", 82, `HEAD ${info.r2Key}`);
+      const verifyHead = await headR2Object(info.r2Key);
+      const remoteSize = Number(verifyHead?.ContentLength || 0);
+      if (!verifyHead || remoteSize <= 0) {
+        throw new Error("Verification failed: uploaded object not found or empty on R2. MongoDB left unchanged.");
+      }
+      if (expectedSize > 0 && remoteSize !== expectedSize) {
+        throw new Error(`Verification size mismatch (expected ${expectedSize} bytes, R2 has ${remoteSize} bytes). MongoDB left unchanged.`);
+      }
+    }
+
+    report("updating_db", "Updating MongoDB record", 92, `${collection}.${field} -> R2 URL`, totalBytes, totalBytes);
+    await applyMigratedUrlToRecord({
+      collection,
+      docId,
+      field,
+      index,
+      newUrl: finalUrl,
+      newR2Key: info.r2Key,
+      sourceUrl,
+    });
+
+    // Only propagate cached avatar references AFTER the primary record update succeeded
+    if (finalUrl && ["profileLink", "fromPic", "icon", "ownerAvatar", "authorAvatar", "actorAvatar"].includes(field)) {
+      await Promise.all([
+        Posts.updateMany({ fromPic: sourceUrl }, { $set: { fromPic: finalUrl } }).catch(() => {}),
+        Notic.updateMany({ actorAvatar: sourceUrl }, { $set: { actorAvatar: finalUrl } }).catch(() => {}),
+        Announcement.updateMany({ authorAvatar: sourceUrl }, { $set: { authorAvatar: finalUrl } }).catch(() => {}),
+        UserStatus.updateMany({ authorAvatar: sourceUrl }, { $set: { authorAvatar: finalUrl } }).catch(() => {}),
+        StudyFile.updateMany({ ownerAvatar: sourceUrl }, { $set: { ownerAvatar: finalUrl } }).catch(() => {}),
+      ]);
+    }
+
+    report("done", "Migrated & verified", 100, `Saved ${info.r2Key} (${formatBytesShort(totalBytes)})`, totalBytes, totalBytes);
+    return {
+      ok: true,
+      skipped: false,
+      collection,
+      docId,
+      field,
+      index,
+      sourceUrl,
+      newUrl: finalUrl,
+      r2Key: info.r2Key,
+      bytes: totalBytes,
+      durationMs: Date.now() - startedAt,
+    };
+  } catch (err) {
+    let rolledBackCount = 0;
+    if (newlyUploadedKeys.length > 0) {
+      rolledBackCount = await rollbackUploadedR2Keys(newlyUploadedKeys, (stage, label, pct, detail) => {
+        if (onStage) onStage({ stage, label, percent: pct, detail, bytesDone: 0, bytesTotal: 0 });
+      });
+    }
+    err.failedStage = lastStage;
+    err.rolledBack = rolledBackCount > 0;
+    err.rolledBackCount = rolledBackCount;
+    err.durationMs = Date.now() - startedAt;
+    throw err;
+  } finally {
+    if (tempFilePath) {
+      await fs.promises.unlink(tempFilePath).catch(() => {});
+    }
+  }
+}
+
+async function runBackgroundMigrationJob(items, { mode = "batch", priority = "all", batchSize = 25, actor = "admin", preloadedJob = null } = {}) {
+  const job = preloadedJob || (await loadOrRecoverJob());
+  if (!preloadedJob && activeJobRunning) return job;
+
+  activeJobRunning = true;
+  activeAbortController = new AbortController();
+  const { signal } = activeAbortController;
+
+  const normalizedQueue = items.map((it) => normalizeItemSnapshot(it));
+  job.status = "running";
+  job.mode = mode;
+  job.actor = actor;
+  job.priority = priority;
+  job.batchSize = batchSize;
+  job.startedAt = new Date();
+  job.finishedAt = null;
+  job.totalCount = normalizedQueue.length;
+  job.completedCount = 0;
+  job.successCount = 0;
+  job.failedCount = 0;
+  job.skippedCount = 0;
+  job.cancelledCount = 0;
+  job.currentIndex = 0;
+  job.currentItem = null;
+  job.currentStage = "starting";
+  job.currentStageLabel = "Starting job";
+  job.currentPercent = 0;
+  job.currentBytesDone = 0;
+  job.currentBytesTotal = 0;
+  job.currentDetail = `Queued ${normalizedQueue.length} item${normalizedQueue.length === 1 ? "" : "s"}`;
+  job.currentStartedAt = null;
+  job.cancelRequested = false;
+  job.stageEvents = [];
+  job.queue = normalizedQueue;
+  job.statusMessage = `Starting ${mode === "batch" ? "sequential batch" : "safe retry"} (${normalizedQueue.length} item${normalizedQueue.length === 1 ? "" : "s"})…`;
+  pushStageEvent(job, "starting", job.statusMessage);
+  activeJobMemory = job;
+  await persistJobState(job, { force: true });
+
+  const removeFromFailed = (itemId) => {
+    job.failedItems = job.failedItems.filter((f) => f.id !== itemId);
+  };
+
+  const upsertFailed = (item, failedStage, errorMsg) => {
+    const idx = job.failedItems.findIndex((f) => f.id === item.id);
+    const updated = normalizeItemSnapshot(item, {
+      attempts: Number(idx >= 0 ? job.failedItems[idx].attempts : item.attempts || 0) + 1,
+      failedStage: failedStage || "unknown",
+      lastError: String(errorMsg || "Migration failed").slice(0, 1000),
+      lastAttemptAt: new Date(),
+    });
+    if (idx >= 0) job.failedItems[idx] = updated;
+    else job.failedItems.unshift(updated);
+  };
+
+  try {
+    for (let i = 0; i < normalizedQueue.length; i += 1) {
+      if (job.cancelRequested || signal.aborted) {
+        job.status = "cancelled";
+        job.statusMessage = `Cancelled by admin after ${job.completedCount} / ${job.totalCount} (${job.successCount} passed, ${job.failedCount} failed). Unmigrated items remain safe in MongoDB.`;
+        break;
+      }
+
+      const item = normalizedQueue[i];
+      job.currentIndex = i + 1;
+      job.currentItem = item;
+      job.currentStartedAt = new Date();
+      job.currentStage = "checking";
+      job.currentStageLabel = "Preparing item";
+      job.currentPercent = 0;
+      job.currentBytesDone = 0;
+      job.currentBytesTotal = 0;
+      job.currentDetail = `${item.collection}.${item.field}`;
+      job.stageEvents = [];
+      job.statusMessage = `Item ${i + 1} / ${normalizedQueue.length}: ${item.label}`;
+      pushStageEvent(job, "starting", `Started item ${i + 1}/${normalizedQueue.length}: ${item.label}`);
+      await persistJobState(job, { force: true });
+
+      const itemStartMs = Date.now();
+      try {
+        const result = await executeSingleItemMigration(item, {
+          signal,
+          onStage: ({ stage, label, percent, detail, bytesDone, bytesTotal }) => {
+            const stageChanged = job.currentStage !== stage;
+            job.currentStage = stage;
+            job.currentStageLabel = label;
+            job.currentPercent = Math.max(0, Math.min(100, Number(percent || 0)));
+            job.currentBytesDone = Number(bytesDone || 0);
+            job.currentBytesTotal = Number(bytesTotal || 0);
+            job.currentDetail = String(detail || "").slice(0, 400);
+            if (stageChanged || stage === "rollback") {
+              pushStageEvent(job, stage, `${label}${detail ? ` — ${detail}` : ""}`);
+            }
+            persistJobState(job, { force: stageChanged });
+          },
+        });
+
+        if (result.skipped) {
+          job.skippedCount += 1;
+          removeFromFailed(item.id);
+          job.logs.unshift({
+            id: crypto.randomBytes(6).toString("hex"),
+            time: formatClock(),
+            timestamp: new Date(),
+            priority: item.priority,
+            label: item.label,
+            collection: item.collection,
+            docId: item.docId,
+            itemId: item.id,
+            r2Key: item.r2KeyPreview || "",
+            newUrl: result.newUrl || "",
+            status: "skipped",
+            ok: true,
+            stage: "checking",
+            error: result.reason || "Already migrated",
+            durationMs: result.durationMs || Date.now() - itemStartMs,
+            bytes: 0,
+            rolledBack: false,
+          });
+        } else {
+          job.successCount += 1;
+          removeFromFailed(item.id);
+          job.logs.unshift({
+            id: crypto.randomBytes(6).toString("hex"),
+            time: formatClock(),
+            timestamp: new Date(),
+            priority: item.priority,
+            label: item.label,
+            collection: item.collection,
+            docId: item.docId,
+            itemId: item.id,
+            r2Key: result.r2Key || item.r2KeyPreview || "",
+            newUrl: result.newUrl || "",
+            tiers: result.tiers || [],
+            status: "success",
+            ok: true,
+            stage: "done",
+            durationMs: result.durationMs || Date.now() - itemStartMs,
+            bytes: result.bytes || 0,
+            rolledBack: false,
+          });
+        }
+      } catch (err) {
+        const aborted = isAbortError(err, signal) || job.cancelRequested;
+        const failedStage = err.failedStage || job.currentStage || "unknown";
+        const rolledBack = Boolean(err.rolledBack);
+
+        if (aborted) {
+          job.cancelledCount += 1;
+          pushStageEvent(job, "cancelled", `Cancelled during "${failedStage}". MongoDB left unchanged${rolledBack ? "; partial R2 upload removed." : "."}`);
+          job.logs.unshift({
+            id: crypto.randomBytes(6).toString("hex"),
+            time: formatClock(),
+            timestamp: new Date(),
+            priority: item.priority,
+            label: item.label,
+            collection: item.collection,
+            docId: item.docId,
+            itemId: item.id,
+            r2Key: item.r2KeyPreview || "",
+            status: "cancelled",
+            ok: false,
+            stage: failedStage,
+            error: `Cancelled by admin during ${failedStage}. MongoDB URL kept unchanged${rolledBack ? " and partial R2 files cleaned up." : "."}`,
+            durationMs: err.durationMs || Date.now() - itemStartMs,
+            bytes: 0,
+            rolledBack,
+          });
+          job.status = "cancelled";
+          job.statusMessage = `Cancelled by admin during "${item.label}". MongoDB URL kept unchanged${rolledBack ? " (partial upload removed)." : "."}`;
+          job.completedCount += 1;
+          job.logs = job.logs.slice(0, MAX_PERSISTED_LOGS);
+          break;
+        }
+
+        job.failedCount += 1;
+        upsertFailed(item, failedStage, err.message || "Failed migrating item to R2");
+        pushStageEvent(job, "failed", `Failed at "${failedStage}": ${err.message}${rolledBack ? " (partial R2 upload rolled back)" : ""}`);
+        job.logs.unshift({
+          id: crypto.randomBytes(6).toString("hex"),
+          time: formatClock(),
+          timestamp: new Date(),
+          priority: item.priority,
+          label: item.label,
+          collection: item.collection,
+          docId: item.docId,
+          itemId: item.id,
+          r2Key: item.r2KeyPreview || "",
+          status: "failed",
+          ok: false,
+          stage: failedStage,
+          error: `${err.message || "Migration failed"}${rolledBack ? " [partial R2 upload rolled back; MongoDB unchanged]" : " [MongoDB unchanged]"}`,
+          durationMs: err.durationMs || Date.now() - itemStartMs,
+          bytes: 0,
+          rolledBack,
+        });
+      }
+
+      job.completedCount += 1;
+      job.logs = job.logs.slice(0, MAX_PERSISTED_LOGS);
+      await persistJobState(job, { force: true });
+    }
+
+    if (job.status !== "cancelled") {
+      if (job.failedCount > 0) {
+        job.status = "completed_with_errors";
+        job.statusMessage = `Finished with errors: ${job.successCount} passed, ${job.failedCount} failed, ${job.skippedCount} skipped. Failed items stayed unchanged in MongoDB and are ready to retry.`;
+      } else {
+        job.status = "completed";
+        job.statusMessage = `Batch complete: ${job.successCount} passed${job.skippedCount ? `, ${job.skippedCount} already migrated` : ""}. All URLs verified on R2 and saved to MongoDB.`;
+      }
+    }
+  } catch (outerErr) {
+    console.error("[r2Migration] Runner fatal error:", outerErr);
+    job.status = "completed_with_errors";
+    job.statusMessage = `Migration runner stopped unexpectedly: ${outerErr.message}`;
+  } finally {
+    job.finishedAt = new Date();
+    job.currentItem = null;
+    job.currentStartedAt = null;
+    job.currentStage = job.status;
+    job.currentStageLabel =
+      job.status === "cancelled"
+        ? "Cancelled"
+        : job.status === "completed_with_errors"
+          ? "Finished with errors"
+          : "Completed";
+    job.currentPercent = job.status === "completed" ? 100 : job.currentPercent;
+    job.currentDetail = "";
+    job.cancelRequested = false;
+    activeJobRunning = false;
+    activeAbortController = null;
+    await persistJobState(job, { force: true });
+  }
+
+  return job;
+}
+
 export async function getR2MigrationStatus(req, res) {
   try {
-    const scan = await scanRemainingItems({ priorityFilter: "all", limit: 0 });
-    return res.json({
+    const lite = String(req.query?.lite || "") === "1";
+    const job = await loadOrRecoverJob();
+    const payload = {
       ok: true,
       r2Configured: isR2Configured(),
       r2PublicUrl: getR2PublicBaseUrl(),
       bucketName: String(process.env.R2_BUCKET_NAME || "").trim(),
+      job: sanitizeJobForClient(job),
+    };
+
+    if (!lite) {
+      const scan = await scanRemainingItems({ priorityFilter: "all", limit: 0 });
+      payload.counts = {
+        reelsVideos: scan.videosCount,
+        imagesAndFiles: scan.imagesCount,
+        total: scan.totalCount,
+      };
+      payload.preview = scan.items.slice(0, 15);
+    }
+
+    return res.json(payload);
+  } catch (err) {
+    console.error("[r2Migration] getStatus error:", err.message);
+    return res.status(500).json({ ok: false, error: "Failed to scan ImageKit media items." });
+  }
+}
+
+export async function startR2MigrationJob(req, res) {
+  if (!isR2Configured()) {
+    return res.status(400).json({
+      ok: false,
+      error: "Cloudflare R2 credentials are missing (R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_BUCKET_NAME, R2_PUBLIC_URL).",
+    });
+  }
+  await loadOrRecoverJob();
+  if (activeJobRunning) {
+    return res.status(409).json({
+      ok: false,
+      error: "A migration job is already running. Cancel or wait for it to finish first.",
+      job: sanitizeJobForClient(activeJobMemory),
+    });
+  }
+
+  try {
+    const priority = ["videos", "images", "all"].includes(String(req.body?.priority || "all"))
+      ? String(req.body.priority)
+      : "all";
+    const parsedLimit = Number.parseInt(String(req.body?.limit || "25"), 10);
+    const limit = Math.max(1, Math.min(50, Number.isFinite(parsedLimit) ? parsedLimit : 25));
+
+    const scan = await scanRemainingItems({ priorityFilter: priority, limit });
+    if (!scan.items.length) {
+      return res.json({
+        ok: true,
+        started: false,
+        message: "No matching ImageKit items remaining for that filter.",
+        counts: {
+          reelsVideos: scan.videosCount,
+          imagesAndFiles: scan.imagesCount,
+          total: scan.totalCount,
+        },
+        job: sanitizeJobForClient(activeJobMemory),
+      });
+    }
+
+    if (activeJobRunning) {
+      return res.status(409).json({
+        ok: false,
+        error: "A migration job is already running. Cancel or wait for it to finish first.",
+        job: sanitizeJobForClient(activeJobMemory),
+      });
+    }
+
+    const job = activeJobMemory || createEmptyJobState();
+    activeJobRunning = true;
+    setImmediate(() => {
+      runBackgroundMigrationJob(scan.items, {
+        mode: "batch",
+        priority,
+        batchSize: limit,
+        actor: String(req.admin?.username || "admin"),
+        preloadedJob: job,
+      }).catch((err) => {
+        activeJobRunning = false;
+        console.error("[r2Migration] background start error:", err);
+      });
+    });
+
+    const previewJob = job;
+    return res.json({
+      ok: true,
+      started: true,
+      queuedCount: scan.items.length,
       counts: {
         reelsVideos: scan.videosCount,
         imagesAndFiles: scan.imagesCount,
         total: scan.totalCount,
       },
-      preview: scan.items.slice(0, 15),
+      job: sanitizeJobForClient({
+        ...previewJob,
+        status: "running",
+        mode: "batch",
+        totalCount: scan.items.length,
+        completedCount: 0,
+        successCount: 0,
+        failedCount: 0,
+        skippedCount: 0,
+        cancelledCount: 0,
+        currentStage: "starting",
+        currentStageLabel: "Starting job",
+        statusMessage: `Starting sequential migration (${scan.items.length} item${scan.items.length === 1 ? "" : "s"})…`,
+      }),
     });
   } catch (err) {
-    console.error("[r2Migration] getStatus error:", err.message);
-    return res.status(500).json({ ok: false, error: "Failed to scan ImageKit media items." });
+    console.error("[r2Migration] startJob error:", err.message);
+    return res.status(500).json({ ok: false, error: "Failed to start migration job." });
   }
+}
+
+export async function cancelR2MigrationJob(req, res) {
+  const job = await loadOrRecoverJob();
+  if (!activeJobRunning) {
+    return res.json({
+      ok: true,
+      cancelled: false,
+      message: "No migration job is currently running.",
+      job: sanitizeJobForClient(job),
+    });
+  }
+
+  job.cancelRequested = true;
+  job.status = "cancelling";
+  job.currentStageLabel = "Cancelling & cleaning up…";
+  job.statusMessage = "Cancel requested — aborting current transfer and cleaning up partial R2 files…";
+  pushStageEvent(job, "cancelling", job.statusMessage);
+  await persistJobState(job, { force: true });
+
+  if (activeAbortController && !activeAbortController.signal.aborted) {
+    const abortErr = new Error("Migration cancelled by admin");
+    abortErr.name = "AbortError";
+    activeAbortController.abort(abortErr);
+  }
+
+  return res.json({
+    ok: true,
+    cancelled: true,
+    job: sanitizeJobForClient(job),
+  });
+}
+
+export async function retryFailedR2MigrationItems(req, res) {
+  if (!isR2Configured()) {
+    return res.status(400).json({ ok: false, error: "Cloudflare R2 credentials are missing." });
+  }
+  const job = await loadOrRecoverJob();
+  if (activeJobRunning) {
+    return res.status(409).json({
+      ok: false,
+      error: "A migration job is already running.",
+      job: sanitizeJobForClient(job),
+    });
+  }
+  const snapshot = Array.isArray(job.failedItems) ? job.failedItems.map((it) => normalizeItemSnapshot(it)) : [];
+  if (!snapshot.length) {
+    return res.json({
+      ok: true,
+      started: false,
+      message: "No failed items to retry.",
+      job: sanitizeJobForClient(job),
+    });
+  }
+
+  activeJobRunning = true;
+  setImmediate(() => {
+    runBackgroundMigrationJob(snapshot, {
+      mode: "retry_all",
+      priority: job.priority || "all",
+      batchSize: Math.min(50, Math.max(1, snapshot.length)),
+      actor: String(req.admin?.username || "admin"),
+      preloadedJob: job,
+    }).catch((err) => {
+      activeJobRunning = false;
+      console.error("[r2Migration] retry-failed error:", err);
+    });
+  });
+
+  return res.json({
+    ok: true,
+    started: true,
+    queuedCount: snapshot.length,
+    job: sanitizeJobForClient({
+      ...job,
+      status: "running",
+      mode: "retry_all",
+      totalCount: snapshot.length,
+      completedCount: 0,
+      successCount: 0,
+      failedCount: 0,
+      skippedCount: 0,
+      cancelledCount: 0,
+      currentStage: "starting",
+      currentStageLabel: "Starting retry",
+      statusMessage: `Retrying ${snapshot.length} failed item${snapshot.length === 1 ? "" : "s"}…`,
+    }),
+  });
+}
+
+export async function retrySingleFailedR2Item(req, res) {
+  if (!isR2Configured()) {
+    return res.status(400).json({ ok: false, error: "Cloudflare R2 credentials are missing." });
+  }
+  const job = await loadOrRecoverJob();
+  if (activeJobRunning) {
+    return res.status(409).json({
+      ok: false,
+      error: "A migration job is already running.",
+      job: sanitizeJobForClient(job),
+    });
+  }
+  const itemId = String(req.body?.itemId || "").trim();
+  const target = (job.failedItems || []).find((f) => f.id === itemId);
+  if (!target) {
+    return res.status(404).json({ ok: false, error: "Failed item not found in queue." });
+  }
+
+  const normalized = normalizeItemSnapshot(target);
+  activeJobRunning = true;
+  setImmediate(() => {
+    runBackgroundMigrationJob([normalized], {
+      mode: "retry_item",
+      priority: normalized.priority === "video" ? "videos" : "images",
+      batchSize: 1,
+      actor: String(req.admin?.username || "admin"),
+      preloadedJob: job,
+    }).catch((err) => {
+      activeJobRunning = false;
+      console.error("[r2Migration] retry-item error:", err);
+    });
+  });
+
+  return res.json({
+    ok: true,
+    started: true,
+    queuedCount: 1,
+    job: sanitizeJobForClient({
+      ...job,
+      status: "running",
+      mode: "retry_item",
+      totalCount: 1,
+      completedCount: 0,
+      successCount: 0,
+      failedCount: 0,
+      skippedCount: 0,
+      cancelledCount: 0,
+      currentStage: "starting",
+      currentStageLabel: "Retrying item",
+      statusMessage: `Retrying ${normalized.label}…`,
+    }),
+  });
+}
+
+export async function clearR2MigrationLogs(req, res) {
+  const job = await loadOrRecoverJob();
+  job.logs = [];
+  if (!activeJobRunning) {
+    job.stageEvents = [];
+  }
+  await persistJobState(job, { force: true });
+  return res.json({ ok: true, job: sanitizeJobForClient(job) });
 }
 
 export async function fetchR2MigrationBatch(req, res) {
@@ -969,141 +2028,21 @@ export async function migrateSingleR2Item(req, res) {
       error: "Cloudflare R2 credentials are missing (R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_BUCKET_NAME, R2_PUBLIC_URL).",
     });
   }
-
   const item = req.body?.item || req.body || {};
-  const collection = String(item.collection || "").trim();
-  const docId = String(item.docId || "").trim();
-  const field = String(item.field || "").trim();
-  const index = item.index === null || item.index === undefined ? null : Number(item.index);
-  const sourceUrl = String(item.sourceUrl || "").trim();
-  const kind = String(item.kind || "image").trim();
-
-  if (!MODEL_REGISTRY.has(collection) || !mongoose.isValidObjectId(docId) || !field || !sourceUrl) {
-    return res.status(400).json({ ok: false, error: "Invalid migration item descriptor." });
-  }
-  if (!isAllowedImageKitUrl(sourceUrl)) {
-    return res.status(400).json({ ok: false, error: "Source URL is not an allowed ImageKit URL." });
-  }
-
-  await fs.promises.mkdir(MIGRATION_TMP_DIR, { recursive: true });
-  const tempToken = `${Date.now()}-${crypto.randomBytes(4).toString("hex")}`;
-  let tempFilePath = "";
-
   try {
-    const info = extractImageKitPathInfo(sourceUrl);
-
-    if (collection === "Posts" && kind === "reel_video") {
-      const mediaIdx = Number.isInteger(index) && index >= 0 ? index : 0;
-      const tempExt = info.ext && info.ext !== ".m3u8" ? info.ext : ".mp4";
-      tempFilePath = path.join(MIGRATION_TMP_DIR, `vid_${tempToken}${tempExt}`);
-
-      // If source is raw video (.mp4/.mov/etc.), download locally to disk; if .m3u8, ffmpeg reads stream directly
-      const inputSource =
-        info.ext === ".m3u8"
-          ? info.sourceUrl
-          : (await downloadImageKitMediaToFile(info.sourceUrl, tempFilePath, { maxBytes: 300 * 1024 * 1024 })).filePath;
-
-      const r2Prefix = info.withoutExt;
-      const posterR2Key = `${r2Prefix}/poster.webp`;
-      const result = await transcodeInputToAdaptiveHls(inputSource, `mig_${docId}_${mediaIdx}_${tempToken}`, {
-        r2KeyPrefix: r2Prefix,
-        posterR2Key,
-      });
-
-      const updateSet = {
-        [`mediaLinks.${mediaIdx}`]: result.hlsUrl,
-        [`mediaHlsLinks.${mediaIdx}`]: result.hlsUrl,
-        [`mediaVariantStreams.${mediaIdx}`]: {
-          hlsUrl: result.hlsUrl,
-          vp9Url: result.vp9Url || "",
-          codec: result.codec,
-          tiers: result.tiers,
-          updatedAt: new Date().toISOString(),
-        },
-      };
-      if (result.posterUrl) {
-        updateSet[`mediaPosters.${mediaIdx}`] = result.posterUrl;
-      }
-      await Posts.updateOne({ _id: docId }, { $set: updateSet });
-
-      return res.json({
-        ok: true,
-        collection,
-        docId,
-        field,
-        index: mediaIdx,
-        sourceUrl,
-        newUrl: result.hlsUrl,
-        posterUrl: result.posterUrl || "",
-        r2Key: `${r2Prefix}/master.m3u8`,
-        tiers: result.tiers,
-      });
-    }
-
-    // Standard Image / Avatar / Document / Poster migration preserving exact ImageKit path key
-    const existingHead = await headR2Object(info.r2Key);
-    let finalUrl = "";
-    if (existingHead) {
-      const { getR2KeyUrl } = await import("../r2Storage.js");
-      finalUrl = getR2KeyUrl(info.r2Key);
-    } else {
-      const tempExt = info.ext || ".bin";
-      tempFilePath = path.join(MIGRATION_TMP_DIR, `asset_${tempToken}${tempExt}`);
-      const dl = await downloadImageKitMediaToFile(info.sourceUrl, tempFilePath, {
-        maxBytes: 60 * 1024 * 1024,
-      });
-      const uploaded = await uploadFileToR2({
-        key: info.r2Key,
-        filePath: dl.filePath,
-        contentType: dl.contentType,
-      });
-      finalUrl = uploaded.url;
-    }
-
-    await applyMigratedUrlToRecord({
-      collection,
-      docId,
-      field,
-      index,
-      newUrl: finalUrl,
-      newR2Key: info.r2Key,
-      sourceUrl,
-    });
-
-    // Also update matching cached avatar references pointing to this exact ImageKit file URL
-    if (finalUrl && ["profileLink", "fromPic", "icon", "ownerAvatar", "authorAvatar", "actorAvatar"].includes(field)) {
-      await Promise.all([
-        Posts.updateMany({ fromPic: sourceUrl }, { $set: { fromPic: finalUrl } }).catch(() => {}),
-        Notic.updateMany({ actorAvatar: sourceUrl }, { $set: { actorAvatar: finalUrl } }).catch(() => {}),
-        Announcement.updateMany({ authorAvatar: sourceUrl }, { $set: { authorAvatar: finalUrl } }).catch(() => {}),
-        UserStatus.updateMany({ authorAvatar: sourceUrl }, { $set: { authorAvatar: finalUrl } }).catch(() => {}),
-        StudyFile.updateMany({ ownerAvatar: sourceUrl }, { $set: { ownerAvatar: finalUrl } }).catch(() => {}),
-      ]);
-    }
-
-    return res.json({
-      ok: true,
-      collection,
-      docId,
-      field,
-      index,
-      sourceUrl,
-      newUrl: finalUrl,
-      r2Key: info.r2Key,
-    });
+    const result = await executeSingleItemMigration(item);
+    return res.json({ ok: true, ...result });
   } catch (err) {
-    console.warn(`[r2Migration] Failed migrating ${collection}/${docId}:`, err.message);
+    console.warn(`[r2Migration] Failed migrating ${item.collection}/${item.docId}:`, err.message);
     return res.status(500).json({
       ok: false,
       error: err.message || "Failed migrating item to R2",
-      collection,
-      docId,
-      sourceUrl,
+      stage: err.failedStage || "unknown",
+      rolledBack: Boolean(err.rolledBack),
+      collection: item.collection,
+      docId: item.docId,
+      sourceUrl: item.sourceUrl,
     });
-  } finally {
-    if (tempFilePath) {
-      await fs.promises.unlink(tempFilePath).catch(() => {});
-    }
   }
 }
 
@@ -1345,6 +2284,30 @@ export async function bulkReplaceRemainingImageKitDomains(req, res) {
       rewriteSimpleFields(TmtPost, ["postImage", "ownerAvatar"]),
       rewriteSimpleFields(Application, ["signatureUrl"]),
     ]);
+
+    try {
+      const job = await loadOrRecoverJob();
+      job.logs.unshift({
+        id: crypto.randomBytes(6).toString("hex"),
+        time: formatClock(),
+        timestamp: new Date(),
+        priority: "image",
+        label: "Bulk Domain Replace (Safety Sweep)",
+        collection: "All DB",
+        docId: `${updatedDocs} docs`,
+        itemId: "",
+        r2Key: getR2PublicBaseUrl(),
+        newUrl: `Updated ${updatedRefs} URL references across ${updatedDocs} docs`,
+        status: "success",
+        ok: true,
+        stage: "updating_db",
+        durationMs: 0,
+        bytes: 0,
+        rolledBack: false,
+      });
+      job.logs = job.logs.slice(0, MAX_PERSISTED_LOGS);
+      await persistJobState(job, { force: true });
+    } catch {}
 
     await AdminAuditLog.create({
       event: "r2_bulk_domain_replace",

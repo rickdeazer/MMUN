@@ -55,6 +55,11 @@ import {
 import {
   r2MigrationLimiter,
   getR2MigrationStatus,
+  startR2MigrationJob,
+  cancelR2MigrationJob,
+  retryFailedR2MigrationItems,
+  retrySingleFailedR2Item,
+  clearR2MigrationLogs,
   fetchR2MigrationBatch,
   migrateSingleR2Item,
   bulkReplaceRemainingImageKitDomains,
@@ -402,6 +407,49 @@ adminRouter.get(
   requireAdminSession,
   requirePermission("system_view"),
   getR2MigrationStatus,
+);
+adminRouter.post(
+  "/:gateToken/api/r2-migration/start",
+  verifyAdminGate,
+  verifySameOrigin,
+  requireAdminSession,
+  requirePermission("system_view"),
+  r2MigrationLimiter,
+  startR2MigrationJob,
+);
+adminRouter.post(
+  "/:gateToken/api/r2-migration/cancel",
+  verifyAdminGate,
+  verifySameOrigin,
+  requireAdminSession,
+  requirePermission("system_view"),
+  cancelR2MigrationJob,
+);
+adminRouter.post(
+  "/:gateToken/api/r2-migration/retry-failed",
+  verifyAdminGate,
+  verifySameOrigin,
+  requireAdminSession,
+  requirePermission("system_view"),
+  r2MigrationLimiter,
+  retryFailedR2MigrationItems,
+);
+adminRouter.post(
+  "/:gateToken/api/r2-migration/retry-item",
+  verifyAdminGate,
+  verifySameOrigin,
+  requireAdminSession,
+  requirePermission("system_view"),
+  r2MigrationLimiter,
+  retrySingleFailedR2Item,
+);
+adminRouter.post(
+  "/:gateToken/api/r2-migration/clear-logs",
+  verifyAdminGate,
+  verifySameOrigin,
+  requireAdminSession,
+  requirePermission("system_view"),
+  clearR2MigrationLogs,
 );
 adminRouter.post(
   "/:gateToken/api/r2-migration/batch",

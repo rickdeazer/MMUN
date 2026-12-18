@@ -22,8 +22,12 @@ body {
 }
 
 
-.bg-fixed { background-attachment: fixed; }
-.bg-local { background-attachment: local; }
+.bg-fixed {
+  clip-path: inset(0);
+}
+.bg-local {
+  clip-path: none;
+}
 .borderNone {
   border: none;
   outline: none;
@@ -191,10 +195,10 @@ body {
     background-attachment: local;
   }
   .MAIN-USERS-IMG {
+    position: relative;
+    isolation: isolate;
     width: 100%;
     height: 100%;
-    background-position: center bottom;
-    background-size: 100% 100%;
     border-radius: 0%;
     background-color: #0216396d;
     border: solid 1px rgb(171, 212, 255);
@@ -202,8 +206,32 @@ body {
     animation: backChanger 4s ease 10;
     overflow: hidden;
   }
-  .MAIN-USERS-IMG :hover {
-    background-attachment: local;
+  .main-user-photo {
+    z-index: -1;
+    pointer-events: none;
+    object-fit: cover;
+    object-position: center;
+    opacity: 0;
+    transition: opacity 0.25s ease;
+  }
+  .main-user-photo.is-loaded {
+    opacity: 1;
+  }
+  .MAIN-USERS-IMG.is-window-idle .main-user-photo {
+    display: none;
+  }
+  .MAIN-USERS-IMG.bg-fixed .main-user-photo {
+    position: fixed;
+    inset: 0;
+    width: 100vw;
+    height: 100vh;
+    height: 100dvh;
+  }
+  .MAIN-USERS-IMG.bg-local .main-user-photo {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
   }
   .MAIN-USERS-USERNAME {
     position: absolute;
@@ -1123,6 +1151,8 @@ body {
   color: white;
   max-width: 1000px;
   overflow: hidden;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 420px;
 }
 .POST-HEADER {
   border-radius: 5px 20px;
@@ -1259,6 +1289,7 @@ body {
   display: block;
 }
 .fb-media {
+  position: relative;
   max-width: 100%;
   height: min-content;
   display: grid;
@@ -1274,8 +1305,20 @@ body {
   padding: 10px;
   aspect-ratio: auto;
 }
+.POST-MEDIA .fb-media > .fb-media-bg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+  z-index: 0;
+  pointer-events: none;
+  border-radius: inherit;
+}
 .media-box {
   position: relative;
+  z-index: 1;
   width: 100%;
   overflow: hidden;
 }
@@ -2914,8 +2957,15 @@ body {
   .MAIN-USERS {
     max-width: 1000px;
   }
-  .MAIN-USERS-IMG {
-    background-attachment: local;
+  .MAIN-USERS-IMG,
+  .MAIN-USERS-IMG.bg-fixed {
+    clip-path: none;
+  }
+  .MAIN-USERS-IMG.bg-fixed .main-user-photo {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
   }
 }
 @media (min-width: 350px) {

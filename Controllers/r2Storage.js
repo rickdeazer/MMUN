@@ -355,7 +355,7 @@ export async function uploadBufferToR2({ key, body, contentType, cacheControl })
   };
 }
 
-export async function uploadFileToR2({ key, filePath, contentType, cacheControl }) {
+export async function uploadFileToR2({ key, filePath, contentType, cacheControl, abortSignal }) {
   const { client, cfg } = getR2Client();
   const normalizedKey = normalizeR2Key(key);
   const resolvedContentType = contentType || guessMimeType(normalizedKey || filePath);
@@ -374,6 +374,7 @@ export async function uploadFileToR2({ key, filePath, contentType, cacheControl 
         CacheControl: resolvedCacheControl,
         ContentLength: stat.size,
       }),
+      abortSignal ? { abortSignal } : undefined,
     );
   } finally {
     stream?.destroy();
@@ -513,10 +514,20 @@ export async function uploadToR2({
 export async function downloadImageKitMediaToFile(sourceUrl, destFilePath, options = {}) {
   const maxBytes = Number(options.maxBytes || 250 * 1024 * 1024);
   const timeoutMs = Number(options.timeoutMs || 90000);
+  const externalSignal = options.signal || null;
+  const onProgress = typeof options.onProgress === "function" ? options.onProgress : null;
   const info = extractImageKitPathInfo(sourceUrl);
 
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  const timer = setTimeout(() => controller.abort(new Error(`Download timed out after ${timeoutMs}ms`)), timeoutMs);
+  const onExternalAbort = () => controller.abort(externalSignal.reason || new Error("Migration cancelled by admin"));
+  if (externalSignal) {
+    if (externalSignal.aborted) {
+      clearTimeout(timer);
+      throw externalSignal.reason || new Error("Migration cancelled by admin");
+    }
+    externalSignal.addEventListener("abort", onExternalAbort, { once: true });
+  }
 
   let currentUrl = info.sourceUrl;
   let response = null;
@@ -556,16 +567,39 @@ export async function downloadImageKitMediaToFile(sourceUrl, destFilePath, optio
 
     await fs.promises.mkdir(path.dirname(destFilePath), { recursive: true });
     let downloadedBytes = 0;
+    let lastEmit = 0;
     const nodeStream = Readable.fromWeb(response.body);
+    const onAbortStream = () => {
+      nodeStream.destroy(externalSignal?.reason || controller.signal.reason || new Error("Download aborted"));
+    };
+    controller.signal.addEventListener("abort", onAbortStream, { once: true });
+
     nodeStream.on("data", (chunk) => {
       downloadedBytes += chunk.length;
       if (downloadedBytes > maxBytes) {
         nodeStream.destroy(new Error("Downloaded stream exceeded size limit"));
+        return;
+      }
+      if (onProgress) {
+        const now = Date.now();
+        if (now - lastEmit >= 200) {
+          lastEmit = now;
+          const pct = declaredLen > 0 ? Math.min(99, Math.round((downloadedBytes / declaredLen) * 100)) : 0;
+          onProgress({ loaded: downloadedBytes, total: declaredLen, percent: pct });
+        }
       }
     });
 
-    const writeStream = fs.createWriteStream(destFilePath);
-    await pipeline(nodeStream, writeStream);
+    try {
+      const writeStream = fs.createWriteStream(destFilePath);
+      await pipeline(nodeStream, writeStream);
+    } finally {
+      controller.signal.removeEventListener("abort", onAbortStream);
+    }
+
+    if (onProgress) {
+      onProgress({ loaded: downloadedBytes, total: declaredLen || downloadedBytes, percent: 100 });
+    }
 
     const contentType = String(response.headers.get("content-type") || "").split(";")[0].trim();
     return {
@@ -579,6 +613,9 @@ export async function downloadImageKitMediaToFile(sourceUrl, destFilePath, optio
     throw err;
   } finally {
     clearTimeout(timer);
+    if (externalSignal) {
+      externalSignal.removeEventListener("abort", onExternalAbort);
+    }
   }
 }
 

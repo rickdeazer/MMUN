@@ -1331,6 +1331,100 @@ const adminAuditLogSchema = new mongoose.Schema(
   },
   { strict: true, strictQuery: true },
 );
+
+const r2MigrationItemSchema = new mongoose.Schema(
+  {
+    id: { type: String, required: true, trim: true, maxlength: 256 },
+    collection: { type: String, required: true, trim: true, maxlength: 64 },
+    docId: { type: String, required: true, trim: true, maxlength: 64 },
+    field: { type: String, required: true, trim: true, maxlength: 64 },
+    index: { type: Number, default: null },
+    sourceUrl: { type: String, required: true, trim: true, maxlength: 2048 },
+    r2KeyPreview: { type: String, default: "", trim: true, maxlength: 1024 },
+    priority: { type: String, enum: ["video", "image"], default: "image" },
+    kind: { type: String, enum: ["reel_video", "image", "file"], default: "image" },
+    label: { type: String, default: "", trim: true, maxlength: 256 },
+    attempts: { type: Number, default: 0, min: 0 },
+    failedStage: { type: String, default: "", trim: true, maxlength: 64 },
+    lastError: { type: String, default: "", trim: true, maxlength: 1000 },
+    lastAttemptAt: { type: Date, default: null },
+  },
+  { _id: false },
+);
+
+const r2MigrationLogSchema = new mongoose.Schema(
+  {
+    id: { type: String, default: "", trim: true, maxlength: 64 },
+    time: { type: String, default: "", trim: true, maxlength: 32 },
+    timestamp: { type: Date, default: Date.now },
+    priority: { type: String, enum: ["video", "image"], default: "image" },
+    label: { type: String, default: "", trim: true, maxlength: 256 },
+    collection: { type: String, default: "", trim: true, maxlength: 64 },
+    docId: { type: String, default: "", trim: true, maxlength: 64 },
+    itemId: { type: String, default: "", trim: true, maxlength: 256 },
+    r2Key: { type: String, default: "", trim: true, maxlength: 1024 },
+    newUrl: { type: String, default: "", trim: true, maxlength: 2048 },
+    tiers: { type: [String], default: [] },
+    status: { type: String, enum: ["success", "failed", "cancelled", "skipped"], default: "success" },
+    ok: { type: Boolean, default: false },
+    stage: { type: String, default: "", trim: true, maxlength: 64 },
+    error: { type: String, default: "", trim: true, maxlength: 1000 },
+    durationMs: { type: Number, default: 0, min: 0 },
+    bytes: { type: Number, default: 0, min: 0 },
+    rolledBack: { type: Boolean, default: false },
+  },
+  { _id: false },
+);
+
+const r2MigrationStageEventSchema = new mongoose.Schema(
+  {
+    time: { type: String, default: "", trim: true, maxlength: 32 },
+    stage: { type: String, default: "", trim: true, maxlength: 64 },
+    message: { type: String, default: "", trim: true, maxlength: 400 },
+  },
+  { _id: false },
+);
+
+const r2MigrationJobSchema = new mongoose.Schema(
+  {
+    singletonKey: { type: String, required: true, unique: true, default: "primary" },
+    status: {
+      type: String,
+      enum: ["idle", "running", "cancelling", "cancelled", "completed", "completed_with_errors", "interrupted"],
+      default: "idle",
+      index: true,
+    },
+    mode: { type: String, enum: ["batch", "retry_all", "retry_item", "idle"], default: "idle" },
+    actor: { type: String, default: "", trim: true, maxlength: 64 },
+    priority: { type: String, enum: ["all", "videos", "images"], default: "all" },
+    batchSize: { type: Number, default: 25, min: 1, max: 50 },
+    startedAt: { type: Date, default: null },
+    finishedAt: { type: Date, default: null },
+    totalCount: { type: Number, default: 0, min: 0 },
+    completedCount: { type: Number, default: 0, min: 0 },
+    successCount: { type: Number, default: 0, min: 0 },
+    failedCount: { type: Number, default: 0, min: 0 },
+    skippedCount: { type: Number, default: 0, min: 0 },
+    cancelledCount: { type: Number, default: 0, min: 0 },
+    currentIndex: { type: Number, default: 0, min: 0 },
+    currentItem: { type: r2MigrationItemSchema, default: null },
+    currentStage: { type: String, default: "idle", trim: true, maxlength: 64 },
+    currentStageLabel: { type: String, default: "Idle", trim: true, maxlength: 200 },
+    currentPercent: { type: Number, default: 0, min: 0, max: 100 },
+    currentBytesDone: { type: Number, default: 0, min: 0 },
+    currentBytesTotal: { type: Number, default: 0, min: 0 },
+    currentDetail: { type: String, default: "", trim: true, maxlength: 400 },
+    currentStartedAt: { type: Date, default: null },
+    cancelRequested: { type: Boolean, default: false },
+    statusMessage: { type: String, default: "Ready to start migration.", trim: true, maxlength: 400 },
+    stageEvents: { type: [r2MigrationStageEventSchema], default: [] },
+    queue: { type: [r2MigrationItemSchema], default: [] },
+    failedItems: { type: [r2MigrationItemSchema], default: [] },
+    logs: { type: [r2MigrationLogSchema], default: [] },
+  },
+  { timestamps: true, strict: true, strictQuery: true },
+);
+const R2MigrationJob = mongoose.model("R2MigrationJob", r2MigrationJobSchema);
 adminAuditLogSchema.index({ createdAt: -1 }, { name: "admin_audit_created_desc" });
 
 function rejectAuditMutation() {
@@ -1673,4 +1767,5 @@ export {
   AdminAuditLog,
   InstitutionProfile,
   NotificationUnit,
+  R2MigrationJob,
 };

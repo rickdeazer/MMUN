@@ -3344,6 +3344,13 @@
       return;
     }
     activeSection = target;
+    try {
+      const nextHash = `#${target}`;
+      if (window.location.hash !== nextHash) {
+        window.history.replaceState(null, "", nextHash);
+      }
+      sessionStorage.setItem("mmun_admin_active_section", target);
+    } catch {}
     document.querySelectorAll(".nav-item").forEach((n) => {
       n.classList.toggle("is-active", n.getAttribute("data-section") === target);
     });
@@ -4029,69 +4036,191 @@
     );
   });
 
-  /* ---------- Temporary Cloudflare R2 Migration UI ---------- */
+  /* ---------- Temporary Cloudflare R2 Migration UI (Server-Persisted) ---------- */
+  const IMAGE_STAGES = ["checking", "downloading", "uploading", "verifying", "updating_db"];
+  const VIDEO_STAGES = ["checking", "downloading", "probing", "transcoding", "uploading", "poster", "verifying", "updating_db"];
+
   const r2State = {
-    running: false,
-    stopRequested: false,
     r2Configured: false,
     r2PublicUrl: "",
-    failedItems: [],
-    logs: [],
+    pollTimer: null,
+    wasRunning: false,
+    job: {
+      status: "idle",
+      isRunning: false,
+      totalCount: 0,
+      completedCount: 0,
+      successCount: 0,
+      failedCount: 0,
+      skippedCount: 0,
+      cancelledCount: 0,
+      currentItem: null,
+      currentStage: "idle",
+      currentStageLabel: "Idle",
+      currentPercent: 0,
+      currentBytesDone: 0,
+      currentBytesTotal: 0,
+      currentDetail: "",
+      currentStartedAt: null,
+      cancelRequested: false,
+      statusMessage: "Ready to process 1 item at a time with full rollback safety.",
+      stageEvents: [],
+      failedItems: [],
+      logs: [],
+    },
   };
 
+  function isR2JobActive(job = r2State.job) {
+    return Boolean(job && (job.isRunning || job.status === "running" || job.status === "cancelling"));
+  }
+
+  function formatR2Duration(ms) {
+    const val = Number(ms || 0);
+    if (!val || val < 0) return "";
+    if (val < 1000) return `${Math.round(val)}ms`;
+    const secs = val / 1000;
+    if (secs < 60) return `${secs.toFixed(1)}s`;
+    const mins = Math.floor(secs / 60);
+    const rem = Math.round(secs % 60);
+    return `${mins}m ${rem}s`;
+  }
+
+  function formatR2Bytes(bytes) {
+    const b = Number(bytes || 0);
+    if (!b || b < 0) return "";
+    if (b < 1024) return `${b} B`;
+    if (b < 1024 * 1024) return `${(b / 1024).toFixed(1)} KB`;
+    return `${(b / (1024 * 1024)).toFixed(2)} MB`;
+  }
+
+  function stopR2Polling() {
+    if (r2State.pollTimer) {
+      clearTimeout(r2State.pollTimer);
+      r2State.pollTimer = null;
+    }
+  }
+
+  function scheduleR2Polling(delayMs = 750) {
+    stopR2Polling();
+    if (!isR2JobActive()) return;
+    r2State.pollTimer = setTimeout(() => {
+      pollR2MigrationState();
+    }, delayMs);
+  }
+
   function syncR2ActionButtons() {
+    const job = r2State.job || {};
+    const running = isR2JobActive(job);
+    const cancelling = job.status === "cancelling" || Boolean(job.cancelRequested);
+    const failedCount = Array.isArray(job.failedItems) ? job.failedItems.length : 0;
+
     const migrateBtn = document.getElementById("r2MigrateBatchBtn");
     const stopBtn = document.getElementById("r2StopBatchBtn");
     const retryBtn = document.getElementById("r2RetryFailedBtn");
+    const retryInlineBtn = document.getElementById("r2RetryAllInlineBtn");
     const bulkBtn = document.getElementById("r2BulkReplaceBtn");
     const rescanBtn = document.getElementById("r2RescanBtn");
     const prioSel = document.getElementById("r2PrioritySelect");
     const sizeSel = document.getElementById("r2BatchSizeSelect");
 
-    if (migrateBtn) migrateBtn.disabled = r2State.running || !r2State.r2Configured;
+    if (migrateBtn) migrateBtn.disabled = running || !r2State.r2Configured;
     if (stopBtn) {
-      stopBtn.hidden = !r2State.running;
-      stopBtn.disabled = !r2State.running || r2State.stopRequested;
+      stopBtn.hidden = !running;
+      stopBtn.disabled = !running || cancelling;
+      stopBtn.textContent = cancelling ? "Cancelling…" : "Cancel Migration";
     }
     if (retryBtn) {
-      retryBtn.textContent = `Retry Failed (${r2State.failedItems.length})`;
-      retryBtn.disabled = r2State.running || !r2State.r2Configured || r2State.failedItems.length === 0;
+      retryBtn.textContent = `Retry Failed (${failedCount})`;
+      retryBtn.disabled = running || !r2State.r2Configured || failedCount === 0;
     }
-    if (bulkBtn) bulkBtn.disabled = r2State.running || !r2State.r2Configured;
-    if (rescanBtn) rescanBtn.disabled = r2State.running;
-    if (prioSel) prioSel.disabled = r2State.running;
-    if (sizeSel) sizeSel.disabled = r2State.running;
+    if (retryInlineBtn) {
+      retryInlineBtn.disabled = running || !r2State.r2Configured || failedCount === 0;
+      retryInlineBtn.textContent = `Retry All Failed (${failedCount})`;
+    }
+    if (bulkBtn) bulkBtn.disabled = running || !r2State.r2Configured;
+    if (rescanBtn) rescanBtn.disabled = running;
+    if (prioSel) prioSel.disabled = running;
+    if (sizeSel) sizeSel.disabled = running;
+  }
+
+  function renderR2FailedTable() {
+    const section = document.getElementById("r2FailedSection");
+    const heading = document.getElementById("r2FailedHeading");
+    const failed = Array.isArray(r2State.job?.failedItems) ? r2State.job.failedItems : [];
+    const running = isR2JobActive();
+
+    if (section) section.hidden = failed.length === 0;
+    if (heading) {
+      heading.textContent = `Failed Items (${failed.length}) — Unchanged in MongoDB, Safe to Retry`;
+    }
+    if (!failed.length) {
+      setTableBody("r2FailedTable", '<tr><td colspan="6" class="empty-cell">No failed items.</td></tr>');
+      return;
+    }
+
+    const rows = failed
+      .map((item) => {
+        const badgeClass = item.priority === "video" ? "is-video" : "is-image";
+        const typeLabel = item.priority === "video" ? "VIDEO → HLS" : "IMAGE / FILE";
+        return `
+          <tr>
+            <td><span class="r2-badge ${badgeClass}">${esc(typeLabel)}</span></td>
+            <td class="cell-wrap">
+              ${esc(item.label)}
+              <div class="cell-sub mono-cell">${esc(item.collection)}.${esc(item.field)} · ${esc(item.docId)}</div>
+            </td>
+            <td class="mono-cell">${esc(item.failedStage || "unknown")}</td>
+            <td class="mono-cell">${esc(String(item.attempts || 1))}</td>
+            <td class="cell-wrap tone-err">${esc(item.lastError || "Failed")}</td>
+            <td>
+              <button
+                type="button"
+                class="btn-secondary"
+                data-r2-retry-item="${esc(item.id)}"
+                ${running || !r2State.r2Configured ? "disabled" : ""}
+              >Retry</button>
+            </td>
+          </tr>
+        `;
+      })
+      .join("");
+    setTableBody("r2FailedTable", rows);
   }
 
   function renderR2LogTable() {
-    if (!r2State.logs.length) {
+    const logs = Array.isArray(r2State.job?.logs) ? r2State.job.logs : [];
+    if (!logs.length) {
       setTableBody(
         "r2LogTable",
         '<tr><td colspan="6" class="empty-cell">Click "Migrate Next Batch" to start sequential migration.</td></tr>',
       );
       return;
     }
-    const rowsHtml = r2State.logs
-      .slice(0, 150)
+    const rowsHtml = logs
+      .slice(0, 200)
       .map((entry) => {
         const badgeClass = entry.priority === "video" ? "is-video" : "is-image";
         const typeLabel = entry.priority === "video" ? "VIDEO → HLS" : "IMAGE / FILE";
-        const statusHtml = entry.ok
-          ? '<span class="tone-ok">SUCCESS</span>'
-          : '<span class="tone-err">FAILED</span>';
-        const resultText = entry.ok
-          ? entry.tiers?.length
-            ? `HLS (${entry.tiers.join("/")}) + WebP poster`
-            : entry.newUrl || "Migrated"
-          : entry.error || "Failed";
+        const st = entry.status || (entry.ok ? "success" : "failed");
+        let statusHtml = '<span class="tone-ok">SUCCESS</span>';
+        if (st === "failed") statusHtml = '<span class="tone-err">FAILED</span>';
+        else if (st === "cancelled") statusHtml = '<span class="tone-warn">CANCELLED</span>';
+        else if (st === "skipped") statusHtml = '<span class="mono-meta">SKIPPED</span>';
+        const stageSub = entry.stage ? `<div class="cell-sub mono-cell">${esc(entry.stage)}${entry.durationMs ? ` · ${esc(formatR2Duration(entry.durationMs))}` : ""}</div>` : "";
+        const resultText =
+          st === "success"
+            ? entry.tiers?.length
+              ? `HLS (${entry.tiers.join("/")}) + WebP poster${entry.bytes ? ` · ${formatR2Bytes(entry.bytes)}` : ""}`
+              : `${entry.newUrl || "Migrated"}${entry.bytes ? ` · ${formatR2Bytes(entry.bytes)}` : ""}`
+            : entry.error || st;
         return `
           <tr>
-            <td class="mono-cell">${esc(entry.time)}</td>
+            <td class="mono-cell">${esc(entry.time || "—")}</td>
             <td><span class="r2-badge ${badgeClass}">${esc(typeLabel)}</span></td>
             <td class="cell-wrap">${esc(entry.label)}<div class="cell-sub mono-cell">${esc(entry.collection)} · ${esc(entry.docId)}</div></td>
             <td class="mono-cell cell-wrap">${esc(entry.r2Key || "—")}</td>
-            <td>${statusHtml}</td>
-            <td class="cell-wrap ${entry.ok ? "" : "tone-err"}">${esc(resultText)}</td>
+            <td>${statusHtml}${stageSub}</td>
+            <td class="cell-wrap ${st === "failed" ? "tone-err" : ""}">${esc(resultText)}</td>
           </tr>
         `;
       })
@@ -4099,53 +4228,130 @@
     setTableBody("r2LogTable", rowsHtml);
   }
 
-  function updateR2ProgressUi({ completed, total, statusText }) {
+  function renderR2JobState(job) {
+    if (!job) return;
+    r2State.job = job;
+
+    const status = String(job.status || "idle");
+    const total = Number(job.totalCount || 0);
+    const completed = Number(job.completedCount || 0);
+    const pct = total > 0 ? Math.min(100, Math.round((completed / total) * 100)) : 0;
+
+    const badgeEl = document.getElementById("r2JobStateBadge");
     const progressTextEl = document.getElementById("r2BatchProgressText");
     const counterLineEl = document.getElementById("r2RunCounterLine");
     const statusLineEl = document.getElementById("r2RunStatusLine");
     const fillEl = document.getElementById("r2ProgressBarFill");
+    const breakdownEl = document.getElementById("r2BatchBreakdown");
 
-    const pct = total > 0 ? Math.min(100, Math.round((completed / total) * 100)) : 0;
+    const badgeLabels = {
+      idle: "IDLE",
+      running: "RUNNING",
+      cancelling: "CANCELLING",
+      cancelled: "CANCELLED",
+      completed: "COMPLETED",
+      completed_with_errors: "PARTIAL ERRORS",
+      interrupted: "INTERRUPTED",
+    };
+
+    if (badgeEl) {
+      badgeEl.textContent = badgeLabels[status] || status.toUpperCase();
+      badgeEl.className = `r2-state-pill is-${status}`;
+    }
     if (progressTextEl) {
       progressTextEl.textContent = total > 0 ? `${completed} / ${total} (${pct}%)` : "Idle";
     }
     if (counterLineEl) {
       counterLineEl.textContent = `${completed} / ${total} completed`;
     }
-    if (statusLineEl && statusText) {
-      statusLineEl.textContent = statusText;
+    if (statusLineEl && job.statusMessage) {
+      statusLineEl.textContent = job.statusMessage;
     }
     if (fillEl) {
       fillEl.style.width = `${pct}%`;
     }
+    if (breakdownEl) {
+      breakdownEl.textContent = `Passed: ${job.successCount || 0} · Failed: ${job.failedCount || 0} · Skipped: ${job.skippedCount || 0} · Cancelled: ${job.cancelledCount || 0}`;
+    }
+
+    // Active Current Item live card
+    const activeCard = document.getElementById("r2ActiveItemCard");
+    const item = job.currentItem;
+    const showActive = Boolean(item && isR2JobActive(job));
+    if (activeCard) activeCard.hidden = !showActive;
+
+    if (showActive && item) {
+      const isVideo = item.priority === "video";
+      const activeBadge = document.getElementById("r2ActiveItemBadge");
+      const activeTitle = document.getElementById("r2ActiveItemTitle");
+      const activeTarget = document.getElementById("r2ActiveItemTarget");
+      const stagePill = document.getElementById("r2ActiveStagePill");
+      const stageLabel = document.getElementById("r2ActiveStageLabel");
+      const itemPctEl = document.getElementById("r2ActiveItemPct");
+      const itemFill = document.getElementById("r2ItemProgressBarFill");
+      const detailLine = document.getElementById("r2ActiveDetailLine");
+      const elapsedLine = document.getElementById("r2ActiveElapsedLine");
+
+      if (activeBadge) {
+        activeBadge.className = `r2-badge ${isVideo ? "is-video" : "is-image"}`;
+        activeBadge.textContent = isVideo ? "VIDEO → HLS" : "IMAGE / FILE";
+      }
+      if (activeTitle) activeTitle.textContent = `[${job.currentIndex || 1}/${total}] ${item.label}`;
+      if (activeTarget) activeTarget.textContent = `${item.collection}.${item.field} → ${item.r2KeyPreview || "R2"}`;
+
+      const curStage = String(job.currentStage || "checking");
+      if (stagePill) stagePill.textContent = curStage.replace(/_/g, " ").toUpperCase();
+      if (stageLabel) stageLabel.textContent = job.currentStageLabel || "Working…";
+      const itemPct = Math.max(0, Math.min(100, Number(job.currentPercent || 0)));
+      if (itemPctEl) itemPctEl.textContent = `${itemPct}%`;
+      if (itemFill) itemFill.style.width = `${itemPct}%`;
+      if (detailLine) detailLine.textContent = job.currentDetail || "";
+      if (elapsedLine) {
+        const startedMs = job.currentStartedAt ? new Date(job.currentStartedAt).getTime() : 0;
+        elapsedLine.textContent = startedMs > 0 ? `Elapsed: ${formatR2Duration(Date.now() - startedMs)}` : "";
+      }
+
+      const stageList = isVideo ? VIDEO_STAGES : IMAGE_STAGES;
+      const curIdx = stageList.indexOf(curStage);
+      document.querySelectorAll("#r2StageSteps .r2-step").forEach((el) => {
+        const stepName = el.getAttribute("data-step");
+        const stepIdx = stageList.indexOf(stepName);
+        el.classList.toggle("is-hidden-step", stepIdx === -1);
+        el.classList.toggle("is-done", stepIdx !== -1 && curIdx !== -1 && stepIdx < curIdx);
+        el.classList.toggle("is-active", stepIdx !== -1 && stepName === curStage);
+      });
+
+      const trailWrap = document.getElementById("r2StageTrailWrap");
+      const trailList = document.getElementById("r2StageTrailList");
+      const events = Array.isArray(job.stageEvents) ? job.stageEvents : [];
+      if (trailWrap) trailWrap.hidden = events.length === 0;
+      if (trailList) {
+        trailList.innerHTML = events
+          .slice(0, 20)
+          .map(
+            (ev) =>
+              `<li><span class="r2-trail-time">${esc(ev.time || "")}</span><span class="r2-trail-stage">[${esc(ev.stage || "")}]</span><span>${esc(ev.message || "")}</span></li>`,
+          )
+          .join("");
+      }
+    }
+
+    renderR2FailedTable();
+    renderR2LogTable();
+    syncR2ActionButtons();
   }
 
-  async function loadR2MigrationStatus() {
-    const bannerEl = document.getElementById("r2ConfigBanner");
-    try {
-      const data = await apiRequest("/api/r2-migration/status");
-      r2State.r2Configured = Boolean(data.r2Configured);
-      r2State.r2PublicUrl = data.r2PublicUrl || "";
-
+  function applyR2ScanCounts(data) {
+    if (data.counts) {
       const vCount = document.getElementById("r2VideosCount");
       const iCount = document.getElementById("r2ImagesCount");
       const tCount = document.getElementById("r2TotalCount");
-      if (vCount) vCount.textContent = fmtNum(data.counts?.reelsVideos || 0);
-      if (iCount) iCount.textContent = fmtNum(data.counts?.imagesAndFiles || 0);
-      if (tCount) tCount.textContent = fmtNum(data.counts?.total || 0);
-
-      if (bannerEl) {
-        if (!r2State.r2Configured) {
-          bannerEl.textContent =
-            "Cloudflare R2 env variables are not configured yet (R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_BUCKET_NAME, R2_PUBLIC_URL). Add them to your environment and restart before migrating.";
-          bannerEl.hidden = false;
-        } else {
-          bannerEl.textContent = `R2 Active · Bucket: ${data.bucketName || "configured"} · Public URL: ${r2State.r2PublicUrl}`;
-          bannerEl.hidden = false;
-        }
-      }
-
-      const preview = Array.isArray(data.preview) ? data.preview : [];
+      if (vCount) vCount.textContent = fmtNum(data.counts.reelsVideos || 0);
+      if (iCount) iCount.textContent = fmtNum(data.counts.imagesAndFiles || 0);
+      if (tCount) tCount.textContent = fmtNum(data.counts.total || 0);
+    }
+    if (Array.isArray(data.preview)) {
+      const preview = data.preview;
       if (!preview.length) {
         setTableBody(
           "r2PreviewTable",
@@ -4170,6 +4376,63 @@
             .join(""),
         );
       }
+    }
+  }
+
+  async function pollR2MigrationState() {
+    try {
+      const data = await apiRequest("/api/r2-migration/status?lite=1");
+      r2State.r2Configured = Boolean(data.r2Configured);
+      r2State.r2PublicUrl = data.r2PublicUrl || "";
+      const nowRunning = isR2JobActive(data.job);
+      renderR2JobState(data.job);
+
+      if (nowRunning) {
+        r2State.wasRunning = true;
+        scheduleR2Polling(750);
+      } else if (r2State.wasRunning) {
+        r2State.wasRunning = false;
+        stopR2Polling();
+        const st = data.job?.status;
+        if (st === "completed") showToast(data.job.statusMessage || "Migration batch completed.", "ok");
+        else if (st === "cancelled") showToast("Migration cancelled cleanly. Unmigrated records remain unchanged.", "info");
+        else if (st === "completed_with_errors") showToast(data.job.statusMessage || "Batch finished with errors — check Failed Items.", "info");
+        await loadR2MigrationStatus();
+      }
+    } catch (err) {
+      scheduleR2Polling(2000);
+    }
+  }
+
+  async function loadR2MigrationStatus() {
+    const bannerEl = document.getElementById("r2ConfigBanner");
+    try {
+      const data = await apiRequest("/api/r2-migration/status");
+      r2State.r2Configured = Boolean(data.r2Configured);
+      r2State.r2PublicUrl = data.r2PublicUrl || "";
+
+      if (bannerEl) {
+        if (!r2State.r2Configured) {
+          bannerEl.textContent =
+            "Cloudflare R2 env variables are not configured yet (R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_BUCKET_NAME, R2_PUBLIC_URL). Add them to your environment and restart before migrating.";
+          bannerEl.hidden = false;
+        } else {
+          bannerEl.textContent = `R2 Active · Bucket: ${data.bucketName || "configured"} · Public URL: ${r2State.r2PublicUrl}`;
+          bannerEl.hidden = false;
+        }
+      }
+
+      applyR2ScanCounts(data);
+      if (data.job) {
+        renderR2JobState(data.job);
+        if (isR2JobActive(data.job)) {
+          r2State.wasRunning = true;
+          scheduleR2Polling(750);
+        } else {
+          stopR2Polling();
+        }
+      }
+      loadedSections.add("r2-migration");
       syncR2ActionButtons();
     } catch (err) {
       showToast(err.message, "err");
@@ -4181,136 +4444,95 @@
     }
   }
 
-  async function processR2SequentialBatch(items, { isRetry = false } = {}) {
-    if (r2State.running) return;
-    if (!Array.isArray(items) || items.length === 0) {
-      showToast("No matching ImageKit items remaining for that filter.", "info");
-      return;
-    }
-
-    r2State.running = true;
-    r2State.stopRequested = false;
-    if (isRetry) {
-      r2State.failedItems = [];
-    }
-    syncR2ActionButtons();
-
-    const total = items.length;
-    let completed = 0;
-    let okCount = 0;
-    let failCount = 0;
-
-    updateR2ProgressUi({
-      completed: 0,
-      total,
-      statusText: `Starting sequential migration (${total} item${total === 1 ? "" : "s"}, 1 at a time)…`,
-    });
-
-    for (let i = 0; i < total; i += 1) {
-      if (r2State.stopRequested) {
-        updateR2ProgressUi({
-          completed,
-          total,
-          statusText: `Paused by admin after ${completed} / ${total} items.`,
-        });
-        break;
-      }
-
-      const item = items[i];
-      updateR2ProgressUi({
-        completed,
-        total,
-        statusText: `Migrating (${i + 1}/${total}): ${item.label}…`,
-      });
-
-      const stamp = new Date().toLocaleTimeString("en-GB", { hour12: false });
-      try {
-        const res = await apiRequest("/api/r2-migration/migrate-item", {
-          method: "POST",
-          body: { item },
-        });
-        okCount += 1;
-        r2State.logs.unshift({
-          time: stamp,
-          priority: item.priority,
-          label: item.label,
-          collection: item.collection,
-          docId: item.docId,
-          r2Key: res.r2Key || item.r2KeyPreview,
-          newUrl: res.newUrl || "",
-          tiers: res.tiers || [],
-          ok: true,
-        });
-      } catch (err) {
-        failCount += 1;
-        const alreadyQueued = r2State.failedItems.some((f) => f.id === item.id);
-        if (!alreadyQueued) {
-          r2State.failedItems.push(item);
-        }
-        r2State.logs.unshift({
-          time: stamp,
-          priority: item.priority,
-          label: item.label,
-          collection: item.collection,
-          docId: item.docId,
-          r2Key: item.r2KeyPreview || "",
-          error: err.message || "Migration failed",
-          ok: false,
-        });
-      }
-
-      completed += 1;
-      renderR2LogTable();
-      updateR2ProgressUi({
-        completed,
-        total,
-        statusText: `Completed ${completed}/${total} (${okCount} succeeded, ${failCount} failed)`,
-      });
-      syncR2ActionButtons();
-    }
-
-    r2State.running = false;
-    r2State.stopRequested = false;
-    syncR2ActionButtons();
-    showToast(`Batch finished: ${okCount} succeeded, ${failCount} failed.`, failCount > 0 ? "info" : "ok");
-    await loadR2MigrationStatus();
-  }
-
   document.getElementById("r2MigrateBatchBtn")?.addEventListener("click", async () => {
-    if (r2State.running) return;
+    if (isR2JobActive()) return;
     const priority = document.getElementById("r2PrioritySelect")?.value || "all";
     const limit = Number(document.getElementById("r2BatchSizeSelect")?.value || "25");
     try {
-      const data = await apiRequest("/api/r2-migration/batch", {
+      const data = await apiRequest("/api/r2-migration/start", {
         method: "POST",
         body: { priority, limit },
       });
-      await processR2SequentialBatch(data.batch || [], { isRetry: false });
+      if (data.counts) applyR2ScanCounts(data);
+      if (data.job) renderR2JobState(data.job);
+      if (!data.started) {
+        showToast(data.message || "No matching ImageKit items remaining.", "info");
+        return;
+      }
+      r2State.wasRunning = true;
+      showToast(`Started migrating ${data.queuedCount} item${data.queuedCount === 1 ? "" : "s"}…`, "info");
+      scheduleR2Polling(450);
+    } catch (err) {
+      showToast(err.message, "err");
+      if (err.message) pollR2MigrationState();
+    }
+  });
+
+  document.getElementById("r2StopBatchBtn")?.addEventListener("click", async () => {
+    if (!isR2JobActive()) return;
+    try {
+      const data = await apiRequest("/api/r2-migration/cancel", { method: "POST" });
+      if (data.job) renderR2JobState(data.job);
+      showToast("Cancelling current transfer and cleaning up partial R2 files…", "info");
+      scheduleR2Polling(400);
     } catch (err) {
       showToast(err.message, "err");
     }
   });
 
-  document.getElementById("r2StopBatchBtn")?.addEventListener("click", () => {
-    if (!r2State.running) return;
-    r2State.stopRequested = true;
-    syncR2ActionButtons();
-    showToast("Will stop cleanly right after the current item finishes.", "info");
-  });
+  async function triggerR2RetryAll() {
+    if (isR2JobActive()) return;
+    try {
+      const data = await apiRequest("/api/r2-migration/retry-failed", { method: "POST" });
+      if (data.job) renderR2JobState(data.job);
+      if (!data.started) {
+        showToast(data.message || "No failed items to retry.", "info");
+        return;
+      }
+      r2State.wasRunning = true;
+      showToast(`Retrying ${data.queuedCount} failed item${data.queuedCount === 1 ? "" : "s"} safely…`, "info");
+      scheduleR2Polling(450);
+    } catch (err) {
+      showToast(err.message, "err");
+    }
+  }
 
-  document.getElementById("r2RetryFailedBtn")?.addEventListener("click", async () => {
-    if (r2State.running || r2State.failedItems.length === 0) return;
-    const snapshot = [...r2State.failedItems];
-    await processR2SequentialBatch(snapshot, { isRetry: true });
+  document.getElementById("r2RetryFailedBtn")?.addEventListener("click", triggerR2RetryAll);
+  document.getElementById("r2RetryAllInlineBtn")?.addEventListener("click", triggerR2RetryAll);
+
+  document.getElementById("r2FailedTable")?.addEventListener("click", async (e) => {
+    const btn = e.target.closest("[data-r2-retry-item]");
+    if (!btn || isR2JobActive()) return;
+    const itemId = btn.getAttribute("data-r2-retry-item");
+    if (!itemId) return;
+    btn.disabled = true;
+    try {
+      const data = await apiRequest("/api/r2-migration/retry-item", {
+        method: "POST",
+        body: { itemId },
+      });
+      if (data.job) renderR2JobState(data.job);
+      r2State.wasRunning = true;
+      showToast("Retrying item safely…", "info");
+      scheduleR2Polling(400);
+    } catch (err) {
+      showToast(err.message, "err");
+      syncR2ActionButtons();
+    }
   });
 
   document.getElementById("r2RescanBtn")?.addEventListener("click", () => {
     loadR2MigrationStatus();
   });
 
-  document.getElementById("r2ClearLogBtn")?.addEventListener("click", () => {
-    r2State.logs = [];
-    renderR2LogTable();
+  document.getElementById("r2ClearLogBtn")?.addEventListener("click", async () => {
+    try {
+      const data = await apiRequest("/api/r2-migration/clear-logs", { method: "POST" });
+      if (data.job) renderR2JobState(data.job);
+      showToast("Run log cleared. Failed items remain safe for retry.", "info");
+    } catch (err) {
+      showToast(err.message, "err");
+    }
   });
 
   document.getElementById("r2BulkReplaceBtn")?.addEventListener("click", () => {
@@ -4331,17 +4553,6 @@
     try {
       const res = await apiRequest("/api/r2-migration/bulk-domain-replace", { method: "POST" });
       if (bar) bar.hidden = true;
-      r2State.logs.unshift({
-        time: new Date().toLocaleTimeString("en-GB", { hour12: false }),
-        priority: "image",
-        label: "Bulk Domain Replace (Safety Sweep)",
-        collection: "All DB",
-        docId: `${res.updatedDocs || 0} docs`,
-        r2Key: res.r2PublicUrl || r2State.r2PublicUrl,
-        newUrl: `Updated ${res.updatedRefs || 0} URL references across ${res.updatedDocs || 0} docs`,
-        ok: true,
-      });
-      renderR2LogTable();
       showToast(
         `Replaced ${res.updatedRefs || 0} residual ImageKit links across ${res.updatedDocs || 0} documents.`,
         "ok",
@@ -4374,8 +4585,19 @@
   if (createUnitBtn && !can("push_send")) createUnitBtn.hidden = true;
 
   if (can("audit_unlock")) refreshAuditStatus();
-  if (firstAllowedSection) {
-    switchSection(firstAllowedSection, true);
+
+  let initialSection = firstAllowedSection;
+  try {
+    const hashCandidate = String(window.location.hash || "").replace(/^#/, "").trim();
+    const storedCandidate = sessionStorage.getItem("mmun_admin_active_section") || "";
+    const candidate = SECTION_TITLES[hashCandidate] ? hashCandidate : SECTION_TITLES[storedCandidate] ? storedCandidate : "";
+    if (candidate && (!SECTION_PERMS[candidate] || can(SECTION_PERMS[candidate]))) {
+      initialSection = candidate;
+    }
+  } catch {}
+
+  if (initialSection) {
+    switchSection(initialSection, true);
   } else {
     showToast("No dashboard sections are assigned to your account.", "err");
   }
