@@ -22,6 +22,8 @@ info1 = typeof info1 === "string" ? info1.trim() : info1;
 if (info2 && info2.username) info2.username = info2.username.trim();
 
 let page = io();
+window.__mmunSharedSocket = page;
+window.__mmunActiveChatUser = info2?.username || "";
 let room = "";
 
 function buildPrivateRoom(userA, userB) {

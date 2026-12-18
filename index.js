@@ -35,6 +35,7 @@ import { applyRouter } from "./Routes/mmun-apply-routes.js";
 import { chatsRouter } from "./Routes/chatsrouter.js";
 import { filesRouter } from "./Routes/files_routes.js";
 import { adminRouter } from "./Routes/admin_routes.js";
+import { aiNotificationsRouter } from "./Routes/ai_notifications_routes.js";
 import { institutionRouter } from "./Routes/institution_routes.js";
 import { authenticate } from "./middlewares/validations.js";
 import upload, { imagekit } from "./multer.js";
@@ -175,6 +176,7 @@ app.use("/", express.static("html"));
 app.use("/mediafiles", express.static("mediafiles"));
 app.use("/uploads", express.static("uploads"));
 app.use("/", adminRouter);
+app.use("/", aiNotificationsRouter);
 app.set("view engine", "ejs");
 connectionDb();
 
@@ -358,6 +360,38 @@ function removeSocketFromPresence(socket) {
   }
 }
 
+const dmOnlineUsers = new Map(); // usernameLower -> { username, sockets: Set<string> }
+
+function markDmUserOnline(username, socketId) {
+  const clean = normalizeUsername(username);
+  const key = clean.toLowerCase();
+  if (!key || !socketId) return;
+  let entry = dmOnlineUsers.get(key);
+  const wasOffline = !entry || entry.sockets.size === 0;
+  if (!entry) {
+    entry = { username: clean, sockets: new Set() };
+    dmOnlineUsers.set(key, entry);
+  }
+  entry.username = clean;
+  entry.sockets.add(socketId);
+  if (wasOffline) {
+    io.emit("dm:presence", { username: clean, online: true });
+  }
+}
+
+function markDmSocketOffline(username, socketId) {
+  const clean = normalizeUsername(username);
+  const key = clean.toLowerCase();
+  if (!key || !socketId) return;
+  const entry = dmOnlineUsers.get(key);
+  if (!entry) return;
+  entry.sockets.delete(socketId);
+  if (entry.sockets.size === 0) {
+    dmOnlineUsers.delete(key);
+    io.emit("dm:presence", { username: entry.username || clean, online: false });
+  }
+}
+
 let settingsState = "";
 let settingsStateF = async () => {
   if (mongoose.connection.readyState !== 1) return;
@@ -392,6 +426,7 @@ io.on("connection", async (socket) => {
 
   if (socket.authenticatedUsername) {
     socket.join(getUserRoom(socket.authenticatedUsername));
+    markDmUserOnline(socket.authenticatedUsername, socket.id);
   }
 
   socket.on("register", (username) => {
@@ -399,11 +434,39 @@ io.on("connection", async (socket) => {
     if (verifiedUser) {
       socket.username = verifiedUser;
       socket.join(getUserRoom(verifiedUser));
+      markDmUserOnline(verifiedUser, socket.id);
     } else if (typeof username === "string" && username.trim()) {
       console.warn("Unauthenticated socket register ignored");
     } else {
       console.warn("Invalid username registration attempt");
     }
+  });
+
+  socket.on("dm:get-presence", (usernames, ack) => {
+    const list = Array.isArray(usernames) ? usernames : [];
+    const online = [];
+    const seen = new Set();
+    for (const raw of list) {
+      const key = normalizeUsername(raw).toLowerCase();
+      if (!key || seen.has(key)) continue;
+      seen.add(key);
+      const entry = dmOnlineUsers.get(key);
+      if (entry && entry.sockets.size > 0) {
+        online.push(entry.username);
+      }
+    }
+    if (typeof ack === "function") ack({ online });
+  });
+
+  socket.on("dm:typing", ({ to, isTyping } = {}) => {
+    const verifiedFrom = socket.authenticatedUsername;
+    const cleanTo = normalizeUsername(to);
+    if (!verifiedFrom || !cleanTo) return;
+    if (cleanTo.toLowerCase() === verifiedFrom.toLowerCase()) return;
+    io.to(getUserRoom(cleanTo)).emit("dm:typing", {
+      from: verifiedFrom,
+      isTyping: Boolean(isTyping),
+    });
   });
 
   socket.on("message", async (data, ack) => {
@@ -479,6 +542,10 @@ io.on("connection", async (socket) => {
           .lean();
         const receiver = participants.find((u) => u.username === cleanTo);
         const sender = participants.find((u) => u.username === cleanFrom);
+        io.to(getUserRoom(cleanTo)).emit("message-alert", {
+          ...response,
+          senderAvatar: sender?.profileLink || "",
+        });
         notifyDirectMessageNotic(cleanFrom, cleanTo, msgType, text, sender?.profileLink);
         const receiverTokens = getUserPushTokens(receiver);
         if (receiverTokens.length) {
@@ -1532,6 +1599,9 @@ socket.on("video-offer", async ({ room, offer, to, from, mediaType, isRenegotiat
 
   socket.on("disconnect", async () => {
     removeSocketFromPresence(socket);
+    if (socket.authenticatedUsername) {
+      markDmSocketOffline(socket.authenticatedUsername, socket.id);
+    }
     await leaveAllGroupCallRooms(socket);
 
     try {

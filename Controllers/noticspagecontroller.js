@@ -27,6 +27,8 @@ import {
   setUnitSchedulerIo,
 } from "./notifications_pushers/unitSchedulerEngine.js";
 import { normalizeCourse, normalizeYear } from "./files/fileHelpers.js";
+import { resolveNotificationCopyFromPool } from "./ai_notifications/templatePoolService.js";
+import { classifyAnnouncementCategory, setSmartReminderIo } from "./ai_notifications/smartReminderEngine.js";
 
 /* ══════════════════════════════════════════════════════════════
    CENTRALIZED NOTICS PAGE CONTROLLER (Controllers/noticspagecontroller.js)
@@ -41,6 +43,7 @@ let ioInstance = null;
 export function setNotifierIo(io) {
   ioInstance = io;
   setUnitSchedulerIo(io);
+  setSmartReminderIo(io);
 }
 
 export function getNotifierIo() {
@@ -815,6 +818,23 @@ export async function notifyAnnouncementSubscribers(announcementDoc, announcerDo
     const copy = buildCatchyAnnouncementCopy(announcementDoc, announcerRecord?.role);
     const annIdStr = String(announcementDoc._id || "");
     const meta = announcementDoc.meta || {};
+    const aiCopy = await resolveNotificationCopyFromPool({
+      category: classifyAnnouncementCategory(announcementDoc),
+      context: {
+        user: "comrade",
+        title: announcementDoc.title || truncateText(announcementDoc.body, 58) || "Campus Notice",
+        course: meta.course || meta.unitCode || "",
+        venue: meta.venue || "",
+        date: formatDateBadge(meta.date || meta.deadline),
+        time: meta.from || meta.time || "",
+        deadline: meta.deadline ? formatDateBadge(meta.deadline) : formatDateBadge(meta.date),
+        author: authorUsername,
+        body: truncateText(announcementDoc.body, 90),
+      },
+      fallbackTitle: copy.pushTitle,
+      fallbackBody: copy.pushBody,
+      persistCursor: true,
+    });
     const detailLines = [
       meta.date ? `Date: ${formatDateBadge(meta.date)}` : "",
       meta.from || meta.time ? `Time: ${meta.from || meta.time}${meta.to ? ` - ${meta.to}` : ""}` : "",
@@ -858,8 +878,8 @@ export async function notifyAnnouncementSubscribers(announcementDoc, announcerDo
         meta: detailLines || `Published by @${authorUsername}`,
         notes: announcementDoc.body || "Open Nounces to view full notice and poster.",
       },
-      pushTitle: copy.pushTitle,
-      pushBody: copy.pushBody,
+      pushTitle: aiCopy.title || copy.pushTitle,
+      pushBody: aiCopy.body || copy.pushBody,
       isHeadsUp: copy.isHeadsUp,
       dedupeKey: `nounce:${annIdStr}`,
     });
@@ -1213,6 +1233,22 @@ export async function notifyArenaReminder({ arena, stage = "24h" }) {
       : "Soon";
     const whenText = [dateShort, arena.timeFrom].filter(Boolean).join(" at ");
     const locText = arena.venue ? ` · 📍 ${arena.venue}` : "";
+    const fallbackPushTitle = isDayOf ? `🔔 Today: ${title}` : `⏰ Tomorrow: ${title}`;
+    const fallbackPushBody = `${whenText}${arena.venue ? ` at ${arena.venue}` : ""}. Tap to open Arena details!`;
+    const aiCopy = await resolveNotificationCopyFromPool({
+      category: "arena_reminder",
+      context: {
+        user: "comrade",
+        arena: title,
+        venue: arena.venue || "",
+        date: isDayOf ? "today" : dateShort,
+        time: arena.timeFrom || "",
+        host: host || "MMUN",
+      },
+      fallbackTitle: fallbackPushTitle,
+      fallbackBody: fallbackPushBody,
+      persistCursor: true,
+    });
 
     return await createNoticAnnouncement({
       recipients,
@@ -1237,8 +1273,8 @@ export async function notifyArenaReminder({ arena, stage = "24h" }) {
         meta: `${whenText}${locText}`,
         notes: arena.desc || "Don't forget your Arena RSVP.",
       },
-      pushTitle: isDayOf ? `🔔 Today: ${title}` : `⏰ Tomorrow: ${title}`,
-      pushBody: `${whenText}${arena.venue ? ` at ${arena.venue}` : ""}. Tap to open Arena details!`,
+      pushTitle: aiCopy.title || fallbackPushTitle,
+      pushBody: aiCopy.body || fallbackPushBody,
       isHeadsUp: isDayOf,
       dedupeKey: arenaId ? `arena-rem:${arenaId}:${stage}` : null,
     });

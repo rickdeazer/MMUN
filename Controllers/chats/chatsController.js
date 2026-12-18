@@ -3,10 +3,16 @@ import fs from "fs";
 import {
   CallHistory,
   Messages,
+  UserStatus,
   interests,
   userModel,
 } from "../../models/models.js";
 import { imagekit } from "../../multer.js";
+import {
+  isImageKitEnvConfigured,
+  isR2Configured,
+  uploadToR2,
+} from "../r2Storage.js";
 import {
   getUserPushTokens,
   sendPushNotification,
@@ -195,6 +201,12 @@ export async function saveAndNotifyFormMessage(payload) {
     const receiver = participants.find((u) => u.username === to);
     const sender = participants.find((u) => u.username === from);
     notifyDirectMessageNotic(from, to, "text", summaryText, sender?.profileLink);
+    if (io) {
+      io.to(getUserRoom(to)).emit("message-alert", {
+        ...response,
+        senderAvatar: sender?.profileLink || "",
+      });
+    }
     const receiverTokens = getUserPushTokens(receiver);
     if (receiverTokens.length) {
       const appUrl = process.env.PRODUCTION_URL;
@@ -223,8 +235,169 @@ export function renderChatspage(req, res) {
   return res.render("chatspage", { user: req.user });
 }
 
-export function getChatContacts(req, res) {
+async function attachActiveStatusInfoToContacts(contacts, viewerUsername) {
+  if (!Array.isArray(contacts) || contacts.length === 0) return contacts;
+  if (mongoose.connection.readyState !== 1) return contacts;
+
+  const contactNames = contacts
+    .map((c) => normalizeUsername(c?.username))
+    .filter(Boolean);
+  if (!contactNames.length) return contacts;
+
+  const viewerLower = normalizeUsername(viewerUsername).toLowerCase();
+  const activeStatuses = await UserStatus.find(
+    {
+      expiresAt: { $gt: new Date() },
+      username: { $in: contactNames },
+    },
+    { _id: 1, username: 1, viewers: 1 },
+  ).lean();
+
+  const statusMetaByUser = new Map();
+  for (const s of activeStatuses) {
+    const key = normalizeUsername(s?.username).toLowerCase();
+    if (!key) continue;
+    const viewers = Array.isArray(s?.viewers) ? s.viewers : [];
+    const viewedByMe = viewers.some(
+      (v) => normalizeUsername(v).toLowerCase() === viewerLower,
+    );
+    const current = statusMetaByUser.get(key) || {
+      activeStatusCount: 0,
+      hasUnviewedStatus: false,
+    };
+    current.activeStatusCount += 1;
+    if (!viewedByMe) current.hasUnviewedStatus = true;
+    statusMetaByUser.set(key, current);
+  }
+
+  return contacts.map((contact) => {
+    const key = normalizeUsername(contact?.username).toLowerCase();
+    const meta = statusMetaByUser.get(key);
+    return {
+      ...contact,
+      hasActiveStatus: Boolean(meta && meta.activeStatusCount > 0),
+      hasUnviewedStatus: Boolean(meta && meta.hasUnviewedStatus),
+      activeStatusCount: meta ? meta.activeStatusCount : 0,
+    };
+  });
+}
+
+export async function getChatContacts(req, res) {
+  const viewerUsername = normalizeUsername(req.user?.username);
+  const originalJson = res.json.bind(res);
+  res.json = async (payload) => {
+    res.json = originalJson;
+    if (Array.isArray(payload) && payload.length > 0 && viewerUsername) {
+      try {
+        const enriched = await attachActiveStatusInfoToContacts(payload, viewerUsername);
+        return originalJson(enriched);
+      } catch (err) {
+        console.warn("[chatsController] attachActiveStatusInfoToContacts error:", err.message);
+      }
+    }
+    return originalJson(payload);
+  };
   return issueData(req, res);
+}
+
+export async function sendQuickReplyMessage(req, res) {
+  try {
+    const from = normalizeUsername(req.user?.username);
+    const to = normalizeUsername(req.body?.to);
+    const text = String(req.body?.text || "").trim().slice(0, 2000);
+
+    if (!from) {
+      return res.status(401).json({ success: false, message: "Authentication required." });
+    }
+    if (!to || to.toLowerCase() === from.toLowerCase()) {
+      return res.status(400).json({ success: false, message: "Invalid recipient." });
+    }
+    if (!text) {
+      return res.status(400).json({ success: false, message: "Message cannot be empty." });
+    }
+
+    const allowed = await areUsersInterested(from, to);
+    if (!allowed) {
+      return res.status(403).json({
+        success: false,
+        message: "Messaging is only allowed when interest status is interested.",
+      });
+    }
+
+    const now = new Date();
+    const time = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
+    const replyTo = sanitizeReplyTo(req.body?.replyTo);
+
+    const saved = await Messages.create({
+      from,
+      to,
+      text,
+      type: "text",
+      time,
+      ...(replyTo ? { replyTo } : {}),
+    });
+
+    const response = {
+      _id: saved._id.toString(),
+      userid: saved._id.toString(),
+      from,
+      to,
+      text,
+      type: "text",
+      msgType: "text",
+      time,
+      ...(replyTo ? { replyTo } : {}),
+      createdAt: saved.createdAt,
+    };
+
+    const io = getNotifierIo();
+    if (io) {
+      io.to(getUserRoom(from)).to(getUserRoom(to)).emit("serverReply", response);
+    }
+
+    setImmediate(async () => {
+      try {
+        const participants = await userModel
+          .find(
+            { username: { $in: [to, from] } },
+            { username: 1, fcmToken: 1, webFcmTokens: 1, profileLink: 1 },
+          )
+          .lean();
+        const receiver = participants.find((u) => u.username === to);
+        const sender = participants.find((u) => u.username === from);
+        if (io) {
+          io.to(getUserRoom(to)).emit("message-alert", {
+            ...response,
+            senderAvatar: sender?.profileLink || "",
+          });
+        }
+        notifyDirectMessageNotic(from, to, "text", text, sender?.profileLink);
+        const receiverTokens = getUserPushTokens(receiver);
+        if (receiverTokens.length) {
+          const baseUrl = getPublicBaseUrl();
+          const redirectUrl = baseUrl
+            ? `${baseUrl}/chats?user=${encodeURIComponent(from)}`
+            : `/chats?user=${encodeURIComponent(from)}`;
+          await sendPushNotification(
+            "msg",
+            receiverTokens,
+            "New Message",
+            `${from}: ${text}`,
+            redirectUrl,
+            true,
+            sender?.profileLink ? [sender.profileLink] : [],
+          );
+        }
+      } catch (notifErr) {
+        console.warn("[chatsController] quick-reply notify error:", notifErr.message);
+      }
+    });
+
+    return res.status(201).json({ success: true, message: response });
+  } catch (err) {
+    console.error("sendQuickReplyMessage error:", err);
+    return res.status(500).json({ success: false, message: "Could not send reply." });
+  }
 }
 
 export function getMainChatUser(req, res) {
@@ -248,17 +421,32 @@ export async function uploadChatImage(req, res) {
 
   let fileStream = null;
   try {
-    fileStream = fs.createReadStream(req.file.path);
-    const result = await imagekit.upload({
-      file: fileStream,
-      fileName: req.file.filename,
-      folder: "/chat-images",
-      useUniqueFileName: true,
-    });
+    let url = "";
+    if (isR2Configured()) {
+      const result = await uploadToR2({
+        file: req.file.path,
+        fileName: req.file.filename,
+        folder: "/chat-images",
+        useUniqueFileName: true,
+        contentType: req.file.mimetype || "",
+      });
+      url = result.url;
+    } else if (isImageKitEnvConfigured()) {
+      fileStream = fs.createReadStream(req.file.path);
+      const result = await imagekit.upload({
+        file: fileStream,
+        fileName: req.file.filename,
+        folder: "/chat-images",
+        useUniqueFileName: true,
+      });
+      url = result.url;
+    } else {
+      throw new Error("No media storage provider is configured.");
+    }
 
-    return res.json({ success: true, url: result.url });
+    return res.json({ success: true, url });
   } catch (err) {
-    console.error("ImageKit upload error:", err);
+    console.error("Chat image upload error:", err);
     return res
       .status(500)
       .json({ success: false, message: err.message || "Upload failed" });

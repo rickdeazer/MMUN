@@ -285,7 +285,7 @@ function warmNextMainUserPhotos() {
   if (mainUsersWarmQueued || !mainSection) return;
   mainUsersWarmQueued = true;
   const cards = mainSection.querySelectorAll(".MAIN-USERS");
-  for (let i = 2; i <= 3 && i < cards.length; i += 1) {
+  for (let i = 2; i <= 5 && i < cards.length; i += 1) {
     activateMainUserPhoto(cards[i]);
   }
 }
@@ -293,7 +293,7 @@ function warmNextMainUserPhotos() {
 function syncVisibleMainUserPhotos() {
   if (!mainSection || mainSection.style.display === "none") return;
   const rootRect = mainSection.getBoundingClientRect();
-  const buffer = Math.max(window.innerHeight || 800, rootRect.height || 800) * 1.5;
+  const buffer = Math.max(window.innerHeight || 800, rootRect.height || 800) * 2.2;
   mainSection.querySelectorAll(".MAIN-USERS").forEach((card) => {
     const rect = card.getBoundingClientRect();
     if (rect.bottom >= rootRect.top - buffer && rect.top <= rootRect.bottom + buffer) {
@@ -316,7 +316,7 @@ function ensureMainUsersWindowObserver() {
         }
       }
     },
-    { root: mainSection, rootMargin: "220% 0px 220% 0px", threshold: 0 },
+    { root: mainSection, rootMargin: "320% 0px 320% 0px", threshold: 0 },
   );
   return mainUsersWindowObserver;
 }
@@ -363,7 +363,7 @@ function attachMainUserPhoto(userDiv, imgDiv, profileImg, username, cardIndex, f
     if (img.complete && img.naturalWidth > 0) {
       markLoaded();
     }
-    setTimeout(warmNextMainUserPhotos, 700);
+    setTimeout(warmNextMainUserPhotos, 350);
   } else {
     imgDiv.classList.add("is-window-idle");
   }
@@ -2028,8 +2028,8 @@ function showSaveToast(message = "Post saved to your collection", isError = fals
   }, 2400);
 }
 
-const INITIAL_POST_PAGE_SIZE = 4;
-const NEXT_POST_PAGE_SIZE = 6;
+const INITIAL_POST_PAGE_SIZE = 6;
+const NEXT_POST_PAGE_SIZE = 8;
 const MAX_LOCAL_SEEN_HISTORY = 180;
 const SEEN_HISTORY_KEY = `mmun_seen_posts_${String(mainUser || "guest").trim()}`;
 let postsBannerInterval = null;
@@ -2170,7 +2170,7 @@ document.addEventListener("visibilitychange", () => {
 });
 
 function createPostElement(postData, eagerImages = false, postIndex = 99) {
-  const isTopVisiblePost = Boolean(eagerImages) && postIndex < 2;
+  const isTopVisiblePost = Boolean(eagerImages) && postIndex < 3;
   const post = document.createElement("div");
   post.classList.add("POST-ITEM");
   const postId = postData._id;
@@ -2404,7 +2404,7 @@ function createPostElement(postData, eagerImages = false, postIndex = 99) {
   return post;
 }
 
-function warmUpcomingPostImages(fromIndex = 2, count = 2) {
+function warmUpcomingPostImages(fromIndex = 3, count = 4) {
   if (!postsContainer) return;
   const cards = postsContainer.querySelectorAll(".POST-ITEM");
   const end = Math.min(cards.length, fromIndex + count);
@@ -2451,7 +2451,7 @@ function appendPostsBatch(posts, eagerImages = false) {
     attachLikeListeners(el);
     attachShareListeners(el);
     attachMoreMenuListeners(el);
-    if (eagerImages && postIdx < 2) {
+    if (eagerImages && postIdx < 3) {
       el.querySelectorAll(".media-box img").forEach((img) => {
         if (!img.complete) topVisibleImgs.push(img);
       });
@@ -2460,7 +2460,7 @@ function appendPostsBatch(posts, eagerImages = false) {
 
   if (eagerImages && createdEls.length > 0) {
     if (topVisibleImgs.length === 0) {
-      warmUpcomingPostImages(2, 2);
+      warmUpcomingPostImages(3, 4);
     } else {
       let remaining = topVisibleImgs.length;
       let warmed = false;
@@ -2468,7 +2468,7 @@ function appendPostsBatch(posts, eagerImages = false) {
         remaining -= 1;
         if (remaining <= 0 && !warmed) {
           warmed = true;
-          warmUpcomingPostImages(2, 2);
+          warmUpcomingPostImages(3, 4);
         }
       };
       topVisibleImgs.forEach((img) => {
@@ -2478,10 +2478,12 @@ function appendPostsBatch(posts, eagerImages = false) {
       setTimeout(() => {
         if (!warmed) {
           warmed = true;
-          warmUpcomingPostImages(2, 2);
+          warmUpcomingPostImages(3, 4);
         }
-      }, 900);
+      }, 450);
     }
+  } else if (!eagerImages && createdEls.length > 0) {
+    warmUpcomingPostImages(createdEls[0].postIdx, 3);
   }
 
   if (typeof window._mmunSyncReelsSlides === "function") {
@@ -2554,7 +2556,7 @@ function maybeFetchMorePosts() {
   const sentinel = document.getElementById("postsScrollSentinel");
   if (sentinel) {
     const rect = sentinel.getBoundingClientRect();
-    if (rect.top <= window.innerHeight + 1400) {
+    if (rect.top <= window.innerHeight + 2000) {
       fetchMorePosts(false);
       return;
     }
@@ -2563,7 +2565,7 @@ function maybeFetchMorePosts() {
   if (
     postsSection.scrollHeight > postsSection.clientHeight + 20 &&
     postsSection.scrollTop + postsSection.clientHeight >=
-      postsSection.scrollHeight - 1400
+      postsSection.scrollHeight - 2000
   ) {
     fetchMorePosts(false);
   }
@@ -2579,7 +2581,7 @@ function observePostsSentinel() {
         maybeFetchMorePosts();
       }
     },
-    { root: null, rootMargin: "0px 0px 1400px 0px", threshold: 0 }
+    { root: null, rootMargin: "0px 0px 2000px 0px", threshold: 0 }
   );
   postsSentinelObserver.observe(sentinel);
 }
@@ -2696,7 +2698,7 @@ function syncPostCommentCounts(postId, count) {
 
 function formatCommentRichText(raw) {
   const escaped = escapePostHtml(raw || "");
-  return escaped.replace(/(^|\s)(@[A-Za-z0-9_.-]{2,32})/g, '$1<span class="cmt-mention">$2</span>');
+  return escaped.replace(/(^|\s)@([A-Za-z0-9_.-]{2,32})/g, '$1<span class="cmt-mention mmun-profile-link" data-profile-user="$2" style="cursor:pointer;">@$2</span>');
 }
 
 function clearCommentReplyTarget() {
@@ -2911,7 +2913,7 @@ function buildCommentItemNode(c, postId, isReply, threadParentId) {
 
   const replyTargetHtml =
     isReply && c.replyToAuthor
-      ? `<span class="cmt-reply-to-tag"><span class="material-symbols-outlined">arrow_right</span>@${escapePostHtml(c.replyToAuthor)}</span>`
+      ? `<span class="cmt-reply-to-tag mmun-profile-link" data-profile-user="${escapePostHtml(c.replyToAuthor)}" style="cursor:pointer;"><span class="material-symbols-outlined">arrow_right</span>@${escapePostHtml(c.replyToAuthor)}</span>`
       : "";
 
   const editedHtml = c.isEdited ? `<span class="cmt-time">· Edited</span>` : "";

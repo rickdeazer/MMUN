@@ -1,7 +1,12 @@
 import fs from "fs";
 import mongoose from "mongoose";
-import { UserStatus, interests, userModel } from "../../models/models.js";
+import { UserStatus, followers, interests, userModel } from "../../models/models.js";
 import { imagekit } from "../../multer.js";
+import {
+  getUserPushTokens,
+  sendBatchPushNotification,
+} from "../pushNotificationService.js";
+import { getPublicBaseUrl } from "./chatsController.js";
 
 const VALID_THEMES = new Set([
   "midnight-cyan",
@@ -36,6 +41,79 @@ function formatStory(doc, viewerName) {
     createdAt: doc.createdAt ? new Date(doc.createdAt).toISOString() : new Date().toISOString(),
     expiresAt: doc.expiresAt ? new Date(doc.expiresAt).toISOString() : new Date(Date.now() + 86400000).toISOString(),
   };
+}
+
+function sanitizePushMediaUrl(raw = "") {
+  const clean = String(raw || "").trim();
+  if (!clean || clean.startsWith("data:") || /^javascript:/i.test(clean)) return "";
+  return clean;
+}
+
+async function notifyFollowersOfNewStatus(doc, author) {
+  const authorName = String(author?.username || doc?.username || "").trim();
+  if (!authorName) return;
+
+  const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const authorRx = new RegExp(`^${esc(authorName)}$`, "i");
+
+  const followerRows = await followers
+    .find({ to: authorRx }, { _id: 0, from: 1 })
+    .limit(1000)
+    .lean();
+
+  const seenNames = new Set();
+  const followerNames = [];
+  for (const row of followerRows) {
+    const uname = String(row?.from || "").trim();
+    const key = uname.toLowerCase();
+    if (!uname || key === authorName.toLowerCase() || seenNames.has(key)) continue;
+    seenNames.add(key);
+    followerNames.push(uname);
+  }
+  if (!followerNames.length) return;
+
+  const followerUsers = await userModel
+    .find(
+      { username: { $in: followerNames } },
+      { _id: 0, fcmToken: 1, webFcmTokens: 1 },
+    )
+    .lean();
+
+  const tokens = [];
+  for (const u of followerUsers) {
+    tokens.push(...getUserPushTokens(u));
+  }
+  if (!tokens.length) return;
+
+  const baseUrl = getPublicBaseUrl();
+  const redirectPath = `/chats/updates?user=${encodeURIComponent(authorName)}`;
+  const redirectUrl = baseUrl ? `${baseUrl}${redirectPath}` : redirectPath;
+
+  const rawSnippet = String(doc?.text || "").trim().replace(/\s+/g, " ");
+  const message = rawSnippet
+    ? rawSnippet.length > 140
+      ? `${rawSnippet.slice(0, 137)}...`
+      : rawSnippet
+    : "Shared a new photo status — tap to view.";
+
+  const images = [
+    ...new Set(
+      [
+        sanitizePushMediaUrl(doc?.mediaUrl),
+        sanitizePushMediaUrl(author?.profileLink || doc?.authorAvatar),
+      ].filter(Boolean),
+    ),
+  ];
+
+  await sendBatchPushNotification({
+    type: "msg",
+    tokens,
+    title: `${authorName} posted a status`,
+    message,
+    redirectUrl,
+    isHeadsUp: true,
+    images,
+  });
 }
 
 export async function getStatuses(req, res) {
@@ -185,6 +263,13 @@ export async function createStatus(req, res) {
       bgTheme,
       viewers: [],
       expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
+    });
+
+    const createdObj = typeof doc.toObject === "function" ? doc.toObject() : doc;
+    setImmediate(() => {
+      notifyFollowersOfNewStatus(createdObj, author).catch((notifyErr) => {
+        console.warn("[statusesController] notifyFollowersOfNewStatus error:", notifyErr.message);
+      });
     });
 
     return res.status(201).json({

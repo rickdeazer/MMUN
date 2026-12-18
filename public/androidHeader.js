@@ -1624,3 +1624,482 @@ function setAndroidHeaderColor(hexColor, timing = 800) {
         setupHeaderBar();
     }
 })();
+
+(function initMMUNQuickReplyListener() {
+    if (typeof window === "undefined" || typeof document === "undefined") return;
+    if (window.__mmunQuickReplyInitialized) return;
+    window.__mmunQuickReplyInitialized = true;
+
+    const SKIP_PATHS = ["/login", "/signup", "/about", "/privacypolicy", "/contacts", "/offline", "/adminlogin"];
+    const pathLower = String(window.location.pathname || "").toLowerCase();
+    if (SKIP_PATHS.some((p) => pathLower === p || pathLower.startsWith(`${p}/`))) return;
+
+    function getSelfUsername() {
+        const headerName = document.querySelector("#HEADER-USERNAME h3");
+        const dataRoot = document.querySelector("[data-current-user]");
+        const fromDom = String(headerName?.textContent || dataRoot?.dataset?.currentUser || "").trim();
+        if (fromDom) return fromDom;
+        try {
+            const raw = localStorage.getItem("mainUser");
+            if (!raw) return "";
+            const parsed = JSON.parse(raw);
+            return typeof parsed === "string" ? parsed.trim() : "";
+        } catch {
+            return "";
+        }
+    }
+
+    const selfUser = getSelfUsername();
+    if (!selfUser) return;
+
+    const DURATION_MS = 3000;
+    const seenIds = new Set();
+    const seenOrder = [];
+    let popupEl = null;
+    let progressFillEl = null;
+    let hideTimer = null;
+    let remainingMs = DURATION_MS;
+    let timerStartedAt = 0;
+    let isPaused = false;
+    let ownSocket = null;
+    let attachedSockets = new WeakSet();
+    let loadingSocketScript = false;
+
+    function rememberId(id) {
+        const key = String(id || "").trim();
+        if (!key) return false;
+        if (seenIds.has(key)) return true;
+        seenIds.add(key);
+        seenOrder.push(key);
+        if (seenOrder.length > 40) {
+            const oldest = seenOrder.shift();
+            if (oldest) seenIds.delete(oldest);
+        }
+        return false;
+    }
+
+    function sanitizeAvatar(raw) {
+        const s = String(raw || "").trim();
+        if (!s || s.startsWith("data:") || /^javascript:/i.test(s)) return "";
+        return s;
+    }
+
+    function injectStylesOnce() {
+        if (document.getElementById("mmun-qr-styles")) return;
+        const style = document.createElement("style");
+        style.id = "mmun-qr-styles";
+        style.textContent = [
+            ".mmun-qr-popup{position:fixed;top:12px;left:50%;transform:translate(-50%,-18px) scale(.96);opacity:0;z-index:2147483200;width:min(94vw,400px);border-radius:18px;background:rgba(10,16,24,0.92);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border:1px solid rgba(52,211,153,0.45);box-shadow:0 18px 42px rgba(0,0,0,0.58),0 0 0 1px rgba(255,255,255,0.06) inset;color:#f8fafc;font-family:'Work Sans',system-ui,-apple-system,sans-serif;overflow:hidden;touch-action:pan-y;transition:transform .24s cubic-bezier(.22,1,.36,1),opacity .22s ease;box-sizing:border-box;}",
+            ".mmun-qr-popup.is-open{transform:translate(-50%,0) scale(1);opacity:1;}",
+            ".mmun-qr-popup.is-dragging{transition:none;}",
+            ".mmun-qr-body{padding:11px 12px 10px;display:flex;flex-direction:column;gap:8px;}",
+            ".mmun-qr-top{display:flex;align-items:center;gap:10px;}",
+            ".mmun-qr-avatar-btn{border:none;background:none;padding:0;margin:0;cursor:pointer;flex-shrink:0;display:flex;align-items:center;gap:9px;min-width:0;flex:1;text-align:left;color:inherit;}",
+            ".mmun-qr-avatar{width:38px;height:38px;border-radius:50%;object-fit:cover;object-position:center;border:1.5px solid rgba(16,185,129,0.75);background:linear-gradient(135deg,#0f766e,#0e7490);color:#ecfdf5;font-weight:700;font-size:15px;display:flex;align-items:center;justify-content:center;flex-shrink:0;}",
+            ".mmun-qr-meta{min-width:0;flex:1;}",
+            ".mmun-qr-name-row{display:flex;align-items:center;gap:6px;}",
+            ".mmun-qr-name{font-size:13px;font-weight:700;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}",
+            ".mmun-qr-tag{font-size:10px;font-weight:600;color:#6ee7b7;letter-spacing:.03em;text-transform:uppercase;flex-shrink:0;}",
+            ".mmun-qr-text{font-size:12.5px;color:#cbd5e1;margin-top:2px;line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;word-break:break-word;}",
+            ".mmun-qr-close{border:none;background:rgba(255,255,255,0.08);color:#cbd5e1;width:26px;height:26px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;font-size:15px;line-height:1;flex-shrink:0;}",
+            ".mmun-qr-form{display:flex;align-items:center;gap:7px;}",
+            ".mmun-qr-input{flex:1;min-width:0;height:34px;border-radius:999px;border:1px solid rgba(148,163,184,0.3);background:rgba(255,255,255,0.08);color:#f8fafc;padding:0 13px;font-size:12.5px;outline:none;box-sizing:border-box;}",
+            ".mmun-qr-input::placeholder{color:rgba(203,213,225,0.65);}",
+            ".mmun-qr-input:focus{border-color:rgba(16,185,129,0.85);background:rgba(15,23,42,0.9);}",
+            ".mmun-qr-send{height:34px;padding:0 14px;border-radius:999px;border:none;background:linear-gradient(135deg,#10b981,#06b6d4);color:#041517;font-weight:700;font-size:12px;cursor:pointer;flex-shrink:0;transition:opacity .15s ease;}",
+            ".mmun-qr-send:disabled{opacity:0.55;cursor:not-allowed;}",
+            ".mmun-qr-status{font-size:11px;color:#6ee7b7;min-height:0;}",
+            ".mmun-qr-status.is-err{color:#fca5a5;}",
+            ".mmun-qr-track{height:3px;width:100%;background:rgba(255,255,255,0.09);}",
+            ".mmun-qr-fill{height:100%;width:100%;transform-origin:left center;background:linear-gradient(90deg,#10b981,#22d3ee);}",
+        ].join("\n");
+        document.head.appendChild(style);
+    }
+
+    function clearHideTimer() {
+        if (hideTimer) {
+            clearTimeout(hideTimer);
+            hideTimer = null;
+        }
+    }
+
+    function dismissPopup(direction = "up") {
+        clearHideTimer();
+        const el = popupEl;
+        popupEl = null;
+        progressFillEl = null;
+        if (!el) return;
+        el.classList.remove("is-dragging", "is-open");
+        if (direction === "left") {
+            el.style.transform = "translate(-155%, 0) scale(0.94)";
+        } else if (direction === "right") {
+            el.style.transform = "translate(55%, 0) scale(0.94)";
+        } else {
+            el.style.transform = "translate(-50%, -26px) scale(0.94)";
+        }
+        el.style.opacity = "0";
+        setTimeout(() => {
+            if (el.parentNode) el.remove();
+        }, 250);
+    }
+
+    function startHideTimer(ms) {
+        clearHideTimer();
+        remainingMs = Math.max(0, ms);
+        timerStartedAt = Date.now();
+        isPaused = false;
+        if (progressFillEl) {
+            progressFillEl.style.transition = "none";
+            progressFillEl.style.transform = `scaleX(${Math.min(1, remainingMs / DURATION_MS)})`;
+            void progressFillEl.offsetWidth;
+            progressFillEl.style.transition = `transform ${remainingMs}ms linear`;
+            progressFillEl.style.transform = "scaleX(0)";
+        }
+        hideTimer = setTimeout(() => dismissPopup("up"), remainingMs);
+    }
+
+    function pauseHideTimer() {
+        if (isPaused || !popupEl) return;
+        isPaused = true;
+        const elapsed = Date.now() - timerStartedAt;
+        remainingMs = Math.max(800, remainingMs - elapsed);
+        clearHideTimer();
+        if (progressFillEl) {
+            const pct = Math.min(1, remainingMs / DURATION_MS);
+            progressFillEl.style.transition = "none";
+            progressFillEl.style.transform = `scaleX(${pct})`;
+        }
+    }
+
+    function resumeHideTimer(inputEl) {
+        if (!popupEl) return;
+        if (inputEl && (document.activeElement === inputEl || inputEl.value.trim().length > 0)) return;
+        startHideTimer(Math.max(1200, remainingMs));
+    }
+
+    function formatPreview(msg) {
+        const type = String(msg?.msgType || msg?.type || "text").toLowerCase();
+        const raw = String(msg?.text || "").trim();
+        if (type === "image" || raw.startsWith("image-")) return "Sent a photo";
+        if (type === "form") return msg?.formTitle ? `Form: ${msg.formTitle}` : (raw || "Sent a quick form");
+        return raw || "New message";
+    }
+
+    function showQuickReplyPopup(msg) {
+        const from = String(msg?.from || "").trim();
+        if (!from || from.toLowerCase() === selfUser.toLowerCase()) return;
+
+        // Suppress if user is already viewing this conversation
+        const activeChatUser = String(window.__mmunActiveChatUser || "").trim().toLowerCase();
+        if (activeChatUser && activeChatUser === from.toLowerCase()) return;
+
+        const msgId = msg?._id || msg?.userid || `${from}:${msg?.time || ""}:${msg?.text || ""}`;
+        if (rememberId(msgId)) return;
+
+        injectStylesOnce();
+        if (popupEl) {
+            clearHideTimer();
+            popupEl.remove();
+            popupEl = null;
+            progressFillEl = null;
+        }
+
+        const el = document.createElement("div");
+        el.className = "mmun-qr-popup";
+        el.setAttribute("role", "status");
+        el.setAttribute("aria-live", "polite");
+
+        const body = document.createElement("div");
+        body.className = "mmun-qr-body";
+
+        const top = document.createElement("div");
+        top.className = "mmun-qr-top";
+
+        const avatarBtn = document.createElement("button");
+        avatarBtn.type = "button";
+        avatarBtn.className = "mmun-qr-avatar-btn";
+        avatarBtn.addEventListener("click", () => {
+            window.location.href = `/chats?user=${encodeURIComponent(from)}`;
+        });
+
+        const safeAvatar = sanitizeAvatar(msg?.senderAvatar);
+        let avatarNode;
+        if (safeAvatar) {
+            avatarNode = document.createElement("img");
+            avatarNode.className = "mmun-qr-avatar";
+            avatarNode.src = safeAvatar;
+            avatarNode.alt = from;
+            avatarNode.onerror = () => {
+                const fallback = document.createElement("div");
+                fallback.className = "mmun-qr-avatar";
+                fallback.textContent = from.charAt(0).toUpperCase() || "?";
+                avatarNode.replaceWith(fallback);
+            };
+        } else {
+            avatarNode = document.createElement("div");
+            avatarNode.className = "mmun-qr-avatar";
+            avatarNode.textContent = from.charAt(0).toUpperCase() || "?";
+        }
+
+        const meta = document.createElement("div");
+        meta.className = "mmun-qr-meta";
+        const nameRow = document.createElement("div");
+        nameRow.className = "mmun-qr-name-row";
+        const nameEl = document.createElement("span");
+        nameEl.className = "mmun-qr-name";
+        nameEl.textContent = from;
+        const tagEl = document.createElement("span");
+        tagEl.className = "mmun-qr-tag";
+        tagEl.textContent = "New message";
+        nameRow.appendChild(nameEl);
+        nameRow.appendChild(tagEl);
+
+        const textEl = document.createElement("div");
+        textEl.className = "mmun-qr-text";
+        textEl.textContent = formatPreview(msg);
+
+        meta.appendChild(nameRow);
+        meta.appendChild(textEl);
+        avatarBtn.appendChild(avatarNode);
+        avatarBtn.appendChild(meta);
+
+        const closeBtn = document.createElement("button");
+        closeBtn.type = "button";
+        closeBtn.className = "mmun-qr-close";
+        closeBtn.setAttribute("aria-label", "Dismiss message");
+        closeBtn.textContent = "×";
+        closeBtn.addEventListener("click", () => dismissPopup("up"));
+
+        top.appendChild(avatarBtn);
+        top.appendChild(closeBtn);
+
+        const form = document.createElement("form");
+        form.className = "mmun-qr-form";
+        const input = document.createElement("input");
+        input.type = "text";
+        input.className = "mmun-qr-input";
+        input.maxLength = 2000;
+        input.autocomplete = "off";
+        input.placeholder = `Reply to ${from}...`;
+
+        const sendBtn = document.createElement("button");
+        sendBtn.type = "submit";
+        sendBtn.className = "mmun-qr-send";
+        sendBtn.textContent = "Send";
+
+        form.appendChild(input);
+        form.appendChild(sendBtn);
+
+        const statusLine = document.createElement("div");
+        statusLine.className = "mmun-qr-status";
+
+        form.addEventListener("submit", async (e) => {
+            e.preventDefault();
+            const replyText = input.value.trim();
+            if (!replyText || sendBtn.disabled) return;
+            pauseHideTimer();
+            sendBtn.disabled = true;
+            sendBtn.textContent = "...";
+            statusLine.classList.remove("is-err");
+            statusLine.textContent = "";
+            try {
+                const res = await fetch("/api/messages/quick-reply", {
+                    method: "POST",
+                    credentials: "same-origin",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                        to: from,
+                        text: replyText,
+                        replyTo: msg?._id
+                            ? {
+                                  messageId: String(msg._id),
+                                  from,
+                                  text: formatPreview(msg),
+                                  type: msg?.msgType || msg?.type || "text",
+                              }
+                            : undefined,
+                    }),
+                });
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok || !data.success) {
+                    throw new Error(data.message || "Could not send reply");
+                }
+                statusLine.textContent = "Sent";
+                input.value = "";
+                sendBtn.textContent = "Sent";
+                setTimeout(() => dismissPopup("up"), 650);
+            } catch (err) {
+                sendBtn.disabled = false;
+                sendBtn.textContent = "Send";
+                statusLine.classList.add("is-err");
+                statusLine.textContent = err.message || "Reply failed";
+            }
+        });
+
+        input.addEventListener("focus", pauseHideTimer);
+        input.addEventListener("input", () => {
+            if (input.value.trim().length > 0) pauseHideTimer();
+        });
+        input.addEventListener("blur", () => resumeHideTimer(input));
+
+        el.addEventListener("mouseenter", pauseHideTimer);
+        el.addEventListener("mouseleave", () => resumeHideTimer(input));
+
+        // Swipe away (left / right / up)
+        let startX = 0;
+        let startY = 0;
+        let dragging = false;
+        let dx = 0;
+        let dy = 0;
+
+        el.addEventListener("touchstart", (e) => {
+            if (!e.touches || !e.touches.length) return;
+            if (e.target === input || e.target === sendBtn || e.target === closeBtn) return;
+            startX = e.touches[0].clientX;
+            startY = e.touches[0].clientY;
+            dx = 0;
+            dy = 0;
+            dragging = true;
+            pauseHideTimer();
+            el.classList.add("is-dragging");
+        }, { passive: true });
+
+        el.addEventListener("touchmove", (e) => {
+            if (!dragging || !e.touches || !e.touches.length) return;
+            dx = e.touches[0].clientX - startX;
+            dy = e.touches[0].clientY - startY;
+            const moveY = Math.min(0, dy);
+            const dist = Math.max(Math.abs(dx), Math.abs(moveY));
+            el.style.transform = `translate(calc(-50% + ${dx}px), ${moveY}px)`;
+            el.style.opacity = String(Math.max(0.2, 1 - dist / 220));
+        }, { passive: true });
+
+        el.addEventListener("touchend", () => {
+            if (!dragging) return;
+            dragging = false;
+            el.classList.remove("is-dragging");
+            if (Math.abs(dx) > 75) {
+                dismissPopup(dx < 0 ? "left" : "right");
+            } else if (dy < -42) {
+                dismissPopup("up");
+            } else {
+                el.style.transform = "";
+                el.style.opacity = "";
+                resumeHideTimer(input);
+            }
+        });
+
+        const track = document.createElement("div");
+        track.className = "mmun-qr-track";
+        const fill = document.createElement("div");
+        fill.className = "mmun-qr-fill";
+        track.appendChild(fill);
+
+        body.appendChild(top);
+        body.appendChild(form);
+        body.appendChild(statusLine);
+        el.appendChild(body);
+        el.appendChild(track);
+        document.body.appendChild(el);
+
+        popupEl = el;
+        progressFillEl = fill;
+
+        requestAnimationFrame(() => {
+            if (popupEl === el) {
+                el.classList.add("is-open");
+                startHideTimer(DURATION_MS);
+            }
+        });
+    }
+
+    function attachToSocket(sock) {
+        if (!sock || attachedSockets.has(sock)) return;
+        attachedSockets.add(sock);
+        sock.on("message-alert", (payload) => {
+            showQuickReplyPopup(payload);
+        });
+    }
+
+    function connectOwnSocket() {
+        if (window.__mmunSharedSocket) {
+            attachToSocket(window.__mmunSharedSocket);
+            return;
+        }
+        if (document.visibilityState === "hidden") return;
+        if (ownSocket) {
+            if (!ownSocket.connected) ownSocket.connect();
+            return;
+        }
+        if (typeof window.io !== "function") {
+            if (loadingSocketScript) return;
+            loadingSocketScript = true;
+            const s = document.createElement("script");
+            s.src = "/socket.io/socket.io.js";
+            s.async = true;
+            s.onload = () => {
+                loadingSocketScript = false;
+                if (window.__mmunSharedSocket) {
+                    attachToSocket(window.__mmunSharedSocket);
+                    return;
+                }
+                if (document.visibilityState === "visible" && typeof window.io === "function") {
+                    ownSocket = window.io({
+                        transports: ["websocket", "polling"],
+                        reconnectionDelay: 5000,
+                        reconnectionAttempts: 5,
+                    });
+                    window.__mmunSharedSocket = ownSocket;
+                    ownSocket.on("connect", () => ownSocket.emit("register", selfUser));
+                    attachToSocket(ownSocket);
+                }
+            };
+            s.onerror = () => {
+                loadingSocketScript = false;
+            };
+            document.head.appendChild(s);
+            return;
+        }
+        ownSocket = window.io({
+            transports: ["websocket", "polling"],
+            reconnectionDelay: 5000,
+            reconnectionAttempts: 5,
+        });
+        window.__mmunSharedSocket = ownSocket;
+        ownSocket.on("connect", () => ownSocket.emit("register", selfUser));
+        attachToSocket(ownSocket);
+    }
+
+    function initConnection() {
+        if (window.__mmunSharedSocket) {
+            attachToSocket(window.__mmunSharedSocket);
+            return;
+        }
+        // Small defer so page-level scripts (chats.js, chatspage.js, notics.js) register their shared socket first
+        setTimeout(connectOwnSocket, 600);
+    }
+
+    // Disconnect idle lazy socket when tab goes hidden so server stays light
+    document.addEventListener("visibilitychange", () => {
+        if (!ownSocket) {
+            if (document.visibilityState === "visible" && !window.__mmunSharedSocket) {
+                connectOwnSocket();
+            }
+            return;
+        }
+        if (document.visibilityState === "hidden") {
+            if (ownSocket.connected) ownSocket.disconnect();
+        } else if (!ownSocket.connected) {
+            ownSocket.connect();
+        }
+    });
+    window.addEventListener("pagehide", () => {
+        if (ownSocket && ownSocket.connected) ownSocket.disconnect();
+    });
+
+    if (document.readyState === "loading") {
+        document.addEventListener("DOMContentLoaded", initConnection);
+    } else {
+        initConnection();
+    }
+})();

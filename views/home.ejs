@@ -32,7 +32,12 @@
         <!--Header Top Div Begins Here-->
         <div id="HEADER-TOP-DIV">
           <div id="APP-DETAILS">
-            <div id="HEADER-LOGO"></div>
+            <img
+              id="HEADER-LOGO"
+              src="/mediafiles/MMUNlogo_production.png"
+              alt="MMUN"
+              decoding="async"
+            />
           </div>
           <div id="HEADER-MENU-ICONS">
             <button class="menu-icon" id="btnsHider">
@@ -284,10 +289,14 @@
             onclick="window.location.href = '/userProfile'"
           >
             <div id="HEADER-USERNAME"><h3 id="username"><%= user.username %></h3></div>
-            <div id="HEADER-PROFILEPIC" <% if (user.profileLink) {%>
-              style="background: url(<%=user.profileLink%>); background-size:
-              cover;"<%}%>>
-            </div>
+            <img
+              id="HEADER-PROFILEPIC"
+              src="<%= user.profileLink || '/mediafiles/chalk-4829602_1280.jpg' %>"
+              alt="<%= user.username %> profile"
+              decoding="async"
+              fetchpriority="high"
+              onerror="this.onerror=null;this.src='/mediafiles/chalk-4829602_1280.jpg';"
+            />
           </div>
         </div>
         <!--Header Bottom Div Begins Here-->
@@ -477,14 +486,7 @@
             <form method="POST" action="/user">
               <input type="hidden" name="username" value="Pat" />
             </form>
-            <div
-              class="MAIN-USERS-IMG"
-              style="
-                background-image: url('uploadsprofileprof_1762354680566_Screenshot (6).png');
-                background-size: cover;
-                background-position: center center;
-              "
-            >
+            <div class="MAIN-USERS-IMG">
               <div id="loader" class="loads">
                 <div class="loadB unload"></div>
               </div>
@@ -601,10 +603,13 @@
 
           <!-- User -->
           <div class="CREATE-POST-USER">
-            <div
+            <img
               class="user-pic"
-              style="background-image: url('/myprofilepic.jpg')"
-            ></div>
+              src="<%= user.profileLink || '/mediafiles/chalk-4829602_1280.jpg' %>"
+              alt="<%= user.username %> profile"
+              decoding="async"
+              onerror="this.onerror=null;this.src='/mediafiles/chalk-4829602_1280.jpg';"
+            />
             <span id="nameT">~ <%=user.username%></span>
           </div>
 

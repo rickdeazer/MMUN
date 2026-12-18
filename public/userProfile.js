@@ -513,19 +513,21 @@ function renderComments(post) {
 
         const isLiked = !!c.hasLiked;
 
+        const authorName = String(c.from || "").trim();
+        const authorInitial = authorName ? authorName[0].toUpperCase() : "?";
+
         div.innerHTML = `
           <div class="comment-pic" style="
             width: 36px; height: 36px; border-radius: 50%;
             background: #3b82f6; color: white;
             display: flex; align-items: center; justify-content: center;
             font-weight: bold; font-size: 16px;
-          ">
-            ${c.from[0].toUpperCase()}
-          </div>
+            cursor: ${authorName ? "pointer" : "default"};
+          "></div>
 
           <div style="flex: 1;">
-            <strong>${c.from}</strong>
-            <div style="margin-top: 2px;">${c.comment}</div>
+            <strong class="comment-author-name" style="cursor:${authorName ? "pointer" : "default"};"></strong>
+            <div class="comment-body-text" style="margin-top: 2px;"></div>
             <small style="color: #888; font-size: 12px;">
               ${new Date(c.time).toLocaleString([], { hour: "2-digit", minute: "2-digit", day: "numeric", month: "short" })}
             </small>
@@ -540,6 +542,42 @@ function renderComments(post) {
             <span class="like-count">${c.likesCount || 0}</span>
           </button>
         `;
+
+        const picNode = div.querySelector(".comment-pic");
+        const nameNode = div.querySelector(".comment-author-name");
+        const bodyNode = div.querySelector(".comment-body-text");
+        if (picNode) picNode.textContent = authorInitial;
+        if (nameNode) nameNode.textContent = authorName || "User";
+        if (bodyNode) bodyNode.textContent = String(c.comment || "");
+
+        const goToAuthorProfile = (e) => {
+          e.stopPropagation();
+          if (!authorName) return;
+          if (typeof window.openMMUNProfile === "function") {
+            window.openMMUNProfile(authorName);
+            return;
+          }
+          if (typeof mainUser === "string" && mainUser.toLowerCase() === authorName.toLowerCase()) {
+            window.location.href = "/userProfile";
+            return;
+          }
+          const form = document.createElement("form");
+          form.method = "POST";
+          form.action = "/user";
+          form.style.display = "none";
+          const input = document.createElement("input");
+          input.type = "hidden";
+          input.name = "username";
+          input.value = authorName;
+          form.appendChild(input);
+          document.body.appendChild(form);
+          form.submit();
+          form.remove();
+        };
+        if (authorName) {
+          picNode?.addEventListener("click", goToAuthorProfile);
+          nameNode?.addEventListener("click", goToAuthorProfile);
+        }
 
         commentListP.appendChild(div);
       });

@@ -319,6 +319,53 @@ body {
   border: solid 1px rgb(116, 191, 196);
   background-size: cover;
   flex-shrink: 0;
+  box-sizing: border-box;
+  position: relative;
+}
+.CONTACTS-PROFILEPIC.has-unviewed-status {
+  border-width: 4.5px;
+  border-style: solid;
+  border-top-color: #00f59b;
+  border-right-color: #0cc6de;
+  border-bottom-color: #00e676;
+  border-left-color: #38f9d7;
+  box-shadow: 0 0 11px rgba(0, 230, 118, 0.42);
+  animation: statusBorderPulse 2.8s ease-in-out infinite;
+}
+.CONTACTS-PROFILEPIC.has-viewed-status {
+  border-width: 3.5px;
+  border-style: solid;
+  border-color: rgba(148, 163, 184, 0.68);
+  border-top-color: rgba(203, 213, 225, 0.8);
+}
+.CONTACTS-PROFILEPIC .dm-online-dot {
+  position: absolute;
+  bottom: 0;
+  right: 0;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #00e676;
+  border: 2px solid #040c0f;
+  box-shadow: 0 0 6px rgba(0, 230, 118, 0.65);
+  display: none;
+  pointer-events: none;
+}
+.CONTACTS.is-online .CONTACTS-PROFILEPIC .dm-online-dot {
+  display: block;
+}
+.CONTACTS .pageTexts h4.is-typing {
+  color: #38f9d7 !important;
+  font-style: italic;
+  font-weight: 600;
+}
+@keyframes statusBorderPulse {
+  0%, 100% {
+    box-shadow: 0 0 8px rgba(0, 230, 118, 0.34);
+  }
+  50% {
+    box-shadow: 0 0 15px rgba(12, 198, 222, 0.58);
+  }
 }
 .CONTACTS-NOTE {
   max-width: 100px;
@@ -1956,11 +2003,29 @@ body.chat-open {
 #CHAT-VIEW-PROFILEPIC {
   min-width: 42px;
   min-height: 42px;
-  border-radius: 40%;
+  border-radius: 50%;
   background: radial-gradient(rgb(2, 1, 39), rgb(222, 127, 192));
   background-size: cover;
   background-position: center;
   border: 1px solid rgba(255, 255, 255, 0.35);
+  box-sizing: border-box;
+  flex-shrink: 0;
+}
+#CHAT-VIEW-PROFILEPIC.has-unviewed-status {
+  border-width: 4px;
+  border-style: solid;
+  border-top-color: #00f59b;
+  border-right-color: #0cc6de;
+  border-bottom-color: #00e676;
+  border-left-color: #38f9d7;
+  box-shadow: 0 0 10px rgba(0, 230, 118, 0.42);
+  animation: statusBorderPulse 2.8s ease-in-out infinite;
+}
+#CHAT-VIEW-PROFILEPIC.has-viewed-status {
+  border-width: 3px;
+  border-style: solid;
+  border-color: rgba(148, 163, 184, 0.68);
+  border-top-color: rgba(203, 213, 225, 0.8);
 }
 
 #CHAT-VIEW-TEXTS {
@@ -1984,6 +2049,26 @@ body.chat-open {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+#CHAT-VIEW-TEXTS p.is-online {
+  color: #34d399;
+  font-weight: 600;
+}
+#CHAT-VIEW-TEXTS p.is-typing {
+  color: #38f9d7;
+  font-style: italic;
+  font-weight: 600;
+}
+.dm-history-status {
+  align-self: center;
+  margin: 6px auto 10px;
+  padding: 5px 14px;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  color: rgba(226, 232, 240, 0.86);
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px solid rgba(56, 249, 215, 0.24);
+  letter-spacing: 0.2px;
 }
 
 #CHAT-VIEW-ACTIONS {

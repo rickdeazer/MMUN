@@ -18,6 +18,7 @@ import {
   renderChatsPage,
   renderChatspage,
   saveFormMessage,
+  sendQuickReplyMessage,
   uploadChatImage,
 } from "../Controllers/chats/chatsController.js";
 import {
@@ -71,6 +72,7 @@ chatsRouter.post(
   uploadChatImage,
 );
 chatsRouter.post("/saveFormMessage", writeLimiter, authenticate, saveFormMessage);
+chatsRouter.post("/api/messages/quick-reply", writeLimiter, authenticate, sendQuickReplyMessage);
 chatsRouter.patch("/api/messages/:id", writeLimiter, authenticate, editMessage);
 chatsRouter.delete("/api/messages/:id", writeLimiter, authenticate, deleteMessage);
 

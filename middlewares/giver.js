@@ -144,7 +144,7 @@ const obtainHistory = async (req, res) => {
     const me = String(req.user?.username || "").trim();
     const other = String(req.body?.name2 || "").trim();
     if (!me || !other) {
-      return res.status(400).json({ error: "Missing chat participant", msgReceivedH: [], msgSentH: [] });
+      return res.status(400).json({ error: "Missing chat participant", msgReceivedH: [], msgSentH: [], messages: [], hasMore: false, oldestId: "" });
     }
     const allowed = await areUsersInterested(me, other);
     if (!allowed) {
@@ -152,20 +152,81 @@ const obtainHistory = async (req, res) => {
         error: "Messaging is only available when interest status is interested.",
         msgReceivedH: [],
         msgSentH: [],
+        messages: [],
+        hasMore: false,
+        oldestId: "",
       });
     }
-    let arr1 = await Messages.find({
-      from: other,
-      to: me,
+
+    const rawLimit = Number.parseInt(req.body?.limit, 10);
+    const limit = Number.isFinite(rawLimit) ? Math.min(100, Math.max(1, rawLimit)) : 30;
+    const beforeIdRaw = String(req.body?.beforeId || "").trim();
+    const beforeRaw = String(req.body?.before || "").trim();
+
+    const pairFilter = {
+      $or: [
+        { from: other, to: me },
+        { from: me, to: other },
+      ],
+    };
+
+    const queryFilter = { ...pairFilter };
+    if (beforeIdRaw && mongoose.isValidObjectId(beforeIdRaw)) {
+      const beforeObjId = new mongoose.Types.ObjectId(beforeIdRaw);
+      const anchor = await Messages.findById(beforeObjId).select("createdAt").lean();
+      if (anchor?.createdAt) {
+        queryFilter.$and = [
+          pairFilter,
+          {
+            $or: [
+              { createdAt: { $lt: anchor.createdAt } },
+              { createdAt: anchor.createdAt, _id: { $lt: beforeObjId } },
+            ],
+          },
+        ];
+        delete queryFilter.$or;
+      } else {
+        queryFilter._id = { $lt: beforeObjId };
+      }
+    } else if (beforeRaw) {
+      const beforeDate = new Date(beforeRaw);
+      if (!Number.isNaN(beforeDate.getTime())) {
+        queryFilter.createdAt = { $lt: beforeDate };
+      }
+    }
+
+    const docs = await Messages.find(queryFilter)
+      .sort({ createdAt: -1, _id: -1 })
+      .limit(limit + 1)
+      .lean();
+
+    const hasMore = docs.length > limit;
+    const pageDocs = (hasMore ? docs.slice(0, limit) : docs).reverse();
+
+    const arr1 = [];
+    const arr2 = [];
+    for (const msg of pageDocs) {
+      if (String(msg.from || "").trim() === me) arr2.push(msg);
+      else arr1.push(msg);
+    }
+
+    const oldest = pageDocs[0] || null;
+    const oldestId = oldest?._id ? String(oldest._id) : "";
+    const oldestCursor = oldest?.createdAt
+      ? new Date(oldest.createdAt).toISOString()
+      : oldestId;
+
+    return res.json({
+      msgReceivedH: arr1,
+      msgSentH: arr2,
+      messages: pageDocs,
+      hasMore,
+      oldestId,
+      oldestCursor,
     });
-    let arr2 = await Messages.find({
-      from: me,
-      to: other,
-    });
-    return res.json({ msgReceivedH: arr1, msgSentH: arr2 });
   } catch (err) {
     console.error("Error in obtainHistory:", err);
-    return res.status(500).json({ error: "Failed to load chat history", msgReceivedH: [], msgSentH: [] });
+    return res.status(500).json({ error: "Failed to load chat history", msgReceivedH: [], msgSentH: [], messages: [], hasMore: false, oldestId: "" });
   }
 };
 

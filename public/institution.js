@@ -769,7 +769,7 @@
                         </td>
                         <td><span class="inst-role-tag">${esc(f.fileTypeLabel)}</span></td>
                         <td class="inst-table-sub">${esc(f.course || "General Studies")}</td>
-                        <td class="inst-table-sub">@${esc(f.owner)}</td>
+                        <td class="inst-table-sub">${f.owner ? `<span class="mmun-profile-link" data-profile-user="${esc(f.owner)}" style="cursor:pointer;">@${esc(f.owner)}</span>` : "—"}</td>
                         <td class="tabular">${Number(f.downloadsCount || 0)}</td>
                       </tr>`,
                     )
@@ -815,7 +815,7 @@
                       <tr>
                         <td><span class="inst-table-primary">${esc(a.title)}</span></td>
                         <td><span class="inst-role-tag">${esc(a.category)}</span></td>
-                        <td class="inst-table-sub">@${esc(a.host)}</td>
+                        <td class="inst-table-sub">${a.host ? `<span class="mmun-profile-link" data-profile-user="${esc(a.host)}" style="cursor:pointer;">@${esc(a.host)}</span>` : "—"}</td>
                         <td class="inst-table-sub">${esc(a.location || "—")}</td>
                       </tr>`,
                     )
@@ -852,7 +852,7 @@
                             <div class="inst-table-sub">${esc(n.body)}</div>
                           </td>
                           <td><span class="inst-role-tag">${esc(n.type || "Announcement")}</span></td>
-                          <td class="inst-table-sub">@${esc(n.authorUsername)}</td>
+                          <td class="inst-table-sub">${n.authorUsername ? `<span class="mmun-profile-link" data-profile-user="${esc(n.authorUsername)}" style="cursor:pointer;">@${esc(n.authorUsername)}</span>` : "—"}</td>
                           <td class="inst-table-sub tabular">${esc(formatDate(n.createdAt))}</td>
                         </tr>`,
                       )
@@ -1054,7 +1054,7 @@
             .map(
               (c, idx) => `
               <div class="studio-list-row" style="background:var(--inst-surface);">
-                <div><strong>${esc(c.roleTitle)}</strong> · ${esc(c.fullName)} ${c.username ? "(@" + esc(c.username) + ")" : ""}</div>
+                <div><strong>${esc(c.roleTitle)}</strong> · ${esc(c.fullName)} ${c.username ? `(<span class="mmun-profile-link" data-profile-user="${esc(c.username)}" style="cursor:pointer;">@${esc(c.username)}</span>)` : ""}</div>
                 <button type="button" class="inst-btn inst-btn-sm" data-rm-cabinet="${idx}">Remove</button>
               </div>`,
             )
@@ -1138,7 +1138,7 @@
             .map(
               (a) => `
               <div style="background:var(--inst-surface); padding:12px;">
-                <div style="font-weight:700;">@${esc(a.username)} · ${esc(a.roleClaim)}</div>
+                <div style="font-weight:700;"><span class="mmun-profile-link" data-profile-user="${esc(a.username)}" style="cursor:pointer;">@${esc(a.username)}</span> · ${esc(a.roleClaim)}</div>
                 <p style="margin:4px 0 8px; font-size:0.8rem; color:var(--inst-muted);">${esc(a.manifesto)}</p>
                 <div style="display:flex; gap:6px;">
                   <button type="button" class="inst-btn inst-btn-primary inst-btn-sm" data-app-action="appoint" data-app-user="${esc(a.username)}" data-app-id="${esc(a.id)}">Approve &amp; Appoint</button>

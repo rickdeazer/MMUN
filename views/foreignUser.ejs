@@ -602,7 +602,7 @@ interestBtn.addEventListener("click", async (interestValue) => {
 
   try {
     const foreignUser = foreignUserClicked.trim();
-    await fetch("/sendInterest", {
+    const res = await fetch("/sendInterest", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -610,12 +610,72 @@ interestBtn.addEventListener("click", async (interestValue) => {
         foreignUser: foreignUser,
       }),
     });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || data.status === "daily_limit_reached" || data.status === "invalid" || data.status === "error") {
+      interestState = false;
+      interestValue = "";
+      updateInterest("Interest", "white", "red", false);
+      showInterestNotice(
+        data.message ||
+          "You can't send bulk interests. Daily limit of 5 interests reached — please try again tomorrow.",
+        "error",
+      );
+      return;
+    }
+    if (data.status === "already exists") {
+      showInterestNotice(data.message || "You have already sent an interest to this user.", "info");
+      return;
+    }
+    if (typeof data.remaining === "number") {
+      showInterestNotice(
+        data.remaining === 0
+          ? "Interest sent! You've used all 5 interests for today."
+          : `Interest sent! (${data.remaining} left for today)`,
+        "ok",
+      );
+    }
   } catch (error) {
     console.error("Failed to send interest:", error);
     interestState = false;
-    updateInterest('Interest','white','red',false);
+    interestValue = "";
+    updateInterest("Interest", "white", "red", false);
+    showInterestNotice("Could not send interest right now. Please try again.", "error");
   }
 });
+
+function showInterestNotice(message, tone = "info") {
+  let banner = document.getElementById("interestLimitNotice");
+  if (!banner) {
+    banner = document.createElement("div");
+    banner.id = "interestLimitNotice";
+    banner.setAttribute("role", "alert");
+    banner.style.cssText =
+      "position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:99999;max-width:min(92vw,420px);padding:12px 18px;border-radius:18px 6px 18px 6px;font-family:system-ui,sans-serif;font-size:0.88rem;font-weight:600;color:#fff;box-shadow:0 14px 32px rgba(0,0,0,0.45);text-align:center;line-height:1.4;transition:opacity 0.25s ease;";
+    document.body.appendChild(banner);
+  }
+  banner.style.background =
+    tone === "error"
+      ? "linear-gradient(135deg,#991b1b,#450a0a)"
+      : tone === "ok"
+        ? "linear-gradient(135deg,#065f46,#022c22)"
+        : "linear-gradient(135deg,#4a093d,#1e0b1f)";
+  banner.style.border =
+    tone === "error"
+      ? "1px solid rgba(248,113,113,0.6)"
+      : tone === "ok"
+        ? "1px solid rgba(52,211,153,0.55)"
+        : "1px solid rgba(230,139,206,0.5)";
+  banner.textContent = String(message || "");
+  banner.style.opacity = "1";
+  banner.style.display = "block";
+  clearTimeout(showInterestNotice._timer);
+  showInterestNotice._timer = setTimeout(() => {
+    banner.style.opacity = "0";
+    setTimeout(() => {
+      if (banner.style.opacity === "0") banner.style.display = "none";
+    }, 260);
+  }, 4500);
+}
 
 function updateInterest(value = 'Interest', color = '', background = '', enBoolean = false) {
     interestBtn.style.background = background;
@@ -1198,19 +1258,21 @@ function renderComments(post) {
 
         const isLiked = !!c.hasLiked;
 
+        const authorName = String(c.from || "").trim();
+        const authorInitial = authorName ? authorName[0].toUpperCase() : "?";
+
         div.innerHTML = `
           <div class="comment-pic" style="
             width: 36px; height: 36px; border-radius: 50%;
             background: #3b82f6; color: white;
             display: flex; align-items: center; justify-content: center;
             font-weight: bold; font-size: 16px;
-          ">
-            ${c.from[0].toUpperCase()}
-          </div>
+            cursor: ${authorName ? "pointer" : "default"};
+          "></div>
 
           <div style="flex: 1;">
-            <strong>${c.from}</strong>
-            <div style="margin-top: 2px;">${c.comment}</div>
+            <strong class="comment-author-name" style="cursor:${authorName ? "pointer" : "default"};"></strong>
+            <div class="comment-body-text" style="margin-top: 2px;"></div>
             <small style="color: #888; font-size: 12px;">
               ${new Date(c.time).toLocaleString([], { hour: "2-digit", minute: "2-digit", day: "numeric", month: "short" })}
             </small>
@@ -1225,6 +1287,42 @@ function renderComments(post) {
             <span class="like-count">${c.likesCount || 0}</span>
           </button>
         `;
+
+        const picNode = div.querySelector(".comment-pic");
+        const nameNode = div.querySelector(".comment-author-name");
+        const bodyNode = div.querySelector(".comment-body-text");
+        if (picNode) picNode.textContent = authorInitial;
+        if (nameNode) nameNode.textContent = authorName || "User";
+        if (bodyNode) bodyNode.textContent = String(c.comment || "");
+
+        const goToAuthorProfile = (e) => {
+          e.stopPropagation();
+          if (!authorName) return;
+          if (typeof window.openMMUNProfile === "function") {
+            window.openMMUNProfile(authorName);
+            return;
+          }
+          if (typeof mainUser === "string" && mainUser.toLowerCase() === authorName.toLowerCase()) {
+            window.location.href = "/userProfile";
+            return;
+          }
+          const form = document.createElement("form");
+          form.method = "POST";
+          form.action = "/user";
+          form.style.display = "none";
+          const input = document.createElement("input");
+          input.type = "hidden";
+          input.name = "username";
+          input.value = authorName;
+          form.appendChild(input);
+          document.body.appendChild(form);
+          form.submit();
+          form.remove();
+        };
+        if (authorName) {
+          picNode?.addEventListener("click", goToAuthorProfile);
+          nameNode?.addEventListener("click", goToAuthorProfile);
+        }
 
         commentListP.appendChild(div);
       });

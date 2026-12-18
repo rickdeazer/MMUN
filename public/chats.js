@@ -1,6 +1,7 @@
 const root = document.getElementById("CHATS-PAGE");
 const currentUser = root?.dataset?.currentUser?.trim() || "";
 const socket = io();
+window.__mmunSharedSocket = socket;
 const ringtone = new Audio("/mediafiles/sounds/ring1.MP3");
 ringtone.loop = true;
 
@@ -922,29 +923,186 @@ async function markAsRead() {
   }
 }
 
+const dmOnlineUsersSet = new Set();
+const dmTypingTimers = new Map();
+let dmLocalTypingTimer = null;
+let dmLocalTypingSentTo = "";
+let dmLocalTypingLastSentAt = 0;
+
+const CHAT_PAGE_SIZE = 30;
+const chatHistoryState = {
+  loading: false,
+  hasMore: false,
+  oldestId: "",
+  requestToken: 0,
+};
+
+function isUserOnline(username) {
+  return dmOnlineUsersSet.has(String(username || "").trim().toLowerCase());
+}
+
+function isUserTyping(username) {
+  return dmTypingTimers.has(String(username || "").trim().toLowerCase());
+}
+
+function getContactPreviewText(contact) {
+  const mark = contact.read
+    ? contact.lastMessageFrom == currentUser
+      ? "🔵"
+      : ""
+    : contact.lastMessageFrom == currentUser
+      ? "🟢"
+      : "🟡";
+  const rawLast = String(contact.lastMessage || "").trim();
+  const previewLast = rawLast.startsWith("image-") ? "📷 Photo" : rawLast;
+  return previewLast ? `${mark} ${previewLast}`.trim() : "Start your conversation";
+}
+
+function updateActiveChatHeaderPresence() {
+  if (!activeChat?.username || !els.slogan) return;
+  const typing = isUserTyping(activeChat.username);
+  const online = isUserOnline(activeChat.username);
+  els.slogan.classList.toggle("is-typing", typing);
+  els.slogan.classList.toggle("is-online", !typing && online);
+  if (typing) {
+    els.slogan.textContent = "typing...";
+  } else if (online) {
+    els.slogan.textContent = "Online";
+  } else {
+    els.slogan.textContent = activeChat.slogan || "Start talking";
+  }
+}
+
+function updateContactCardPresence(username) {
+  const key = String(username || "").trim().toLowerCase();
+  if (!key || !els.contactsBody) return;
+  const online = dmOnlineUsersSet.has(key);
+  const typing = dmTypingTimers.has(key);
+  const card = els.contactsBody.querySelector(`.CONTACTS[data-username="${CSS.escape(key)}"]`);
+  if (!card) return;
+  card.classList.toggle("is-online", online);
+  const h4 = card.querySelector(".pageTexts h4");
+  if (!h4) return;
+  h4.classList.toggle("is-typing", typing);
+  if (typing) {
+    h4.textContent = "typing...";
+  } else {
+    const matched = (Array.isArray(contacts) ? contacts : []).find(
+      (c) => String(c.username || "").trim().toLowerCase() === key,
+    );
+    if (matched) {
+      h4.textContent = getContactPreviewText(matched);
+    }
+  }
+}
+
+function refreshAllPresenceUI() {
+  if (els.contactsBody) {
+    els.contactsBody.querySelectorAll(".CONTACTS[data-username]").forEach((card) => {
+      const key = card.dataset.username;
+      if (key) updateContactCardPresence(key);
+    });
+  }
+  updateActiveChatHeaderPresence();
+}
+
+function syncContactsPresence() {
+  if (!socket || !Array.isArray(contacts) || !contacts.length) return;
+  const names = contacts.map((c) => c?.username).filter(Boolean);
+  if (!names.length) return;
+  socket.emit("dm:get-presence", names, (res) => {
+    const onlineList = Array.isArray(res?.online) ? res.online : [];
+    const requestedKeys = new Set(names.map((n) => String(n).trim().toLowerCase()));
+    requestedKeys.forEach((k) => dmOnlineUsersSet.delete(k));
+    onlineList.forEach((n) => {
+      const key = String(n || "").trim().toLowerCase();
+      if (key) dmOnlineUsersSet.add(key);
+    });
+    refreshAllPresenceUI();
+  });
+}
+
+function stopLocalTyping() {
+  if (dmLocalTypingTimer) {
+    clearTimeout(dmLocalTypingTimer);
+    dmLocalTypingTimer = null;
+  }
+  if (dmLocalTypingSentTo) {
+    const target = dmLocalTypingSentTo;
+    dmLocalTypingSentTo = "";
+    dmLocalTypingLastSentAt = 0;
+    socket?.emit("dm:typing", { to: target, isTyping: false });
+  }
+}
+
+function notifyLocalTyping() {
+  const target = String(activeChat?.username || "").trim();
+  if (!target || !socket) return;
+  const now = Date.now();
+  if (dmLocalTypingSentTo !== target || now - dmLocalTypingLastSentAt > 1800) {
+    dmLocalTypingSentTo = target;
+    dmLocalTypingLastSentAt = now;
+    socket.emit("dm:typing", { to: target, isTyping: true });
+  }
+  if (dmLocalTypingTimer) clearTimeout(dmLocalTypingTimer);
+  dmLocalTypingTimer = setTimeout(() => {
+    stopLocalTyping();
+  }, 2200);
+}
+
+function renderHistoryStatusChip(text = "") {
+  if (!els.body) return;
+  let chip = els.body.querySelector(".dm-history-status");
+  if (!text) {
+    chip?.remove();
+    return;
+  }
+  if (!chip) {
+    chip = document.createElement("div");
+    chip.className = "dm-history-status";
+    els.body.prepend(chip);
+  }
+  chip.textContent = text;
+}
+
 async function loadContacts() {
   try {
     const res = await fetch("/chats/contacts");
-    contacts = await res.json();
+    const payload = await res.json();
+    contacts = Array.isArray(payload) ? payload : [];
     paintContacts();
-    if (activeChat?.username && !activeChat.profileLink) {
+    syncContactsPresence();
+    if (activeChat?.username) {
       const matched = contacts.find(
         (c) => String(c.username || "").toLowerCase() === activeChat.username.toLowerCase(),
       );
       if (matched) {
-        activeChat.profileLink = matched.profileLink || "";
-        activeChat.slogan = matched.slogan || activeChat.slogan;
-        if (matched.profileLink && els.profile) {
-          els.profile.style.backgroundImage = `url(${matched.profileLink})`;
-          els.profile.style.backgroundSize = "cover";
-          els.profile.style.backgroundPosition = "center";
+        activeChat.hasActiveStatus = Boolean(matched.hasActiveStatus);
+        activeChat.hasUnviewedStatus = Boolean(matched.hasUnviewedStatus);
+        if (els.profile) {
+          els.profile.classList.toggle("has-active-status", Boolean(matched.hasActiveStatus));
+          els.profile.classList.toggle("has-unviewed-status", Boolean(matched.hasActiveStatus && matched.hasUnviewedStatus));
+          els.profile.classList.toggle("has-viewed-status", Boolean(matched.hasActiveStatus && !matched.hasUnviewedStatus));
+          els.profile.style.cursor = "pointer";
+          els.profile.title = matched.hasActiveStatus
+            ? matched.hasUnviewedStatus
+              ? "View new status"
+              : "View status"
+            : "View profile";
         }
-        if (matched.slogan && els.slogan) {
-          els.slogan.textContent = matched.slogan;
+        if (!activeChat.profileLink) {
+          activeChat.profileLink = matched.profileLink || "";
+          activeChat.slogan = matched.slogan || activeChat.slogan;
+          if (matched.profileLink && els.profile) {
+            els.profile.style.backgroundImage = `url(${matched.profileLink})`;
+            els.profile.style.backgroundSize = "cover";
+            els.profile.style.backgroundPosition = "center";
+          }
+          setAvatarBackground(els.callAvatar, matched.profileLink);
+          setAvatarBackground(els.incomingAvatar, matched.profileLink);
         }
-        setAvatarBackground(els.callAvatar, matched.profileLink);
-        setAvatarBackground(els.incomingAvatar, matched.profileLink);
       }
+      updateActiveChatHeaderPresence();
     }
   } catch (err) {
     console.error(err);
@@ -971,40 +1129,49 @@ function paintContacts() {
   document.querySelector(".noticBanner")?.classList.add("hidden");
   els.contactsBody.innerHTML = "";
   list.forEach((contact) => {
-    let mark = contact.read? (contact.lastMessageFrom == currentUser? "🔵" : "") : (contact.lastMessageFrom == currentUser? "🟢" : "🟡");
-    const rawLast = String(contact.lastMessage || "").trim();
-    const previewLast = rawLast.startsWith("image-") ? "📷 Photo" : rawLast;
-    const isActiveContact = activeChat?.username && String(activeChat.username).toLowerCase() === String(contact.username || "").toLowerCase();
+    const contactKey = String(contact.username || "").trim().toLowerCase();
+    const isOnline = dmOnlineUsersSet.has(contactKey);
+    const isTyping = dmTypingTimers.has(contactKey);
+    const previewText = isTyping ? "typing..." : getContactPreviewText(contact);
+    const isActiveContact = activeChat?.username && activeChat.username.toLowerCase() === contactKey;
+    const hasActiveStatus = Boolean(contact.hasActiveStatus);
+    const statusRingClass = hasActiveStatus
+      ? contact.hasUnviewedStatus
+        ? " has-active-status has-unviewed-status"
+        : " has-active-status has-viewed-status"
+      : "";
+    const statusTitle = hasActiveStatus
+      ? contact.hasUnviewedStatus
+        ? "View new status"
+        : "View status"
+      : "View profile";
     const card = document.createElement("div");
-    card.className = `CONTACTS${isActiveContact ? " active-chat-card" : ""}`;
+    card.className = `CONTACTS${isActiveContact ? " active-chat-card" : ""}${isOnline ? " is-online" : ""}`;
+    card.dataset.username = contactKey;
     card.innerHTML = `
-      <div class="CONTACTS-PROFILEPIC" style="background-image:url('${contact.profileLink || ""}'); background-size:cover; background-position:center;"></div>
+      <div class="CONTACTS-PROFILEPIC${statusRingClass}" title="${esc(statusTitle)}" style="background-image:url('${esc(contact.profileLink || "")}'); background-size:cover; background-position:center;"><span class="dm-online-dot" aria-hidden="true"></span></div>
       <div class="CONTACTS-INFO">
         <div class="pageTexts">
           <div class="topItems">
             <h3 class="CONTACTS-USERNAME">${esc(contact.username)}</h3>
             <span class="BADGE" style="${contact.unreadCount ? "" : "display:none;"}">${contact.unreadCount ? `${contact.unreadCount} New` : ""}</span>
           </div>
-          <h4 class="${contact.unreadCount ? "newMessage" : ""}">${esc(previewLast ? `${mark} ${previewLast}`.trim() : "Start your conversation")}</h4>
+          <h4 class="${contact.unreadCount ? "newMessage" : ""}${isTyping ? " is-typing" : ""}">${esc(previewText)}</h4>
         </div>
         <div class="CONTACTS-NOTE" style="${contact.slogan ? "" : "opacity:0;"}">${esc(contact.slogan || "")}</div>
       </div>
     `;
 
     const picEl = card.querySelector(".CONTACTS-PROFILEPIC");
-    const nameEl = card.querySelector(".CONTACTS-USERNAME");
     if (picEl) {
       picEl.style.cursor = "pointer";
       picEl.addEventListener("click", (e) => {
         e.stopPropagation();
-        openUserProfile(contact.username);
-      });
-    }
-    if (nameEl) {
-      nameEl.style.cursor = "pointer";
-      nameEl.addEventListener("click", (e) => {
-        e.stopPropagation();
-        openUserProfile(contact.username);
+        if (contact.hasActiveStatus) {
+          openContactStatus(contact.username);
+        } else {
+          openUserProfile(contact.username);
+        }
       });
     }
     card
@@ -1019,7 +1186,10 @@ async function openChat(contact) {
     username: String(contact.username || "").trim(),
     profileLink: contact.profileLink || "",
     slogan: contact.slogan || "",
+    hasActiveStatus: Boolean(contact.hasActiveStatus),
+    hasUnviewedStatus: Boolean(contact.hasUnviewedStatus),
   };
+  window.__mmunActiveChatUser = activeChat.username;
   room = buildRoom(currentUser, activeChat.username);
   socket.emit("join-room", room);
   localStorage.setItem("chatInfo2", JSON.stringify(activeChat));
@@ -1029,44 +1199,159 @@ async function openChat(contact) {
   clearReplyTarget();
   paintContacts();
   els.username.textContent = activeChat.username;
-  els.slogan.textContent = activeChat.slogan || "Start talking";
+  updateActiveChatHeaderPresence();
   els.profile.style.backgroundImage = activeChat.profileLink
     ? `url(${activeChat.profileLink})`
     : "";
   els.profile.style.backgroundSize = "cover";
   els.profile.style.backgroundPosition = "center";
+  els.profile.classList.toggle("has-active-status", activeChat.hasActiveStatus);
+  els.profile.classList.toggle("has-unviewed-status", activeChat.hasActiveStatus && activeChat.hasUnviewedStatus);
+  els.profile.classList.toggle("has-viewed-status", activeChat.hasActiveStatus && !activeChat.hasUnviewedStatus);
+  els.profile.style.cursor = "pointer";
+  els.profile.title = activeChat.hasActiveStatus
+    ? activeChat.hasUnviewedStatus
+      ? "View new status"
+      : "View status"
+    : "View profile";
 
   const admin = activeChat.username === "Admin Control";
   els.messageDiv.style.display = admin ? "none" : "flex";
   els.adminLock.classList.toggle("hidden", !admin);
 
+  const reqToken = ++chatHistoryState.requestToken;
+  chatHistoryState.loading = true;
+  chatHistoryState.hasMore = false;
+  chatHistoryState.oldestId = "";
+  stopLocalTyping();
+  els.body.innerHTML = "";
+  renderHistoryStatusChip("Loading messages...");
+
   try {
     const res = await fetch("/chat/path4", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name2: activeChat.username }),
+      body: JSON.stringify({ name2: activeChat.username, limit: CHAT_PAGE_SIZE }),
     });
     const data = await res.json();
-    const all = [...(data.msgReceivedH || []), ...(data.msgSentH || [])].sort(
-      (a, b) => getMessageTimestamp(a) - getMessageTimestamp(b),
-    );
+    if (reqToken !== chatHistoryState.requestToken || !activeChat?.username) return;
+    const all = Array.isArray(data.messages)
+      ? data.messages
+      : [...(data.msgReceivedH || []), ...(data.msgSentH || [])].sort(
+          (a, b) => getMessageTimestamp(a) - getMessageTimestamp(b),
+        );
     els.body.innerHTML = "";
     all.forEach((msg) => {
       const origin =
         String(msg.from || "").trim() === currentUser ? "sent" : "received";
       els.body.appendChild(renderBubble(msg, origin));
     });
+    chatHistoryState.hasMore = Boolean(data.hasMore);
+    chatHistoryState.oldestId = String(data.oldestId || (all[0]?._id || ""));
+    if (chatHistoryState.hasMore) {
+      renderHistoryStatusChip("Scroll up for older messages");
+    }
     scrollBottom("auto");
     markAsRead();
   } catch (err) {
     console.error(err);
+    if (reqToken === chatHistoryState.requestToken) {
+      renderHistoryStatusChip("Could not load messages");
+    }
+  } finally {
+    if (reqToken === chatHistoryState.requestToken) {
+      chatHistoryState.loading = false;
+    }
+  }
+}
+
+async function loadOlderMessages() {
+  if (
+    chatHistoryState.loading ||
+    !chatHistoryState.hasMore ||
+    !chatHistoryState.oldestId ||
+    !activeChat?.username ||
+    !els.scroll ||
+    !els.body
+  ) {
+    return;
+  }
+  const reqToken = chatHistoryState.requestToken;
+  const chatUser = activeChat.username;
+  chatHistoryState.loading = true;
+  renderHistoryStatusChip("Loading older messages...");
+  const prevScrollHeight = els.scroll.scrollHeight;
+  const prevScrollTop = els.scroll.scrollTop;
+
+  try {
+    const res = await fetch("/chat/path4", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        name2: chatUser,
+        limit: CHAT_PAGE_SIZE,
+        beforeId: chatHistoryState.oldestId,
+      }),
+    });
+    const data = await res.json();
+    if (reqToken !== chatHistoryState.requestToken || activeChat?.username !== chatUser) return;
+
+    const batch = Array.isArray(data.messages)
+      ? data.messages
+      : [...(data.msgReceivedH || []), ...(data.msgSentH || [])].sort(
+          (a, b) => getMessageTimestamp(a) - getMessageTimestamp(b),
+        );
+
+    const frag = document.createDocumentFragment();
+    let added = 0;
+    batch.forEach((msg) => {
+      if (msg._id && findBubbleById(msg._id)) return;
+      const origin =
+        String(msg.from || "").trim() === currentUser ? "sent" : "received";
+      frag.appendChild(renderBubble(msg, origin));
+      added += 1;
+    });
+
+    const chip = els.body.querySelector(".dm-history-status");
+    if (added > 0) {
+      if (chip && chip.nextSibling) {
+        els.body.insertBefore(frag, chip.nextSibling);
+      } else {
+        els.body.prepend(frag);
+      }
+      const heightDiff = els.scroll.scrollHeight - prevScrollHeight;
+      els.scroll.scrollTop = prevScrollTop + heightDiff;
+    }
+
+    chatHistoryState.hasMore = Boolean(data.hasMore && batch.length > 0);
+    if (data.oldestId) {
+      chatHistoryState.oldestId = String(data.oldestId);
+    } else if (batch[0]?._id) {
+      chatHistoryState.oldestId = String(batch[0]._id);
+    }
+    renderHistoryStatusChip(chatHistoryState.hasMore ? "Scroll up for older messages" : "");
+  } catch (err) {
+    console.error("Failed loading older messages:", err);
+    if (reqToken === chatHistoryState.requestToken) {
+      renderHistoryStatusChip("Scroll up to retry older messages");
+    }
+  } finally {
+    if (reqToken === chatHistoryState.requestToken) {
+      chatHistoryState.loading = false;
+    }
   }
 }
 
 function closeChat() {
   if (callPhase !== "idle" || pc) endCall(true);
+  stopLocalTyping();
   clearReplyTarget();
+  chatHistoryState.requestToken += 1;
+  chatHistoryState.loading = false;
+  chatHistoryState.hasMore = false;
+  chatHistoryState.oldestId = "";
   activeChat = null;
+  window.__mmunActiveChatUser = "";
   room = "";
   els.chatView.classList.remove("active");
   document.body.classList.remove("chat-open");
@@ -1077,6 +1362,7 @@ function closeChat() {
 function sendMessage() {
   const text = els.message.value.trim();
   if (!text || !activeChat?.username) return;
+  stopLocalTyping();
   const time = clock();
   const activeReply = replyingTo ? { ...replyingTo } : null;
   clearReplyTarget();
@@ -2128,6 +2414,28 @@ function openStatusViewer(groupsList, groupIndex = 0, storyIndex = null) {
   renderStatusViewer();
 }
 
+async function openContactStatus(username) {
+  const target = String(username || "").trim().toLowerCase();
+  if (!target) return;
+  const findGroupIdx = () =>
+    (Array.isArray(statusesState.groups) ? statusesState.groups : []).findIndex(
+      (g) => String(g?.username || "").trim().toLowerCase() === target && Array.isArray(g.stories) && g.stories.length > 0,
+    );
+
+  let idx = findGroupIdx();
+  if (idx < 0 && typeof loadUpdates === "function") {
+    try {
+      await loadUpdates();
+    } catch {}
+    idx = findGroupIdx();
+  }
+  if (idx >= 0) {
+    openStatusViewer(statusesState.groups, idx);
+    return;
+  }
+  openUserProfile(username);
+}
+
 function stepStatusViewer(delta) {
   if (!statusesState.viewerGroups.length || statusesState.viewerGroupIdx < 0) return;
   const curGroup = statusesState.viewerGroups[statusesState.viewerGroupIdx];
@@ -2748,7 +3056,55 @@ async function createNewGroup() {
   }
 }
 
+socket.on("connect", () => {
+  syncContactsPresence();
+});
+
+socket.on("dm:presence", ({ username, online } = {}) => {
+  const key = String(username || "").trim().toLowerCase();
+  if (!key) return;
+  if (online) dmOnlineUsersSet.add(key);
+  else dmOnlineUsersSet.delete(key);
+  updateContactCardPresence(key);
+  if (activeChat?.username && activeChat.username.toLowerCase() === key) {
+    updateActiveChatHeaderPresence();
+  }
+});
+
+socket.on("dm:typing", ({ from, isTyping } = {}) => {
+  const key = String(from || "").trim().toLowerCase();
+  if (!key || key === currentUser.toLowerCase()) return;
+  const existingTimer = dmTypingTimers.get(key);
+  if (existingTimer) {
+    clearTimeout(existingTimer);
+    dmTypingTimers.delete(key);
+  }
+  if (isTyping) {
+    const t = setTimeout(() => {
+      dmTypingTimers.delete(key);
+      updateContactCardPresence(key);
+      if (activeChat?.username && activeChat.username.toLowerCase() === key) {
+        updateActiveChatHeaderPresence();
+      }
+    }, 3500);
+    dmTypingTimers.set(key, t);
+  }
+  updateContactCardPresence(key);
+  if (activeChat?.username && activeChat.username.toLowerCase() === key) {
+    updateActiveChatHeaderPresence();
+  }
+});
+
 socket.on("serverReply", (data) => {
+  const fromKey = String(data.from || "").trim().toLowerCase();
+  if (fromKey && dmTypingTimers.has(fromKey)) {
+    clearTimeout(dmTypingTimers.get(fromKey));
+    dmTypingTimers.delete(fromKey);
+    updateContactCardPresence(fromKey);
+    if (activeChat?.username && activeChat.username.toLowerCase() === fromKey) {
+      updateActiveChatHeaderPresence();
+    }
+  }
   loadContacts();
   if (!activeChat?.username) return;
   const from = String(data.from || "").trim();
@@ -3011,8 +3367,14 @@ window.addEventListener("offline", () => {
 
 els.send?.addEventListener("click", sendMessage);
 els.back?.addEventListener("click", closeChat);
-document.getElementById("CHAT-VIEW-IDENTITY")?.addEventListener("click", () => {
-  if (activeChat?.username) openUserProfile(activeChat.username);
+els.profile?.addEventListener("click", (e) => {
+  e.stopPropagation();
+  if (!activeChat?.username) return;
+  if (activeChat.hasActiveStatus) {
+    openContactStatus(activeChat.username);
+  } else {
+    openUserProfile(activeChat.username);
+  }
 });
 els.search?.addEventListener("input", () => {
   paintContacts();
@@ -3209,6 +3571,16 @@ els.message?.addEventListener("keydown", (e) => {
 els.message?.addEventListener("input", () => {
   els.message.style.height = "auto";
   els.message.style.height = `${Math.min(els.message.scrollHeight, 95)}px`;
+  if (els.message.value.trim()) {
+    notifyLocalTyping();
+  } else {
+    stopLocalTyping();
+  }
+});
+els.scroll?.addEventListener("scroll", () => {
+  if (els.scroll.scrollTop < 120) {
+    loadOlderMessages();
+  }
 });
 els.acceptCall?.addEventListener("click", () => {
   acceptPendingCall();

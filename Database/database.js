@@ -1,6 +1,7 @@
 import mongoose from "mongoose"
 import { startFeedScoreCron } from "../cron/feedScoreJob.js";
 import { startMarketingNotificationsCron } from "../cron/marketingNotificationsJob.js";
+import { startSmartReminderScheduler } from "../Controllers/ai_notifications/smartReminderEngine.js";
 import dotenv from "dotenv"
 dotenv.config()
 
@@ -17,6 +18,7 @@ const connectionDb = async ()=>{
         console.log("Database connected");
         startFeedScoreCron(); 
         startMarketingNotificationsCron();
+        startSmartReminderScheduler();
     } catch (error) {
         console.warn("MongoDB not connected — some features may not work:", error.message);
     }

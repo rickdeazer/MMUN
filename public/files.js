@@ -89,6 +89,7 @@
   const selectedFileMetaEl = document.getElementById("selectedFileMeta");
   const titleInput = document.getElementById("noteTitleInput");
   const unitInput = document.getElementById("noteUnitInput");
+  const resourceTypeSelect = document.getElementById("noteResourceTypeSelect");
   const visibilitySelect = document.getElementById("noteVisibilitySelect");
   const descInput = document.getElementById("noteDescInput");
   const tagsInput = document.getElementById("noteTagsInput");
@@ -287,7 +288,7 @@
       : "";
     const mentionHtml =
       isReply && c.replyToAuthor
-        ? `<span class="cmt-mention">@${esc(c.replyToAuthor)}</span>`
+        ? `<span class="cmt-mention mmun-profile-link" data-profile-user="${esc(c.replyToAuthor)}" style="cursor:pointer;">@${esc(c.replyToAuthor)}</span>`
         : "";
 
     const bodyBlock = isEditing
@@ -503,6 +504,10 @@
           ${tagsHtml}
           <dl class="note-specs">
             ${file.unitCode ? `<div class="note-spec"><dt>Unit code</dt><dd class="note-meta-mono">${esc(file.unitCode)}</dd></div>` : ""}
+            <div class="note-spec">
+              <dt>File type</dt>
+              <dd>${esc(file.resourceTypeLabel || "Class notes")}</dd>
+            </div>
             <div class="note-spec">
               <dt>Visible to</dt>
               <dd>${esc(file.visibilityLabel)}</dd>
@@ -1135,6 +1140,7 @@
     fileDropGroup.classList.remove("hidden");
     selectedFileNameEl.textContent = "Choose a document or drop it here";
     selectedFileMetaEl.textContent = defaultDropMeta;
+    if (resourceTypeSelect) resourceTypeSelect.value = "class_notes";
     visibilitySelect.value = state.hasCourse && state.hasYear ? "course_year" : "course";
     composerHeading.textContent = "Share notes";
     restoreDefaultSubheading();
@@ -1150,6 +1156,7 @@
     fileDropGroup.classList.add("hidden");
     titleInput.value = file.title || "";
     unitInput.value = file.unitCode || "";
+    if (resourceTypeSelect) resourceTypeSelect.value = file.resourceType || "class_notes";
     visibilitySelect.value = file.visibility || "course_year";
     descInput.value = file.description || "";
     tagsInput.value = Array.isArray(file.tags) ? file.tags.join(", ") : "";
@@ -1230,6 +1237,7 @@
           body: JSON.stringify({
             title,
             unitCode: unitInput.value.trim(),
+            resourceType: resourceTypeSelect ? resourceTypeSelect.value : "class_notes",
             visibility,
             description: descInput.value.trim(),
             tags: tagsInput.value.trim(),
@@ -1270,6 +1278,7 @@
       fd.append("file", fileObj);
       fd.append("title", title);
       fd.append("unitCode", unitInput.value.trim());
+      fd.append("resourceType", resourceTypeSelect ? resourceTypeSelect.value : "class_notes");
       fd.append("visibility", visibility);
       fd.append("description", descInput.value.trim());
       fd.append("tags", tagsInput.value.trim());

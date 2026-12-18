@@ -417,6 +417,7 @@ const Notics = (() => {
     if (state.socketConnected || typeof window.io !== "function") return;
     try {
       const socket = window.io();
+      window.__mmunSharedSocket = socket;
       state.socketConnected = true;
       const uname = _getCurrentUser();
       if (uname && uname !== "Comrade") {
@@ -4561,7 +4562,7 @@ const Nounces = (() => {
     const authorAttr = c.authorUsername ? ` data-profile-user="${_esc(c.authorUsername)}"` : "";
     const replyMention =
       isReply && c.replyToUsername
-        ? `<span style="color:var(--n-accent);font-weight:700;">@${_esc(c.replyToUsername)}</span> `
+        ? `<span class="mmun-profile-link" data-profile-user="${_esc(c.replyToUsername)}" style="color:var(--n-accent);font-weight:700;cursor:pointer;">@${_esc(c.replyToUsername)}</span> `
         : "";
 
     return `

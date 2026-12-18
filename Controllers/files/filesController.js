@@ -31,9 +31,11 @@ import {
   isValidImageKitUrl,
   MAX_STUDY_FILE_LABEL,
   normalizeCourse,
+  resolveResourceType,
   resolveSourceType,
   safeUnlink,
   slugifySegment,
+  STUDY_RESOURCE_TYPES,
   validateUploadedStudyFile,
 } from "./fileHelpers.js";
 
@@ -203,6 +205,7 @@ export async function renderFilesPage(req, res) {
       allowedAccept: ALLOWED_EXTENSIONS_ACCEPT,
       allowedLabel: ALLOWED_EXTENSIONS_LABEL,
       maxSizeLabel: MAX_STUDY_FILE_LABEL,
+      resourceTypes: STUDY_RESOURCE_TYPES,
     });
   } catch (err) {
     console.error("[filesController] renderFilesPage error:", err);
@@ -584,6 +587,7 @@ export async function uploadStudyFile(req, res) {
 
     const description = cleanPlainText(body.description || "", 1200);
     const unitCode = cleanPlainText(body.unitCode || "", 32).toUpperCase();
+    const resourceType = resolveResourceType(body.resourceType, "class_notes");
     const tags = parseTagsInput(body.tags || "");
 
     const rawVisibility = String(body.visibility || "course_year").trim().toLowerCase();
@@ -649,6 +653,7 @@ export async function uploadStudyFile(req, res) {
       extension: validation.extension,
       fileCategory: validation.spec.category,
       fileTypeLabel: validation.spec.label,
+      resourceType,
       mimeType: validation.spec.mime,
       sizeBytes: validation.sizeBytes,
       fileUrl: ikResponse.url,
@@ -836,6 +841,10 @@ export async function updateStudyFile(req, res) {
       body.unitCode !== undefined ? body.unitCode : doc.unitCode,
       32,
     ).toUpperCase();
+    const resourceType =
+      body.resourceType !== undefined
+        ? resolveResourceType(body.resourceType, doc.resourceType || "class_notes")
+        : resolveResourceType(doc.resourceType, "class_notes");
     const tags = body.tags !== undefined ? parseTagsInput(body.tags) : doc.tags;
 
     const rawVisibility = String(body.visibility || doc.visibility).trim().toLowerCase();
@@ -868,6 +877,7 @@ export async function updateStudyFile(req, res) {
     doc.title = title;
     doc.description = description;
     doc.unitCode = unitCode;
+    doc.resourceType = resourceType;
     doc.tags = tags;
     doc.visibility = visibility;
     if (isSelfOwner) {

@@ -571,6 +571,32 @@ export function getSourceMeta(sourceType) {
   }
 }
 
+export const STUDY_RESOURCE_TYPES = [
+  { value: "class_notes", label: "Class notes" },
+  { value: "past_paper", label: "Past paper" },
+  { value: "lecture_slides", label: "Lecture slides" },
+  { value: "assignment", label: "Assignment" },
+  { value: "cat_prep", label: "CAT / Exam prep" },
+  { value: "lab_manual", label: "Lab manual" },
+  { value: "marking_scheme", label: "Marking scheme" },
+  { value: "syllabus", label: "Course outline / Syllabus" },
+  { value: "revision_guide", label: "Revision guide" },
+  { value: "other", label: "Other" },
+];
+
+const RESOURCE_TYPE_MAP = new Map(STUDY_RESOURCE_TYPES.map((t) => [t.value, t.label]));
+
+export function resolveResourceType(rawValue, fallback = "class_notes") {
+  const key = String(rawValue || "").trim().toLowerCase();
+  if (RESOURCE_TYPE_MAP.has(key)) return key;
+  return RESOURCE_TYPE_MAP.has(fallback) ? fallback : "class_notes";
+}
+
+export function getResourceTypeLabel(resourceType) {
+  const key = String(resourceType || "").trim().toLowerCase();
+  return RESOURCE_TYPE_MAP.get(key) || "Class notes";
+}
+
 export function isPrivateOrLoopbackHost(hostname) {
   const host = String(hostname || "").trim().toLowerCase().replace(/^\[|\]$/g, "");
   if (!host) return true;
@@ -812,6 +838,8 @@ export function formatFileRecord(doc, viewer, avatarMap = new Map(), origin = ""
     ownerRole: doc.ownerRole || "Student",
     sourceType: sourceMeta.key,
     sourceLabel: sourceMeta.label,
+    resourceType: resolveResourceType(doc.resourceType, "class_notes"),
+    resourceTypeLabel: getResourceTypeLabel(doc.resourceType),
     visibility: doc.visibility,
     visibilityLabel: formatVisibilityLabel(doc),
     course: doc.course || "",

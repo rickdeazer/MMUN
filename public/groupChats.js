@@ -679,7 +679,7 @@
         bCard.innerHTML = `
           <div class="CONTACTS-INFO">
             <div class="CONTACTS-TEXTS">
-              <h3 class="CONTACTS-USERNAME">${escapeHtml(b.username)}</h3>
+              <h3 class="CONTACTS-USERNAME mmun-profile-link" data-profile-user="${escapeHtml(b.username)}" style="cursor:pointer;">${escapeHtml(b.username)}</h3>
               <span class="CONTACTS-SLOGAN">${escapeHtml(b.reason || `Banned by ${b.bannedBy || "Admin"}`)}</span>
             </div>
           </div>
@@ -1628,6 +1628,7 @@
 
   /* ── Socket.IO Real-Time Wiring ──────────────────────────────── */
   const socket = io();
+  window.__mmunSharedSocket = socket;
   socket.emit("join-room", groupId);
   socket.emit("get-group-messages", { groupId, limit: 120 });
 

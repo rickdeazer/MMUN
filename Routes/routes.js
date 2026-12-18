@@ -243,21 +243,74 @@ Router.get("/auth/forgot-password/suggest-usernames", searchLimiter, suggestUser
 Router.post("/auth/forgot-password/check-username", authResetLimiter, checkUsernameForReset);
 Router.post("/auth/forgot-password/verify-phone", authResetLimiter, verifyPhoneForReset);
 Router.post("/auth/forgot-password/reset", authResetLimiter, resetPasswordHandler);
-Router.post("/sendInterest", writeLimiter, authenticate, async (req, res) => { 
-  const isExisting = await interests.findOne({
-    from: req.user.username,
-    to: req.body.foreignUser,
-  });
-  if (isExisting) {
-    return res.json({ status: "already exists" });
-  };
-  const savedInterest = await interests.create({
-    from: req.user.username,
-    to: req.body.foreignUser,
-    status: "pending",
-  });
-  if (savedInterest) {
-    notifyInterestSent(req.user.username, req.body.foreignUser, req.user.profileLink);
+Router.post("/sendInterest", writeLimiter, authenticate, async (req, res) => {
+  try {
+    const fromUser = String(req.user?.username || "").trim();
+    const toUser = String(req.body?.foreignUser || "").trim();
+    const DAILY_INTEREST_LIMIT = 5;
+
+    if (!fromUser || !toUser) {
+      return res.status(400).json({ ok: false, status: "invalid", message: "Missing recipient username." });
+    }
+    if (fromUser.toLowerCase() === toUser.toLowerCase()) {
+      return res.status(400).json({ ok: false, status: "invalid", message: "You cannot send an interest to yourself." });
+    }
+
+    const isExisting = await interests.findOne({
+      from: fromUser,
+      to: toUser,
+    });
+    if (isExisting) {
+      return res.json({
+        ok: false,
+        status: "already exists",
+        message: "You have already sent an interest to this user.",
+      });
+    }
+
+    const startOfDay = new Date();
+    startOfDay.setUTCHours(0, 0, 0, 0);
+
+    const sentToday = await interests.countDocuments({
+      from: fromUser,
+      createdAt: { $gte: startOfDay },
+    });
+
+    if (sentToday >= DAILY_INTEREST_LIMIT) {
+      return res.status(429).json({
+        ok: false,
+        status: "daily_limit_reached",
+        limit: DAILY_INTEREST_LIMIT,
+        sentToday,
+        remaining: 0,
+        message: `You can't send bulk interests. Daily limit reached (${DAILY_INTEREST_LIMIT}/${DAILY_INTEREST_LIMIT} sent today). Please try again tomorrow.`,
+      });
+    }
+
+    const savedInterest = await interests.create({
+      from: fromUser,
+      to: toUser,
+      status: "pending",
+    });
+    if (savedInterest) {
+      notifyInterestSent(fromUser, toUser, req.user.profileLink);
+    }
+    const newSentCount = sentToday + 1;
+    return res.status(201).json({
+      ok: true,
+      status: "sent",
+      limit: DAILY_INTEREST_LIMIT,
+      sentToday: newSentCount,
+      remaining: Math.max(0, DAILY_INTEREST_LIMIT - newSentCount),
+      message: "Interest sent!",
+    });
+  } catch (err) {
+    console.error("Error in /sendInterest:", err);
+    return res.status(500).json({
+      ok: false,
+      status: "error",
+      message: "Could not send interest right now. Please try again.",
+    });
   }
 });
 Router.post("/getStatus", authenticate, async (req, res) => {

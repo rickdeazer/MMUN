@@ -254,6 +254,27 @@
             </label>
 
             <label class="notes-field">
+              <span>File type</span>
+              <select id="noteResourceTypeSelect" name="resourceType">
+                <% const _rTypes = Array.isArray(resourceTypes) && resourceTypes.length ? resourceTypes : [
+                  { value: "class_notes", label: "Class notes" },
+                  { value: "past_paper", label: "Past paper" },
+                  { value: "lecture_slides", label: "Lecture slides" },
+                  { value: "assignment", label: "Assignment" },
+                  { value: "cat_prep", label: "CAT / Exam prep" },
+                  { value: "lab_manual", label: "Lab manual" },
+                  { value: "marking_scheme", label: "Marking scheme" },
+                  { value: "syllabus", label: "Course outline / Syllabus" },
+                  { value: "revision_guide", label: "Revision guide" },
+                  { value: "other", label: "Other" },
+                ]; %>
+                <% _rTypes.forEach((rt) => { %>
+                  <option value="<%= rt.value %>" <%= rt.value === "class_notes" ? "selected" : "" %>><%= rt.label %></option>
+                <% }); %>
+              </select>
+            </label>
+
+            <label class="notes-field notes-field-wide">
               <span>Who can view</span>
               <select id="noteVisibilitySelect" name="visibility">
                 <option value="course_year">My class (<%= [user.course, user.yearDisplay].filter(Boolean).join(" · ") || "same course & year" %>)</option>

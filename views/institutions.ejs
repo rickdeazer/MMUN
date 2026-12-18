@@ -1,21 +1,22 @@
 <!DOCTYPE html>
-<html lang="en" data-surface-tone="warm" data-display-font="playfair" data-texture="glow-mesh" data-intensity="vibrant">
+<html lang="en" class="inst-console-html">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="theme-color" content="#1E3A5F" />
+  <meta name="theme-color" content="#0b0e11" />
   <title>Institutions &amp; Campuses · MMUN</title>
   <link rel="manifest" href="/manifest.json" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link
-    href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&family=Cormorant+Garamond:ital,wght@0,600;0,700;1,600&family=Fraunces:opsz,wght@9..144,600;9..144,700&family=JetBrains+Mono:wght@400;600;700&family=Playfair+Display:ital,wght@0,600;0,700;1,600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Trade+Winds&display=swap"
+    href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&family=Trade+Winds&display=swap"
     rel="stylesheet"
   />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined" />
   <link rel="stylesheet" href="/institution.css" />
+  <link rel="stylesheet" href="/institutionsConsole.css" />
 </head>
-<body data-current-user="<%= user?.username || '' %>">
+<body class="inst-console-page" data-current-user="<%= user?.username || '' %>">
   <section id="HEADER">
     <div id="HEADER-TOP-DIV">
       <div id="APP-DETAILS" onclick="window.location.href='/home'">
@@ -38,125 +39,322 @@
     </div>
   </section>
 
+  <%
+    const allInst = Array.isArray(institutions) ? institutions : [];
+    const totalMembersAll = allInst.reduce((sum, i) => sum + Number(i.totalAccounts || 0), 0);
+    const totalStudentsAll = allInst.reduce((sum, i) => sum + Number(i.studentsCount || 0), 0);
+    const totalStaffAll = allInst.reduce((sum, i) => sum + Number(i.staffCount || 0), 0);
+    const groupedMap = new Map();
+    const verifiedList = [];
+    allInst.forEach((inst) => {
+      const cat = String(inst.institutionType || "Campus").trim() || "Campus";
+      if (!groupedMap.has(cat)) groupedMap.set(cat, []);
+      groupedMap.get(cat).push(inst);
+      if (inst.verified) verifiedList.push(inst);
+    });
+    const groupedSections = [];
+    if (verifiedList.length) {
+      groupedSections.push({ label: "Verified Campuses", items: verifiedList });
+    }
+    for (const [label, items] of groupedMap.entries()) {
+      groupedSections.push({ label, items });
+    }
+  %>
+
   <main class="inst-shell">
-    <section class="dir-shell">
-      <div class="inst-section-head" style="align-items:center;">
-        <div>
-          <div class="inst-kicker">MMUN Collegiate Atlas</div>
-          <h1 class="inst-title" style="font-size: clamp(1.9rem, 3.5vw, 2.8rem); color:var(--inst-ink);">Campuses &amp; Student Communities</h1>
-        </div>
+    <div class="ic-stage">
 
-        <div style="display:flex; flex-wrap:wrap; align-items:center; gap:10px; flex:1 1 360px; justify-content:flex-end;">
-          <form method="GET" action="/institutions" class="inst-search-shell">
-            <div class="inst-search-inner">
-              <span class="material-symbols-outlined inst-search-icon">search</span>
-              <input
-                type="search"
-                id="dirLiveSearch"
-                name="q"
-                value="<%= query || '' %>"
-                class="inst-search-field"
-                placeholder="Search campus, city, or code..."
-                autocomplete="off"
-              />
-              <span class="inst-search-kbd">/</span>
+      <!-- TOP ACTION PANEL (coral-rimmed pill button) -->
+      <section class="ic-top-panel">
+        <div class="ic-hero-copy">
+          <span class="ic-eyebrow">MMUN Collegiate Directory</span>
+          <h1 class="ic-page-title">Campuses &amp; Student Communities</h1>
+        </div>
+        <% if (viewerInstitutionSlug) { %>
+          <a class="ic-cta-btn" href="/institutions/<%= encodeURIComponent(viewerInstitutionSlug) %>">
+            <span>Open My Campus</span>
+          </a>
+        <% } else { %>
+          <button type="button" class="ic-cta-btn" id="icFocusSearchBtn">
+            <span>Find Your Campus</span>
+          </button>
+        <% } %>
+      </section>
+
+      <!-- THREE TINTED FEATURE CARDS (Teal / Amber / Blue) -->
+      <section class="ic-cards-panel" aria-label="Quick campus actions">
+        <div class="ic-quick-grid">
+          <button type="button" class="ic-quick-card ic-quick-card--teal" data-quick-mode="grouped">
+            <span class="ic-quick-icon" aria-hidden="true">
+              <span class="material-symbols-outlined">account_balance</span>
+            </span>
+            <div class="ic-quick-footer">
+              <div>
+                <h2 class="ic-quick-title">Browse Categories</h2>
+                <p class="ic-quick-sub">Explore campuses grouped by type</p>
+              </div>
+              <span class="material-symbols-outlined ic-quick-arrow" aria-hidden="true">chevron_right</span>
             </div>
-          </form>
+          </button>
 
-          <% if (viewerInstitutionSlug) { %>
-            <a class="inst-btn inst-btn-primary inst-btn-pill" href="/institutions/<%= encodeURIComponent(viewerInstitutionSlug) %>">
-              My Campus
-            </a>
-          <% } %>
+          <button type="button" class="ic-quick-card ic-quick-card--amber" data-quick-mode="table">
+            <span class="ic-quick-icon" aria-hidden="true">
+              <span class="material-symbols-outlined">menu_book</span>
+            </span>
+            <div class="ic-quick-footer">
+              <div>
+                <h2 class="ic-quick-title">Campus Ledger</h2>
+                <p class="ic-quick-sub">Compare members, students &amp; staff</p>
+              </div>
+              <span class="material-symbols-outlined ic-quick-arrow" aria-hidden="true">chevron_right</span>
+            </div>
+          </button>
 
-          <div class="inst-tabs" role="group" aria-label="View mode">
-            <button type="button" class="inst-tab is-active" data-dir-mode="grid">Visual</button>
-            <button type="button" class="inst-tab" data-dir-mode="table">Table</button>
-          </div>
-        </div>
-      </div>
-
-      <!-- VISUAL GRID -->
-      <div class="dir-grid" id="dirGridView">
-        <% institutions.forEach((inst) => { %>
           <a
-            class="dir-card"
-            href="/institutions/<%= encodeURIComponent(inst.slug) %>"
-            data-inst-search="<%= (inst.name + ' ' + inst.shortName + ' ' + (inst.city || '')).toLowerCase() %>"
+            class="ic-quick-card ic-quick-card--blue"
+            href="<%= viewerInstitutionSlug ? '/institutions/' + encodeURIComponent(viewerInstitutionSlug) : '#icDirectorySection' %>"
+            <% if (!viewerInstitutionSlug) { %>data-quick-mode="grid"<% } %>
           >
-            <div class="dir-cover" style="background-image: linear-gradient(180deg, rgba(10,16,28,0.14), rgba(10,16,28,0.72)), url('<%= inst.coverUrl %>');">
-              <img class="dir-crest" src="<%= inst.crestUrl %>" alt="<%= inst.name %> crest" />
-            </div>
-            <div class="dir-body">
-              <div class="inst-meta-line">
-                <span class="inst-kicker"><%= inst.shortName %></span>
-                <% if (inst.city) { %><span class="inst-meta-sep">·</span><span><%= inst.city %></span><% } %>
-                <% if (inst.verified) { %><span class="inst-meta-sep">·</span><span class="inst-verified-seal">Verified</span><% } %>
+            <span class="ic-quick-icon" aria-hidden="true">
+              <span class="material-symbols-outlined">groups</span>
+            </span>
+            <div class="ic-quick-footer">
+              <div>
+                <h2 class="ic-quick-title"><%= viewerInstitutionSlug ? 'My Campus Team' : 'Visual Directory' %></h2>
+                <p class="ic-quick-sub"><%= viewerInstitutionSlug ? 'View leadership, notes & arenas' : 'Browse campus covers & crests' %></p>
               </div>
-              <h2 class="inst-card-title" style="margin:0;"><%= inst.name %></h2>
-              <div class="inst-meta-line" style="margin-top:auto; padding-top:6px;">
-                <span class="tabular"><strong><%= inst.totalAccounts %></strong> Members</span>
-                <span class="inst-meta-sep">·</span>
-                <span class="tabular"><%= inst.studentsCount %> Students</span>
-                <span class="inst-meta-sep">·</span>
-                <span class="tabular"><%= inst.staffCount %> Staff</span>
-              </div>
+              <span class="material-symbols-outlined ic-quick-arrow" aria-hidden="true">chevron_right</span>
             </div>
           </a>
-        <% }) %>
-      </div>
+        </div>
+      </section>
 
-      <!-- BORDERLESS ZEBRA TABLE VIEW -->
-      <div class="inst-table-wrap hidden" id="dirTableView" style="margin-top:18px;">
-        <table class="inst-table">
-          <thead>
-            <tr>
-              <th>Institution</th>
-              <th>City</th>
-              <th>Members</th>
-              <th>Students</th>
-              <th>Staff</th>
-              <th>President</th>
-            </tr>
-          </thead>
-          <tbody>
-            <% institutions.forEach((inst) => { %>
-              <tr
-                class="is-clickable"
-                onclick="window.location.href='/institutions/<%= encodeURIComponent(inst.slug) %>'"
-                data-inst-search="<%= (inst.name + ' ' + inst.shortName + ' ' + (inst.city || '')).toLowerCase() %>"
-              >
-                <td>
-                  <span class="inst-table-primary"><%= inst.name %></span>
-                  <div class="inst-table-sub"><%= inst.shortName %> · <%= inst.institutionType %></div>
-                </td>
-                <td><%= inst.city || '—' %></td>
-                <td class="tabular"><strong><%= inst.totalAccounts %></strong></td>
-                <td class="tabular"><%= inst.studentsCount %></td>
-                <td class="tabular"><%= inst.staffCount %></td>
-                <td><%= inst.presidentUsername ? '@' + inst.presidentUsername : '—' %></td>
+      <!-- DIRECTORY SECTION (modeled on "The Models >" bento layout) -->
+      <section class="ic-directory-panel" id="icDirectorySection">
+        <div class="ic-section-bar">
+          <h2 class="ic-section-heading">
+            <span>The Campuses</span>
+            <span class="material-symbols-outlined" aria-hidden="true">chevron_right</span>
+          </h2>
+
+          <div class="ic-toolbar">
+            <form method="GET" action="/institutions" class="ic-search-form">
+              <div class="ic-search-wrap">
+                <span class="material-symbols-outlined" aria-hidden="true">search</span>
+                <input
+                  type="search"
+                  id="dirLiveSearch"
+                  name="q"
+                  value="<%= query || '' %>"
+                  class="ic-search-input"
+                  placeholder="Search campus, city, or code..."
+                  autocomplete="off"
+                />
+                <span class="ic-search-kbd">/</span>
+              </div>
+            </form>
+
+            <div class="ic-tabs" role="group" aria-label="View mode">
+              <button type="button" class="ic-tab is-active" data-dir-mode="grouped">Grouped</button>
+              <button type="button" class="ic-tab" data-dir-mode="grid">Visual</button>
+              <button type="button" class="ic-tab" data-dir-mode="table">Table</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- BLUE HIGHLIGHT BANNER -->
+        <div class="ic-banner">
+          <div class="ic-banner-left">
+            <span class="ic-banner-icon" aria-hidden="true">
+              <span class="material-symbols-outlined">school</span>
+            </span>
+            <div>
+              <p class="ic-banner-title">
+                <span class="tabular"><%= allInst.length %></span> institutions connected on MMUN
+              </p>
+              <p class="ic-banner-sub">
+                <span class="tabular"><%= totalMembersAll %></span> members · <span class="tabular"><%= totalStudentsAll %></span> students · <span class="tabular"><%= totalStaffAll %></span> staff across registered campuses.
+              </p>
+            </div>
+          </div>
+          <button type="button" class="ic-banner-action" data-quick-mode="grid">
+            <span>Explore Gallery</span>
+            <span class="material-symbols-outlined" aria-hidden="true">chevron_right</span>
+          </button>
+        </div>
+
+        <!-- GROUPED BENTO VIEW (default) -->
+        <div class="ic-category-grid" id="dirGroupedView">
+          <% groupedSections.forEach((group) => { %>
+            <div class="ic-category-box" data-category-box>
+              <div class="ic-category-label">
+                <span><%= group.label %></span>
+                <span class="ic-category-count"><%= group.items.length %></span>
+              </div>
+              <div class="ic-model-list">
+                <% group.items.forEach((inst) => { %>
+                  <a
+                    class="ic-model-row"
+                    href="/institutions/<%= encodeURIComponent(inst.slug) %>"
+                    data-inst-search="<%= (inst.name + ' ' + inst.shortName + ' ' + (inst.city || '') + ' ' + (inst.institutionType || '')).toLowerCase() %>"
+                  >
+                    <div class="ic-model-left">
+                      <img
+                        class="ic-model-crest"
+                        src="<%= inst.crestUrl %>"
+                        alt="<%= inst.name %> crest"
+                        referrerpolicy="no-referrer"
+                        onerror="this.onerror=null;this.src='/mediafiles/MMUNlogo_production.png';"
+                      />
+                      <div class="ic-model-info">
+                        <span class="ic-model-name"><%= inst.name %></span>
+                        <span class="ic-model-meta">
+                          <%= inst.shortName %><% if (inst.city) { %> · <%= inst.city %><% } %><% if (inst.verified) { %> · <span class="ic-verified-mark">Verified</span><% } %>
+                        </span>
+                      </div>
+                    </div>
+                    <span class="ic-model-stat"><%= inst.totalAccounts %></span>
+                  </a>
+                <% }) %>
+              </div>
+            </div>
+          <% }) %>
+        </div>
+
+        <!-- VISUAL GRID VIEW -->
+        <div class="dir-grid hidden" id="dirGridView">
+          <% allInst.forEach((inst) => { %>
+            <a
+              class="dir-card"
+              href="/institutions/<%= encodeURIComponent(inst.slug) %>"
+              data-inst-search="<%= (inst.name + ' ' + inst.shortName + ' ' + (inst.city || '') + ' ' + (inst.institutionType || '')).toLowerCase() %>"
+            >
+              <div class="dir-cover" style="background-image: linear-gradient(180deg, rgba(10,16,28,0.14), rgba(10,16,28,0.78)), url('<%= inst.coverUrl %>');">
+                <img
+                  class="dir-crest"
+                  src="<%= inst.crestUrl %>"
+                  alt="<%= inst.name %> crest"
+                  referrerpolicy="no-referrer"
+                  onerror="this.onerror=null;this.src='/mediafiles/MMUNlogo_production.png';"
+                />
+              </div>
+              <div class="dir-body">
+                <div class="inst-meta-line">
+                  <span class="inst-kicker"><%= inst.shortName %></span>
+                  <% if (inst.city) { %><span class="inst-meta-sep">·</span><span><%= inst.city %></span><% } %>
+                  <% if (inst.verified) { %><span class="inst-meta-sep">·</span><span class="inst-verified-seal">Verified</span><% } %>
+                </div>
+                <h2 class="inst-card-title" style="margin:0;"><%= inst.name %></h2>
+                <div class="inst-meta-line" style="margin-top:auto; padding-top:6px;">
+                  <span class="tabular"><strong><%= inst.totalAccounts %></strong> Members</span>
+                  <span class="inst-meta-sep">·</span>
+                  <span class="tabular"><%= inst.studentsCount %> Students</span>
+                  <span class="inst-meta-sep">·</span>
+                  <span class="tabular"><%= inst.staffCount %> Staff</span>
+                </div>
+              </div>
+            </a>
+          <% }) %>
+        </div>
+
+        <!-- TABLE VIEW -->
+        <div class="inst-table-wrap hidden" id="dirTableView">
+          <table class="inst-table">
+            <thead>
+              <tr>
+                <th>Institution</th>
+                <th>City</th>
+                <th>Members</th>
+                <th>Students</th>
+                <th>Staff</th>
+                <th>President</th>
               </tr>
-            <% }) %>
-          </tbody>
-        </table>
-      </div>
-    </section>
+            </thead>
+            <tbody>
+              <% allInst.forEach((inst) => { %>
+                <tr
+                  class="is-clickable"
+                  onclick="window.location.href='/institutions/<%= encodeURIComponent(inst.slug) %>'"
+                  data-inst-search="<%= (inst.name + ' ' + inst.shortName + ' ' + (inst.city || '') + ' ' + (inst.institutionType || '')).toLowerCase() %>"
+                >
+                  <td>
+                    <span class="inst-table-primary"><%= inst.name %></span>
+                    <div class="inst-table-sub"><%= inst.shortName %> · <%= inst.institutionType %></div>
+                  </td>
+                  <td><%= inst.city || '—' %></td>
+                  <td class="tabular"><strong><%= inst.totalAccounts %></strong></td>
+                  <td class="tabular"><%= inst.studentsCount %></td>
+                  <td class="tabular"><%= inst.staffCount %></td>
+                  <td><%= inst.presidentUsername ? '@' + inst.presidentUsername : '—' %></td>
+                </tr>
+              <% }) %>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="ic-empty-state hidden" id="icEmptyState">
+          No matching campuses found. Try another name, city, or short code.
+        </div>
+      </section>
+    </div>
   </main>
 
   <script src="/dist/androidHeader.js"></script>
   <script>
     (function () {
       const searchInput = document.getElementById("dirLiveSearch");
+      const grouped = document.getElementById("dirGroupedView");
       const grid = document.getElementById("dirGridView");
       const table = document.getElementById("dirTableView");
+      const emptyState = document.getElementById("icEmptyState");
+      const directorySection = document.getElementById("icDirectorySection");
+      const focusSearchBtn = document.getElementById("icFocusSearchBtn");
+      let currentMode = "grouped";
+
+      function updateEmptyState() {
+        const activeContainer =
+          currentMode === "grouped" ? grouped : currentMode === "grid" ? grid : table;
+        if (!activeContainer || !emptyState) return;
+        const rows = Array.from(activeContainer.querySelectorAll("[data-inst-search]"));
+        const anyVisible = rows.some((el) => !el.classList.contains("hidden"));
+        emptyState.classList.toggle("hidden", anyVisible);
+        if (currentMode === "grouped") {
+          grouped.querySelectorAll("[data-category-box]").forEach((box) => {
+            const items = Array.from(box.querySelectorAll("[data-inst-search]"));
+            const boxHasVisible = items.some((el) => !el.classList.contains("hidden"));
+            box.classList.toggle("hidden", !boxHasVisible);
+          });
+        }
+      }
+
+      function setMode(mode, shouldScroll) {
+        currentMode = mode || "grouped";
+        document.querySelectorAll("[data-dir-mode]").forEach((b) => {
+          b.classList.toggle("is-active", b.dataset.dirMode === currentMode);
+        });
+        grouped?.classList.toggle("hidden", currentMode !== "grouped");
+        grid?.classList.toggle("hidden", currentMode !== "grid");
+        table?.classList.toggle("hidden", currentMode !== "table");
+        updateEmptyState();
+        if (shouldScroll) {
+          directorySection?.scrollIntoView({ behavior: "smooth", block: "start" });
+        }
+      }
 
       document.querySelectorAll("[data-dir-mode]").forEach((btn) => {
-        btn.addEventListener("click", () => {
-          const mode = btn.dataset.dirMode;
-          document.querySelectorAll("[data-dir-mode]").forEach((b) => b.classList.toggle("is-active", b.dataset.dirMode === mode));
-          grid?.classList.toggle("hidden", mode !== "grid");
-          table?.classList.toggle("hidden", mode !== "table");
+        btn.addEventListener("click", () => setMode(btn.dataset.dirMode, false));
+      });
+
+      document.querySelectorAll("[data-quick-mode]").forEach((el) => {
+        el.addEventListener("click", (e) => {
+          if (el.tagName === "A") e.preventDefault();
+          setMode(el.dataset.quickMode, true);
         });
+      });
+
+      focusSearchBtn?.addEventListener("click", () => {
+        directorySection?.scrollIntoView({ behavior: "smooth", block: "start" });
+        setTimeout(() => searchInput?.focus(), 220);
       });
 
       searchInput?.addEventListener("input", () => {
@@ -165,14 +363,21 @@
           const hay = node.dataset.instSearch || "";
           node.classList.toggle("hidden", Boolean(q && !hay.includes(q)));
         });
+        updateEmptyState();
       });
 
       document.addEventListener("keydown", (e) => {
-        if (e.key === "/" && document.activeElement !== searchInput && !/INPUT|TEXTAREA/.test(document.activeElement?.tagName || "")) {
+        if (
+          e.key === "/" &&
+          document.activeElement !== searchInput &&
+          !/INPUT|TEXTAREA/.test(document.activeElement?.tagName || "")
+        ) {
           e.preventDefault();
           searchInput?.focus();
         }
       });
+
+      updateEmptyState();
     })();
   </script>
 </body>

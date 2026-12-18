@@ -8,6 +8,8 @@ const closeDetailsMobileBtn = document.getElementById("closeDetailsMobileBtn");
 const lightbox = document.getElementById("interestLightbox");
 const lightboxImg = document.getElementById("interestLightboxImg");
 const lightboxClose = document.getElementById("interestLightboxClose");
+const searchInput = document.getElementById("interestsSearchInput");
+const searchClearBtn = document.getElementById("interestsSearchClear");
 
 let mainUser = null;
 try {
@@ -21,6 +23,7 @@ const userName = (
   ""
 ).trim();
 let page = typeof io === "function" ? io() : null;
+if (page) window.__mmunSharedSocket = page;
 
 sentBtn.addEventListener("click", () => {
   container1.classList.remove("HIDE-BODY");
@@ -63,6 +66,47 @@ document.addEventListener("keydown", (e) => {
 let received = [];
 let sent = [];
 let selectedContact = null; // { direction: 'received' | 'sent', username: string }
+let searchQuery = "";
+
+function matchesSearch(item) {
+  if (!searchQuery) return true;
+  const hay = [
+    item?.username,
+    item?.course,
+    item?.year,
+    formatYear(item?.year),
+    item?.institution,
+    item?.university,
+    item?.slogan,
+  ]
+    .filter(Boolean)
+    .join(" ")
+    .toLowerCase();
+  return hay.includes(searchQuery);
+}
+
+if (searchInput) {
+  searchInput.addEventListener("input", () => {
+    searchQuery = String(searchInput.value || "").trim().toLowerCase();
+    if (searchClearBtn) {
+      searchClearBtn.classList.toggle("HIDE-BODY", !searchQuery);
+    }
+    renderSent(sent);
+    renderReceived(received);
+  });
+}
+if (searchClearBtn) {
+  searchClearBtn.addEventListener("click", () => {
+    if (searchInput) {
+      searchInput.value = "";
+      searchInput.focus();
+    }
+    searchQuery = "";
+    searchClearBtn.classList.add("HIDE-BODY");
+    renderSent(sent);
+    renderReceived(received);
+  });
+}
 
 function esc(value) {
   return String(value ?? "")
@@ -398,15 +442,18 @@ let renderSent = (sentList) => {
   const container = container1;
   container.innerHTML = "";
 
-  if (!sentList || sentList.length === 0) {
+  const filtered = (Array.isArray(sentList) ? sentList : []).filter(matchesSearch);
+  if (filtered.length === 0) {
     const defaultM = document.createElement("div");
     defaultM.classList.add("CONTACTS", "defaultBlank");
-    defaultM.innerHTML = `<p>Interest you show to others will appear here</p>`;
+    defaultM.innerHTML = searchQuery
+      ? `<p>No matching users in Sent</p>`
+      : `<p>Interest you show to others will appear here</p>`;
     container.appendChild(defaultM);
     return;
   }
 
-  sentList.forEach((v) => {
+  filtered.forEach((v) => {
     const contact = document.createElement("div");
     contact.classList.add("CONTACTS");
     if (selectedContact?.direction === "sent" && selectedContact?.username === v.username) {
@@ -432,7 +479,7 @@ let renderSent = (sentList) => {
     h3.style.cursor = "pointer";
     h3.addEventListener("click", (e) => {
       e.stopPropagation();
-      selectContact("sent", v.username, true);
+      openInterestUserProfile(v.username);
     });
 
     const interestStatus = document.createElement("div");
@@ -458,15 +505,18 @@ let renderReceived = (receivedList) => {
   const container = container2;
   container.innerHTML = "";
 
-  if (!receivedList || receivedList.length === 0) {
+  const filtered = (Array.isArray(receivedList) ? receivedList : []).filter(matchesSearch);
+  if (filtered.length === 0) {
     const defaultM = document.createElement("div");
     defaultM.classList.add("CONTACTS", "defaultBlank");
-    defaultM.innerHTML = `<p>No one has shown an interest on you yet</p>`;
+    defaultM.innerHTML = searchQuery
+      ? `<p>No matching users in Received</p>`
+      : `<p>No one has shown an interest on you yet</p>`;
     container.appendChild(defaultM);
     return;
   }
 
-  receivedList.forEach((u) => {
+  filtered.forEach((u) => {
     const contact = document.createElement("div");
     contact.classList.add("CONTACTS");
     if (selectedContact?.direction === "received" && selectedContact?.username === u.username) {
@@ -492,7 +542,7 @@ let renderReceived = (receivedList) => {
     h3.style.cursor = "pointer";
     h3.addEventListener("click", (e) => {
       e.stopPropagation();
-      selectContact("received", u.username, true);
+      openInterestUserProfile(u.username);
     });
 
     const btnContainer = document.createElement("div");

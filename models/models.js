@@ -259,6 +259,7 @@ const messageL = new mongoose.Schema(
   },
   { timestamps: true },
 );
+messageL.index({ from: 1, to: 1, createdAt: -1, _id: -1 }, { name: "messages_pair_cursor" });
 
 const noticsSchema = new mongoose.Schema(
   {
@@ -572,6 +573,7 @@ const interestSchema = new mongoose.Schema(
   },
   { timestamps: true },
 );
+interestSchema.index({ from: 1, createdAt: -1 }, { name: "interests_from_created_at" });
 const interests = mongoose.model("Interests", interestSchema);
 
 const commentsLbl = new mongoose.Schema({
@@ -1195,6 +1197,23 @@ const studyFileSchema = new mongoose.Schema(
       default: "student",
       index: true,
     },
+    resourceType: {
+      type: String,
+      enum: [
+        "class_notes",
+        "past_paper",
+        "lecture_slides",
+        "assignment",
+        "cat_prep",
+        "lab_manual",
+        "marking_scheme",
+        "syllabus",
+        "revision_guide",
+        "other",
+      ],
+      default: "class_notes",
+      index: true,
+    },
     visibility: {
       type: String,
       enum: ["course_year", "course", "public"],
@@ -1731,6 +1750,94 @@ const notificationUnitSchema = new mongoose.Schema(
 notificationUnitSchema.index({ enabled: 1, nextRunAt: 1 }, { name: "notif_unit_due_idx" });
 const NotificationUnit = mongoose.model("NotificationUnit", notificationUnitSchema);
 
+const aiNotificationTemplatePoolSchema = new mongoose.Schema(
+  {
+    category: {
+      type: String,
+      required: true,
+      unique: true,
+      trim: true,
+      lowercase: true,
+      maxlength: 48,
+      index: true,
+    },
+    label: { type: String, default: "", trim: true, maxlength: 80 },
+    allowedMarkers: { type: [String], default: [] },
+    templates: {
+      type: [
+        {
+          _id: false,
+          title: { type: String, required: true, trim: true, maxlength: 90 },
+          body: { type: String, required: true, trim: true, maxlength: 180 },
+        },
+      ],
+      default: [],
+    },
+    provider: {
+      type: String,
+      enum: ["cloudflare", "groq", "fallback"],
+      default: "fallback",
+      index: true,
+    },
+    model: { type: String, default: "", trim: true, maxlength: 120 },
+    lastError: { type: String, default: "", trim: true, maxlength: 240 },
+    cursorIndex: { type: Number, default: 0, min: 0 },
+    generatedAt: { type: Date, default: Date.now },
+    expiresAt: {
+      type: Date,
+      required: true,
+      default: () => new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
+    },
+  },
+  { timestamps: true, strict: true, strictQuery: true },
+);
+aiNotificationTemplatePoolSchema.index(
+  { expiresAt: 1 },
+  { expireAfterSeconds: 0, name: "ai_notif_pool_ttl" },
+);
+const AiNotificationTemplatePool = mongoose.model(
+  "AiNotificationTemplatePool",
+  aiNotificationTemplatePoolSchema,
+);
+
+const reminderDispatchLogSchema = new mongoose.Schema(
+  {
+    dedupKey: { type: String, required: true, unique: true, trim: true, maxlength: 180 },
+    sourceType: {
+      type: String,
+      enum: ["announcement", "arena", "timetable", "job", "mabs", "tmt"],
+      required: true,
+      index: true,
+    },
+    sourceId: { type: String, required: true, trim: true, maxlength: 64 },
+    category: { type: String, required: true, trim: true, maxlength: 48 },
+    stage: { type: String, required: true, trim: true, maxlength: 40 },
+    templateProvider: {
+      type: String,
+      enum: ["cloudflare", "groq", "fallback"],
+      default: "fallback",
+    },
+    recipientsCount: { type: Number, default: 0, min: 0 },
+    sentCount: { type: Number, default: 0, min: 0 },
+    headlinePreview: { type: String, default: "", trim: true, maxlength: 160 },
+    dispatchedAt: { type: Date, default: Date.now, index: true },
+    expiresAt: {
+      type: Date,
+      required: true,
+      default: () => new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
+    },
+  },
+  { strict: true, strictQuery: true },
+);
+reminderDispatchLogSchema.index(
+  { expiresAt: 1 },
+  { expireAfterSeconds: 0, name: "reminder_dispatch_ttl" },
+);
+const ReminderDispatchLog = mongoose.model(
+  "ReminderDispatchLog",
+  reminderDispatchLogSchema,
+);
+
 export {
   userModel,
   Messages,
@@ -1768,4 +1875,6 @@ export {
   InstitutionProfile,
   NotificationUnit,
   R2MigrationJob,
+  AiNotificationTemplatePool,
+  ReminderDispatchLog,
 };
