@@ -28,8 +28,14 @@ function syncAllMuteIcons() {
   if (reelsSoundIcon) {
     reelsSoundIcon.textContent = iconName;
   }
-  document.querySelectorAll(".feed-video-stage video, #reelsTrack video").forEach((v) => {
+  document.querySelectorAll(".feed-video-stage video").forEach((v) => {
     v.muted = !soundEnabled;
+  });
+  document.querySelectorAll("#reelsTrack .reel-slide").forEach((slide) => {
+    const isActive = slide.dataset.reelActive === "1";
+    slide.querySelectorAll("video").forEach((v) => {
+      v.muted = isActive ? !soundEnabled : true;
+    });
   });
 }
 

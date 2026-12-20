@@ -261,7 +261,7 @@ function openForeignUserOverlay(username) {
 let mainUsersWindowObserver = null;
 let mainUsersCardCounter = 0;
 let mainUsersTopReadyCount = 0;
-let mainUsersWarmQueued = false;
+let mainUsersWarmTimer = null;
 
 function activateMainUserPhoto(cardEl) {
   if (!cardEl) return;
@@ -270,7 +270,11 @@ function activateMainUserPhoto(cardEl) {
   if (!imgDiv || !img) return;
   imgDiv.classList.remove("is-window-idle");
   if (!img.getAttribute("src") && img.dataset.src) {
+    img.loading = "eager";
     img.src = img.dataset.src;
+    if (img.complete && img.naturalWidth > 0) {
+      img.classList.add("is-loaded");
+    }
   }
 }
 
@@ -278,28 +282,49 @@ function deactivateMainUserPhoto(cardEl) {
   if (!cardEl) return;
   const imgDiv = cardEl.querySelector(".MAIN-USERS-IMG");
   if (!imgDiv) return;
-  imgDiv.classList.add("is-window-idle");
+  // Only hide offscreen fixed-background layers; local cards keep decoded bitmaps ready
+  if (imgDiv.classList.contains("bg-fixed")) {
+    imgDiv.classList.add("is-window-idle");
+  }
+}
+
+function drainMainUserPhotoQueue() {
+  mainUsersWarmTimer = null;
+  if (!mainSection) return;
+  const pending = mainSection.querySelectorAll(".main-user-photo:not([src])");
+  if (!pending.length) return;
+  const batchSize = 4;
+  for (let i = 0; i < batchSize && i < pending.length; i += 1) {
+    const img = pending[i];
+    if (img.dataset.src) {
+      img.loading = "eager";
+      img.src = img.dataset.src;
+      if (img.complete && img.naturalWidth > 0) {
+        img.classList.add("is-loaded");
+      }
+    }
+  }
+  if (pending.length > batchSize) {
+    mainUsersWarmTimer = setTimeout(drainMainUserPhotoQueue, 70);
+  }
 }
 
 function warmNextMainUserPhotos() {
-  if (mainUsersWarmQueued || !mainSection) return;
-  mainUsersWarmQueued = true;
-  const cards = mainSection.querySelectorAll(".MAIN-USERS");
-  for (let i = 2; i <= 5 && i < cards.length; i += 1) {
-    activateMainUserPhoto(cards[i]);
-  }
+  if (mainUsersWarmTimer || !mainSection) return;
+  mainUsersWarmTimer = setTimeout(drainMainUserPhotoQueue, 40);
 }
 
 function syncVisibleMainUserPhotos() {
   if (!mainSection || mainSection.style.display === "none") return;
   const rootRect = mainSection.getBoundingClientRect();
-  const buffer = Math.max(window.innerHeight || 800, rootRect.height || 800) * 2.2;
+  const buffer = Math.max(window.innerHeight || 800, rootRect.height || 800) * 3.5;
   mainSection.querySelectorAll(".MAIN-USERS").forEach((card) => {
     const rect = card.getBoundingClientRect();
     if (rect.bottom >= rootRect.top - buffer && rect.top <= rootRect.bottom + buffer) {
       activateMainUserPhoto(card);
     }
   });
+  warmNextMainUserPhotos();
 }
 
 function ensureMainUsersWindowObserver() {
@@ -316,7 +341,7 @@ function ensureMainUsersWindowObserver() {
         }
       }
     },
-    { root: mainSection, rootMargin: "320% 0px 320% 0px", threshold: 0 },
+    { root: mainSection, rootMargin: "450% 0px 450% 0px", threshold: 0 },
   );
   return mainUsersWindowObserver;
 }
@@ -329,10 +354,11 @@ function attachMainUserPhoto(userDiv, imgDiv, profileImg, username, cardIndex, f
   img.dataset.src = profileImg;
   img.dataset.fallback = fallbackImg;
 
-  const isTopVisible = cardIndex < 2;
-  img.loading = isTopVisible ? "eager" : "lazy";
+  const isTopVisible = cardIndex < 4;
+  const isInitialEager = cardIndex < 10;
+  img.loading = "eager";
   try {
-    img.fetchPriority = isTopVisible ? "high" : "low";
+    img.fetchPriority = isTopVisible ? "high" : isInitialEager ? "auto" : "low";
   } catch {}
 
   const markLoaded = () => {
@@ -357,21 +383,22 @@ function attachMainUserPhoto(userDiv, imgDiv, profileImg, username, cardIndex, f
 
   imgDiv.appendChild(img);
 
-  if (isTopVisible) {
+  if (isInitialEager) {
     imgDiv.classList.remove("is-window-idle");
     img.src = profileImg;
     if (img.complete && img.naturalWidth > 0) {
       markLoaded();
     }
-    setTimeout(warmNextMainUserPhotos, 350);
-  } else {
+  } else if (backStyle == 0) {
     imgDiv.classList.add("is-window-idle");
   }
+
+  warmNextMainUserPhotos();
 
   const obs = ensureMainUsersWindowObserver();
   if (obs) {
     obs.observe(userDiv);
-  } else if (!isTopVisible) {
+  } else if (!isInitialEager) {
     activateMainUserPhoto(userDiv);
   }
 
@@ -399,7 +426,10 @@ function renderHomepage(arr) {
   }
   mainUsersCardCounter = 0;
   mainUsersTopReadyCount = 0;
-  mainUsersWarmQueued = false;
+  if (mainUsersWarmTimer) {
+    clearTimeout(mainUsersWarmTimer);
+    mainUsersWarmTimer = null;
+  }
 
   mainSection.innerHTML = ``;
   mainSection.appendChild(commentModal);
@@ -3971,18 +4001,20 @@ if (!window.__mmunFcmRequested && window.AndroidInterface && typeof window.Andro
     }
   }
 
+  const REEL_POOL_SIZE = 4;
+
   function getSlotForSlideIndex(slideIdx) {
     if (slideIdx < 0) return null;
-    const slot = reelVideoPool[slideIdx % 3];
+    const slot = reelVideoPool[slideIdx % REEL_POOL_SIZE];
     return slot && slot.slideIndex === slideIdx ? slot : null;
   }
 
   function boostNextSlotIfReady(nextSlot) {
-    if (!nextSlot || !nextSlot.hls || nextSlot.mode !== "next" || nextSlot.pausedForRescue) return;
+    if (!nextSlot || !nextSlot.hls || (nextSlot.mode !== "next" && nextSlot.mode !== "next2") || nextSlot.pausedForRescue) return;
     try {
-      nextSlot.hls.config.maxBufferLength = 8;
-      nextSlot.hls.config.maxMaxBufferLength = 12;
-      nextSlot.hls.config.maxBufferSize = 6 * 1000 * 1000;
+      nextSlot.hls.config.maxBufferLength = nextSlot.mode === "next" ? 10 : 6;
+      nextSlot.hls.config.maxMaxBufferLength = nextSlot.mode === "next" ? 14 : 8;
+      nextSlot.hls.config.maxBufferSize = nextSlot.mode === "next" ? 8 * 1000 * 1000 : 5 * 1000 * 1000;
       nextSlot.hls.autoLevelCapping = 0;
       nextSlot.hls.startLoad();
     } catch {}
@@ -3990,24 +4022,41 @@ if (!window.__mmunFcmRequested && window.AndroidInterface && typeof window.Andro
 
   function pauseNextPreloadForRescue() {
     clearNextPreloadTimer();
-    const nextSlot = getSlotForSlideIndex(activeSlideIndex + 1);
-    if (!nextSlot || !nextSlot.hls || nextSlot.mode !== "next" || nextSlot.pausedForRescue) return;
-    try {
-      nextSlot.hls.stopLoad();
-      nextSlot.pausedForRescue = true;
-    } catch {}
+    [activeSlideIndex + 1, activeSlideIndex + 2].forEach((idx) => {
+      const nextSlot = getSlotForSlideIndex(idx);
+      if (!nextSlot || !nextSlot.hls || nextSlot.pausedForRescue) return;
+      try {
+        nextSlot.hls.stopLoad();
+        nextSlot.pausedForRescue = true;
+      } catch {}
+    });
   }
 
   function resumeNextPreloadIfRescued(currentSlot) {
     if (!reelsOpen || !currentSlot || currentSlot.slideIndex !== activeSlideIndex) return;
     const bufStats = getPlayheadBufferStats(currentSlot.video);
-    if (currentSlot.isStalled || currentSlot.video.paused || bufStats.ahead < 3) return;
-    const nextSlot = getSlotForSlideIndex(activeSlideIndex + 1);
-    if (nextSlot && nextSlot.hls && nextSlot.mode === "next" && nextSlot.pausedForRescue) {
-      nextSlot.pausedForRescue = false;
+    if (currentSlot.isStalled || currentSlot.video.paused || bufStats.ahead < 2) return;
+    [activeSlideIndex + 1, activeSlideIndex + 2].forEach((idx) => {
+      const nextSlot = getSlotForSlideIndex(idx);
+      if (nextSlot && nextSlot.hls && nextSlot.pausedForRescue) {
+        nextSlot.pausedForRescue = false;
+        try {
+          nextSlot.hls.autoLevelCapping = 0;
+          nextSlot.hls.startLoad();
+        } catch {}
+      }
+    });
+  }
+
+  function enforceSingleActiveAudio(activeSlot = null) {
+    for (const slot of reelVideoPool) {
+      if (slot === activeSlot) continue;
+      slot.playToken = (slot.playToken || 0) + 1;
       try {
-        nextSlot.hls.autoLevelCapping = 0;
-        nextSlot.hls.startLoad();
+        slot.video.muted = true;
+        if (!slot.video.paused) {
+          slot.video.pause();
+        }
       } catch {}
     }
   }
@@ -4017,22 +4066,24 @@ if (!window.__mmunFcmRequested && window.AndroidInterface && typeof window.Andro
     if (currentSlot.isStalled) return;
     const slides = reelsTrack.querySelectorAll(".reel-slide");
     const nextIdx = currentIdx + 1;
+    const next2Idx = currentIdx + 2;
     if (nextIdx >= slides.length || !slides[nextIdx]) return;
 
     const bufStats = getPlayheadBufferStats(currentSlot.video);
-    const currentFullyBuffered = Boolean(currentSlot.eosReached || bufStats.pct >= 95);
+    const currentFullyBuffered = Boolean(currentSlot.eosReached || bufStats.pct >= 92);
     const currentHealthy = Boolean(
       options.force ||
       currentFullyBuffered ||
-      bufStats.ahead >= 4.5 ||
-      bufStats.pct >= 60
+      bufStats.ahead >= 2.0 ||
+      bufStats.pct >= 35 ||
+      currentSlot.video.readyState >= 3
     );
 
     const existingNext = getSlotForSlideIndex(nextIdx);
     if (currentHealthy) {
       clearNextPreloadTimer();
       const nextSlot = existingNext || attachPooledVideoToSlide(slides[nextIdx], nextIdx, "next");
-      if (nextSlot && nextSlot.pausedForRescue && bufStats.ahead >= 3) {
+      if (nextSlot && nextSlot.pausedForRescue && bufStats.ahead >= 1.5) {
         nextSlot.pausedForRescue = false;
         try {
           nextSlot.hls?.startLoad();
@@ -4041,25 +4092,46 @@ if (!window.__mmunFcmRequested && window.AndroidInterface && typeof window.Andro
       if (currentFullyBuffered || options.boostNext) {
         boostNextSlotIfReady(nextSlot);
       }
+
+      // Warm next+1 (4th slot) once next1 is attached and has started buffering
+      if (next2Idx < slides.length && slides[next2Idx] && nextSlot) {
+        const nextBuf = getPlayheadBufferStats(nextSlot.video);
+        const nextReady = Boolean(
+          currentFullyBuffered ||
+          nextSlot.eosReached ||
+          nextBuf.ahead >= 1.5 ||
+          nextSlot.video.readyState >= 2
+        );
+        if (nextReady) {
+          const existingNext2 = getSlotForSlideIndex(next2Idx);
+          const next2Slot = existingNext2 || attachPooledVideoToSlide(slides[next2Idx], next2Idx, "next2");
+          if (next2Slot && next2Slot.pausedForRescue) {
+            next2Slot.pausedForRescue = false;
+            try {
+              next2Slot.hls?.startLoad();
+            } catch {}
+          }
+        }
+      }
       return;
     }
 
-    // Safety fallback: if current is playing smoothly for 2.5s but buffer metadata lags, allow next preload
-    if (!existingNext && !nextPreloadTimer && currentSlot.video.readyState >= 3 && !currentSlot.video.paused) {
+    // Fast fallback: begin preloading next reel after 600ms so scrolling never meets an empty slot
+    if (!existingNext && !nextPreloadTimer) {
       nextPreloadTimer = setTimeout(() => {
         nextPreloadTimer = null;
         if (!reelsOpen || activeSlideIndex !== currentIdx) return;
         const freshCurrent = getSlotForSlideIndex(currentIdx);
-        if (!freshCurrent || freshCurrent.isStalled || freshCurrent.video.paused) return;
+        if (!freshCurrent || freshCurrent.isStalled) return;
         const freshSlides = reelsTrack.querySelectorAll(".reel-slide");
         if (freshSlides[nextIdx]) {
           attachPooledVideoToSlide(freshSlides[nextIdx], nextIdx, "next");
         }
-      }, 2500);
+      }, 600);
     }
   }
 
-  // Exact 3-slot recycled <video> node pool: [slot0, slot1, slot2] mapped via (slideIndex % 3)
+  // Exact 4-slot recycled <video> node pool: [slot0, slot1, slot2, slot3] mapped via (slideIndex % 4)
   function createPooledVideoSlot(poolIndex) {
     const video = document.createElement("video");
     video.className = "reel-video";
@@ -4068,7 +4140,7 @@ if (!window.__mmunFcmRequested && window.AndroidInterface && typeof window.Andro
     video.setAttribute("webkit-playsinline", "");
     video.setAttribute("x5-playsinline", "true");
     video.disableRemotePlayback = true;
-    video.preload = "metadata";
+    video.preload = "auto";
     video.muted = true;
 
     const slot = {
@@ -4089,6 +4161,7 @@ if (!window.__mmunFcmRequested && window.AndroidInterface && typeof window.Andro
       lastCapCheckMs: 0,
       pausedForRescue: false,
       eosReached: false,
+      playToken: 0,
     };
 
     const getLoader = () => slot.slideRef?.querySelector(".reel-loader") || null;
@@ -4261,6 +4334,9 @@ if (!window.__mmunFcmRequested && window.AndroidInterface && typeof window.Andro
       tapStartedWatchClean = false;
       clearTimeout(singleTapTimer);
       singleTapTimer = setTimeout(() => {
+        if (!reelsOpen || slot.slideIndex !== activeSlideIndex || slot.mode !== "current") {
+          return;
+        }
         if (wokeHud && !video.paused) {
           scheduleWatchClean();
           return;
@@ -4283,10 +4359,12 @@ if (!window.__mmunFcmRequested && window.AndroidInterface && typeof window.Andro
     createPooledVideoSlot(0),
     createPooledVideoSlot(1),
     createPooledVideoSlot(2),
+    createPooledVideoSlot(3),
   ];
 
   function abortAndClearSlot(slot) {
     if (!slot) return;
+    slot.playToken = (slot.playToken || 0) + 1;
     if (slot.loaderTimer) {
       clearTimeout(slot.loaderTimer);
       slot.loaderTimer = null;
@@ -4310,6 +4388,7 @@ if (!window.__mmunFcmRequested && window.AndroidInterface && typeof window.Andro
     }
     const v = slot.video;
     try {
+      v.muted = true;
       v.pause();
       v.playbackRate = 1;
     } catch {}
@@ -4630,7 +4709,7 @@ if (!window.__mmunFcmRequested && window.AndroidInterface && typeof window.Andro
     const item = slide._reelItem;
     if (!item) return null;
 
-    const slot = reelVideoPool[slideIdx % 3];
+    const slot = reelVideoPool[slideIdx % REEL_POOL_SIZE];
     const stage = slide.querySelector(".reel-stage");
     if (!slot || !stage) return null;
 
@@ -4662,22 +4741,23 @@ if (!window.__mmunFcmRequested && window.AndroidInterface && typeof window.Andro
       }
 
       if (stream.isHls && typeof window.Hls === "function" && window.Hls.isSupported()) {
-        const isNextMode = mode === "next";
+        const isPreloadMode = mode === "next" || mode === "next2";
+        const isNext2 = mode === "next2";
         const hls = new window.Hls({
           enableWorker: true,
           lowLatencyMode: false,
           startLevel: 0,
-          startFragPrefetch: !isNextMode,
+          startFragPrefetch: true,
           abrBandWidthFactor: 0.72,
           abrBandWidthUpFactor: 0.65,
           abrEwmaDefaultEstimate: 500000,
           capLevelToPlayerSize: true,
           capLevelOnFPSDrop: true,
           autoStartLoad: true,
-          maxBufferLength: isNextMode ? 3 : 12,
-          maxMaxBufferLength: isNextMode ? 5 : 24,
-          maxBufferSize: isNextMode ? 3 * 1000 * 1000 : 20 * 1000 * 1000,
-          backBufferLength: isNextMode ? 4 : 10,
+          maxBufferLength: isNext2 ? 4 : isPreloadMode ? 6 : 12,
+          maxMaxBufferLength: isNext2 ? 6 : isPreloadMode ? 10 : 24,
+          maxBufferSize: isNext2 ? 4 * 1000 * 1000 : isPreloadMode ? 6 * 1000 * 1000 : 20 * 1000 * 1000,
+          backBufferLength: isPreloadMode ? 4 : 10,
         });
         let netErrorRetries = 0;
         let mediaErrorRetries = 0;
@@ -4727,7 +4807,7 @@ if (!window.__mmunFcmRequested && window.AndroidInterface && typeof window.Andro
             slide.querySelector(".reel-loader")?.classList.add("hidden");
             if (item.src && item.src !== stream.url && !/\.m3u8(\?.*)?$/i.test(item.src)) {
               video.src = item.src;
-              video.preload = mode === "current" ? "auto" : "metadata";
+              video.preload = mode === "current" || mode === "next" ? "auto" : "metadata";
               if (mode === "current") video.play().catch(() => {});
             }
           }
@@ -4736,7 +4816,7 @@ if (!window.__mmunFcmRequested && window.AndroidInterface && typeof window.Andro
         hls.attachMedia(video);
       } else {
         video.src = stream.url;
-        video.preload = mode === "current" ? "auto" : "metadata";
+        video.preload = mode === "current" || mode === "next" ? "auto" : "metadata";
       }
     } else if (slot.hls && mode === "current" && slot.mode !== "current") {
       // Promote preloaded Next slot cleanly while keeping Smart Brain quality guardrails active
@@ -4752,7 +4832,7 @@ if (!window.__mmunFcmRequested && window.AndroidInterface && typeof window.Andro
         slot.hls.startLoad();
       } catch {}
     } else if (!slot.hls) {
-      video.preload = mode === "current" ? "auto" : "metadata";
+      video.preload = mode === "current" || mode === "next" ? "auto" : "metadata";
     }
 
     slot.mode = mode;
@@ -4762,6 +4842,7 @@ if (!window.__mmunFcmRequested && window.AndroidInterface && typeof window.Andro
     video.loop = !autoAdvance;
 
     if (mode === "current") {
+      const myToken = (slot.playToken = (slot.playToken || 0) + 1);
       video.muted = !soundOn;
       if (typeof initialSeekSeconds === "number" && initialSeekSeconds > 0) {
         const applySeek = () => {
@@ -4781,12 +4862,22 @@ if (!window.__mmunFcmRequested && window.AndroidInterface && typeof window.Andro
       if (playPromise && typeof playPromise.then === "function") {
         playPromise
           .then(() => {
+            if (slot.playToken !== myToken || slot.mode !== "current" || slot.slideIndex !== activeSlideIndex || !reelsOpen) {
+              try {
+                video.muted = true;
+                video.pause();
+              } catch {}
+              return;
+            }
             reelWatchTracker.playingSinceMs = Date.now();
             if (!watchCleanActive) {
               scheduleWatchClean();
             }
           })
           .catch((err) => {
+            if (slot.playToken !== myToken || slot.mode !== "current" || slot.slideIndex !== activeSlideIndex || !reelsOpen) {
+              return;
+            }
             if (
               !video.muted &&
               (err?.name === "NotAllowedError" ||
@@ -4799,6 +4890,12 @@ if (!window.__mmunFcmRequested && window.AndroidInterface && typeof window.Andro
               video
                 .play()
                 .then(() => {
+                  if (slot.playToken !== myToken || slot.mode !== "current" || slot.slideIndex !== activeSlideIndex || !reelsOpen) {
+                    try {
+                      video.pause();
+                    } catch {}
+                    return;
+                  }
                   reelWatchTracker.playingSinceMs = Date.now();
                   if (!watchCleanActive) scheduleWatchClean();
                 })
@@ -4807,9 +4904,11 @@ if (!window.__mmunFcmRequested && window.AndroidInterface && typeof window.Andro
           });
       }
     } else {
+      slot.playToken = (slot.playToken || 0) + 1;
       try {
+        video.muted = true;
         video.pause();
-        if (mode === "next" && video.readyState >= 1 && video.currentTime > 0.1) {
+        if ((mode === "next" || mode === "next2") && video.readyState >= 1 && video.currentTime > 0.1) {
           video.currentTime = 0;
         }
       } catch {}
@@ -4835,14 +4934,26 @@ if (!window.__mmunFcmRequested && window.AndroidInterface && typeof window.Andro
     updateReelsNavState(safeIdx);
     reelsSection.classList.toggle("is-watch-clean", watchCleanActive && !cleanHud);
 
-    // 3-Slot Window: only [safeIdx - 1, safeIdx, safeIdx + 1] remain active
+    // 4-Slot Window: [safeIdx - 1, safeIdx, safeIdx + 1, safeIdx + 2]
     const prevIdx = safeIdx - 1;
     const nextIdx = safeIdx + 1 < slides.length ? safeIdx + 1 : -1;
+    const next2Idx = safeIdx + 2 < slides.length ? safeIdx + 2 : -1;
     const windowIndices = new Set([safeIdx]);
     if (prevIdx >= 0) windowIndices.add(prevIdx);
     if (nextIdx >= 0) windowIndices.add(nextIdx);
+    if (next2Idx >= 0) windowIndices.add(next2Idx);
+
+    // Mark active slide exclusively so syncAllMuteIcons never unmutes off-screen reels
+    slides.forEach((s, i) => {
+      if (i === safeIdx) s.dataset.reelActive = "1";
+      else delete s.dataset.reelActive;
+    });
 
     clearNextPreloadTimer();
+
+    // Immediately silence & pause every slot except the incoming active slot (zero ghost audio)
+    const incomingActiveSlot = reelVideoPool[safeIdx % REEL_POOL_SIZE];
+    enforceSingleActiveAudio(incomingActiveSlot);
 
     // Cancel pending network requests & destroy HLS on any skipped/out-of-window slot immediately
     for (const slot of reelVideoPool) {
@@ -4856,12 +4967,12 @@ if (!window.__mmunFcmRequested && window.AndroidInterface && typeof window.Andro
     // 1. Play Current immediately
     const currentSlot = attachPooledVideoToSlide(slides[safeIdx], safeIdx, "current", initialSeekSeconds);
 
-    // 2. Keep Previous paused and ready if they swipe back
+    // 2. Keep Previous paused and muted (ready if user swipes back)
     if (prevIdx >= 0 && slides[prevIdx]) {
       attachPooledVideoToSlide(slides[prevIdx], prevIdx, "prev");
     }
 
-    // 3. Buffer-first Next preload: wait until Current is healthy before pulling Next
+    // 3. Proactive Next + Next2 preloading inside the 4-video pool
     if (nextIdx >= 0 && slides[nextIdx] && currentSlot) {
       maybeTriggerNextPreload(currentSlot, safeIdx);
     }
@@ -5449,12 +5560,39 @@ if (!window.__mmunFcmRequested && window.AndroidInterface && typeof window.Andro
     }
   }, { passive: true });
 
+  let reelsScrollSettleTimer = null;
+  const syncSettledReelFromScroll = () => {
+    if (!reelsOpen) return;
+    const h = reelsTrack.clientHeight || window.innerHeight || 1;
+    const settledIdx = Math.round(reelsTrack.scrollTop / h);
+    if (Number.isFinite(settledIdx) && settledIdx >= 0 && settledIdx !== activeSlideIndex) {
+      activateSlideAt(settledIdx);
+    }
+  };
   reelsTrack.addEventListener("scroll", () => {
     if (!reelsOpen) return;
     if (!watchCleanActive) {
       scheduleWatchClean();
     }
+    if (reelsScrollSettleTimer) clearTimeout(reelsScrollSettleTimer);
+    reelsScrollSettleTimer = setTimeout(() => {
+      reelsScrollSettleTimer = null;
+      syncSettledReelFromScroll();
+    }, 110);
   }, { passive: true });
+  reelsTrack.addEventListener("scrollend", () => {
+    if (reelsScrollSettleTimer) {
+      clearTimeout(reelsScrollSettleTimer);
+      reelsScrollSettleTimer = null;
+    }
+    syncSettledReelFromScroll();
+  }, { passive: true });
+
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden && reelsOpen) {
+      enforceSingleActiveAudio(null);
+    }
+  });
 
   if (!window._mmunReelPopoverOutsideBound) {
     window._mmunReelPopoverOutsideBound = true;

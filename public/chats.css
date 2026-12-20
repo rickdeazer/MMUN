@@ -1590,6 +1590,7 @@ body {
   padding: 18px 22px;
   gap: 14px;
   overflow-y: auto;
+  -webkit-tap-highlight-color: transparent;
 }
 
 .status-tap-zone {
@@ -1599,8 +1600,27 @@ body {
   width: 34%;
   background: transparent;
   border: none;
+  outline: none;
+  box-shadow: none;
   cursor: pointer;
   z-index: 2;
+  padding: 0;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: manipulation;
+  appearance: none;
+  -webkit-appearance: none;
+}
+
+.status-tap-zone:hover,
+.status-tap-zone:active,
+.status-tap-zone:focus,
+.status-tap-zone:focus-visible {
+  background: transparent;
+  outline: none;
+  box-shadow: none;
 }
 
 .status-tap-zone.left { left: 0; }

@@ -212,12 +212,12 @@ body {
     object-fit: cover;
     object-position: center;
     opacity: 0;
-    transition: opacity 0.25s ease;
+    transition: opacity 0.12s ease;
   }
   .main-user-photo.is-loaded {
     opacity: 1;
   }
-  .MAIN-USERS-IMG.is-window-idle .main-user-photo {
+  .MAIN-USERS-IMG.bg-fixed.is-window-idle .main-user-photo {
     display: none;
   }
   .MAIN-USERS-IMG.bg-fixed .main-user-photo {
@@ -3230,6 +3230,7 @@ body {
   flex-direction: column;
   overflow: hidden;
   box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
   transition: padding-right 0.28s cubic-bezier(0.16, 1, 0.3, 1);
   animation: reelsFadeIn 0.2s cubic-bezier(0.16, 1, 0.3, 1);
 }
@@ -3460,6 +3461,8 @@ body {
   overflow-anchor: none;
   scrollbar-width: none;
   -webkit-overflow-scrolling: touch;
+  -webkit-tap-highlight-color: transparent;
+  outline: none;
   transform: translateZ(0);
   will-change: scroll-position;
 }
@@ -3478,6 +3481,7 @@ body {
   justify-content: center;
   background: #05070c;
   overflow: hidden;
+  -webkit-tap-highlight-color: transparent;
   transform: translateZ(0);
   backface-visibility: hidden;
   contain: layout style paint;
@@ -3491,6 +3495,11 @@ body {
   justify-content: center;
   background: #05070c;
   user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
+  touch-action: pan-y;
+  outline: none;
   transform: translateZ(0);
   will-change: transform;
   backface-visibility: hidden;
@@ -3528,9 +3537,22 @@ body {
   object-fit: contain;
   background: transparent;
   cursor: pointer;
+  outline: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
+  touch-action: pan-y;
   transform: translateZ(0);
   will-change: transform;
   backface-visibility: hidden;
+}
+.reel-video:focus,
+.reel-video:active,
+.reels-section button,
+.reels-section a {
+  outline: none;
+  -webkit-tap-highlight-color: transparent;
 }
 .reel-loader {
   position: absolute;
