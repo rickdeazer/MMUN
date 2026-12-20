@@ -67,6 +67,8 @@ const issueData = async (req, res) => {
         $group: {
           _id: "$contact",
           lastMessage: { $first: "$text" },
+          lastMessageId: { $first: "$_id" },
+          lastMessageType: { $first: "$type" },
           read: {$first: "$read"},
           from: {$first: "$from"},
           lastMessageFrom: { $first: "$from" },
@@ -98,6 +100,8 @@ const issueData = async (req, res) => {
           profileLink: "$user.profileLink",
           slogan: "$user.slogan",
           lastMessage: 1,
+          lastMessageId: { $toString: "$lastMessageId" },
+          lastMessageType: 1,
           lastMessageFrom: 1,
           lastMessageAt: 1,
           unreadCount: 1,
@@ -161,6 +165,7 @@ const obtainHistory = async (req, res) => {
     const rawLimit = Number.parseInt(req.body?.limit, 10);
     const limit = Number.isFinite(rawLimit) ? Math.min(100, Math.max(1, rawLimit)) : 30;
     const beforeIdRaw = String(req.body?.beforeId || "").trim();
+    const afterIdRaw = String(req.body?.afterId || "").trim();
     const beforeRaw = String(req.body?.before || "").trim();
 
     const pairFilter = {
@@ -171,7 +176,26 @@ const obtainHistory = async (req, res) => {
     };
 
     const queryFilter = { ...pairFilter };
-    if (beforeIdRaw && mongoose.isValidObjectId(beforeIdRaw)) {
+    let isDeltaAfter = false;
+    if (afterIdRaw && mongoose.isValidObjectId(afterIdRaw)) {
+      isDeltaAfter = true;
+      const afterObjId = new mongoose.Types.ObjectId(afterIdRaw);
+      const anchor = await Messages.findById(afterObjId).select("createdAt").lean();
+      if (anchor?.createdAt) {
+        queryFilter.$and = [
+          pairFilter,
+          {
+            $or: [
+              { createdAt: { $gt: anchor.createdAt } },
+              { createdAt: anchor.createdAt, _id: { $gt: afterObjId } },
+            ],
+          },
+        ];
+        delete queryFilter.$or;
+      } else {
+        queryFilter._id = { $gt: afterObjId };
+      }
+    } else if (beforeIdRaw && mongoose.isValidObjectId(beforeIdRaw)) {
       const beforeObjId = new mongoose.Types.ObjectId(beforeIdRaw);
       const anchor = await Messages.findById(beforeObjId).select("createdAt").lean();
       if (anchor?.createdAt) {
@@ -195,13 +219,15 @@ const obtainHistory = async (req, res) => {
       }
     }
 
-    const docs = await Messages.find(queryFilter)
-      .sort({ createdAt: -1, _id: -1 })
-      .limit(limit + 1)
-      .lean();
+    const docs = isDeltaAfter
+      ? await Messages.find(queryFilter).sort({ createdAt: 1, _id: 1 }).limit(100).lean()
+      : await Messages.find(queryFilter)
+          .sort({ createdAt: -1, _id: -1 })
+          .limit(limit + 1)
+          .lean();
 
-    const hasMore = docs.length > limit;
-    const pageDocs = (hasMore ? docs.slice(0, limit) : docs).reverse();
+    const hasMore = isDeltaAfter ? false : docs.length > limit;
+    const pageDocs = isDeltaAfter ? docs : (hasMore ? docs.slice(0, limit) : docs).reverse();
 
     const arr1 = [];
     const arr2 = [];

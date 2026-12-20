@@ -1,6 +1,6 @@
 import mongoose from "mongoose";
 import fs from "fs";
-import { Group, groupMessages, userModel } from "../../models/models.js";
+import { Group, UserStatus, groupMessages, interests, userModel } from "../../models/models.js";
 import { imagekit } from "../../multer.js";
 import { dispatchNotic } from "../noticspagecontroller.js";
 
@@ -103,16 +103,94 @@ function normalizeUiTheme(raw = {}) {
   };
 }
 
-async function buildFormattedGroupPayload(group, currentUserId) {
+async function buildFormattedGroupPayload(group, currentUserId, currentUsername = "") {
   const memberIds = Array.isArray(group.members)
     ? group.members.map((m) => (m?._id ? m._id : m)).filter(Boolean)
     : [];
-  const memberDocs = memberIds.length
-    ? await userModel
-        .find({ _id: { $in: memberIds } })
-        .select("username profileLink slogan lastSeen")
-        .lean()
-    : [];
+  const [memberDocs, viewerDoc] = await Promise.all([
+    memberIds.length
+      ? userModel
+          .find({ _id: { $in: memberIds } })
+          .select("username profileLink slogan lastSeen")
+          .lean()
+      : Promise.resolve([]),
+    currentUsername
+      ? Promise.resolve({ username: currentUsername })
+      : userModel.findById(currentUserId).select("username").lean(),
+  ]);
+
+  const viewerName = String(viewerDoc?.username || "").trim();
+  const viewerLower = viewerName.toLowerCase();
+  const escRx = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const peerNames = memberDocs
+    .map((m) => String(m?.username || "").trim())
+    .filter((n) => n && n.toLowerCase() !== viewerLower);
+
+  const [interestRows, memberStatusRows, groupStatusRows] = await Promise.all([
+    viewerName && peerNames.length
+      ? interests
+          .find({
+            status: "interested",
+            $or: [
+              {
+                from: new RegExp(`^${escRx(viewerName)}$`, "i"),
+                to: { $in: peerNames.map((n) => new RegExp(`^${escRx(n)}$`, "i")) },
+              },
+              {
+                to: new RegExp(`^${escRx(viewerName)}$`, "i"),
+                from: { $in: peerNames.map((n) => new RegExp(`^${escRx(n)}$`, "i")) },
+              },
+            ],
+          })
+          .select("from to")
+          .lean()
+      : Promise.resolve([]),
+    peerNames.length
+      ? UserStatus.find(
+          {
+            expiresAt: { $gt: new Date() },
+            targetType: { $ne: "group" },
+            username: { $in: peerNames.map((n) => new RegExp(`^${escRx(n)}$`, "i")) },
+          },
+          { username: 1, viewers: 1 },
+        ).lean()
+      : Promise.resolve([]),
+    UserStatus.find(
+      {
+        expiresAt: { $gt: new Date() },
+        targetType: "group",
+        groupId: group._id,
+      },
+      { _id: 1, viewers: 1 },
+    ).lean(),
+  ]);
+
+  const interestedSet = new Set();
+  for (const rel of interestRows) {
+    const f = String(rel?.from || "").trim().toLowerCase();
+    const t = String(rel?.to || "").trim().toLowerCase();
+    if (f && f !== viewerLower) interestedSet.add(f);
+    if (t && t !== viewerLower) interestedSet.add(t);
+  }
+
+  const memberStatusMap = new Map();
+  for (const st of memberStatusRows) {
+    const key = String(st?.username || "").trim().toLowerCase();
+    if (!key) continue;
+    const viewed = (Array.isArray(st?.viewers) ? st.viewers : []).some(
+      (v) => String(v || "").trim().toLowerCase() === viewerLower,
+    );
+    const prev = memberStatusMap.get(key) || { hasActive: false, hasUnviewed: false };
+    prev.hasActive = true;
+    if (!viewed) prev.hasUnviewed = true;
+    memberStatusMap.set(key, prev);
+  }
+
+  const activeGroupStatusCount = groupStatusRows.length;
+  const hasUnviewedGroupStatus = groupStatusRows.some((st) => {
+    const viewers = Array.isArray(st?.viewers) ? st.viewers : [];
+    return !viewers.some((v) => String(v || "").trim().toLowerCase() === viewerLower);
+  });
 
   const auth = getGroupAuthContext(group, currentUserId);
   const roleWeight = { owner: 0, admin: 1, member: 2 };
@@ -120,6 +198,8 @@ async function buildFormattedGroupPayload(group, currentUserId) {
   const formattedMembers = memberDocs
     .map((m) => {
       const idStr = m._id.toString();
+      const unameLower = String(m.username || "").trim().toLowerCase();
+      const stInfo = memberStatusMap.get(unameLower);
       const role =
         idStr === auth.ownerIdStr ? "owner" : auth.adminSet.has(idStr) ? "admin" : "member";
       return {
@@ -129,6 +209,9 @@ async function buildFormattedGroupPayload(group, currentUserId) {
         slogan: m.slogan || "",
         lastSeen: m.lastSeen || null,
         role,
+        isInterested: unameLower !== viewerLower && interestedSet.has(unameLower),
+        hasActiveStatus: Boolean(stInfo?.hasActive),
+        hasUnviewedStatus: Boolean(stInfo?.hasUnviewed),
       };
     })
     .sort((a, b) => {
@@ -149,6 +232,9 @@ async function buildFormattedGroupPayload(group, currentUserId) {
     isOwner: auth.isOwner,
     isAdmin: auth.isAdmin,
     isMember: auth.isMember,
+    hasActiveStatus: activeGroupStatusCount > 0,
+    hasUnviewedStatus: activeGroupStatusCount > 0 && hasUnviewedGroupStatus,
+    activeStatusCount: activeGroupStatusCount,
     membersCount: formattedMembers.length,
     members: formattedMembers,
     bannedMembers: auth.isAdmin
@@ -269,8 +355,10 @@ export async function getMyGroups(req, res) {
     if (mongoose.connection.readyState !== 1) {
       return res.json([]);
     }
+    const viewerUsername = String(req.user?.username || "").trim();
+    const viewerLower = viewerUsername.toLowerCase();
     const user = await userModel
-      .findOne({ username: req.user.username }, { _id: 1 })
+      .findOne({ username: viewerUsername }, { _id: 1 })
       .lean();
     if (!user) return res.json([]);
     const userId = user._id;
@@ -280,19 +368,116 @@ export async function getMyGroups(req, res) {
       .sort({ createdAt: -1 })
       .lean();
 
-    const formatted = groups.map((g) => {
-      const auth = getGroupAuthContext(g, userId);
-      return {
-        _id: g._id.toString(),
-        name: g.name,
-        icon: g.icon,
-        description: g.description || "",
-        admin: g.admin?.username || "Unknown",
-        membersCount: Array.isArray(g.members) ? g.members.length : 0,
-        isAdmin: auth.isAdmin,
-        isOwner: auth.isOwner,
-      };
-    });
+    if (!groups.length) return res.json([]);
+
+    const groupIds = groups.map((g) => g._id);
+
+    const [lastMsgStats, activeStatuses] = await Promise.all([
+      groupMessages.aggregate([
+        { $match: { groupId: { $in: groupIds } } },
+        { $sort: { time: -1, _id: -1 } },
+        {
+          $group: {
+            _id: "$groupId",
+            lastMessageId: { $first: "$_id" },
+            lastMessage: { $first: "$text" },
+            lastMessageType: { $first: "$type" },
+            lastMessageFrom: { $first: "$username" },
+            lastMessageDeleted: { $first: "$deletedForEveryone" },
+            lastMessageAt: { $first: "$time" },
+            unreadCount: {
+              $sum: {
+                $cond: [
+                  {
+                    $and: [
+                      { $ne: ["$type", "system"] },
+                      { $ne: ["$deletedForEveryone", true] },
+                      { $ne: [{ $toLower: { $ifNull: ["$username", ""] } }, viewerLower] },
+                      {
+                        $not: {
+                          $in: [
+                            viewerLower,
+                            {
+                              $map: {
+                                input: { $ifNull: ["$readBy", []] },
+                                as: "r",
+                                in: { $toLower: { $ifNull: ["$$r", ""] } },
+                              },
+                            },
+                          ],
+                        },
+                      },
+                    ],
+                  },
+                  1,
+                  0,
+                ],
+              },
+            },
+          },
+        },
+      ]),
+      UserStatus.find(
+        {
+          expiresAt: { $gt: new Date() },
+          targetType: "group",
+          groupId: { $in: groupIds },
+        },
+        { groupId: 1, viewers: 1 },
+      ).lean(),
+    ]);
+
+    const msgMap = new Map(lastMsgStats.map((row) => [String(row._id), row]));
+    const statusMap = new Map();
+    for (const s of activeStatuses) {
+      const gId = String(s.groupId || "");
+      if (!gId) continue;
+      const viewers = Array.isArray(s.viewers) ? s.viewers : [];
+      const viewed = viewers.some((v) => String(v || "").trim().toLowerCase() === viewerLower);
+      const cur = statusMap.get(gId) || { count: 0, hasUnviewed: false };
+      cur.count += 1;
+      if (!viewed) cur.hasUnviewed = true;
+      statusMap.set(gId, cur);
+    }
+
+    const formatted = groups
+      .map((g) => {
+        const gId = g._id.toString();
+        const auth = getGroupAuthContext(g, userId);
+        const mInfo = msgMap.get(gId);
+        const stInfo = statusMap.get(gId);
+
+        let preview = "";
+        if (mInfo) {
+          if (mInfo.lastMessageDeleted) preview = "Message deleted";
+          else if (mInfo.lastMessageType === "image") preview = "📷 Photo";
+          else if (mInfo.lastMessageType === "form") preview = "📋 Form";
+          else preview = String(mInfo.lastMessage || "").trim().slice(0, 120);
+        }
+
+        const lastAt = mInfo?.lastMessageAt || g.createdAt || new Date();
+
+        return {
+          _id: gId,
+          name: g.name,
+          icon: g.icon,
+          description: g.description || "",
+          admin: g.admin?.username || "Unknown",
+          membersCount: Array.isArray(g.members) ? g.members.length : 0,
+          isAdmin: auth.isAdmin,
+          isOwner: auth.isOwner,
+          lastMessage: preview,
+          lastMessageType: mInfo?.lastMessageType || "",
+          lastMessageFrom: mInfo?.lastMessageFrom || "",
+          lastMessageId: mInfo?.lastMessageId ? String(mInfo.lastMessageId) : "",
+          lastMessageAt: lastAt ? new Date(lastAt).toISOString() : "",
+          unreadCount: Number(mInfo?.unreadCount || 0),
+          hasActiveStatus: Boolean(stInfo && stInfo.count > 0),
+          hasUnviewedStatus: Boolean(stInfo && stInfo.hasUnviewed),
+          activeStatusCount: stInfo ? stInfo.count : 0,
+        };
+      })
+      .sort((a, b) => new Date(b.lastMessageAt || 0).getTime() - new Date(a.lastMessageAt || 0).getTime());
 
     return res.json(formatted);
   } catch (err) {
@@ -322,7 +507,7 @@ export async function getGroupDetails(req, res) {
       return res.status(403).json({ success: false, error: "You are not a member of this group" });
     }
 
-    const payload = await buildFormattedGroupPayload(group, actor._id);
+    const payload = await buildFormattedGroupPayload(group, actor._id, req.user.username);
     return res.json({ success: true, group: payload });
   } catch (err) {
     console.error("[GET GROUP DETAILS ERROR]", err);
@@ -800,7 +985,7 @@ export async function renderGroupChatsPage(req, res) {
       return res.redirect("/chats");
     }
 
-    const formattedGroup = await buildFormattedGroupPayload(group, user._id);
+    const formattedGroup = await buildFormattedGroupPayload(group, user._id, user.username);
 
     return res.render("groupChats", {
       group: formattedGroup,

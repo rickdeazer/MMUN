@@ -1146,6 +1146,20 @@ const userStatusSchema = new mongoose.Schema(
   {
     username: { type: String, required: true, trim: true, index: true },
     authorAvatar: { type: String, default: "/mediafiles/defaultProfile.png" },
+    targetType: {
+      type: String,
+      enum: ["user", "group"],
+      default: "user",
+      index: true,
+    },
+    groupId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Group",
+      default: null,
+      index: true,
+    },
+    groupName: { type: String, default: "", trim: true },
+    postedBy: { type: String, default: "", trim: true },
     text: { type: String, default: "", trim: true, maxlength: 500 },
     mediaUrl: { type: String, default: "" },
     bgTheme: {
@@ -1164,6 +1178,7 @@ const userStatusSchema = new mongoose.Schema(
 );
 userStatusSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0, name: "user_status_ttl" });
 userStatusSchema.index({ username: 1, createdAt: -1 }, { name: "user_status_author_created" });
+userStatusSchema.index({ targetType: 1, groupId: 1, expiresAt: 1 }, { name: "group_status_lookup" });
 const UserStatus = mongoose.model("UserStatus", userStatusSchema);
 
 const studyFileSchema = new mongoose.Schema(
@@ -1838,6 +1853,65 @@ const ReminderDispatchLog = mongoose.model(
   reminderDispatchLogSchema,
 );
 
+const topicBlockSubSchema = new mongoose.Schema(
+  {
+    id: { type: String, required: true, trim: true, maxlength: 64 },
+    lineNumber: { type: Number, required: true, min: 1 },
+    type: {
+      type: String,
+      enum: ["heading", "subheading", "text", "quote", "image", "video", "divider"],
+      default: "text",
+    },
+    content: { type: String, default: "", trim: true, maxlength: 6000 },
+    mediaUrl: { type: String, default: "", trim: true, maxlength: 1000 },
+    caption: { type: String, default: "", trim: true, maxlength: 300 },
+  },
+  { _id: false },
+);
+
+const topicContributionSubSchema = new mongoose.Schema(
+  {
+    authorUsername: { type: String, required: true, trim: true, maxlength: 80 },
+    authorAvatar: { type: String, default: "/mediafiles/defaultProfile.png", trim: true },
+    refLineNumber: { type: Number, default: null, min: 1 },
+    body: { type: String, required: true, trim: true, maxlength: 2000 },
+    imageUrl: { type: String, default: "", trim: true, maxlength: 1000 },
+    createdAt: { type: Date, default: Date.now },
+  },
+  { _id: true },
+);
+
+const topicSchema = new mongoose.Schema(
+  {
+    authorId: { type: mongoose.Schema.Types.ObjectId, ref: "Users", default: null, index: true },
+    authorUsername: { type: String, required: true, trim: true, index: true },
+    authorAvatar: { type: String, default: "/mediafiles/defaultProfile.png", trim: true },
+    authorCourse: { type: String, default: "", trim: true, maxlength: 120 },
+    authorInstitution: { type: String, default: "", trim: true, maxlength: 140 },
+    title: { type: String, required: true, trim: true, maxlength: 180 },
+    slug: { type: String, default: "topic", trim: true, maxlength: 160, index: true },
+    summary: { type: String, default: "", trim: true, maxlength: 400 },
+    coverImage: { type: String, default: "", trim: true, maxlength: 1000 },
+    tags: { type: [String], default: [] },
+    status: {
+      type: String,
+      enum: ["draft", "published"],
+      default: "draft",
+      index: true,
+    },
+    publishedAt: { type: Date, default: null, index: true },
+    viewsCount: { type: Number, default: 0, min: 0 },
+    likesCount: { type: Number, default: 0, min: 0 },
+    likedBy: { type: [String], default: [] },
+    blocks: { type: [topicBlockSubSchema], default: [] },
+    contributions: { type: [topicContributionSubSchema], default: [] },
+  },
+  { timestamps: true, strict: true, strictQuery: true },
+);
+topicSchema.index({ authorUsername: 1, status: 1, updatedAt: -1 }, { name: "topic_author_status_updated" });
+topicSchema.index({ status: 1, publishedAt: -1 }, { name: "topic_published_feed" });
+const Topic = mongoose.model("Topic", topicSchema);
+
 export {
   userModel,
   Messages,
@@ -1877,4 +1951,5 @@ export {
   R2MigrationJob,
   AiNotificationTemplatePool,
   ReminderDispatchLog,
+  Topic,
 };

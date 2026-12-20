@@ -245,11 +245,14 @@ async function attachActiveStatusInfoToContacts(contacts, viewerUsername) {
     .filter(Boolean);
   if (!contactNames.length) return contacts;
 
+  const escRx = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const contactRegexes = contactNames.map((n) => new RegExp(`^${escRx(n)}$`, "i"));
   const viewerLower = normalizeUsername(viewerUsername).toLowerCase();
   const activeStatuses = await UserStatus.find(
     {
       expiresAt: { $gt: new Date() },
-      username: { $in: contactNames },
+      targetType: { $ne: "group" },
+      username: { $in: contactRegexes },
     },
     { _id: 1, username: 1, viewers: 1 },
   ).lean();

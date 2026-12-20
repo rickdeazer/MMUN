@@ -8,6 +8,7 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined" />
   <link rel="stylesheet" href="/homepage.css" />
   <link rel="stylesheet" href="/userProfile.css" />
+  <link rel="stylesheet" href="/profileBlog.css?v=20261220c" />
   <style>
     @import url("https://fonts.googleapis.com/css2?family=Kranky&family=Lora:ital,wght@0,400..700;1,400..700&family=Offside&family=Oleo+Script:wght@400;700&family=Rubik+Wet+Paint&family=Stack+Sans+Notch:wght@200..700&family=Trade+Winds&family=Work+Sans:ital,wght@0,100..900;1,100..900&display=swap");
 #endItems {
@@ -295,6 +296,8 @@
 
 <body>
   <div class="app">
+    <div class="pb-layout-grid">
+    <div class="pb-sidebar-col">
     <main class="content">
 <section class="profile-card"><div id="cardContainer">
           <h1 class="blogTitle <%= user.blogTitle? "" : "hidden"%>"><marquee loop="1" onclick="blogChanger()" direction = "left" ><%= user.blogTitle%></marquee></h1>
@@ -438,11 +441,22 @@
 
   <span onclick="shareProfile('<%= user.username%>')"> Share this modern blog</span>
 </div>
+    </div><!-- /.pb-sidebar-col -->
 
-    <section id="postsSection">
-      <h2 style="text-align: center; margin-top: 20px">Posts</h2>
-      <div class="POSTS-CONTENT"></div>
-    </section>
+    <div class="pb-main-col">
+      <section
+        id="profileHubSection"
+        class="pb-hub"
+        data-profile-username="<%= user.username %>"
+        data-is-owner="false"
+      ></section>
+
+      <section id="postsSection">
+        <h2 style="text-align: center; margin-top: 20px">Posts</h2>
+        <div class="POSTS-CONTENT"></div>
+      </section>
+    </div><!-- /.pb-main-col -->
+    </div><!-- /.pb-layout-grid -->
 
     <div><button id="exit" onclick="exit()"></button></div>
 
@@ -1368,5 +1382,6 @@ sendCommentP.addEventListener("click", async () => {
   }
 });
 </script>
+<script src="/dist/profileBlog.js?v=20261220c"></script>
 </body>
 </html>

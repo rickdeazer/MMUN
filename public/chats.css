@@ -322,21 +322,26 @@ body {
   box-sizing: border-box;
   position: relative;
 }
+.CONTACTS-PROFILEPIC.has-active-status {
+  width: 50px;
+  height: 50px;
+  min-width: 50px;
+  min-height: 50px;
+  margin: 5px;
+  border-radius: 50%;
+}
 .CONTACTS-PROFILEPIC.has-unviewed-status {
-  border-width: 4.5px;
-  border-style: solid;
-  border-top-color: #00f59b;
-  border-right-color: #0cc6de;
-  border-bottom-color: #00e676;
-  border-left-color: #38f9d7;
-  box-shadow: 0 0 11px rgba(0, 230, 118, 0.42);
+  border: 1.5px solid rgba(255, 255, 255, 0.14);
+  outline: 2.5px solid #00f59b;
+  outline-offset: 3px;
+  box-shadow: 0 0 0 1px rgba(4, 12, 15, 0.85), 0 0 12px rgba(0, 230, 118, 0.42);
   animation: statusBorderPulse 2.8s ease-in-out infinite;
 }
 .CONTACTS-PROFILEPIC.has-viewed-status {
-  border-width: 3.5px;
-  border-style: solid;
-  border-color: rgba(148, 163, 184, 0.68);
-  border-top-color: rgba(203, 213, 225, 0.8);
+  border: 1.5px solid rgba(255, 255, 255, 0.1);
+  outline: 2px solid rgba(148, 163, 184, 0.62);
+  outline-offset: 3px;
+  box-shadow: none;
 }
 .CONTACTS-PROFILEPIC .dm-online-dot {
   position: absolute;
@@ -361,10 +366,12 @@ body {
 }
 @keyframes statusBorderPulse {
   0%, 100% {
-    box-shadow: 0 0 8px rgba(0, 230, 118, 0.34);
+    outline-color: #00f59b;
+    box-shadow: 0 0 0 1px rgba(4, 12, 15, 0.85), 0 0 8px rgba(0, 230, 118, 0.34);
   }
   50% {
-    box-shadow: 0 0 15px rgba(12, 198, 222, 0.58);
+    outline-color: #0cc6de;
+    box-shadow: 0 0 0 1px rgba(4, 12, 15, 0.85), 0 0 15px rgba(12, 198, 222, 0.56);
   }
 }
 .CONTACTS-NOTE {
@@ -1705,6 +1712,177 @@ body {
   flex-shrink: 0;
 }
 
+.conf-room-emblem-wrap {
+  position: relative;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.conf-room-emblem.has-active-status {
+  width: 44px;
+  height: 44px;
+  margin: 4px;
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+.conf-room-emblem.has-unviewed-status {
+  border: 1.5px solid rgba(255, 255, 255, 0.14);
+  outline: 2.5px solid #00f59b;
+  outline-offset: 3px;
+  box-shadow: 0 0 0 1px rgba(4, 12, 15, 0.85), 0 0 12px rgba(0, 230, 118, 0.42);
+  animation: statusBorderPulse 2.8s ease-in-out infinite;
+}
+
+.conf-room-emblem.has-viewed-status {
+  border: 1.5px solid rgba(255, 255, 255, 0.1);
+  outline: 2px solid rgba(148, 163, 184, 0.62);
+  outline-offset: 3px;
+  box-shadow: none;
+}
+
+.group-status-plus-pip {
+  position: absolute;
+  right: -1px;
+  bottom: -1px;
+  width: 19px;
+  height: 19px;
+  border-radius: 50%;
+  border: 2px solid #041014;
+  background: linear-gradient(135deg, #00f59b, #0cc6de);
+  color: #021216;
+  font-size: 13px;
+  font-weight: 800;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 0;
+  z-index: 2;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.55);
+}
+
+.conf-room-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.conf-room-time {
+  font-family: "Work Sans", sans-serif;
+  font-size: 0.68rem;
+  color: #94a3b8;
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.conf-room-time.is-unread {
+  color: #00f59b;
+  font-weight: 600;
+}
+
+.conf-room-preview {
+  font-family: "Work Sans", sans-serif;
+  font-size: 0.78rem;
+  color: #cbd5e1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.conf-room-preview.is-unread {
+  color: #f8fafc;
+  font-weight: 600;
+}
+
+.conf-room-unread-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #00e676, #0cc6de);
+  color: #021216;
+  font-family: "Work Sans", sans-serif;
+  font-size: 0.68rem;
+  font-weight: 700;
+  box-shadow: 0 0 10px rgba(0, 230, 118, 0.35);
+}
+
+.conf-room-card.has-unread {
+  border-color: rgba(0, 245, 155, 0.5);
+  box-shadow: 0 0 0 1px rgba(0, 245, 155, 0.14);
+}
+
+.status-post-as-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow-x: auto;
+  padding: 0 2px 8px;
+  scrollbar-width: none;
+}
+
+.status-post-as-bar::-webkit-scrollbar {
+  display: none;
+}
+
+.status-post-as-label {
+  font-family: "Work Sans", sans-serif;
+  font-size: 0.72rem;
+  color: #94a3b8;
+  flex-shrink: 0;
+  margin-right: 2px;
+}
+
+.status-post-as-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(12, 198, 222, 0.28);
+  background: rgba(1, 23, 28, 0.72);
+  color: #cbd5e1;
+  font-family: "Work Sans", sans-serif;
+  font-size: 0.73rem;
+  white-space: nowrap;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+}
+
+.status-post-as-chip.active {
+  background: linear-gradient(135deg, rgba(0, 245, 155, 0.22), rgba(12, 198, 222, 0.3));
+  border-color: #00f59b;
+  color: #ffffff;
+  font-weight: 600;
+}
+
+.status-group-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: rgba(12, 198, 222, 0.18);
+  border: 1px solid rgba(12, 198, 222, 0.35);
+  color: #67e8f9;
+  font-family: "Work Sans", sans-serif;
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  vertical-align: middle;
+  margin-left: 5px;
+}
+
 .conf-room-info {
   flex: 1;
   min-width: 0;
@@ -2031,21 +2209,25 @@ body.chat-open {
   box-sizing: border-box;
   flex-shrink: 0;
 }
+#CHAT-VIEW-PROFILEPIC.has-active-status {
+  width: 38px;
+  height: 38px;
+  min-width: 38px;
+  min-height: 38px;
+  margin: 4px;
+}
 #CHAT-VIEW-PROFILEPIC.has-unviewed-status {
-  border-width: 4px;
-  border-style: solid;
-  border-top-color: #00f59b;
-  border-right-color: #0cc6de;
-  border-bottom-color: #00e676;
-  border-left-color: #38f9d7;
-  box-shadow: 0 0 10px rgba(0, 230, 118, 0.42);
+  border: 1.5px solid rgba(255, 255, 255, 0.14);
+  outline: 2.5px solid #00f59b;
+  outline-offset: 3px;
+  box-shadow: 0 0 0 1px rgba(4, 12, 15, 0.85), 0 0 12px rgba(0, 230, 118, 0.42);
   animation: statusBorderPulse 2.8s ease-in-out infinite;
 }
 #CHAT-VIEW-PROFILEPIC.has-viewed-status {
-  border-width: 3px;
-  border-style: solid;
-  border-color: rgba(148, 163, 184, 0.68);
-  border-top-color: rgba(203, 213, 225, 0.8);
+  border: 1.5px solid rgba(255, 255, 255, 0.1);
+  outline: 2px solid rgba(148, 163, 184, 0.62);
+  outline-offset: 3px;
+  box-shadow: none;
 }
 
 #CHAT-VIEW-TEXTS {

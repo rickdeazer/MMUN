@@ -12,6 +12,7 @@
     <link rel="stylesheet" href="/homepage.css"  />
     <link rel="stylesheet" href="/foreignUser.css" />
     <link rel="stylesheet" href="/userProfile.css" />
+    <link rel="stylesheet" href="/profileBlog.css?v=20261220c" />
 
     <style>
       #postsSection {
@@ -22,6 +23,8 @@
 
   <body>
     <div class="app">
+      <div class="pb-layout-grid">
+      <div class="pb-sidebar-col">
       <main class="content">
 
         <section class="profile-card"><div id="cardContainer">
@@ -181,13 +184,24 @@
 
   <span onclick="shareProfile('<%= user.username%>')"> Share your modern blog</span>
 </div>
+      </div><!-- /.pb-sidebar-col -->
 
-      <section id="postsSection">
-        <h2 style="text-align: center; margin-top: 20px">
-          My Posts
-        </h2>
-        <div class="POSTS-CONTENT"></div>
-      </section>
+      <div class="pb-main-col">
+        <section
+          id="profileHubSection"
+          class="pb-hub"
+          data-profile-username="<%= user.username %>"
+          data-is-owner="true"
+        ></section>
+
+        <section id="postsSection">
+          <h2 style="text-align: center; margin-top: 20px">
+            My Posts
+          </h2>
+          <div class="POSTS-CONTENT"></div>
+        </section>
+      </div><!-- /.pb-main-col -->
+      </div><!-- /.pb-layout-grid -->
 
       <div><button id="exit" onclick="exit()"></button></div>
     </div>
@@ -258,4 +272,5 @@ setTimeout(() => {
 }, marquee.scrollWidth * 14);
   </script>
   <script src="/dist/intersectionObserver.js"></script>
+  <script src="/dist/profileBlog.js?v=20261220c"></script>
 </html>

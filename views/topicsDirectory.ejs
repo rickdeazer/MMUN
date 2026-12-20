@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#080612" />
+    <title><%= seo.title %></title>
+    <meta name="description" content="<%= seo.description %>" />
+    <link rel="canonical" href="<%= seo.canonicalUrl %>" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="<%= seo.title %>" />
+    <meta property="og:description" content="<%= seo.description %>" />
+    <meta property="og:url" content="<%= seo.canonicalUrl %>" />
+    <meta property="og:image" content="<%= seo.ogImage %>" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="<%= seo.title %>" />
+    <meta name="twitter:description" content="<%= seo.description %>" />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined" />
+    <link rel="stylesheet" href="/topicReader.css?v=20261220c" />
+  </head>
+  <body>
+    <header class="tr-topbar">
+      <div class="tr-topbar-left">
+        <a class="tr-icon-btn" href="/home" aria-label="Back to home">
+          <span class="material-symbols-outlined">arrow_back</span>
+        </a>
+        <a class="tr-brand" href="/topics">
+          <span class="tr-brand-dot"></span>
+          <span>MMUN Topics</span>
+        </a>
+      </div>
+      <div class="tr-topbar-actions">
+        <a class="tr-btn tr-btn-primary" href="/userProfile?newTopic=1">
+          <span class="material-symbols-outlined">edit_square</span>
+          <span>Write Topic</span>
+        </a>
+      </div>
+    </header>
+
+    <main class="tr-shell">
+      <section class="tr-dir-hero">
+        <div class="tr-kicker"><span>Campus Student Blogs</span></div>
+        <h1>Voices, Ideas &amp; Magazine Stories</h1>
+        <p class="tr-subtitle">
+          Long-form discussions written by students. Read downwards like a magazine and add your perspective to any numbered line.
+        </p>
+        <form class="tr-dir-search" method="GET" action="/topics">
+          <input type="search" name="q" value="<%= query || '' %>" placeholder="Search topics, tags, or writers..." />
+          <button type="submit" class="tr-btn tr-btn-primary">Search</button>
+        </form>
+      </section>
+
+      <% if (!topics.length) { %>
+        <div class="tr-empty">
+          <% if (query) { %>
+            No topics matched "<strong><%= query %></strong>". Try a different keyword.
+          <% } else { %>
+            No published topics yet. Be the first student to publish a campus magazine Topic from your profile!
+          <% } %>
+        </div>
+      <% } else { %>
+        <div class="tr-grid">
+          <% topics.forEach(function(t) { %>
+            <a class="tr-card" href="<%= t.url %>">
+              <div class="tr-card-cover">
+                <% if (t.coverImage) { %>
+                  <img src="<%= t.coverImage %>" alt="<%= t.title %>" loading="lazy" />
+                <% } %>
+              </div>
+              <div class="tr-card-body">
+                <div class="tr-kicker" style="margin-bottom:4px;font-size:0.68rem;">
+                  <span><%= t.readingMinutes %> min read</span>
+                  <% if (t.hasVideo) { %><span>· Video</span><% } %>
+                </div>
+                <h2 class="tr-card-title"><%= t.title %></h2>
+                <p class="tr-card-excerpt"><%= t.summary %></p>
+                <div class="tr-card-meta">
+                  <span>@<%= t.authorUsername %></span>
+                  <span><%= t.contributionsCount %> added · <%= t.viewsCount %> reads</span>
+                </div>
+              </div>
+            </a>
+          <% }) %>
+        </div>
+      <% } %>
+    </main>
+  </body>
+</html>

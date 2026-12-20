@@ -87,6 +87,7 @@ const els = {
   fab: document.getElementById("fab-new-group"),
   groupsList: document.getElementById("groups-list"),
   groupsLoader: document.getElementById("groups-loader"),
+  groupsUnreadBadge: document.getElementById("groups-unread-badge"),
   conferenceCountTag: document.getElementById("conference-count-tag"),
   refreshGroupsBtn: document.getElementById("refresh-groups-btn"),
   openCreateGroupBtn: document.getElementById("open-create-group-btn"),
@@ -95,6 +96,7 @@ const els = {
   refreshUpdatesBtn: document.getElementById("refresh-updates-btn"),
   toggleStatusComposerBtn: document.getElementById("toggle-status-composer-btn"),
   statusComposerDrawer: document.getElementById("status-composer-drawer"),
+  statusPostAsBar: document.getElementById("status-post-as-bar"),
   statusComposerPreview: document.getElementById("status-composer-preview"),
   statusTextInput: document.getElementById("status-text-input"),
   statusThemeSwatches: document.getElementById("status-theme-swatches"),
@@ -188,6 +190,10 @@ let statusesState = {
   currentUser,
   myStories: [],
   groups: [],
+  groupStatuses: [],
+  loaded: false,
+  lastFetchedAt: 0,
+  postTargetGroupId: "",
   selectedTheme: "midnight-cyan",
   selectedFile: null,
   posting: false,
@@ -197,7 +203,9 @@ let statusesState = {
   viewerStoryIdx: 0,
   deleteArmed: false,
 };
+let statusesFetchPromise = null;
 let statusDeleteArmTimer = null;
+let myGroupsCache = [];
 let callsCache = [];
 let callsFilter = "all";
 
@@ -617,6 +625,9 @@ function populateFormBubble(box, data, origin) {
           els.body.appendChild(renderBubble(savedMsg, "sent"));
           scrollBottom();
         }
+        if (savedMsg && window.MMUNChatCache && activeChat?.username) {
+          window.MMUNChatCache.upsertMessage(currentUser, "dm", activeChat.username, savedMsg);
+        }
         loadContacts();
         submitBtn.textContent = "Answers Sent ✓ (Send Update)";
       } catch (err) {
@@ -654,9 +665,14 @@ function replaceBubbleContent(box, data, origin) {
 
   if (type === "image" || rawText.startsWith("image-")) {
     const url = rawText.replace(/^image-/, "");
-    box.innerHTML = `${quoteHtml}<img src="${esc(url)}" class="chat-img" alt="Shared image">${buildMetaRowHtml(data, origin)}`;
-    box.querySelector(".chat-img")?.addEventListener("click", () => {
-      openImageLightbox(url);
+    const initialSrc = window.MMUNChatCache ? window.MMUNChatCache.getImageSrc(url) : url;
+    box.innerHTML = `${quoteHtml}<img src="${esc(initialSrc)}" class="chat-img" alt="Shared image">${buildMetaRowHtml(data, origin)}`;
+    const imgEl = box.querySelector(".chat-img");
+    if (imgEl && window.MMUNChatCache) {
+      window.MMUNChatCache.hydrateImageEl(imgEl, url);
+    }
+    imgEl?.addEventListener("click", () => {
+      openImageLightbox(window.MMUNChatCache ? window.MMUNChatCache.getImageSrc(url) : url);
     });
     bindMessageInteractions(box, data, origin);
     return box;
@@ -1070,6 +1086,12 @@ async function loadContacts() {
     const res = await fetch("/chats/contacts");
     const payload = await res.json();
     contacts = Array.isArray(payload) ? payload : [];
+    if (window.MMUNChatCache && currentUser) {
+      window.MMUNChatCache.saveMeta(`contacts:${currentUser.toLowerCase()}`, contacts);
+      window.MMUNChatCache.cacheImages(
+        contacts.map((c) => c?.profileLink).filter(Boolean),
+      );
+    }
     paintContacts();
     syncContactsPresence();
     if (activeChat?.username) {
@@ -1088,13 +1110,17 @@ async function loadContacts() {
             ? matched.hasUnviewedStatus
               ? "View new status"
               : "View status"
-            : "View profile";
+            : "View status / profile";
         }
         if (!activeChat.profileLink) {
           activeChat.profileLink = matched.profileLink || "";
           activeChat.slogan = matched.slogan || activeChat.slogan;
           if (matched.profileLink && els.profile) {
-            els.profile.style.backgroundImage = `url(${matched.profileLink})`;
+            if (window.MMUNChatCache) {
+              window.MMUNChatCache.hydrateBgEl(els.profile, matched.profileLink);
+            } else {
+              els.profile.style.backgroundImage = `url(${matched.profileLink})`;
+            }
             els.profile.style.backgroundSize = "cover";
             els.profile.style.backgroundPosition = "center";
           }
@@ -1164,14 +1190,13 @@ function paintContacts() {
 
     const picEl = card.querySelector(".CONTACTS-PROFILEPIC");
     if (picEl) {
+      if (contact.profileLink && window.MMUNChatCache) {
+        window.MMUNChatCache.hydrateBgEl(picEl, contact.profileLink);
+      }
       picEl.style.cursor = "pointer";
       picEl.addEventListener("click", (e) => {
         e.stopPropagation();
-        if (contact.hasActiveStatus) {
-          openContactStatus(contact.username);
-        } else {
-          openUserProfile(contact.username);
-        }
+        openContactStatus(contact.username);
       });
     }
     card
@@ -1189,8 +1214,9 @@ async function openChat(contact) {
     hasActiveStatus: Boolean(contact.hasActiveStatus),
     hasUnviewedStatus: Boolean(contact.hasUnviewedStatus),
   };
-  window.__mmunActiveChatUser = activeChat.username;
-  room = buildRoom(currentUser, activeChat.username);
+  const chatUsername = activeChat.username;
+  window.__mmunActiveChatUser = chatUsername;
+  room = buildRoom(currentUser, chatUsername);
   socket.emit("join-room", room);
   localStorage.setItem("chatInfo2", JSON.stringify(activeChat));
 
@@ -1198,11 +1224,15 @@ async function openChat(contact) {
   document.body.classList.add("chat-open");
   clearReplyTarget();
   paintContacts();
-  els.username.textContent = activeChat.username;
+  els.username.textContent = chatUsername;
   updateActiveChatHeaderPresence();
-  els.profile.style.backgroundImage = activeChat.profileLink
-    ? `url(${activeChat.profileLink})`
-    : "";
+  if (activeChat.profileLink && window.MMUNChatCache) {
+    window.MMUNChatCache.hydrateBgEl(els.profile, activeChat.profileLink);
+  } else {
+    els.profile.style.backgroundImage = activeChat.profileLink
+      ? `url(${activeChat.profileLink})`
+      : "";
+  }
   els.profile.style.backgroundSize = "cover";
   els.profile.style.backgroundPosition = "center";
   els.profile.classList.toggle("has-active-status", activeChat.hasActiveStatus);
@@ -1213,9 +1243,9 @@ async function openChat(contact) {
     ? activeChat.hasUnviewedStatus
       ? "View new status"
       : "View status"
-    : "View profile";
+    : "View status / profile";
 
-  const admin = activeChat.username === "Admin Control";
+  const admin = chatUsername === "Admin Control";
   els.messageDiv.style.display = admin ? "none" : "flex";
   els.adminLock.classList.toggle("hidden", !admin);
 
@@ -1225,13 +1255,68 @@ async function openChat(contact) {
   chatHistoryState.oldestId = "";
   stopLocalTyping();
   els.body.innerHTML = "";
+
+  // Check instant local MRU cache (max 3 DMs) before touching the network
+  let cachedThread = null;
+  if (window.MMUNChatCache && currentUser) {
+    try {
+      cachedThread = await window.MMUNChatCache.getThread(currentUser, "dm", chatUsername);
+    } catch {}
+  }
+  if (reqToken !== chatHistoryState.requestToken || activeChat?.username !== chatUsername) return;
+
+  if (cachedThread && Array.isArray(cachedThread.messages) && cachedThread.messages.length > 0) {
+    cachedThread.messages.forEach((msg) => {
+      const origin = String(msg.from || "").trim() === currentUser ? "sent" : "received";
+      els.body.appendChild(renderBubble(msg, origin));
+    });
+    chatHistoryState.hasMore = Boolean(cachedThread.hasMore);
+    chatHistoryState.oldestId = String(cachedThread.oldestId || cachedThread.messages[0]?._id || "");
+    if (chatHistoryState.hasMore) {
+      renderHistoryStatusChip("Scroll up for older messages");
+    }
+    scrollBottom("auto");
+    markAsRead();
+    chatHistoryState.loading = false;
+    window.MMUNChatCache?.touchThread(currentUser, "dm", chatUsername);
+
+    // Zero full refetch! Only fetch strictly newer delta if contact list indicates a newer message ID
+    const knownLatestId = String(contact.lastMessageId || "").trim();
+    const cachedLatestId = String(cachedThread.latestMsgId || "").trim();
+    if (knownLatestId && cachedLatestId && knownLatestId !== cachedLatestId) {
+      try {
+        const dRes = await fetch("/chat/path4", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ name2: chatUsername, afterId: cachedLatestId }),
+        });
+        const dData = await dRes.json();
+        if (reqToken !== chatHistoryState.requestToken || activeChat?.username !== chatUsername) return;
+        const newer = Array.isArray(dData.messages) ? dData.messages : [];
+        if (newer.length > 0) {
+          newer.forEach((msg) => {
+            if (msg._id && findBubbleById(msg._id)) return;
+            const origin = String(msg.from || "").trim() === currentUser ? "sent" : "received";
+            els.body.appendChild(renderBubble(msg, origin));
+          });
+          scrollBottom("auto");
+          markAsRead();
+          window.MMUNChatCache?.appendMessages(currentUser, "dm", chatUsername, newer);
+        }
+      } catch (err) {
+        console.warn("DM delta sync skipped:", err);
+      }
+    }
+    return;
+  }
+
   renderHistoryStatusChip("Loading messages...");
 
   try {
     const res = await fetch("/chat/path4", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name2: activeChat.username, limit: CHAT_PAGE_SIZE }),
+      body: JSON.stringify({ name2: chatUsername, limit: CHAT_PAGE_SIZE }),
     });
     const data = await res.json();
     if (reqToken !== chatHistoryState.requestToken || !activeChat?.username) return;
@@ -1253,6 +1338,18 @@ async function openChat(contact) {
     }
     scrollBottom("auto");
     markAsRead();
+    if (window.MMUNChatCache && currentUser) {
+      window.MMUNChatCache.saveThread(currentUser, "dm", chatUsername, {
+        meta: {
+          username: chatUsername,
+          profileLink: activeChat.profileLink || "",
+          slogan: activeChat.slogan || "",
+        },
+        messages: all,
+        hasMore: chatHistoryState.hasMore,
+        oldestId: chatHistoryState.oldestId,
+      });
+    }
   } catch (err) {
     console.error(err);
     if (reqToken === chatHistoryState.requestToken) {
@@ -1387,6 +1484,9 @@ function sendMessage() {
     (res) => {
       if (res?.ok && res.message?._id) {
         replaceBubbleContent(bubble, res.message, "sent");
+        if (window.MMUNChatCache && activeChat?.username) {
+          window.MMUNChatCache.upsertMessage(currentUser, "dm", activeChat.username, res.message);
+        }
       }
       loadContacts();
     },
@@ -1431,6 +1531,9 @@ async function uploadImage(file, replaceState = null) {
         throw new Error(editJson.message || "Failed to update image");
       }
       replaceBubbleContent(targetBubble, editJson.message, "sent");
+      if (window.MMUNChatCache && activeChat?.username) {
+        window.MMUNChatCache.upsertMessage(currentUser, "dm", activeChat.username, editJson.message);
+      }
       loadContacts();
       return;
     }
@@ -1454,6 +1557,9 @@ async function uploadImage(file, replaceState = null) {
       (ackRes) => {
         if (ackRes?.ok && ackRes.message?._id) {
           replaceBubbleContent(targetBubble, ackRes.message, "sent");
+          if (window.MMUNChatCache && activeChat?.username) {
+            window.MMUNChatCache.upsertMessage(currentUser, "dm", activeChat.username, ackRes.message);
+          }
         }
         loadContacts();
       },
@@ -2245,8 +2351,53 @@ function resetStatusComposer(collapseDrawer = false) {
   }
 }
 
-function openStatusComposer() {
+function renderStatusPostAsBar() {
+  const bar = els.statusPostAsBar;
+  if (!bar) return;
+  const adminGroups = (Array.isArray(myGroupsCache) ? myGroupsCache : []).filter((g) => Boolean(g?.isAdmin && g?._id));
+  if (!adminGroups.length) {
+    statusesState.postTargetGroupId = "";
+    bar.innerHTML = "";
+    bar.classList.add("hidden");
+    return;
+  }
+  if (
+    statusesState.postTargetGroupId &&
+    !adminGroups.some((g) => String(g._id) === String(statusesState.postTargetGroupId))
+  ) {
+    statusesState.postTargetGroupId = "";
+  }
+  bar.classList.remove("hidden");
+  bar.innerHTML = `
+    <span class="status-post-as-label">Post as:</span>
+    <button type="button" class="status-post-as-chip ${!statusesState.postTargetGroupId ? "active" : ""}" data-target-group="">
+      <span class="material-symbols-outlined" style="font-size:14px;">person</span>
+      <span>My Status</span>
+    </button>
+    ${adminGroups
+      .map(
+        (g) => `
+      <button type="button" class="status-post-as-chip ${String(statusesState.postTargetGroupId) === String(g._id) ? "active" : ""}" data-target-group="${esc(g._id)}">
+        <span class="material-symbols-outlined" style="font-size:14px;">groups</span>
+        <span>${esc(g.name || "Group")}</span>
+      </button>`,
+      )
+      .join("")}
+  `;
+  bar.querySelectorAll(".status-post-as-chip").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      statusesState.postTargetGroupId = btn.dataset.targetGroup || "";
+      renderStatusPostAsBar();
+    });
+  });
+}
+
+function openStatusComposer(targetGroupId = "") {
   if (!els.statusComposerDrawer) return;
+  if (targetGroupId !== null && targetGroupId !== undefined) {
+    statusesState.postTargetGroupId = String(targetGroupId || "");
+  }
+  renderStatusPostAsBar();
   els.statusComposerDrawer.classList.remove("hidden");
   showStatusComposerError("");
   els.statusTextInput?.focus();
@@ -2255,6 +2406,7 @@ function openStatusComposer() {
 function toggleStatusComposer() {
   if (!els.statusComposerDrawer) return;
   const willOpen = els.statusComposerDrawer.classList.contains("hidden");
+  if (willOpen) renderStatusPostAsBar();
   els.statusComposerDrawer.classList.toggle("hidden", !willOpen);
   if (willOpen) {
     showStatusComposerError("");
@@ -2311,13 +2463,29 @@ function markViewedInState(story) {
   if (group && Array.isArray(group.stories)) {
     group.hasUnviewed = group.stories.some((s) => !s.viewedByMe);
   }
-  const masterGroup = statusesState.groups.find(
-    (g) => String(g.username || "").toLowerCase() === String(group?.username || "").toLowerCase(),
-  );
-  if (masterGroup) {
-    const targetStory = masterGroup.stories?.find((s) => s.id === story.id);
-    if (targetStory) targetStory.viewedByMe = true;
-    masterGroup.hasUnviewed = Boolean(masterGroup.stories?.some((s) => !s.viewedByMe));
+  if (group?.targetType === "group" && group.groupId) {
+    const masterG = statusesState.groupStatuses.find(
+      (g) => String(g.groupId || "") === String(group.groupId),
+    );
+    if (masterG) {
+      const targetStory = masterG.stories?.find((s) => s.id === story.id);
+      if (targetStory) targetStory.viewedByMe = true;
+      masterG.hasUnviewed = Boolean(masterG.stories?.some((s) => !s.viewedByMe));
+    }
+    const gItem = myGroupsCache.find((g) => String(g._id) === String(group.groupId));
+    if (gItem) {
+      gItem.hasUnviewedStatus = Boolean(masterG?.hasUnviewed);
+      renderMyGroupsList();
+    }
+  } else {
+    const masterGroup = statusesState.groups.find(
+      (g) => String(g.username || "").toLowerCase() === String(group?.username || "").toLowerCase(),
+    );
+    if (masterGroup) {
+      const targetStory = masterGroup.stories?.find((s) => s.id === story.id);
+      if (targetStory) targetStory.viewedByMe = true;
+      masterGroup.hasUnviewed = Boolean(masterGroup.stories?.some((s) => !s.viewedByMe));
+    }
   }
   renderUpdatesList();
   fetch(`/api/statuses/${encodeURIComponent(story.id)}/view`, {
@@ -2354,24 +2522,43 @@ function renderStatusViewer() {
       .join("");
   }
 
-  const avatar = getSafeAvatarUrl(story.authorAvatar || group.avatar);
-  const displayName = story.isMine ? "My Status" : group.username || "Campus Peer";
-  const initial = esc((group.username || currentUser || "M").charAt(0).toUpperCase());
+  const isGroupStory = story.targetType === "group" || group.targetType === "group";
+  const avatar = getSafeAvatarUrl(
+    isGroupStory ? (group.groupIcon || group.avatar || story.authorAvatar) : (story.authorAvatar || group.avatar),
+  );
+  const displayName = isGroupStory
+    ? (group.groupName || story.groupName || group.username || "Group")
+    : story.isMine
+      ? "My Status"
+      : group.username || "Campus Peer";
+  const initial = esc((displayName || "M").charAt(0).toUpperCase());
 
   if (els.statusViewerAvatar) {
-    els.statusViewerAvatar.style.backgroundImage = avatar ? `url('${avatar}')` : "";
+    if (avatar && window.MMUNChatCache) {
+      window.MMUNChatCache.hydrateBgEl(els.statusViewerAvatar, avatar);
+    } else {
+      els.statusViewerAvatar.style.backgroundImage = avatar ? `url('${avatar}')` : "";
+    }
     els.statusViewerAvatar.textContent = avatar ? "" : initial;
   }
   if (els.statusViewerUsername) {
-    els.statusViewerUsername.textContent = displayName;
+    els.statusViewerUsername.innerHTML = isGroupStory
+      ? `${esc(displayName)} <span class="status-group-tag">Group</span>`
+      : esc(displayName);
   }
   if (els.statusViewerTime) {
-    els.statusViewerTime.textContent = formatRelativeStamp(story.createdAt) || "Just now";
+    const rel = formatRelativeStamp(story.createdAt) || "Just now";
+    els.statusViewerTime.textContent =
+      isGroupStory && story.postedBy ? `${rel} • by @${story.postedBy}` : rel;
   }
 
   if (els.statusViewerImg) {
     if (story.mediaUrl) {
-      els.statusViewerImg.src = story.mediaUrl;
+      if (window.MMUNChatCache) {
+        window.MMUNChatCache.hydrateImageEl(els.statusViewerImg, story.mediaUrl);
+      } else {
+        els.statusViewerImg.src = story.mediaUrl;
+      }
       els.statusViewerImg.classList.remove("hidden");
     } else {
       els.statusViewerImg.src = "";
@@ -2385,18 +2572,33 @@ function renderStatusViewer() {
     els.statusViewerText.classList.toggle("hidden", !caption);
   }
 
-  if (story.isMine) {
-    els.statusViewerDeleteBtn?.classList.remove("hidden");
+  const canDelete = Boolean(story.canDelete || story.isMine);
+  els.statusViewerDeleteBtn?.classList.toggle("hidden", !canDelete);
+
+  if (story.isMine || isGroupStory && canDelete) {
     els.statusViewerViewsChip?.classList.remove("hidden");
-    els.statusViewerReplyBtn?.classList.add("hidden");
     if (els.statusViewerViewsCount) {
       const views = Number(story.viewCount || 0);
       els.statusViewerViewsCount.textContent = `${views} view${views === 1 ? "" : "s"}`;
     }
   } else {
-    els.statusViewerDeleteBtn?.classList.add("hidden");
     els.statusViewerViewsChip?.classList.add("hidden");
-    els.statusViewerReplyBtn?.classList.remove("hidden");
+  }
+
+  if (els.statusViewerReplyBtn) {
+    const icon = els.statusViewerReplyBtn.querySelector(".material-symbols-outlined");
+    const label = els.statusViewerReplyBtn.querySelector("span:last-child");
+    if (isGroupStory) {
+      els.statusViewerReplyBtn.classList.remove("hidden");
+      if (icon) icon.textContent = "groups";
+      if (label) label.textContent = "Open Group";
+    } else if (!story.isMine) {
+      els.statusViewerReplyBtn.classList.remove("hidden");
+      if (icon) icon.textContent = "chat";
+      if (label) label.textContent = "Message";
+    } else {
+      els.statusViewerReplyBtn.classList.add("hidden");
+    }
   }
 
   els.statusViewerModal?.classList.remove("hidden");
@@ -2422,26 +2624,101 @@ function openStatusViewer(groupsList, groupIndex = 0, storyIndex = null) {
   renderStatusViewer();
 }
 
+async function fetchStatusesSnapshot(force = false) {
+  const isFresh = statusesState.loaded && Date.now() - statusesState.lastFetchedAt < 15000;
+  if (!force && isFresh) {
+    return statusesState;
+  }
+  if (statusesFetchPromise && !force) {
+    return statusesFetchPromise;
+  }
+  statusesFetchPromise = (async () => {
+    try {
+      const res = await fetch("/api/statuses", { credentials: "include" });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json().catch(() => ({}));
+      if (data.currentUser) statusesState.currentUser = data.currentUser;
+      statusesState.myStories = Array.isArray(data.myStories) ? data.myStories : [];
+      statusesState.groups = Array.isArray(data.groups) ? data.groups : [];
+      statusesState.groupStatuses = Array.isArray(data.groupStatuses) ? data.groupStatuses : [];
+      statusesState.loaded = true;
+      statusesState.lastFetchedAt = Date.now();
+    } catch (err) {
+      console.error("Failed to fetch statuses snapshot:", err);
+    } finally {
+      statusesFetchPromise = null;
+    }
+    return statusesState;
+  })();
+  return statusesFetchPromise;
+}
+
 async function openContactStatus(username) {
-  const target = String(username || "").trim().toLowerCase();
+  const rawName = String(username || "").trim();
+  const target = rawName.toLowerCase();
   if (!target) return;
+
+  const isSelf = target === String(currentUser || "").trim().toLowerCase();
   const findGroupIdx = () =>
     (Array.isArray(statusesState.groups) ? statusesState.groups : []).findIndex(
       (g) => String(g?.username || "").trim().toLowerCase() === target && Array.isArray(g.stories) && g.stories.length > 0,
     );
 
+  if (isSelf) {
+    if (!statusesState.myStories.length) {
+      await fetchStatusesSnapshot(false);
+    }
+    if (statusesState.myStories.length > 0) {
+      const myDisplayName = statusesState.currentUser || currentUser || rawName;
+      openStatusViewer(
+        [
+          {
+            username: myDisplayName,
+            avatar: statusesState.myStories[0]?.authorAvatar || "/mediafiles/defaultProfile.png",
+            isMine: true,
+            hasUnviewed: false,
+            stories: statusesState.myStories,
+          },
+        ],
+        0,
+        0,
+      );
+      return;
+    }
+    openUserProfile(rawName);
+    return;
+  }
+
   let idx = findGroupIdx();
-  if (idx < 0 && typeof loadUpdates === "function") {
-    try {
-      await loadUpdates();
-    } catch {}
+  if (idx < 0) {
+    await fetchStatusesSnapshot(true);
     idx = findGroupIdx();
   }
   if (idx >= 0) {
     openStatusViewer(statusesState.groups, idx);
     return;
   }
-  openUserProfile(username);
+  openUserProfile(rawName);
+}
+
+async function openGroupStatus(groupId) {
+  const gid = String(groupId || "").trim();
+  if (!gid) return;
+  const findIdx = () =>
+    (Array.isArray(statusesState.groupStatuses) ? statusesState.groupStatuses : []).findIndex(
+      (g) => String(g?.groupId || "") === gid && Array.isArray(g.stories) && g.stories.length > 0,
+    );
+
+  let idx = findIdx();
+  if (idx < 0) {
+    await fetchStatusesSnapshot(true);
+    idx = findIdx();
+  }
+  if (idx >= 0) {
+    openStatusViewer(statusesState.groupStatuses, idx);
+    return;
+  }
+  window.location.href = `/groupChats/${encodeURIComponent(gid)}`;
 }
 
 function stepStatusViewer(delta) {
@@ -2474,7 +2751,7 @@ function stepStatusViewer(delta) {
 async function deleteActiveViewedStatus() {
   const group = statusesState.viewerGroups[statusesState.viewerGroupIdx];
   const story = group?.stories?.[statusesState.viewerStoryIdx];
-  if (!story || !story.isMine) return;
+  if (!story || !(story.canDelete || story.isMine)) return;
   if (!statusesState.deleteArmed) {
     syncStatusDeleteArm(true);
     return;
@@ -2490,7 +2767,22 @@ async function deleteActiveViewedStatus() {
     if (!res.ok || !json.success) {
       throw new Error(json.message || "Could not delete status");
     }
-    statusesState.myStories = statusesState.myStories.filter((s) => s.id !== story.id);
+    if (story.targetType === "group" && story.groupId) {
+      const masterG = statusesState.groupStatuses.find(
+        (g) => String(g.groupId || "") === String(story.groupId),
+      );
+      if (masterG) {
+        masterG.stories = (masterG.stories || []).filter((s) => s.id !== story.id);
+        if (!masterG.stories.length) {
+          statusesState.groupStatuses = statusesState.groupStatuses.filter(
+            (g) => String(g.groupId || "") !== String(story.groupId),
+          );
+        }
+      }
+      loadMyGroups();
+    } else {
+      statusesState.myStories = statusesState.myStories.filter((s) => s.id !== story.id);
+    }
     group.stories = group.stories.filter((s) => s.id !== story.id);
     if (!group.stories.length) {
       closeStatusViewer();
@@ -2531,6 +2823,9 @@ async function submitNewStatus() {
     const formData = new FormData();
     formData.append("text", text);
     formData.append("bgTheme", statusesState.selectedTheme || "midnight-cyan");
+    if (statusesState.postTargetGroupId) {
+      formData.append("groupId", statusesState.postTargetGroupId);
+    }
     if (file) formData.append("media", file);
 
     const res = await fetch("/api/statuses", {
@@ -2542,8 +2837,13 @@ async function submitNewStatus() {
     if (!res.ok || !json.success) {
       throw new Error(json.message || "Could not publish status");
     }
+    const postedToGroup = Boolean(statusesState.postTargetGroupId);
+    statusesState.postTargetGroupId = "";
     resetStatusComposer(true);
-    await loadUpdates();
+    await loadUpdates(true);
+    if (postedToGroup) {
+      loadMyGroups();
+    }
   } catch (err) {
     showStatusComposerError(err.message || "Could not publish status.");
   } finally {
@@ -2567,6 +2867,16 @@ function renderUpdatesList() {
 
   const query = els.search?.value?.trim().toLowerCase() || "";
   const myStories = Array.isArray(statusesState.myStories) ? statusesState.myStories : [];
+  const filteredGroupStatuses = (Array.isArray(statusesState.groupStatuses) ? statusesState.groupStatuses : []).filter(
+    (gs) => {
+      if (!query) return true;
+      if (String(gs.groupName || "").toLowerCase().includes(query)) return true;
+      return (gs.stories || []).some((s) =>
+        String(s.text || "").toLowerCase().includes(query) ||
+        String(s.postedBy || "").toLowerCase().includes(query),
+      );
+    },
+  );
   const filteredGroups = (Array.isArray(statusesState.groups) ? statusesState.groups : []).filter(
     (group) => {
       if (!query) return true;
@@ -2644,7 +2954,55 @@ function renderUpdatesList() {
 
   container.appendChild(myDock);
 
-  if (!filteredGroups.length) {
+  // Group statuses section
+  if (filteredGroupStatuses.length > 0) {
+    const gLabel = document.createElement("div");
+    gLabel.className = "status-section-label";
+    const gUnviewed = filteredGroupStatuses.filter((g) => g.hasUnviewed).length;
+    gLabel.textContent = gUnviewed > 0 ? `Group Drops (${gUnviewed} new)` : `Group Drops (${filteredGroupStatuses.length})`;
+    container.appendChild(gLabel);
+
+    filteredGroupStatuses.forEach((gs, idx) => {
+      const stories = Array.isArray(gs.stories) ? gs.stories : [];
+      const latest = stories[stories.length - 1];
+      if (!latest) return;
+
+      const card = document.createElement("div");
+      card.className = "status-peer-card";
+      const avatar = getSafeAvatarUrl(gs.groupIcon || gs.avatar);
+      const initial = esc((gs.groupName || "G").charAt(0).toUpperCase());
+      const preview = latest.text || (latest.mediaUrl ? "📷 Photo snap" : "Group update");
+      const snippetLine = latest.postedBy
+        ? `@${latest.postedBy}: ${preview}`
+        : preview;
+
+      card.innerHTML = `
+        <div class="status-ring-wrap ${gs.hasUnviewed ? "has-unviewed" : "has-viewed"}">
+          <div class="status-ring-avatar" style="${avatar ? `background-image:url('${esc(avatar)}')` : ""}">
+            ${avatar ? "" : initial}
+          </div>
+        </div>
+        <div class="status-peer-info">
+          <div class="status-peer-top">
+            <span class="status-author-tag">${esc(gs.groupName || "Group")}<span class="status-group-tag">Group</span></span>
+            <span class="status-time-stamp">${esc(formatRelativeStamp(latest.createdAt) || "Just now")}</span>
+          </div>
+          <div class="status-snippet">${esc(snippetLine)}</div>
+        </div>
+        ${
+          latest.mediaUrl
+            ? `<img class="status-story-thumb" src="${esc(latest.mediaUrl)}" alt="${esc(gs.groupName)} status" />`
+            : `<div class="status-mood-badge ${getMoodClass(latest.bgTheme)}">Aa</div>`
+        }
+      `;
+      card.addEventListener("click", () => {
+        openStatusViewer(filteredGroupStatuses, idx);
+      });
+      container.appendChild(card);
+    });
+  }
+
+  if (!filteredGroups.length && !filteredGroupStatuses.length) {
     const empty = document.createElement("div");
     empty.className = "deck-empty-card";
     empty.innerHTML = `
@@ -2653,12 +3011,14 @@ function renderUpdatesList() {
       <p>${
         query
           ? `Nothing matches "${esc(query)}" in active 24h updates.`
-          : "Statuses posted by campus contacts and peers disappear automatically after 24 hours."
+          : "Statuses posted by campus contacts and groups disappear automatically after 24 hours."
       }</p>
     `;
     container.appendChild(empty);
     return;
   }
+
+  if (!filteredGroups.length) return;
 
   const label = document.createElement("div");
   label.className = "status-section-label";
@@ -2709,21 +3069,14 @@ function renderUpdatesList() {
   });
 }
 
-async function loadUpdates() {
-  if (!els.updatesList) return;
+async function loadUpdates(force = false) {
+  if (!els.updatesList) return fetchStatusesSnapshot(force);
   statusesState.loading = true;
-  if (!statusesState.myStories.length && !statusesState.groups.length) {
+  if (!statusesState.myStories.length && !statusesState.groups.length && !statusesState.groupStatuses.length) {
     renderUpdatesList();
   }
   try {
-    const res = await fetch("/api/statuses", { credentials: "include" });
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const data = await res.json().catch(() => ({}));
-    if (data.currentUser) statusesState.currentUser = data.currentUser;
-    statusesState.myStories = Array.isArray(data.myStories) ? data.myStories : [];
-    statusesState.groups = Array.isArray(data.groups) ? data.groups : [];
-  } catch (err) {
-    console.error("Failed to load statuses:", err);
+    await fetchStatusesSnapshot(force);
   } finally {
     statusesState.loading = false;
     renderUpdatesList();
@@ -2734,134 +3087,228 @@ function showLoader(show = true) {
   if (els.groupsLoader) els.groupsLoader.style.display = show ? "flex" : "none";
 }
 
+function updateGroupsUnreadBadge() {
+  const totalUnread = (Array.isArray(myGroupsCache) ? myGroupsCache : []).reduce(
+    (sum, g) => sum + Math.max(0, Number(g?.unreadCount || 0)),
+    0,
+  );
+  if (!els.groupsUnreadBadge) return;
+  if (totalUnread > 0) {
+    els.groupsUnreadBadge.textContent = totalUnread > 99 ? "99+" : String(totalUnread);
+    els.groupsUnreadBadge.classList.remove("hidden");
+  } else {
+    els.groupsUnreadBadge.classList.add("hidden");
+  }
+}
+
+function formatGroupPreviewText(group) {
+  const raw = String(group?.lastMessage || "").trim();
+  const type = String(group?.lastMessageType || "text").toLowerCase();
+  const sender = String(group?.lastMessageFrom || "").trim();
+  if (!raw && !sender) {
+    return group?.description || "Tap to start chatting";
+  }
+  let body = raw;
+  if (type === "image" || raw.startsWith("image-")) {
+    body = "📷 Photo";
+  } else if (!body) {
+    body = "New message";
+  }
+  if (!sender || type === "system") return body;
+  const isMe = sender.toLowerCase() === String(currentUser || "").trim().toLowerCase();
+  return `${isMe ? "You" : sender}: ${body}`;
+}
+
 function buildGroupIconHtml(group) {
   const icon = String(group.icon || "").trim();
   const isImage = /^https?:\/\//i.test(icon) || icon.startsWith("/");
-  return `<div class="conf-room-emblem" style="${isImage ? `background-image:url('${esc(icon)}');` : ""}">${isImage ? "" : esc(icon) || '<span class="material-symbols-outlined">groups</span>'}</div>`;
+  const hasActiveStatus = Boolean(group.hasActiveStatus);
+  const ringCls = hasActiveStatus
+    ? group.hasUnviewedStatus
+      ? " has-active-status has-unviewed-status"
+      : " has-active-status has-viewed-status"
+    : "";
+  const title = hasActiveStatus
+    ? group.hasUnviewedStatus
+      ? "View new group status"
+      : "View group status"
+    : group.name || "Group";
+  return `
+    <div class="conf-room-emblem-wrap">
+      <div class="conf-room-emblem${ringCls}" data-group-avatar-id="${esc(group._id || "")}" title="${esc(title)}" style="${isImage ? `background-image:url('${esc(icon)}');` : ""}">${isImage ? "" : esc(icon) || '<span class="material-symbols-outlined">groups</span>'}</div>
+      ${group.isAdmin ? `<button type="button" class="group-status-plus-pip" data-group-add-status="${esc(group._id || "")}" title="Post group status" aria-label="Post group status">+</button>` : ""}
+    </div>
+  `;
 }
 
-async function loadMyGroups() {
+function renderMyGroupsList() {
+  updateGroupsUnreadBadge();
+  renderStatusPostAsBar();
   if (!els.groupsList) return;
-  showLoader(true);
+
+  const safeList = Array.isArray(myGroupsCache) ? myGroupsCache : [];
+  if (els.conferenceCountTag) {
+    els.conferenceCountTag.textContent = String(safeList.length);
+  }
+
+  const query = els.search?.value?.trim().toLowerCase() || "";
+  const filteredMy = safeList.filter(
+    (g) =>
+      !query ||
+      [g.name, g.description, g.admin, g.lastMessage].some((v) =>
+        String(v || "").toLowerCase().includes(query),
+      ),
+  );
+
+  els.groupsList.innerHTML = "";
+  if (!filteredMy.length) {
+    const empty = document.createElement("div");
+    empty.className = "deck-empty-card";
+    empty.innerHTML = `
+      <span class="material-symbols-outlined">groups</span>
+      <h3>${query ? "No matching groups" : "No Groups yet"}</h3>
+      <p>${
+        query
+          ? `No group matched "${esc(query)}".`
+          : "Create a group to collaborate with classmates, clubs, or study squads."
+      }</p>
+      <button type="button" class="chats-deck-cta-btn" id="empty-create-group-btn">
+        <span class="material-symbols-outlined">group_add</span>
+        <span>New Group</span>
+      </button>
+    `;
+    empty.querySelector("#empty-create-group-btn")?.addEventListener("click", () => {
+      els.modal?.classList.remove("hidden");
+      els.nameInput?.focus();
+    });
+    els.groupsList.appendChild(empty);
+    return;
+  }
+
+  filteredMy.forEach((group) => {
+    const unread = Math.max(0, Number(group.unreadCount || 0));
+    const item = document.createElement("div");
+    item.className = `conf-room-card${unread > 0 ? " has-unread" : ""}`;
+    item.dataset.groupId = String(group._id || "");
+
+    const memberCount = group.membersCount || group.members?.length || 1;
+    const memberLabel = `${memberCount} member${memberCount === 1 ? "" : "s"}`;
+    const previewText = formatGroupPreviewText(group);
+    const timeLabel = group.lastMessageAt ? formatRelativeStamp(group.lastMessageAt) : "";
+
+    item.innerHTML = `
+      ${buildGroupIconHtml(group)}
+      <div class="conf-room-info">
+        <div class="conf-room-top">
+          <div class="conf-room-title">${esc(group.name || "Unnamed Group")}</div>
+          ${timeLabel ? `<span class="conf-room-time${unread > 0 ? " is-unread" : ""}">${esc(timeLabel)}</span>` : ""}
+        </div>
+        <div class="conf-room-preview${unread > 0 ? " is-unread" : ""}">${esc(previewText)}</div>
+        <div class="conf-room-meta">
+          <span>${esc(memberLabel)}</span>
+          ${unread > 0 ? `<span class="conf-room-unread-badge">${unread > 99 ? "99+" : unread}</span>` : ""}
+        </div>
+      </div>
+      <div class="conf-room-actions">
+        <button type="button" class="conf-invite-btn" title="Copy invite link" aria-label="Copy invite link">
+          <span class="material-symbols-outlined">link</span>
+        </button>
+        <span class="material-symbols-outlined" style="color:rgb(14,193,217);">chevron_right</span>
+      </div>
+    `;
+
+    const avatarEl = item.querySelector("[data-group-avatar-id]");
+    if (avatarEl) {
+      const iconUrl = String(group.icon || "").trim();
+      if ((/^https?:\/\//i.test(iconUrl) || iconUrl.startsWith("/")) && window.MMUNChatCache) {
+        window.MMUNChatCache.hydrateBgEl(avatarEl, iconUrl);
+      }
+      if (group.hasActiveStatus) {
+        avatarEl.addEventListener("click", (e) => {
+          e.stopPropagation();
+          openGroupStatus(group._id);
+        });
+      }
+    }
+
+    item.querySelector("[data-group-add-status]")?.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const updatesTabBtn = document.querySelector('.nav-item[data-tab="updates"]');
+      if (updatesTabBtn) updatesTabBtn.click();
+      openStatusComposer(group._id);
+    });
+
+    const copyBtn = item.querySelector(".conf-invite-btn");
+    copyBtn?.addEventListener("click", async (e) => {
+      e.stopPropagation();
+      if (!group._id) return;
+      const iconEl = copyBtn.querySelector(".material-symbols-outlined");
+      if (window.MMUNShare) {
+        await window.MMUNShare.shareItem({
+          type: "group",
+          id: group._id,
+          title: group.name || "Group",
+          text: `Join "${group.name || "this group"}" on MMUN Groups`,
+          triggerEl: copyBtn,
+          onDone: () => {
+            if (iconEl) {
+              iconEl.textContent = "check";
+              setTimeout(() => {
+                iconEl.textContent = "link";
+              }, 1600);
+            }
+          },
+        });
+        return;
+      }
+      const slug = encodeURIComponent(
+        String(group.name || "group")
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, "-")
+          .replace(/^-+|-+$/g, "") || "group",
+      );
+      const inviteUrl = `${window.location.origin}/modern/group/${encodeURIComponent(group._id)}/${slug}`;
+      try {
+        if (navigator.clipboard?.writeText) {
+          await navigator.clipboard.writeText(inviteUrl);
+          if (iconEl) iconEl.textContent = "check";
+          setTimeout(() => {
+            if (iconEl) iconEl.textContent = "link";
+          }, 1600);
+        }
+      } catch {}
+    });
+
+    item.addEventListener("click", () => {
+      if (!group._id) return;
+      group.unreadCount = 0;
+      updateGroupsUnreadBadge();
+      if (window.MMUNChatCache && currentUser) {
+        window.MMUNChatCache.saveMeta(`groups:${currentUser.toLowerCase()}`, myGroupsCache);
+      }
+      window.location.href = `/groupChats/${group._id}`;
+    });
+    els.groupsList.appendChild(item);
+  });
+}
+
+async function loadMyGroups(silent = false) {
+  if (!silent) showLoader(true);
   try {
     const res = await fetch("/api/groups/my-groups", { credentials: "include" });
     const myGroups = res.ok ? await res.json().catch(() => []) : [];
-    const safeList = Array.isArray(myGroups) ? myGroups : [];
-
-    if (els.conferenceCountTag) {
-      els.conferenceCountTag.textContent = String(safeList.length);
+    myGroupsCache = Array.isArray(myGroups) ? myGroups : [];
+    if (window.MMUNChatCache && currentUser) {
+      window.MMUNChatCache.saveMeta(`groups:${currentUser.toLowerCase()}`, myGroupsCache);
+      window.MMUNChatCache.cacheImages(
+        myGroupsCache.map((g) => g?.icon).filter((u) => /^https?:\/\//i.test(String(u || "")) || String(u || "").startsWith("/")),
+      );
     }
-
-    const query = els.search?.value?.trim().toLowerCase() || "";
-    const filteredMy = safeList.filter(
-      (g) =>
-        !query ||
-        [g.name, g.description, g.admin].some((v) =>
-          String(v || "").toLowerCase().includes(query),
-        ),
-    );
-
-    els.groupsList.innerHTML = "";
-    if (!filteredMy.length) {
-      const empty = document.createElement("div");
-      empty.className = "deck-empty-card";
-      empty.innerHTML = `
-        <span class="material-symbols-outlined">groups</span>
-        <h3>${query ? "No matching groups" : "No Groups yet"}</h3>
-        <p>${
-          query
-            ? `No group matched "${esc(query)}".`
-            : "Create a group to collaborate with classmates, clubs, or study squads."
-        }</p>
-        <button type="button" class="chats-deck-cta-btn" id="empty-create-group-btn">
-          <span class="material-symbols-outlined">group_add</span>
-          <span>New Group</span>
-        </button>
-      `;
-      empty.querySelector("#empty-create-group-btn")?.addEventListener("click", () => {
-        els.modal?.classList.remove("hidden");
-        els.nameInput?.focus();
-      });
-      els.groupsList.appendChild(empty);
-    } else {
-      filteredMy.forEach((group) => {
-        const item = document.createElement("div");
-        item.className = "conf-room-card";
-        const memberCount = group.membersCount || group.members?.length || 1;
-        const memberLabel = `${memberCount} member${memberCount === 1 ? "" : "s"}`;
-        const adminLabel =
-          group.admin && group.admin !== "Unknown" ? `Admin: ${group.admin}` : "Group Chat";
-        item.innerHTML = `
-          ${buildGroupIconHtml(group)}
-          <div class="conf-room-info">
-            <div class="conf-room-title">${esc(group.name || "Unnamed Group")}</div>
-            ${group.description ? `<div class="conf-room-sub">${esc(group.description)}</div>` : ""}
-            <div class="conf-room-meta">
-              <span>${esc(memberLabel)}</span>
-              <span>•</span>
-              <span>${esc(adminLabel)}</span>
-            </div>
-          </div>
-          <div class="conf-room-actions">
-            <button type="button" class="conf-invite-btn" title="Copy invite link" aria-label="Copy invite link">
-              <span class="material-symbols-outlined">link</span>
-            </button>
-            <span class="material-symbols-outlined" style="color:rgb(14,193,217);">chevron_right</span>
-          </div>
-        `;
-        const copyBtn = item.querySelector(".conf-invite-btn");
-        copyBtn?.addEventListener("click", async (e) => {
-          e.stopPropagation();
-          if (!group._id) return;
-          const iconEl = copyBtn.querySelector(".material-symbols-outlined");
-          if (window.MMUNShare) {
-            await window.MMUNShare.shareItem({
-              type: "group",
-              id: group._id,
-              title: group.name || "Group",
-              text: `Join "${group.name || "this group"}" on MMUN Groups`,
-              triggerEl: copyBtn,
-              onDone: () => {
-                if (iconEl) {
-                  iconEl.textContent = "check";
-                  setTimeout(() => {
-                    iconEl.textContent = "link";
-                  }, 1600);
-                }
-              },
-            });
-            return;
-          }
-          const slug = encodeURIComponent(
-            String(group.name || "group")
-              .toLowerCase()
-              .replace(/[^a-z0-9]+/g, "-")
-              .replace(/^-+|-+$/g, "") || "group",
-          );
-          const inviteUrl = `${window.location.origin}/modern/group/${encodeURIComponent(group._id)}/${slug}`;
-          try {
-            if (navigator.clipboard?.writeText) {
-              await navigator.clipboard.writeText(inviteUrl);
-              if (iconEl) iconEl.textContent = "check";
-              setTimeout(() => {
-                if (iconEl) iconEl.textContent = "link";
-              }, 1600);
-            }
-          } catch {
-            // ignore clipboard failure
-          }
-        });
-        item.addEventListener(
-          "click",
-          () => group._id && (window.location.href = `/groupChats/${group._id}`),
-        );
-        els.groupsList.appendChild(item);
-      });
-    }
+    renderMyGroupsList();
   } catch (err) {
     console.error(err);
   } finally {
-    showLoader(false);
+    if (!silent) showLoader(false);
   }
 }
 
@@ -3113,10 +3560,14 @@ socket.on("serverReply", (data) => {
       updateActiveChatHeaderPresence();
     }
   }
-  loadContacts();
-  if (!activeChat?.username) return;
   const from = String(data.from || "").trim();
   const to = String(data.to || "").trim();
+  const peer = from === currentUser ? to : from;
+  if (window.MMUNChatCache && currentUser && peer) {
+    window.MMUNChatCache.upsertMessage(currentUser, "dm", peer, data);
+  }
+  loadContacts();
+  if (!activeChat?.username) return;
   if (from === currentUser) return;
   if (
     !(
@@ -3132,6 +3583,10 @@ socket.on("serverReply", (data) => {
 });
 
 socket.on("form-message", (data) => {
+  if (window.MMUNChatCache && currentUser && data) {
+    const peer = String(data.from || "").trim() === currentUser ? data.to : data.from;
+    if (peer) window.MMUNChatCache.upsertMessage(currentUser, "dm", peer, data);
+  }
   loadContacts();
   if (!activeChat?.username || !data) return;
   const from = String(data.from || "").trim();
@@ -3145,6 +3600,10 @@ socket.on("form-message", (data) => {
 });
 
 socket.on("message-edited", (updated) => {
+  if (window.MMUNChatCache && currentUser && updated?._id) {
+    const peer = String(updated.from || "").trim() === currentUser ? updated.to : updated.from;
+    if (peer) window.MMUNChatCache.upsertMessage(currentUser, "dm", peer, updated);
+  }
   loadContacts();
   if (!updated?._id) return;
   const existing = findBubbleById(updated._id);
@@ -3154,10 +3613,51 @@ socket.on("message-edited", (updated) => {
 });
 
 socket.on("message-deleted", (payload) => {
+  if (window.MMUNChatCache && currentUser && payload?._id) {
+    const peer = activeChat?.username || payload.to || payload.from;
+    if (peer) window.MMUNChatCache.removeMessage(currentUser, "dm", peer, payload._id);
+  }
   loadContacts();
   if (!payload?._id) return;
   const existing = findBubbleById(payload._id);
   if (existing) existing.remove();
+});
+
+socket.on("group:list-update", (payload) => {
+  if (!payload?.groupId) return;
+  const gid = String(payload.groupId);
+  const idx = myGroupsCache.findIndex((g) => String(g._id) === gid);
+  if (idx < 0) {
+    loadMyGroups(true);
+    return;
+  }
+  const existing = myGroupsCache[idx];
+  existing.lastMessageId = payload.lastMessageId || existing.lastMessageId;
+  existing.lastMessage = payload.lastMessage !== undefined ? payload.lastMessage : existing.lastMessage;
+  existing.lastMessageType = payload.lastMessageType || existing.lastMessageType;
+  existing.lastMessageFrom = payload.lastMessageFrom || existing.lastMessageFrom;
+  existing.lastMessageAt = payload.lastMessageAt || new Date().toISOString();
+  if (payload.incrementUnread) {
+    existing.unreadCount = Math.max(0, Number(existing.unreadCount || 0)) + 1;
+  }
+  myGroupsCache.sort((a, b) => {
+    const ta = new Date(a.lastMessageAt || 0).getTime() || 0;
+    const tb = new Date(b.lastMessageAt || 0).getTime() || 0;
+    return tb - ta;
+  });
+  if (window.MMUNChatCache && currentUser) {
+    window.MMUNChatCache.saveMeta(`groups:${currentUser.toLowerCase()}`, myGroupsCache);
+  }
+  renderMyGroupsList();
+});
+
+socket.on("group:status-updated", () => {
+  loadMyGroups(true);
+  fetchStatusesSnapshot(true).then(() => {
+    if (document.getElementById("tab-updates")?.classList.contains("active")) {
+      renderUpdatesList();
+    }
+  });
 });
 
 socket.on("call-ringing", ({ room: ringingRoom }) => {
@@ -3378,11 +3878,7 @@ els.back?.addEventListener("click", closeChat);
 els.profile?.addEventListener("click", (e) => {
   e.stopPropagation();
   if (!activeChat?.username) return;
-  if (activeChat.hasActiveStatus) {
-    openContactStatus(activeChat.username);
-  } else {
-    openUserProfile(activeChat.username);
-  }
+  openContactStatus(activeChat.username);
 });
 els.search?.addEventListener("input", () => {
   paintContacts();
@@ -3530,6 +4026,9 @@ els.msgOptConfirmYesBtn?.addEventListener("click", async () => {
       throw new Error(result.message || "Failed to delete");
     }
     target.box?.remove();
+    if (window.MMUNChatCache && currentUser && activeChat?.username) {
+      window.MMUNChatCache.removeMessage(currentUser, "dm", activeChat.username, msgId);
+    }
     closeMessageOptionsMenu();
     loadContacts();
   } catch (err) {
@@ -3708,10 +4207,19 @@ document.addEventListener("DOMContentLoaded", () => {
   els.statusViewerDeleteBtn?.addEventListener("click", deleteActiveViewedStatus);
   els.statusViewerAuthor?.addEventListener("click", () => {
     const group = statusesState.viewerGroups[statusesState.viewerGroupIdx];
+    if (group?.targetType === "group" && group.groupId) {
+      window.location.href = `/groupChats/${encodeURIComponent(group.groupId)}`;
+      return;
+    }
     if (group?.username) openUserProfile(group.username);
   });
   els.statusViewerReplyBtn?.addEventListener("click", () => {
     const group = statusesState.viewerGroups[statusesState.viewerGroupIdx];
+    if (group?.targetType === "group" && group.groupId) {
+      closeStatusViewer();
+      window.location.href = `/groupChats/${encodeURIComponent(group.groupId)}`;
+      return;
+    }
     if (!group?.username) return;
     const matched = contacts.find(
       (c) => String(c.username || "").toLowerCase() === String(group.username).toLowerCase(),
@@ -3726,7 +4234,7 @@ document.addEventListener("DOMContentLoaded", () => {
     );
   });
 
-  els.refreshGroupsBtn?.addEventListener("click", loadMyGroups);
+  els.refreshGroupsBtn?.addEventListener("click", () => loadMyGroups(false));
   els.openCreateGroupBtn?.addEventListener("click", () => {
     els.modal?.classList.remove("hidden");
     els.nameInput?.focus();
@@ -3796,6 +4304,24 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   loadCallHistory();
+
+  // Warm cached lists immediately for zero-flicker paint
+  if (window.MMUNChatCache && currentUser) {
+    window.MMUNChatCache.getMeta(`contacts:${currentUser.toLowerCase()}`).then((cachedContacts) => {
+      if (!contacts.length && Array.isArray(cachedContacts) && cachedContacts.length) {
+        contacts = cachedContacts;
+        paintContacts();
+      }
+    });
+    window.MMUNChatCache.getMeta(`groups:${currentUser.toLowerCase()}`).then((cachedGroups) => {
+      if (!myGroupsCache.length && Array.isArray(cachedGroups) && cachedGroups.length) {
+        myGroupsCache = cachedGroups;
+        renderMyGroupsList();
+      }
+    });
+  }
+  loadMyGroups(true);
+  fetchStatusesSnapshot(false);
 });
 
 loadContacts();

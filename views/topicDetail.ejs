@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#080612" />
+    <title><%= seo.title %></title>
+    <meta name="description" content="<%= seo.description %>" />
+    <link rel="canonical" href="<%= seo.canonicalUrl %>" />
+    <meta property="og:type" content="article" />
+    <meta property="og:title" content="<%= seo.title %>" />
+    <meta property="og:description" content="<%= seo.description %>" />
+    <meta property="og:url" content="<%= seo.canonicalUrl %>" />
+    <meta property="og:image" content="<%= seo.ogImage %>" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="<%= seo.title %>" />
+    <meta name="twitter:description" content="<%= seo.description %>" />
+    <meta name="twitter:image" content="<%= seo.ogImage %>" />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined" />
+    <link rel="stylesheet" href="/topicReader.css?v=20261220c" />
+    <script type="application/ld+json"><%- seo.jsonLd %></script>
+  </head>
+  <body>
+    <header class="tr-topbar">
+      <div class="tr-topbar-left">
+        <a class="tr-icon-btn" href="/modern/<%= encodeURIComponent(topic.authorUsername) %>" aria-label="Back to author blog">
+          <span class="material-symbols-outlined">arrow_back</span>
+        </a>
+        <a class="tr-brand" href="/topics">
+          <span class="tr-brand-dot"></span>
+          <span>MMUN Topics</span>
+        </a>
+      </div>
+      <div class="tr-topbar-actions">
+        <a class="tr-btn tr-hide-xs" href="/topics">
+          <span class="material-symbols-outlined">auto_stories</span>
+          <span>All Topics</span>
+        </a>
+        <% if (topic.status === 'published') { %>
+          <button type="button" class="tr-btn tr-btn-primary" data-open-contrib>
+            <span class="material-symbols-outlined">add_comment</span>
+            <span>Add to Topic</span>
+          </button>
+        <% } %>
+      </div>
+    </header>
+
+    <main
+      id="topicReaderApp"
+      class="tr-shell"
+      data-topic-id="<%= topic._id %>"
+      data-topic-url="<%= seo.canonicalUrl %>"
+      data-topic-title="<%= topic.title %>"
+      data-viewer="<%= viewerUsername || '' %>"
+    >
+      <% if (topic.status !== 'published') { %>
+        <div class="tr-draft-banner">
+          <span><strong>Draft Preview</strong> — Only you can see this topic until you publish it.</span>
+          <a class="tr-btn" href="/userProfile?editTopic=<%= topic._id %>">Edit Draft</a>
+        </div>
+      <% } %>
+
+      <article>
+        <header class="tr-hero">
+          <div class="tr-kicker">
+            <span>Campus Magazine</span>
+            <span>·</span>
+            <span><%= topic.readingMinutes %> min read</span>
+            <% (topic.tags || []).forEach(function(tag) { %>
+              <span class="tr-tag">#<%= tag %></span>
+            <% }) %>
+          </div>
+
+          <h1 class="tr-title"><%= topic.title %></h1>
+          <% if (topic.summary) { %>
+            <p class="tr-subtitle"><%= topic.summary %></p>
+          <% } %>
+
+          <div class="tr-byline">
+            <a class="tr-author" href="/modern/<%= encodeURIComponent(topic.authorUsername) %>">
+              <img src="<%= topic.authorAvatar || '/mediafiles/defaultProfile.png' %>" alt="<%= topic.authorUsername %>" />
+              <div>
+                <div class="tr-author-name">@<%= topic.authorUsername %></div>
+                <div class="tr-author-meta">
+                  <%= [topic.authorCourse, topic.authorInstitution].filter(Boolean).join(" · ") || "Campus Writer" %>
+                  · <%= topic.publishedAt ? new Date(topic.publishedAt).toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric" }) : "Draft" %>
+                </div>
+              </div>
+            </a>
+
+            <div class="tr-stats">
+              <span><span class="material-symbols-outlined">visibility</span> <%= topic.viewsCount %></span>
+              <span><span class="material-symbols-outlined">forum</span> <%= topic.contributionsCount %></span>
+            </div>
+          </div>
+        </header>
+
+        <% if (topic.coverImage) { %>
+          <figure class="tr-cover">
+            <img src="<%= topic.coverImage %>" alt="<%= topic.title %>" />
+          </figure>
+        <% } %>
+
+        <section class="tr-article-body" aria-label="Topic content">
+          <% (topic.blocks || []).forEach(function(block) {
+               const lineNum = block.lineNumber;
+               const lineStr = String(lineNum).padStart(2, "0");
+               const lineContribs = contributionsByLine[String(lineNum)] || [];
+          %>
+            <div class="tr-line-row" id="line-<%= lineNum %>">
+              <div class="tr-line-gutter">
+                <span class="tr-line-num" title="Line <%= lineStr %>"><%= lineStr %></span>
+                <% if (topic.status === 'published') { %>
+                  <button
+                    type="button"
+                    class="tr-line-add-btn"
+                    data-open-contrib
+                    data-line-number="<%= lineNum %>"
+                    title="Add view to line <%= lineStr %>"
+                    aria-label="Add view to line <%= lineStr %>"
+                  >
+                    <span class="material-symbols-outlined">add</span>
+                  </button>
+                <% } %>
+              </div>
+
+              <div class="tr-line-content">
+                <% if (block.type === 'heading') { %>
+                  <h2 class="tr-block-heading"><%= block.content %></h2>
+                <% } else if (block.type === 'subheading') { %>
+                  <h3 class="tr-block-subheading"><%= block.content %></h3>
+                <% } else if (block.type === 'quote') { %>
+                  <blockquote class="tr-block-quote">
+                    “<%= block.content %>”
+                    <% if (block.caption) { %><cite>— <%= block.caption %></cite><% } %>
+                  </blockquote>
+                <% } else if (block.type === 'image') { %>
+                  <figure class="tr-block-figure">
+                    <img src="<%= block.mediaUrl %>" alt="<%= block.caption || topic.title %>" loading="lazy" />
+                    <% if (block.caption) { %><figcaption><%= block.caption %></figcaption><% } %>
+                  </figure>
+                <% } else if (block.type === 'video') { %>
+                  <figure class="tr-block-figure">
+                    <video src="<%= block.mediaUrl %>" controls playsinline preload="metadata"></video>
+                    <% if (block.caption) { %><figcaption><%= block.caption %></figcaption><% } %>
+                  </figure>
+                <% } else if (block.type === 'divider') { %>
+                  <hr class="tr-block-divider" />
+                <% } else { %>
+                  <p class="tr-block-text"><%= block.content %></p>
+                <% } %>
+
+                <% if (lineContribs.length) { %>
+                  <div class="tr-inline-contribs">
+                    <div class="tr-inline-badge">
+                      <span class="material-symbols-outlined" style="font-size:14px;">forum</span>
+                      <%= lineContribs.length %> added view<%= lineContribs.length === 1 ? "" : "s" %> on line <%= lineStr %>
+                    </div>
+                    <% lineContribs.forEach(function(c) { %>
+                      <div class="tr-contrib-card" data-contrib-id="<%= c._id %>">
+                        <div class="tr-contrib-head">
+                          <a class="tr-contrib-author" href="/modern/<%= encodeURIComponent(c.authorUsername) %>">
+                            <img src="<%= c.authorAvatar || '/mediafiles/defaultProfile.png' %>" alt="<%= c.authorUsername %>" />
+                            <span>@<%= c.authorUsername %></span>
+                          </a>
+                          <% if (isOwner || (viewerUsername && viewerUsername.toLowerCase() === String(c.authorUsername).toLowerCase())) { %>
+                            <button type="button" class="tr-contrib-del" data-del-contrib="<%= c._id %>">Remove</button>
+                          <% } %>
+                        </div>
+                        <p class="tr-contrib-body"><%= c.body %></p>
+                        <% if (c.imageUrl) { %>
+                          <img class="tr-contrib-img" src="<%= c.imageUrl %>" alt="Attached view image" loading="lazy" />
+                        <% } %>
+                      </div>
+                    <% }) %>
+                  </div>
+                <% } %>
+              </div>
+            </div>
+          <% }) %>
+        </section>
+
+        <div class="tr-action-bar">
+          <div class="tr-action-group">
+            <% if (topic.status === 'published') { %>
+              <button type="button" id="topicLikeBtn" class="tr-btn <%= isLiked ? 'is-liked' : '' %>">
+                <span class="material-symbols-outlined">favorite</span>
+                <span class="tr-like-count"><%= topic.likesCount %></span>
+              </button>
+              <button type="button" class="tr-btn tr-btn-primary" data-open-contrib>
+                <span class="material-symbols-outlined">add_comment</span>
+                <span>Add to Topic</span>
+              </button>
+            <% } %>
+            <button type="button" id="topicShareBtn" class="tr-btn">
+              <span class="material-symbols-outlined">share</span>
+              <span>Share</span>
+            </button>
+          </div>
+          <% if (isOwner) { %>
+            <div class="tr-action-group">
+              <a class="tr-btn" href="/userProfile?editTopic=<%= topic._id %>">
+                <span class="material-symbols-outlined">edit</span>
+                <span>Edit</span>
+              </a>
+              <button type="button" id="topicDeleteBtn" class="tr-btn tr-btn-danger">
+                <span class="material-symbols-outlined">delete</span>
+                <span>Delete</span>
+              </button>
+            </div>
+          <% } %>
+        </div>
+      </article>
+
+      <section class="tr-section" id="contributionsSection">
+        <div class="tr-section-head">
+          <h2>Campus Additions (<span id="contribCountLabel"><%= topic.contributionsCount %></span>)</h2>
+          <% if (topic.status === 'published') { %>
+            <button type="button" class="tr-btn" data-open-contrib>
+              <span class="material-symbols-outlined">edit_note</span>
+              <span>Contribute</span>
+            </button>
+          <% } %>
+        </div>
+
+        <div class="tr-contrib-list" id="contribList">
+          <% if (!(topic.contributions || []).length) { %>
+            <div class="tr-empty">
+              No additions yet. Tap the <strong>+</strong> beside any line number or click <strong>Add to Topic</strong> to share your perspective!
+            </div>
+          <% } else { %>
+            <% [...(topic.contributions || [])].reverse().forEach(function(c) { %>
+              <article class="tr-contrib-card" data-contrib-id="<%= c._id %>">
+                <div class="tr-contrib-head">
+                  <div class="tr-contrib-author">
+                    <a class="tr-contrib-author" href="/modern/<%= encodeURIComponent(c.authorUsername) %>">
+                      <img src="<%= c.authorAvatar || '/mediafiles/defaultProfile.png' %>" alt="<%= c.authorUsername %>" />
+                      <span>@<%= c.authorUsername %></span>
+                    </a>
+                    <% if (c.refLineNumber) { %>
+                      <button type="button" class="tr-contrib-line-pill" data-jump-line="<%= c.refLineNumber %>">
+                        Line <%= String(c.refLineNumber).padStart(2, "0") %>
+                      </button>
+                    <% } else { %>
+                      <span class="tr-contrib-line-pill">General</span>
+                    <% } %>
+                  </div>
+                  <% if (isOwner || (viewerUsername && viewerUsername.toLowerCase() === String(c.authorUsername).toLowerCase())) { %>
+                    <button type="button" class="tr-contrib-del" data-del-contrib="<%= c._id %>">Remove</button>
+                  <% } %>
+                </div>
+                <p class="tr-contrib-body"><%= c.body %></p>
+                <% if (c.imageUrl) { %>
+                  <img class="tr-contrib-img" src="<%= c.imageUrl %>" alt="Attached view image" loading="lazy" />
+                <% } %>
+              </article>
+            <% }) %>
+          <% } %>
+        </div>
+      </section>
+
+      <% if (relatedTopics && relatedTopics.length) { %>
+        <section class="tr-section">
+          <div class="tr-section-head">
+            <h2>More Campus Topics</h2>
+            <a class="tr-btn" href="/topics">View All</a>
+          </div>
+          <div class="tr-grid">
+            <% relatedTopics.forEach(function(rt) { %>
+              <a class="tr-card" href="<%= rt.url %>">
+                <div class="tr-card-cover">
+                  <% if (rt.coverImage) { %>
+                    <img src="<%= rt.coverImage %>" alt="<%= rt.title %>" loading="lazy" />
+                  <% } %>
+                </div>
+                <div class="tr-card-body">
+                  <h3 class="tr-card-title"><%= rt.title %></h3>
+                  <p class="tr-card-excerpt"><%= rt.summary %></p>
+                  <div class="tr-card-meta">
+                    <span>@<%= rt.authorUsername %></span>
+                    <span><%= rt.readingMinutes %> min · <%= rt.contributionsCount %> added</span>
+                  </div>
+                </div>
+              </a>
+            <% }) %>
+          </div>
+        </section>
+      <% } %>
+    </main>
+
+    <!-- Add to Topic Modal -->
+    <div id="contribModalBackdrop" class="tr-modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="contribModalTitle">
+      <div class="tr-modal">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;">
+          <h3 id="contribModalTitle">Add Your View to Topic</h3>
+          <button type="button" class="tr-icon-btn" data-close-contrib aria-label="Close">
+            <span class="material-symbols-outlined">close</span>
+          </button>
+        </div>
+
+        <form id="contribForm" style="display:flex;flex-direction:column;gap:14px;">
+          <div class="tr-field">
+            <label for="contribLineSelect">Reference Line (optional)</label>
+            <select id="contribLineSelect" name="refLineNumber">
+              <option value="">General opinion on the whole topic</option>
+              <% (topic.blocks || []).forEach(function(b) {
+                   const sn = String(b.lineNumber).padStart(2, "0");
+                   const label = b.content ? b.content.slice(0, 52) : (b.type === 'image' ? 'Image block' : b.type === 'video' ? 'Video block' : 'Divider');
+              %>
+                <option value="<%= b.lineNumber %>">Line <%= sn %> — <%= label %></option>
+              <% }) %>
+            </select>
+          </div>
+
+          <div class="tr-field">
+            <label for="contribBodyInput">Your perspective or addition</label>
+            <textarea id="contribBodyInput" name="body" rows="5" maxlength="2000" placeholder="Add facts, campus experiences, counterpoints, or extra context..." required></textarea>
+          </div>
+
+          <div class="tr-field">
+            <label for="contribImageInput">Attach an image (optional)</label>
+            <input type="file" id="contribImageInput" name="image" accept="image/*" />
+            <img id="contribImagePreview" class="tr-preview-img hidden" alt="Selected preview" />
+          </div>
+
+          <div style="display:flex;justify-content:flex-end;gap:10px;">
+            <button type="button" class="tr-btn" data-close-contrib>Cancel</button>
+            <button type="submit" id="contribSubmitBtn" class="tr-btn tr-btn-primary">Add to Topic</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <div id="trToast" class="tr-toast hidden" role="status" aria-live="polite"></div>
+    <script src="/dist/topicReader.js?v=20261220c"></script>
+  </body>
+</html>

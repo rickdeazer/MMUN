@@ -5059,7 +5059,9 @@ if (!window.__mmunFcmRequested && window.AndroidInterface && typeof window.Andro
       post.commentCount ?? (Array.isArray(post.comments) ? post.comments.length : 0),
     );
     const authorName = String(post.fromName || "Campus Creator");
-    const isSelf = authorName.trim() === String(mainUser || "").trim();
+    const isSelf =
+      Boolean(mainUser) &&
+      authorName.trim().toLowerCase() === String(mainUser || "").trim().toLowerCase();
     const isFollowing = Boolean(post.isFollowingAuthor);
     const authorPic = post.fromPic || "/default-avatar.png";
     const timeLabel = post.date || post.createdAt ? timeAgo(post.date || post.createdAt) : "Just now";
@@ -5141,12 +5143,19 @@ if (!window.__mmunFcmRequested && window.AndroidInterface && typeof window.Andro
               <span>Copy link</span>
             </button>
             ${
-              !isSelf
-                ? `<button type="button" class="cmt-pop-btn is-danger reel-pop-report">
+              isSelf
+                ? `<button type="button" class="cmt-pop-btn reel-pop-edit">
+                    <span class="material-symbols-outlined">edit</span>
+                    <span>Edit description</span>
+                  </button>
+                  <button type="button" class="cmt-pop-btn is-danger reel-pop-delete">
+                    <span class="material-symbols-outlined">delete</span>
+                    <span>Delete reel</span>
+                  </button>`
+                : `<button type="button" class="cmt-pop-btn is-danger reel-pop-report">
                     <span class="material-symbols-outlined">flag</span>
                     <span>Report reel</span>
                   </button>`
-                : ""
             }
           </div>
         </div>
@@ -5380,6 +5389,20 @@ if (!window.__mmunFcmRequested && window.AndroidInterface && typeof window.Andro
         }
       });
 
+      morePopover.querySelector(".reel-pop-edit")?.addEventListener("click", (e) => {
+        e.stopPropagation();
+        morePopover.classList.remove("open");
+        clearWatchClean();
+        openReelEditModal(postId);
+      });
+
+      morePopover.querySelector(".reel-pop-delete")?.addEventListener("click", (e) => {
+        e.stopPropagation();
+        morePopover.classList.remove("open");
+        clearWatchClean();
+        openReelDeleteModal(postId);
+      });
+
       morePopover.querySelector(".reel-pop-report")?.addEventListener("click", async (e) => {
         e.stopPropagation();
         morePopover.classList.remove("open");
@@ -5402,6 +5425,188 @@ if (!window.__mmunFcmRequested && window.AndroidInterface && typeof window.Andro
     }
 
     return slide;
+  }
+
+  function ensureReelModalRoot() {
+    let root = document.getElementById("reelOwnerModalRoot");
+    if (root) return root;
+    root = document.createElement("div");
+    root.id = "reelOwnerModalRoot";
+    root.className = "reel-owner-modal-backdrop hidden";
+    root.setAttribute("role", "dialog");
+    root.setAttribute("aria-modal", "true");
+    root.addEventListener("click", (e) => {
+      if (e.target === root) closeReelOwnerModal();
+    });
+    document.body.appendChild(root);
+    return root;
+  }
+
+  function closeReelOwnerModal() {
+    const root = document.getElementById("reelOwnerModalRoot");
+    if (!root) return;
+    root.classList.add("hidden");
+    root.innerHTML = "";
+    scheduleWatchClean();
+  }
+
+  function openReelEditModal(postId) {
+    if (!postId) return;
+    const post = loadedPostsMap.get(postId) || {};
+    const currentDesc = String(post.description || "");
+    const root = ensureReelModalRoot();
+    root.innerHTML = `
+      <div class="reel-owner-modal" role="document">
+        <div class="reel-owner-modal-head">
+          <h3>Edit Reel Description</h3>
+          <button type="button" class="reel-owner-modal-close" aria-label="Close">
+            <span class="material-symbols-outlined">close</span>
+          </button>
+        </div>
+        <textarea class="reel-owner-modal-textarea" maxlength="2500" rows="5" placeholder="Describe your reel..."></textarea>
+        <div class="reel-owner-modal-meta">
+          <span class="reel-owner-char-count">${currentDesc.length}/2500</span>
+        </div>
+        <div class="reel-owner-modal-actions">
+          <button type="button" class="reel-owner-btn is-secondary reel-owner-cancel">Cancel</button>
+          <button type="button" class="reel-owner-btn is-primary reel-owner-save">Save Changes</button>
+        </div>
+      </div>
+    `;
+    const textarea = root.querySelector(".reel-owner-modal-textarea");
+    const countEl = root.querySelector(".reel-owner-char-count");
+    const saveBtn = root.querySelector(".reel-owner-save");
+    textarea.value = currentDesc;
+    root.classList.remove("hidden");
+    setTimeout(() => textarea.focus(), 40);
+
+    textarea.addEventListener("input", () => {
+      if (countEl) countEl.textContent = `${textarea.value.length}/2500`;
+    });
+    root.querySelector(".reel-owner-modal-close")?.addEventListener("click", closeReelOwnerModal);
+    root.querySelector(".reel-owner-cancel")?.addEventListener("click", closeReelOwnerModal);
+
+    saveBtn?.addEventListener("click", async () => {
+      const nextDesc = String(textarea.value || "").trim();
+      saveBtn.disabled = true;
+      saveBtn.textContent = "Saving...";
+      try {
+        const res = await fetch(`/posts/${encodeURIComponent(postId)}`, {
+          method: "PATCH",
+          credentials: "same-origin",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ description: nextDesc }),
+        });
+        const data = await res.json();
+        if (!res.ok || !data.success) throw new Error(data.error || "Could not update reel description");
+        const updatedDesc = String(data.description || "");
+        if (loadedPostsMap.has(postId)) {
+          loadedPostsMap.get(postId).description = updatedDesc;
+        }
+        reelsTrack.querySelectorAll(`.reel-slide[data-post-id="${CSS.escape(postId)}"]`).forEach((slideEl) => {
+          if (slideEl._reelItem?.post) slideEl._reelItem.post.description = updatedDesc;
+          const metaEl = slideEl.querySelector(".reel-meta");
+          let cap = slideEl.querySelector(".reel-caption");
+          if (updatedDesc) {
+            if (!cap && metaEl) {
+              cap = document.createElement("p");
+              cap.className = "reel-caption";
+              cap.title = "Tap to expand";
+              cap.addEventListener("click", (evt) => {
+                evt.stopPropagation();
+                cap.classList.toggle("is-expanded");
+                clearWatchClean();
+                scheduleWatchClean();
+              });
+              metaEl.appendChild(cap);
+            }
+            if (cap) cap.innerHTML = formatReelCaption(updatedDesc);
+          } else if (cap) {
+            cap.remove();
+          }
+        });
+        document.querySelectorAll(`.POST-ITEM[data-post-id="${CSS.escape(postId)}"] .desc-text`).forEach((el) => {
+          el.textContent = updatedDesc;
+          el.classList.toggle("hidden", !updatedDesc);
+        });
+        closeReelOwnerModal();
+        showSaveToast("Reel description updated");
+      } catch (err) {
+        saveBtn.disabled = false;
+        saveBtn.textContent = "Save Changes";
+        showSaveToast(err.message || "Update failed", true);
+      }
+    });
+  }
+
+  function openReelDeleteModal(postId) {
+    if (!postId) return;
+    const root = ensureReelModalRoot();
+    root.innerHTML = `
+      <div class="reel-owner-modal" role="document">
+        <div class="reel-owner-modal-head">
+          <h3>Delete Reel?</h3>
+          <button type="button" class="reel-owner-modal-close" aria-label="Close">
+            <span class="material-symbols-outlined">close</span>
+          </button>
+        </div>
+        <p class="reel-owner-modal-text">This will permanently remove your reel and its comments from campus feeds and your profile.</p>
+        <div class="reel-owner-modal-actions">
+          <button type="button" class="reel-owner-btn is-secondary reel-owner-cancel">Cancel</button>
+          <button type="button" class="reel-owner-btn is-danger reel-owner-confirm-del">Delete Forever</button>
+        </div>
+      </div>
+    `;
+    root.classList.remove("hidden");
+    root.querySelector(".reel-owner-modal-close")?.addEventListener("click", closeReelOwnerModal);
+    root.querySelector(".reel-owner-cancel")?.addEventListener("click", closeReelOwnerModal);
+
+    const confirmBtn = root.querySelector(".reel-owner-confirm-del");
+    confirmBtn?.addEventListener("click", async () => {
+      confirmBtn.disabled = true;
+      confirmBtn.textContent = "Deleting...";
+      try {
+        const res = await fetch(`/posts/${encodeURIComponent(postId)}`, {
+          method: "DELETE",
+          credentials: "same-origin",
+        });
+        const data = await res.json();
+        if (!res.ok || !data.success) throw new Error(data.error || "Failed to delete reel");
+
+        parkAllPoolSlots();
+        loadedPostsMap.delete(postId);
+        const ordIdx = reelsOrderedPostIds.indexOf(postId);
+        if (ordIdx !== -1) reelsOrderedPostIds.splice(ordIdx, 1);
+
+        const slidesToRemove = Array.from(
+          reelsTrack.querySelectorAll(`.reel-slide[data-post-id="${CSS.escape(postId)}"]`),
+        );
+        slidesToRemove.forEach((s) => {
+          if (s.dataset.reelKey) renderedSlideKeys.delete(s.dataset.reelKey);
+          if (reelsObserver) reelsObserver.unobserve(s);
+          s.remove();
+        });
+        document.querySelectorAll(`.POST-ITEM[data-post-id="${CSS.escape(postId)}"]`).forEach((p) => {
+          p.remove();
+        });
+
+        closeReelOwnerModal();
+        showSaveToast("Reel deleted");
+
+        const remaining = Array.from(reelsTrack.querySelectorAll(".reel-slide"));
+        if (remaining.length) {
+          const nextIdx = Math.min(activeSlideIndex, remaining.length - 1);
+          remaining[nextIdx].scrollIntoView({ behavior: "auto", block: "start" });
+          activateSlideAt(nextIdx);
+        } else {
+          renderEmptyReelsMessage();
+        }
+      } catch (err) {
+        confirmBtn.disabled = false;
+        confirmBtn.textContent = "Delete Forever";
+        showSaveToast(err.message || "Could not delete reel", true);
+      }
+    });
   }
 
   function renderMissingReelSlides() {

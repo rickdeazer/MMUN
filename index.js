@@ -37,6 +37,8 @@ import { filesRouter } from "./Routes/files_routes.js";
 import { adminRouter } from "./Routes/admin_routes.js";
 import { aiNotificationsRouter } from "./Routes/ai_notifications_routes.js";
 import { institutionRouter } from "./Routes/institution_routes.js";
+import { topicsRouter } from "./Routes/topics_routes.js";
+import { profileSectionsRouter } from "./Routes/profile_sections_routes.js";
 import { authenticate } from "./middlewares/validations.js";
 import upload, { imagekit } from "./multer.js";
 import { Console } from "console";
@@ -102,6 +104,8 @@ app.use("/", applyRouter);
 app.use("/", chatsRouter);
 app.use("/", filesRouter);
 app.use("/", institutionRouter);
+app.use("/", topicsRouter);
+app.use("/", profileSectionsRouter);
 app.set("x-powered-by", false);
 app.set("env", process.env.NODE_ENV);
 app.get("/firebase-messaging-sw.js", (req, res) => {
@@ -696,22 +700,40 @@ io.on("connection", async (socket) => {
       io.to(groupId).emit("group-message", broadcastMsg);
       if (typeof ack === "function") ack({ ok: true, message: broadcastMsg });
 
-      // Push notification to other group members who are not actively in the room
+      // Notify members' personal rooms so the Groups tab updates preview & unread count live
       try {
         const onlineNames = new Set(getPresenceList(groupId).map((u) => u.username));
-        const otherMemberIds = (access.group.members || []).filter(
-          (id) => id.toString() !== access.userIdStr,
-        );
-        if (otherMemberIds.length) {
+        const allMemberIds = Array.isArray(access.group.members) ? access.group.members : [];
+        if (allMemberIds.length) {
           const members = await userModel
             .find(
-              { _id: { $in: otherMemberIds } },
+              { _id: { $in: allMemberIds } },
               { username: 1, fcmToken: 1, webFcmTokens: 1 },
             )
             .lean();
+          const listPreview =
+            messageType === "image"
+              ? "📷 Photo"
+              : messageType === "form"
+                ? "📋 Form"
+                : rawText.slice(0, 120);
+          const listUpdatePayload = {
+            groupId,
+            groupName: access.group.name || "Group Chat",
+            lastMessageId: broadcastMsg._id,
+            lastMessage: listPreview,
+            lastMessageType: messageType,
+            lastMessageFrom: access.user.username,
+            lastMessageAt: broadcastMsg.time,
+          };
           const offlineTokens = [];
           members.forEach((m) => {
-            if (!onlineNames.has(m.username)) {
+            if (!m?.username) return;
+            io.to(getUserRoom(m.username)).emit("group:list-update", {
+              ...listUpdatePayload,
+              incrementUnread: m.username.toLowerCase() !== access.user.username.toLowerCase() && !onlineNames.has(m.username),
+            });
+            if (m._id.toString() !== access.userIdStr && !onlineNames.has(m.username)) {
               offlineTokens.push(...getUserPushTokens(m));
             }
           });
@@ -748,7 +770,7 @@ io.on("connection", async (socket) => {
     }
   });
 
-  socket.on("get-group-messages", async ({ groupId, limit = 100 }) => {
+  socket.on("get-group-messages", async ({ groupId, limit = 100, afterId = "" }) => {
     const cleanGroupId = String(groupId || "").trim();
     if (!cleanGroupId) {
       socket.emit("error", { message: "Missing groupId" });
@@ -762,6 +784,33 @@ io.on("connection", async (socket) => {
       );
       if (!access || access.isBanned || !access.isMember) {
         socket.emit("error", { message: "Access denied to group messages" });
+        return;
+      }
+
+      const cleanAfterId = String(afterId || "").trim();
+      if (cleanAfterId && mongoose.isValidObjectId(cleanAfterId)) {
+        const afterObjId = new mongoose.Types.ObjectId(cleanAfterId);
+        const anchor = await groupMessages.findOne({ _id: afterObjId, groupId: cleanGroupId }).select("time").lean();
+        const deltaFilter = anchor?.time
+          ? {
+              groupId: cleanGroupId,
+              $or: [
+                { time: { $gt: anchor.time } },
+                { time: anchor.time, _id: { $gt: afterObjId } },
+              ],
+            }
+          : { groupId: cleanGroupId, _id: { $gt: afterObjId } };
+        const deltaDocs = await groupMessages.find(deltaFilter).sort({ time: 1, _id: 1 }).limit(120).lean();
+        const serializedDelta = deltaDocs.map((m) => ({
+          ...m,
+          _id: m._id.toString(),
+          groupId: m.groupId.toString(),
+          from: m.from.toString(),
+          replyTo: m.replyTo ? m.replyTo.toString() : null,
+          reactions: Array.isArray(m.reactions) ? m.reactions : [],
+          readBy: Array.isArray(m.readBy) ? m.readBy : [],
+        }));
+        socket.emit("group-messages-delta", { groupId: cleanGroupId, messages: serializedDelta });
         return;
       }
 
@@ -948,7 +997,7 @@ io.on("connection", async (socket) => {
     }
   });
 
-  socket.on("group:mark-read", async ({ groupId, messageIds }) => {
+  socket.on("group:mark-read", async ({ groupId, messageIds, markAll = false }) => {
     const cleanGroupId = String(groupId || "").trim();
     if (!cleanGroupId || !socket.authenticatedUsername) return;
     try {
@@ -959,19 +1008,33 @@ io.on("connection", async (socket) => {
       if (!access || access.isBanned || !access.isMember) return;
 
       const validIds = Array.isArray(messageIds)
-        ? messageIds.filter((id) => mongoose.isValidObjectId(id)).slice(0, 60)
+        ? messageIds.filter((id) => mongoose.isValidObjectId(id)).slice(0, 120)
         : [];
-      if (!validIds.length) return;
-
-      await groupMessages.updateMany(
-        { _id: { $in: validIds }, groupId: cleanGroupId },
-        { $addToSet: { readBy: access.user.username } },
-      );
+      if (markAll) {
+        await groupMessages.updateMany(
+          {
+            groupId: cleanGroupId,
+            type: { $ne: "system" },
+            deletedForEveryone: { $ne: true },
+            username: { $ne: access.user.username },
+            readBy: { $ne: access.user.username },
+          },
+          { $addToSet: { readBy: access.user.username } },
+        );
+      } else if (validIds.length) {
+        await groupMessages.updateMany(
+          { _id: { $in: validIds }, groupId: cleanGroupId },
+          { $addToSet: { readBy: access.user.username } },
+        );
+      } else {
+        return;
+      }
 
       io.to(cleanGroupId).emit("group:messages-read", {
         groupId: cleanGroupId,
         username: access.user.username,
         messageIds: validIds,
+        markAll: Boolean(markAll),
       });
     } catch {
       // non-fatal read receipt error

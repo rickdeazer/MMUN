@@ -2,6 +2,7 @@ let soundEnabled = false;
 let activeVideo = null;
 let currentlyPlayingVideo = null;
 let videoObserver = null;
+let videoPreloadObserver = null;
 let activeMedia = [];
 let currentIndex = 0;
 let activePostMedia = null;
@@ -29,7 +30,7 @@ function syncAllMuteIcons() {
     reelsSoundIcon.textContent = iconName;
   }
   document.querySelectorAll(".feed-video-stage video").forEach((v) => {
-    v.muted = !soundEnabled;
+    v.muted = v === currentlyPlayingVideo ? !soundEnabled : true;
   });
   document.querySelectorAll("#reelsTrack .reel-slide").forEach((slide) => {
     const isActive = slide.dataset.reelActive === "1";
@@ -238,11 +239,29 @@ function pauserPlayer(video) {
   }
 }
 
+function pauseFeedVideo(video) {
+  if (!video) return;
+  video._mmunFeedPlayToken = (video._mmunFeedPlayToken || 0) + 1;
+  video.muted = true;
+  try {
+    video.pause();
+  } catch {}
+  if (currentlyPlayingVideo === video) {
+    currentlyPlayingVideo = null;
+  }
+}
+
+function pauseOtherFeedVideos(exceptVideo) {
+  document.querySelectorAll(".POST-ITEM video").forEach((v) => {
+    if (v !== exceptVideo) {
+      pauseFeedVideo(v);
+    }
+  });
+}
+
 window.pauseAllFeedVideos = function pauseAllFeedVideos() {
   document.querySelectorAll(".POST-ITEM video").forEach((v) => {
-    try {
-      v.pause();
-    } catch {}
+    pauseFeedVideo(v);
     if (v._mmunFeedHls) {
       try {
         v._mmunFeedHls.stopLoad();
@@ -256,6 +275,12 @@ window.pauseAllFeedVideos = function pauseAllFeedVideos() {
   });
   currentlyPlayingVideo = null;
 };
+
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden && typeof window.pauseAllFeedVideos === "function") {
+    window.pauseAllFeedVideos();
+  }
+});
 
 window.resumeVisibleFeedVideo = function resumeVisibleFeedVideo() {
   if (document.body.dataset.reelsOpen === "1") return;
@@ -274,9 +299,28 @@ window.resumeVisibleFeedVideo = function resumeVisibleFeedVideo() {
           v._mmunFeedHlsStopped = false;
         } catch {}
       }
+      pauseOtherFeedVideos(v);
+      const token = (v._mmunFeedPlayToken = (v._mmunFeedPlayToken || 0) + 1);
       v.muted = !soundEnabled;
-      v.play().catch(() => {});
       currentlyPlayingVideo = v;
+      const playPromise = v.play();
+      if (playPromise && typeof playPromise.then === "function") {
+        playPromise
+          .then(() => {
+            if (
+              v._mmunFeedPlayToken !== token ||
+              currentlyPlayingVideo !== v ||
+              document.hidden ||
+              document.body.dataset.reelsOpen === "1"
+            ) {
+              v.muted = true;
+              try {
+                v.pause();
+              } catch {}
+            }
+          })
+          .catch(() => {});
+      }
       break;
     }
   }
@@ -428,38 +472,69 @@ function ensureFeedVideoHls(video, explicitUrl = "") {
 function observeThis(post) {
   if (!post) return;
 
-  if (!videoObserver && typeof IntersectionObserver !== "undefined") {
-    videoObserver = new IntersectionObserver(
+  if (!videoPreloadObserver && typeof IntersectionObserver !== "undefined") {
+    videoPreloadObserver = new IntersectionObserver(
       (entries) => {
         if (document.body.dataset.reelsOpen === "1") return;
         entries.forEach((entry) => {
           const video = entry.target;
           if (entry.isIntersecting) {
             ensureFeedVideoHls(video);
-            if (entry.intersectionRatio >= 0.45) {
-              if (currentlyPlayingVideo && currentlyPlayingVideo !== video) {
-                currentlyPlayingVideo.pause();
-              }
-              video.muted = !soundEnabled;
-              video.play().catch(() => {});
-              currentlyPlayingVideo = video;
-            }
           } else {
-            video.pause();
+            pauseFeedVideo(video);
             if (video._mmunFeedHls && !video._mmunFeedHlsStopped) {
               try {
                 video._mmunFeedHls.stopLoad();
                 video._mmunFeedHlsStopped = true;
               } catch {}
             }
-            if (currentlyPlayingVideo === video) {
-              currentlyPlayingVideo = null;
-            }
           }
         });
       },
       {
         rootMargin: "250px 0px 250px 0px",
+        threshold: [0],
+      }
+    );
+  }
+
+  if (!videoObserver && typeof IntersectionObserver !== "undefined") {
+    videoObserver = new IntersectionObserver(
+      (entries) => {
+        if (document.body.dataset.reelsOpen === "1" || document.hidden) return;
+        entries.forEach((entry) => {
+          const video = entry.target;
+          if (entry.isIntersecting && entry.intersectionRatio >= 0.45) {
+            ensureFeedVideoHls(video);
+            pauseOtherFeedVideos(video);
+            const token = (video._mmunFeedPlayToken = (video._mmunFeedPlayToken || 0) + 1);
+            video.muted = !soundEnabled;
+            currentlyPlayingVideo = video;
+            const playPromise = video.play();
+            if (playPromise && typeof playPromise.then === "function") {
+              playPromise
+                .then(() => {
+                  if (
+                    video._mmunFeedPlayToken !== token ||
+                    currentlyPlayingVideo !== video ||
+                    document.hidden ||
+                    document.body.dataset.reelsOpen === "1"
+                  ) {
+                    video.muted = true;
+                    try {
+                      video.pause();
+                    } catch {}
+                  }
+                })
+                .catch(() => {});
+            }
+          } else {
+            pauseFeedVideo(video);
+          }
+        });
+      },
+      {
+        rootMargin: "0px",
         threshold: [0, 0.45],
       }
     );
@@ -471,7 +546,7 @@ function observeThis(post) {
     if (!video) return;
 
     // Defer network loading until IntersectionObserver sees this video near the viewport
-    video.muted = !soundEnabled;
+    video.muted = true;
     window.MMUNAttachVideoTimeline(video, stage);
 
     const spinner = stage.querySelector(".feed-video-loader");
@@ -520,6 +595,9 @@ function observeThis(post) {
       });
     }
 
+    if (videoPreloadObserver) {
+      videoPreloadObserver.observe(video);
+    }
     if (videoObserver) {
       videoObserver.observe(video);
     }
@@ -576,16 +654,37 @@ function closeMediaViewer() {
     activePostMedia.querySelector(".media-viewer").classList.add("hidden");
     activePostMedia.querySelector(".fb-media").classList.remove("hidden");
 
-    if (document.body.dataset.reelsOpen !== "1") {
+    if (document.body.dataset.reelsOpen !== "1" && !document.hidden) {
       const feedVideos = activePostMedia.querySelectorAll(".fb-media video");
-      feedVideos.forEach((v) => {
+      for (const v of feedVideos) {
         const rect = v.getBoundingClientRect();
-        const inView = rect.top < window.innerHeight && rect.bottom > 0;
-        if (inView && !v.classList.contains("notOneMedia")) {
-          v.play().catch(() => {});
+        const visibleHeight = Math.min(rect.bottom, window.innerHeight) - Math.max(rect.top, 0);
+        if (rect.height > 0 && visibleHeight >= rect.height * 0.45 && !v.classList.contains("notOneMedia")) {
+          pauseOtherFeedVideos(v);
+          const token = (v._mmunFeedPlayToken = (v._mmunFeedPlayToken || 0) + 1);
+          v.muted = !soundEnabled;
           currentlyPlayingVideo = v;
+          const playPromise = v.play();
+          if (playPromise && typeof playPromise.then === "function") {
+            playPromise
+              .then(() => {
+                if (
+                  v._mmunFeedPlayToken !== token ||
+                  currentlyPlayingVideo !== v ||
+                  document.hidden ||
+                  document.body.dataset.reelsOpen === "1"
+                ) {
+                  v.muted = true;
+                  try {
+                    v.pause();
+                  } catch {}
+                }
+              })
+              .catch(() => {});
+          }
+          break;
         }
-      });
+      }
     }
 
     activePostMedia = null;

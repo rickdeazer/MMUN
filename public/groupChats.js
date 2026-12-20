@@ -138,6 +138,7 @@
 
     toggleAddMemberBtn: document.getElementById("gc-toggle-add-member-btn"),
     copyInviteBtn: document.getElementById("gc-copy-invite-btn"),
+    postGroupStatusBtn: document.getElementById("gc-post-group-status-btn"),
     addMemberBox: document.getElementById("gc-add-member-box"),
     addMemberSearch: document.getElementById("gc-add-member-search"),
     addMemberResults: document.getElementById("gc-add-member-results"),
@@ -563,7 +564,23 @@
     if (!g) return;
 
     if (els.headerName) els.headerName.textContent = g.name || "Group";
-    if (els.headerAvatar) els.headerAvatar.src = safeUrl(g.icon, "/Assets/groupChats.jpg");
+    if (els.headerAvatar) {
+      const iconUrl = safeUrl(g.icon, "/Assets/groupChats.jpg");
+      if (window.MMUNChatCache) {
+        window.MMUNChatCache.hydrateImageEl(els.headerAvatar, iconUrl, "/Assets/groupChats.jpg");
+      } else {
+        els.headerAvatar.src = iconUrl;
+      }
+      const hasStatus = Boolean(g.hasActiveStatus);
+      els.headerAvatar.classList.toggle("has-active-status", hasStatus);
+      els.headerAvatar.classList.toggle("has-unviewed-status", hasStatus && Boolean(g.hasUnviewedStatus));
+      els.headerAvatar.classList.toggle("has-viewed-status", hasStatus && !g.hasUnviewedStatus);
+      els.headerAvatar.title = hasStatus
+        ? g.hasUnviewedStatus
+          ? "View new group status"
+          : "View group status"
+        : "Group info & members";
+    }
     document.title = `${g.name || "Group"} — MMUN Group`;
 
     const onlineCount = state.onlineUsers.length;
@@ -589,6 +606,7 @@
 
     const canInvite = g.settings?.allowMemberInvites || g.isAdmin;
     els.toggleAddMemberBtn?.classList.toggle("gc-hidden", !canInvite);
+    els.postGroupStatusBtn?.classList.toggle("gc-hidden", !g.isAdmin);
 
     const canSaveGlobalTheme = !g.settings?.onlyAdminsCanEditInfo || g.isAdmin;
     els.saveThemeGroupBtn?.classList.toggle("gc-hidden", !canSaveGlobalTheme);
@@ -639,20 +657,35 @@
           : m.role === "admin"
             ? '<span class="CONTACTS-NOTE">Admin</span>'
             : '<span class="CONTACTS-NOTE">Member</span>';
+      const hasMemberStatus = Boolean(m.hasActiveStatus);
+      const memberRingCls = hasMemberStatus
+        ? m.hasUnviewedStatus
+          ? " has-active-status has-unviewed-status"
+          : " has-active-status has-viewed-status"
+        : "";
+      const isMutual = !isSelf && Boolean(m.isInterested);
+      const msgChip = isMutual
+        ? '<span class="gc-member-msg-chip"><span class="material-symbols-outlined" style="font-size:11px;">chat</span>Message</span>'
+        : "";
 
       card.innerHTML = `
         <div class="CONTACTS-AVATAR-WRAP">
-          <img class="CONTACTS-PROFILEPIC" src="${escapeHtml(avatarSrc)}" alt="${escapeHtml(m.username)}" />
+          <img class="CONTACTS-PROFILEPIC${memberRingCls}" src="${escapeHtml(avatarSrc)}" alt="${escapeHtml(m.username)}" />
           ${onlineSet.has(m.username) ? '<span class="gc-online-dot"></span>' : ""}
         </div>
         <div class="CONTACTS-INFO">
           <div class="CONTACTS-TEXTS">
-            <h3 class="CONTACTS-USERNAME">${escapeHtml(m.username)}${isSelf ? " (You)" : ""}</h3>
+            <h3 class="CONTACTS-USERNAME">${escapeHtml(m.username)}${isSelf ? " (You)" : ""}${msgChip}</h3>
             <span class="CONTACTS-SLOGAN">${escapeHtml(statusText)}</span>
           </div>
           ${roleBadge}
         </div>
       `;
+
+      const memberAvatarEl = card.querySelector(".CONTACTS-PROFILEPIC");
+      if (memberAvatarEl && window.MMUNChatCache) {
+        window.MMUNChatCache.hydrateImageEl(memberAvatarEl, avatarSrc, "/mediafiles/defaultProfile.png");
+      }
 
       const actionBtn = document.createElement("button");
       actionBtn.type = "button";
@@ -665,7 +698,23 @@
       });
       card.appendChild(actionBtn);
 
-      card.addEventListener("click", () => openProfile(m.username));
+      // Smart interest-based routing: interested → DM chat, otherwise → profile
+      card.title = isSelf
+        ? "Open your profile"
+        : isMutual
+          ? `Message ${m.username}`
+          : `View ${m.username}'s profile`;
+      card.addEventListener("click", () => {
+        if (isSelf) {
+          openProfile(m.username);
+          return;
+        }
+        if (m.isInterested) {
+          window.location.href = `/chats?user=${encodeURIComponent(m.username)}`;
+          return;
+        }
+        openProfile(m.username);
+      });
       els.membersList.appendChild(card);
     });
 
@@ -717,11 +766,13 @@
         btn.type = "button";
         btn.className = "gc-media-item";
         const img = document.createElement("img");
-        img.src = safeUrl(m.text);
+        const mediaUrl = safeUrl(m.text);
+        img.src = window.MMUNChatCache ? window.MMUNChatCache.getImageSrc(mediaUrl) : mediaUrl;
         img.alt = `Shared by ${m.username}`;
         img.loading = "lazy";
+        if (window.MMUNChatCache) window.MMUNChatCache.hydrateImageEl(img, mediaUrl);
         btn.appendChild(img);
-        btn.addEventListener("click", () => openLightbox(safeUrl(m.text)));
+        btn.addEventListener("click", () => openLightbox(window.MMUNChatCache ? window.MMUNChatCache.getImageSrc(mediaUrl) : mediaUrl));
         els.mediaGrid.appendChild(btn);
       });
   }
@@ -826,8 +877,10 @@
         if (!isGrouped) {
           const av = document.createElement("img");
           av.className = "gc-msg-avatar";
-          av.src = safeUrl(msg.senderAvatar, "/mediafiles/defaultProfile.png");
+          const senderAvUrl = safeUrl(msg.senderAvatar, "/mediafiles/defaultProfile.png");
+          av.src = window.MMUNChatCache ? window.MMUNChatCache.getImageSrc(senderAvUrl) : senderAvUrl;
           av.alt = msg.username;
+          if (window.MMUNChatCache) window.MMUNChatCache.hydrateImageEl(av, senderAvUrl, "/mediafiles/defaultProfile.png");
           av.addEventListener("click", () => openProfile(msg.username));
           row.appendChild(av);
         } else {
@@ -899,11 +952,13 @@
         bubble.appendChild(delDiv);
       } else if (msg.type === "image" && safeUrl(msg.text)) {
         const img = document.createElement("img");
+        const imgUrl = safeUrl(msg.text);
         img.className = "gc-msg-image";
-        img.src = safeUrl(msg.text);
+        img.src = window.MMUNChatCache ? window.MMUNChatCache.getImageSrc(imgUrl) : imgUrl;
         img.alt = `Photo from ${msg.username}`;
         img.loading = "lazy";
-        img.addEventListener("click", () => openLightbox(safeUrl(msg.text)));
+        if (window.MMUNChatCache) window.MMUNChatCache.hydrateImageEl(img, imgUrl);
+        img.addEventListener("click", () => openLightbox(window.MMUNChatCache ? window.MMUNChatCache.getImageSrc(imgUrl) : imgUrl));
         bubble.appendChild(img);
       } else {
         const textDiv = document.createElement("div");
@@ -1053,8 +1108,12 @@
     return dist < 140;
   }
 
-  function markVisibleMessagesRead() {
+  function markVisibleMessagesRead(markAll = false) {
     if (document.visibilityState !== "visible") return;
+    if (markAll) {
+      socket.emit("group:mark-read", { groupId, markAll: true });
+      return;
+    }
     const unreadIds = state.messages
       .filter(
         (m) =>
@@ -1064,7 +1123,7 @@
           (!Array.isArray(m.readBy) || !m.readBy.includes(currentUsername)),
       )
       .map((m) => m._id)
-      .slice(-40);
+      .slice(-60);
     if (unreadIds.length > 0) {
       socket.emit("group:mark-read", { groupId, messageIds: unreadIds });
     }
@@ -1626,16 +1685,71 @@
     els.callBanner?.classList.remove("gc-hidden");
   }
 
-  /* ── Socket.IO Real-Time Wiring ──────────────────────────────── */
+  /* ── Socket.IO Real-Time Wiring + MRU Cache ───────────────── */
   const socket = io();
   window.__mmunSharedSocket = socket;
   socket.emit("join-room", groupId);
-  socket.emit("get-group-messages", { groupId, limit: 120 });
+
+  function persistGroupCache() {
+    if (!window.MMUNChatCache || !currentUsername) return;
+    window.MMUNChatCache.saveThread(currentUsername, "group", groupId, {
+      meta: {
+        groupId,
+        name: state.group?.name || "",
+        icon: state.group?.icon || "",
+      },
+      messages: state.messages,
+    });
+  }
+
+  (async () => {
+    let cached = null;
+    if (window.MMUNChatCache && currentUsername) {
+      try {
+        cached = await window.MMUNChatCache.getThread(currentUsername, "group", groupId);
+      } catch {}
+    }
+    if (cached && Array.isArray(cached.messages) && cached.messages.length > 0) {
+      state.messages = cached.messages;
+      renderMessagesList(true);
+      renderMediaGallery();
+      markVisibleMessagesRead(true);
+      window.MMUNChatCache?.touchThread(currentUsername, "group", groupId);
+      // Zero full refetch: only pull strictly newer messages since cached latestMsgId
+      if (cached.latestMsgId) {
+        socket.emit("get-group-messages", { groupId, afterId: cached.latestMsgId });
+      }
+      return;
+    }
+    socket.emit("get-group-messages", { groupId, limit: 120 });
+  })();
 
   socket.on("group-messages", (messages) => {
     state.messages = Array.isArray(messages) ? messages : [];
     renderMessagesList(true);
     renderMediaGallery();
+    persistGroupCache();
+    markVisibleMessagesRead(true);
+  });
+
+  socket.on("group-messages-delta", ({ groupId: gId, messages } = {}) => {
+    if (gId !== groupId || !Array.isArray(messages) || !messages.length) return;
+    let added = 0;
+    const existingIds = new Set(state.messages.map((m) => String(m._id || "")));
+    messages.forEach((m) => {
+      const id = String(m?._id || "");
+      if (!id || !existingIds.has(id)) {
+        state.messages.push(m);
+        if (id) existingIds.add(id);
+        added += 1;
+      }
+    });
+    if (added > 0) {
+      renderMessagesList(isNearBottom());
+      renderMediaGallery();
+      window.MMUNChatCache?.appendMessages(currentUsername, "group", groupId, messages);
+      markVisibleMessagesRead(true);
+    }
   });
 
   socket.on("group-message", (msg) => {
@@ -1645,6 +1759,8 @@
     state.messages.push(msg);
     renderMessagesList(shouldStickBottom);
     if (msg.type === "image") renderMediaGallery();
+    window.MMUNChatCache?.upsertMessage(currentUsername, "group", groupId, msg);
+    if (msg.username !== currentUsername) markVisibleMessagesRead(false);
   });
 
   socket.on("group:message-edited", ({ groupId: gId, messageId, text, editedAt }) => {
@@ -1655,6 +1771,12 @@
     msg.edited = true;
     msg.editedAt = editedAt;
     renderMessagesList(false);
+    window.MMUNChatCache?.patchMessage(currentUsername, "group", groupId, messageId, (m) => ({
+      ...m,
+      text,
+      edited: true,
+      editedAt,
+    }));
   });
 
   socket.on("group:message-deleted", ({ groupId: gId, messageId }) => {
@@ -1666,6 +1788,12 @@
     msg.reactions = [];
     renderMessagesList(false);
     renderMediaGallery();
+    window.MMUNChatCache?.patchMessage(currentUsername, "group", groupId, messageId, (m) => ({
+      ...m,
+      deletedForEveryone: true,
+      text: "[Message deleted]",
+      reactions: [],
+    }));
   });
 
   socket.on("group:message-reacted", ({ groupId: gId, messageId, reactions }) => {
@@ -1674,14 +1802,18 @@
     if (!msg) return;
     msg.reactions = Array.isArray(reactions) ? reactions : [];
     renderMessagesList(false);
+    window.MMUNChatCache?.patchMessage(currentUsername, "group", groupId, messageId, (m) => ({
+      ...m,
+      reactions: msg.reactions,
+    }));
   });
 
-  socket.on("group:messages-read", ({ groupId: gId, username, messageIds }) => {
-    if (gId !== groupId || !Array.isArray(messageIds)) return;
-    const idSet = new Set(messageIds);
+  socket.on("group:messages-read", ({ groupId: gId, username, messageIds, markAll }) => {
+    if (gId !== groupId) return;
+    const idSet = Array.isArray(messageIds) ? new Set(messageIds) : null;
     let updated = false;
     state.messages.forEach((m) => {
-      if (idSet.has(m._id)) {
+      if (markAll || (idSet && idSet.has(m._id))) {
         m.readBy = Array.isArray(m.readBy) ? m.readBy : [];
         if (!m.readBy.includes(username)) {
           m.readBy.push(username);
@@ -1689,7 +1821,16 @@
         }
       }
     });
-    if (updated) renderMessagesList(false);
+    if (updated) {
+      renderMessagesList(false);
+      persistGroupCache();
+    }
+  });
+
+  socket.on("group:status-updated", ({ groupId: gId } = {}) => {
+    if (gId && String(gId) !== String(groupId)) return;
+    refreshGroupDetails();
+    gcStatusLoaded = false;
   });
 
   socket.on("group:typing", ({ groupId: gId, username, isTyping }) => {
@@ -1868,6 +2009,269 @@
   els.backBtn?.addEventListener("click", (e) => {
     e.preventDefault();
     window.location.href = "/chats?tab=communities";
+  });
+
+  /* ── Group Statuses (Admin Composer + Viewer) ───────────────── */
+  let gcGroupStories = [];
+  let gcStatusIdx = 0;
+  let gcStatusLoaded = false;
+  let gcStatusTheme = "midnight-cyan";
+  let gcStatusFile = null;
+  let gcDeleteArmed = false;
+
+  const statusModal = document.getElementById("gc-status-modal");
+  const statusTextInput = document.getElementById("gc-status-text-input");
+  const statusMediaInput = document.getElementById("gc-status-media-input");
+  const statusMediaPreview = document.getElementById("gc-status-media-preview");
+  const statusError = document.getElementById("gc-status-error");
+  const statusCancelBtn = document.getElementById("gc-status-cancel-btn");
+  const statusSubmitBtn = document.getElementById("gc-status-submit-btn");
+  const statusViewerModal = document.getElementById("gc-status-viewer-modal");
+
+  function formatGcRel(dateLike) {
+    const ts = new Date(dateLike).getTime();
+    if (Number.isNaN(ts)) return "Just now";
+    const diff = Math.max(0, Date.now() - ts);
+    const d = Math.floor(diff / 86400000);
+    const h = Math.floor(diff / 3600000);
+    const m = Math.floor(diff / 60000);
+    if (d > 0) return d === 1 ? "Yesterday" : `${d}d ago`;
+    if (h > 0) return `${h}h ago`;
+    if (m > 0) return `${m}m ago`;
+    return "Just now";
+  }
+
+  function openGroupStatusComposer() {
+    gcStatusFile = null;
+    if (statusTextInput) statusTextInput.value = "";
+    if (statusMediaInput) statusMediaInput.value = "";
+    if (statusMediaPreview) {
+      statusMediaPreview.src = "";
+      statusMediaPreview.classList.add("gc-hidden");
+    }
+    if (statusError) {
+      statusError.textContent = "";
+      statusError.classList.add("gc-hidden");
+    }
+    statusViewerModal?.classList.add("gc-hidden");
+    statusModal?.classList.remove("gc-hidden");
+    statusTextInput?.focus();
+  }
+
+  async function fetchGroupStories(force = false) {
+    if (gcStatusLoaded && !force) return gcGroupStories;
+    try {
+      const res = await fetch("/api/statuses", { credentials: "include" });
+      if (!res.ok) return gcGroupStories;
+      const data = await res.json().catch(() => ({}));
+      const matched = (Array.isArray(data.groupStatuses) ? data.groupStatuses : []).find(
+        (gs) => String(gs.groupId || "") === String(groupId),
+      );
+      gcGroupStories = matched && Array.isArray(matched.stories) ? matched.stories : [];
+      gcStatusLoaded = true;
+      if (state.group) {
+        state.group.hasActiveStatus = gcGroupStories.length > 0;
+        state.group.hasUnviewedStatus = gcGroupStories.some((s) => !s.viewedByMe);
+        renderGroupChrome();
+      }
+    } catch {}
+    return gcGroupStories;
+  }
+
+  function renderGroupStatusViewer() {
+    const story = gcGroupStories[gcStatusIdx];
+    if (!story) {
+      statusViewerModal?.classList.add("gc-hidden");
+      return;
+    }
+    gcDeleteArmed = false;
+    const barsEl = document.getElementById("gc-sv-bars");
+    if (barsEl) {
+      barsEl.innerHTML = gcGroupStories
+        .map((_, i) => `<div class="gc-sv-bar ${i < gcStatusIdx ? "is-done" : i === gcStatusIdx ? "is-active" : ""}"></div>`)
+        .join("");
+    }
+    const avEl = document.getElementById("gc-sv-avatar");
+    if (avEl) avEl.src = safeUrl(state.group?.icon, "/Assets/groupChats.jpg");
+    const titleEl = document.getElementById("gc-sv-title");
+    if (titleEl) titleEl.textContent = state.group?.name || "Group";
+    const timeEl = document.getElementById("gc-sv-time");
+    if (timeEl) {
+      timeEl.textContent = `${formatGcRel(story.createdAt)}${story.postedBy ? ` • by @${story.postedBy}` : ""}`;
+    }
+    const imgEl = document.getElementById("gc-sv-img");
+    if (imgEl) {
+      if (story.mediaUrl) {
+        if (window.MMUNChatCache) window.MMUNChatCache.hydrateImageEl(imgEl, story.mediaUrl);
+        else imgEl.src = story.mediaUrl;
+        imgEl.classList.remove("gc-hidden");
+      } else {
+        imgEl.src = "";
+        imgEl.classList.add("gc-hidden");
+      }
+    }
+    const txtEl = document.getElementById("gc-sv-text");
+    if (txtEl) {
+      txtEl.textContent = String(story.text || "").trim();
+      txtEl.classList.toggle("gc-hidden", !txtEl.textContent);
+    }
+    const delBtn = document.getElementById("gc-sv-delete-btn");
+    delBtn?.classList.toggle("gc-hidden", !Boolean(story.canDelete || state.group?.isAdmin));
+    const addBtn = document.getElementById("gc-sv-add-btn");
+    addBtn?.classList.toggle("gc-hidden", !Boolean(state.group?.isAdmin));
+    const viewsEl = document.getElementById("gc-sv-views");
+    if (viewsEl) {
+      const views = Number(story.viewCount || 0);
+      viewsEl.textContent = state.group?.isAdmin ? `${views} view${views === 1 ? "" : "s"}` : "Group Status";
+    }
+    statusViewerModal?.classList.remove("gc-hidden");
+
+    if (!story.isMine && !story.viewedByMe && story.id) {
+      story.viewedByMe = true;
+      if (state.group) {
+        state.group.hasUnviewedStatus = gcGroupStories.some((s) => !s.viewedByMe);
+        renderGroupChrome();
+      }
+      fetch(`/api/statuses/${encodeURIComponent(story.id)}/view`, {
+        method: "POST",
+        credentials: "include",
+      }).catch(() => {});
+    }
+  }
+
+  async function openGroupStatusViewer() {
+    const stories = await fetchGroupStories(true);
+    if (!stories.length) {
+      openHubDrawer("members");
+      return;
+    }
+    const firstUnviewed = stories.findIndex((s) => !s.viewedByMe);
+    gcStatusIdx = firstUnviewed >= 0 ? firstUnviewed : 0;
+    renderGroupStatusViewer();
+  }
+
+  els.postGroupStatusBtn?.addEventListener("click", openGroupStatusComposer);
+  document.getElementById("gc-sv-add-btn")?.addEventListener("click", openGroupStatusComposer);
+  document.getElementById("gc-sv-close-btn")?.addEventListener("click", () => statusViewerModal?.classList.add("gc-hidden"));
+  statusViewerModal?.addEventListener("click", (e) => {
+    if (e.target === statusViewerModal) statusViewerModal.classList.add("gc-hidden");
+  });
+  document.getElementById("gc-sv-prev")?.addEventListener("click", () => {
+    if (gcStatusIdx > 0) {
+      gcStatusIdx -= 1;
+      renderGroupStatusViewer();
+    } else {
+      statusViewerModal?.classList.add("gc-hidden");
+    }
+  });
+  document.getElementById("gc-sv-next")?.addEventListener("click", () => {
+    if (gcStatusIdx < gcGroupStories.length - 1) {
+      gcStatusIdx += 1;
+      renderGroupStatusViewer();
+    } else {
+      statusViewerModal?.classList.add("gc-hidden");
+    }
+  });
+  document.getElementById("gc-sv-delete-btn")?.addEventListener("click", async () => {
+    const story = gcGroupStories[gcStatusIdx];
+    if (!story) return;
+    if (!gcDeleteArmed) {
+      gcDeleteArmed = true;
+      showToast("Tap delete again to remove status");
+      return;
+    }
+    try {
+      const res = await fetch(`/api/statuses/${encodeURIComponent(story.id)}`, {
+        method: "DELETE",
+        credentials: "include",
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || !json.success) throw new Error(json.message || "Could not delete");
+      gcGroupStories = gcGroupStories.filter((s) => s.id !== story.id);
+      if (state.group) {
+        state.group.hasActiveStatus = gcGroupStories.length > 0;
+        state.group.hasUnviewedStatus = gcGroupStories.some((s) => !s.viewedByMe);
+        renderGroupChrome();
+      }
+      if (!gcGroupStories.length) {
+        statusViewerModal?.classList.add("gc-hidden");
+      } else {
+        gcStatusIdx = Math.min(gcStatusIdx, gcGroupStories.length - 1);
+        renderGroupStatusViewer();
+      }
+      showToast("Group status deleted");
+    } catch (err) {
+      showToast(err.message || "Could not delete status");
+    }
+  });
+
+  document.querySelectorAll("#gc-status-swatches .gc-status-swatch").forEach((sw) => {
+    sw.addEventListener("click", () => {
+      gcStatusTheme = sw.dataset.theme || "midnight-cyan";
+      document.querySelectorAll("#gc-status-swatches .gc-status-swatch").forEach((b) => b.classList.toggle("active", b === sw));
+    });
+  });
+  statusMediaInput?.addEventListener("change", (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    gcStatusFile = file;
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (statusMediaPreview) {
+        statusMediaPreview.src = reader.result;
+        statusMediaPreview.classList.remove("gc-hidden");
+      }
+    };
+    reader.readAsDataURL(file);
+  });
+  statusCancelBtn?.addEventListener("click", () => statusModal?.classList.add("gc-hidden"));
+  statusModal?.addEventListener("click", (e) => {
+    if (e.target === statusModal) statusModal.classList.add("gc-hidden");
+  });
+  statusSubmitBtn?.addEventListener("click", async () => {
+    const text = String(statusTextInput?.value || "").trim();
+    if (!text && !gcStatusFile) {
+      if (statusError) {
+        statusError.textContent = "Write a status message or attach a photo.";
+        statusError.classList.remove("gc-hidden");
+      }
+      return;
+    }
+    statusSubmitBtn.disabled = true;
+    statusSubmitBtn.textContent = "Posting...";
+    try {
+      const fd = new FormData();
+      fd.append("groupId", groupId);
+      fd.append("text", text);
+      fd.append("bgTheme", gcStatusTheme);
+      if (gcStatusFile) fd.append("media", gcStatusFile);
+      const res = await fetch("/api/statuses", {
+        method: "POST",
+        credentials: "include",
+        body: fd,
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || !json.success) throw new Error(json.message || "Could not post status");
+      statusModal?.classList.add("gc-hidden");
+      gcStatusLoaded = false;
+      await fetchGroupStories(true);
+      showToast("Group status published!");
+    } catch (err) {
+      if (statusError) {
+        statusError.textContent = err.message || "Failed to publish status";
+        statusError.classList.remove("gc-hidden");
+      }
+    } finally {
+      statusSubmitBtn.disabled = false;
+      statusSubmitBtn.textContent = "Post Status";
+    }
+  });
+
+  els.headerAvatar?.addEventListener("click", (e) => {
+    if (state.group?.hasActiveStatus) {
+      e.stopPropagation();
+      openGroupStatusViewer();
+    }
   });
 
   els.identityBtn?.addEventListener("click", () => openHubDrawer("members"));

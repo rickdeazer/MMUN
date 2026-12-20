@@ -102,12 +102,99 @@ function formatTime(timeStr) {
   return cleaned.slice(0, 2) + ":" + cleaned.slice(2);
 }
 
+function renderMsgBubble(msg, origin) {
+  const bubble = document.createElement("div");
+  bubble.className = origin === "sent" ? "SENDER-TEXT" : "RECEPIENT-TEXT";
+  if (msg?._id) bubble.dataset.msgId = String(msg._id);
+  const time = formatTime(msg.time);
+
+  if (msg.msgType === "form") {
+    bubble.innerHTML = `
+      <strong>Form #${escapeHtml(msg.formId || "Unknown")} ${origin === "sent" ? "Sent" : "Received"} ❤️</strong><br><br>
+      ${(Array.isArray(msg.questions) ? msg.questions : [])
+        .map((q) => `• <b>${escapeHtml(q.question)}:</b> ${escapeHtml(q.answer || "N/A")}`)
+        .join("<br>")}
+      <span class="TIME">${escapeHtml(time)}</span>
+    `;
+  } else if (
+    msg.type === "image" ||
+    msg.msgType === "image" ||
+    (msg.text && String(msg.text).startsWith("image-"))
+  ) {
+    const url = String(msg.text || "").trim().replace(/^image-/, "");
+    const src = window.MMUNChatCache ? window.MMUNChatCache.getImageSrc(url) : url;
+    bubble.innerHTML = `
+      <img src="${escapeHtml(src)}" class="chat-img" />
+      <span class="TIME">${escapeHtml(time)}</span>
+    `;
+    const imgEl = bubble.querySelector(".chat-img");
+    if (imgEl && window.MMUNChatCache) window.MMUNChatCache.hydrateImageEl(imgEl, url);
+  } else {
+    bubble.innerHTML = `
+      <span class="msgText">${escapeHtml(msg.text || "")}</span>
+      <span class="TIME">${escapeHtml(time)}</span>
+    `;
+  }
+  return bubble;
+}
+
 async function openChat() {
+  const peer = String(info2?.username || "").trim();
+  if (!peer) return;
+
+  // Check instant local MRU cache (max 3 DMs) before touching the network
+  let cachedThread = null;
+  if (window.MMUNChatCache && info1) {
+    try {
+      cachedThread = await window.MMUNChatCache.getThread(info1, "dm", peer);
+    } catch {}
+  }
+
+  if (cachedThread && Array.isArray(cachedThread.messages) && cachedThread.messages.length > 0) {
+    chat.innerHTML = "";
+    cachedThread.messages.forEach((msg) => {
+      const origin = String(msg.from || "").trim() === info1 ? "sent" : "received";
+      chat.appendChild(renderMsgBubble(msg, origin));
+    });
+    scrollToBottom();
+    chat.style.opacity = "1";
+    markAsRead();
+    window.MMUNChatCache?.touchThread(info1, "dm", peer);
+
+    // Silent incremental delta sync (only strictly newer messages)
+    const cachedLatestId = String(cachedThread.latestMsgId || "").trim();
+    if (cachedLatestId) {
+      try {
+        const dRes = await fetch("/chat/path4", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ name2: peer, afterId: cachedLatestId }),
+        });
+        if (dRes.ok) {
+          const dData = await dRes.json();
+          const newer = Array.isArray(dData.messages) ? dData.messages : [];
+          if (newer.length > 0) {
+            newer.forEach((msg) => {
+              if (msg._id && chat.querySelector(`[data-msg-id="${CSS.escape(String(msg._id))}"]`)) return;
+              const origin = String(msg.from || "").trim() === info1 ? "sent" : "received";
+              chat.appendChild(renderMsgBubble(msg, origin));
+            });
+            scrollToBottom();
+            window.MMUNChatCache?.appendMessages(info1, "dm", peer, newer);
+          }
+        }
+      } catch (err) {
+        console.warn("chatspage delta sync skipped:", err);
+      }
+    }
+    return;
+  }
+
   try {
     const res = await fetch("/chat/path4", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name2: info2.username }),
+      body: JSON.stringify({ name2: peer }),
     });
 
     if (!res.ok) throw new Error("Chat load failed");
@@ -115,57 +202,32 @@ async function openChat() {
     const data = await res.json();
     chat.innerHTML = "";
 
-    const received = (data.msgReceivedH || []).map((m) => ({
-      ...m,
-      origin: "received",
-    }));
-    const sent = (data.msgSentH || []).map((m) => ({ ...m, origin: "sent" }));
+    const allMsgs = Array.isArray(data.messages) && data.messages.length
+      ? data.messages.map((m) => ({
+          ...m,
+          origin: String(m.from || "").trim() === info1 ? "sent" : "received",
+        }))
+      : [
+          ...(data.msgReceivedH || []).map((m) => ({ ...m, origin: "received" })),
+          ...(data.msgSentH || []).map((m) => ({ ...m, origin: "sent" })),
+        ].sort((a, b) => normalizeTime(a.time) - normalizeTime(b.time));
 
-    const allMsgs = [...received, ...sent];
+    allMsgs.forEach((msg) => {
+      chat.appendChild(renderMsgBubble(msg, msg.origin));
+    });
+    scrollToBottom();
+    chat.style.opacity = "1";
 
-    allMsgs.sort((a, b) => normalizeTime(a.time) - normalizeTime(b.time));
-
-    let index = 0;
-
-    function showNext() {
-      if (index >= allMsgs.length) {
-        scrollToBottom();
-        chat.style.opacity = "1";
-        return;
-      }
-
-      const msg = allMsgs[index];
-      const bubble = document.createElement("div");
-      bubble.className =
-        msg.origin === "sent" ? "SENDER-TEXT" : "RECEPIENT-TEXT";
-
-      if (msg.msgType === "form") {
-        bubble.innerHTML = `
-          <strong>Form #${msg.formId || "Unknown"} ${msg.origin === "sent" ? "Sent" : "Received"} ❤️</strong><br><br>
-          ${msg.questions
-            .map((q) => `• <b>${q.question}:</b> ${q.answer || "N/A"}`)
-            .join("<br>")}
-          <span class="TIME">${formatTime(msg.time)}</span>
-        `;
-      } else if (msg.type === "image" || msg.msgType === "image" || (msg.text && msg.text.startsWith("image-"))) {
-        const url = String(msg.text || "").trim().replace(/^image-/, "");
-        bubble.innerHTML = `
-          <img src="${escapeHtml(url)}" class="chat-img" />
-          <span class="TIME">${formatTime(msg.time)}</span>
-        `;
-      } else {
-        bubble.innerHTML = `
-          <span class="msgText">${escapeHtml(msg.text || "")}</span>
-          <span class="TIME">${formatTime(msg.time)}</span>
-        `;
-      }
-
-      chat.appendChild(bubble);
-      index++;
-      setTimeout(showNext, 20);
+    if (window.MMUNChatCache && info1) {
+      window.MMUNChatCache.saveThread(info1, "dm", peer, {
+        meta: {
+          username: peer,
+          profileLink: info2?.profileLink || "",
+          slogan: info2?.slogan || "",
+        },
+        messages: allMsgs,
+      });
     }
-
-    showNext();
   } catch (err) {
     console.error(err);
     chat.innerHTML = `
@@ -206,27 +268,210 @@ if (info2?.username === "Admin Control") {
   bottomBar.innerHTML = "@Admin Control- 2025: You cannot reply to this chat";
 }
 
-if (info2?.username) userName.innerHTML = info2.username;
+if (info2?.username) userName.innerHTML = escapeHtml(info2.username);
 if (info2?.profileLink) {
-  userPic.style.background = `url(${info2.profileLink})`;
+  if (window.MMUNChatCache) {
+    window.MMUNChatCache.hydrateBgEl(userPic, info2.profileLink);
+  } else {
+    userPic.style.background = `url(${info2.profileLink})`;
+  }
   userPic.style.backgroundSize = "cover";
+  userPic.style.backgroundPosition = "center";
 }
 if (info2?.slogan) {
   slogan.innerText = info2.slogan;
 }
-userPic.addEventListener("click", () => {
+
+function submitUserProfileForm(targetUsername) {
   const form = document.createElement("form");
   form.method = "POST";
   form.action = "/user";
-
   const input = document.createElement("input");
   input.type = "hidden";
   input.name = "username";
-  input.value = info2?.username || "";
-
+  input.value = targetUsername || info2?.username || "";
   form.appendChild(input);
   document.body.appendChild(form);
   form.submit();
+}
+
+let cpPeerStories = [];
+let cpPeerAvatar = info2?.profileLink || "";
+let cpStoryIdx = 0;
+let cpStatusLoaded = false;
+let cpStatusModal = null;
+
+function formatCpRelTime(dateLike) {
+  const ts = new Date(dateLike).getTime();
+  if (Number.isNaN(ts)) return "Just now";
+  const diff = Math.max(0, Date.now() - ts);
+  const d = Math.floor(diff / 86400000);
+  const h = Math.floor(diff / 3600000);
+  const m = Math.floor(diff / 60000);
+  if (d > 0) return d === 1 ? "Yesterday" : `${d}d ago`;
+  if (h > 0) return `${h}h ago`;
+  if (m > 0) return `${m}m ago`;
+  return "Just now";
+}
+
+function applyCpStatusRing() {
+  if (!userPic) return;
+  const hasStories = cpPeerStories.length > 0;
+  const hasUnviewed = cpPeerStories.some((s) => !s.viewedByMe);
+  userPic.classList.toggle("has-active-status", hasStories);
+  userPic.classList.toggle("has-unviewed-status", hasStories && hasUnviewed);
+  userPic.classList.toggle("has-viewed-status", hasStories && !hasUnviewed);
+  userPic.style.cursor = "pointer";
+  userPic.title = hasStories ? (hasUnviewed ? "View new status" : "View status") : "View profile";
+}
+
+async function fetchPeerStatuses(force = false) {
+  const target = String(info2?.username || "").trim().toLowerCase();
+  if (!target) return [];
+  if (cpStatusLoaded && !force) return cpPeerStories;
+  try {
+    const res = await fetch("/api/statuses", { credentials: "include" });
+    if (!res.ok) return cpPeerStories;
+    const data = await res.json().catch(() => ({}));
+    const isSelf = target === String(info1 || "").trim().toLowerCase();
+    if (isSelf) {
+      cpPeerStories = Array.isArray(data.myStories) ? data.myStories : [];
+    } else {
+      const grp = (Array.isArray(data.groups) ? data.groups : []).find(
+        (g) => String(g?.username || "").trim().toLowerCase() === target,
+      );
+      cpPeerStories = grp && Array.isArray(grp.stories) ? grp.stories : [];
+      if (grp?.avatar) cpPeerAvatar = grp.avatar;
+    }
+    cpStatusLoaded = true;
+    applyCpStatusRing();
+  } catch (err) {
+    console.warn("Failed to load peer status:", err);
+  }
+  return cpPeerStories;
+}
+
+function ensureCpStatusModal() {
+  if (cpStatusModal) return cpStatusModal;
+  cpStatusModal = document.createElement("div");
+  cpStatusModal.className = "cp-status-modal hidden";
+  cpStatusModal.innerHTML = `
+    <div class="cp-status-card">
+      <div class="cp-status-bars" id="cpStatusBars"></div>
+      <div class="cp-status-head">
+        <div class="cp-status-author" id="cpStatusAuthor">
+          <div class="cp-status-avatar" id="cpStatusAvatar"></div>
+          <div class="cp-status-meta">
+            <h4 id="cpStatusUsername"></h4>
+            <span id="cpStatusTime"></span>
+          </div>
+        </div>
+        <button type="button" class="cp-status-close" id="cpStatusClose" aria-label="Close">×</button>
+      </div>
+      <div class="cp-status-body">
+        <button type="button" class="cp-tap-zone left" id="cpStatusPrev" aria-label="Previous"></button>
+        <button type="button" class="cp-tap-zone right" id="cpStatusNext" aria-label="Next"></button>
+        <img id="cpStatusImg" class="cp-status-img" style="display:none;" alt="Status media" />
+        <p id="cpStatusText" class="cp-status-text"></p>
+      </div>
+      <div class="cp-status-foot">
+        <button type="button" class="cp-status-profile-btn" id="cpStatusOpenProfile">View Profile</button>
+      </div>
+    </div>
+  `;
+  document.body.appendChild(cpStatusModal);
+
+  const close = () => cpStatusModal.classList.add("hidden");
+  cpStatusModal.addEventListener("click", (e) => {
+    if (e.target === cpStatusModal) close();
+  });
+  cpStatusModal.querySelector("#cpStatusClose").onclick = close;
+  cpStatusModal.querySelector("#cpStatusAuthor").onclick = () => submitUserProfileForm(info2?.username);
+  cpStatusModal.querySelector("#cpStatusOpenProfile").onclick = () => submitUserProfileForm(info2?.username);
+  cpStatusModal.querySelector("#cpStatusPrev").onclick = () => {
+    if (cpStoryIdx > 0) {
+      cpStoryIdx -= 1;
+      renderCpStatusStory();
+    } else {
+      close();
+    }
+  };
+  cpStatusModal.querySelector("#cpStatusNext").onclick = () => {
+    if (cpStoryIdx < cpPeerStories.length - 1) {
+      cpStoryIdx += 1;
+      renderCpStatusStory();
+    } else {
+      close();
+    }
+  };
+  document.addEventListener("keydown", (e) => {
+    if (cpStatusModal.classList.contains("hidden")) return;
+    if (e.key === "Escape") close();
+    if (e.key === "ArrowRight") cpStatusModal.querySelector("#cpStatusNext").click();
+    if (e.key === "ArrowLeft") cpStatusModal.querySelector("#cpStatusPrev").click();
+  });
+  return cpStatusModal;
+}
+
+function renderCpStatusStory() {
+  const modal = ensureCpStatusModal();
+  const story = cpPeerStories[cpStoryIdx];
+  if (!story) {
+    modal.classList.add("hidden");
+    return;
+  }
+  modal.querySelector("#cpStatusBars").innerHTML = cpPeerStories
+    .map((_, i) => `<div class="cp-status-bar ${i < cpStoryIdx ? "is-done" : i === cpStoryIdx ? "is-active" : ""}"></div>`)
+    .join("");
+  const av = modal.querySelector("#cpStatusAvatar");
+  const avatarUrl = cpPeerAvatar || story.authorAvatar || "";
+  if (avatarUrl) {
+    av.style.backgroundImage = `url('${avatarUrl}')`;
+    av.textContent = "";
+  } else {
+    av.style.backgroundImage = "";
+    av.textContent = String(info2?.username || "?").charAt(0).toUpperCase();
+  }
+  modal.querySelector("#cpStatusUsername").textContent = info2?.username || "User";
+  modal.querySelector("#cpStatusTime").textContent = formatCpRelTime(story.createdAt);
+
+  const img = modal.querySelector("#cpStatusImg");
+  if (story.mediaUrl) {
+    if (window.MMUNChatCache) window.MMUNChatCache.hydrateImageEl(img, story.mediaUrl);
+    else img.src = story.mediaUrl;
+    img.style.display = "block";
+  } else {
+    img.src = "";
+    img.style.display = "none";
+  }
+  const txt = modal.querySelector("#cpStatusText");
+  txt.textContent = String(story.text || "").trim();
+  txt.style.display = txt.textContent ? "block" : "none";
+
+  modal.classList.remove("hidden");
+
+  if (!story.isMine && !story.viewedByMe && story.id) {
+    story.viewedByMe = true;
+    applyCpStatusRing();
+    fetch(`/api/statuses/${encodeURIComponent(story.id)}/view`, {
+      method: "POST",
+      credentials: "include",
+    }).catch(() => {});
+  }
+}
+
+fetchPeerStatuses(false);
+
+userPic.addEventListener("click", async (e) => {
+  e.stopPropagation();
+  const stories = await fetchPeerStatuses(true);
+  if (stories && stories.length > 0) {
+    const firstUnviewed = stories.findIndex((s) => !s.viewedByMe);
+    cpStoryIdx = firstUnviewed >= 0 ? firstUnviewed : 0;
+    renderCpStatusStory();
+    return;
+  }
+  submitUserProfileForm(info2?.username);
 });
 
 function send() {
@@ -250,13 +495,22 @@ function send() {
 
   txtInput.value = "";
 
-  page.emit("message", {
-    from: info1,
-    to: info2.username,
-    text: text,
-    time: time,
-    msgType: "text",
-  });
+  page.emit(
+    "message",
+    {
+      from: info1,
+      to: info2.username,
+      text: text,
+      time: time,
+      msgType: "text",
+    },
+    (res) => {
+      if (res?.ok && res.message) {
+        if (res.message._id) bubble.dataset.msgId = String(res.message._id);
+        window.MMUNChatCache?.upsertMessage(info1, "dm", info2.username, res.message);
+      }
+    },
+  );
 }
 
 sendBtn.addEventListener("click", send);
@@ -276,39 +530,9 @@ txtInput.addEventListener("input", () => {
 
 page.on("serverReply", (data) => {
   if (data.to === info1 && data.from === info2.username) {
-    const time =
-      data.time ||
-      `${new Date().getHours().toString().padStart(2, "0")}:${new Date().getMinutes().toString().padStart(2, "0")}`;
-
-    const bubble = document.createElement("div");
-    bubble.className = "RECEPIENT-TEXT";
-
-    if (data.msgType === "form") {
-      bubble.innerHTML = `
-        <strong>Form #${data.formId || "Unknown"} Received ❤️</strong><br><br>
-        ${data.questions
-          .map((q) => `• <b>${q.question}:</b> ${q.answer || "N/A"}`)
-          .join("<br>")}
-        <span class="TIME">${time}</span>
-      `;
-    } else if (
-      data.type === "image" ||
-      data.msgType === "image" ||
-      (data.text && data.text.startsWith("image-"))
-    ) {
-      const url = String(data.text || "").trim().replace(/^image-/, "");
-      bubble.innerHTML = `
-        <img src="${escapeHtml(url)}" class="chat-img" />
-        <span class="TIME">${time}</span>
-      `;
-    } else {
-      bubble.innerHTML = `
-        <span class="msgText">${escapeHtml(data.text || "")}</span>
-        <span class="TIME">${time}</span>
-      `;
-    }
-
-    chat.appendChild(bubble);
+    if (data._id && chat.querySelector(`[data-msg-id="${CSS.escape(String(data._id))}"]`)) return;
+    chat.appendChild(renderMsgBubble(data, "received"));
+    window.MMUNChatCache?.upsertMessage(info1, "dm", info2.username, data);
     scrollToBottom();
     markAsRead();
   }
@@ -373,13 +597,22 @@ imageInput.addEventListener("change", (e) => {
           <span class="TIME">${timeStr}</span>
         `;
 
-        page.emit("message", {
-          from: info1,
-          to: info2.username,
-          text: `image-${data.url}`,
-          time: timeStr,
-          msgType: "image",
-        });
+        page.emit(
+          "message",
+          {
+            from: info1,
+            to: info2.username,
+            text: `image-${data.url}`,
+            time: timeStr,
+            msgType: "image",
+          },
+          (ack) => {
+            if (ack?.ok && ack.message) {
+              if (ack.message._id) tempBubble.dataset.msgId = String(ack.message._id);
+              window.MMUNChatCache?.upsertMessage(info1, "dm", info2.username, ack.message);
+            }
+          },
+        );
 
         scrollToBottom();
       } catch (err) {

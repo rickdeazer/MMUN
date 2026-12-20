@@ -11,7 +11,7 @@
     <title><%= user.username%>'s Chats</title>
     <link rel="manifest" href="/manifest.json">
     <link rel="apple-touch-icon" sizes="180x180" href="/icons/mmun-180.png">
-    <link rel="stylesheet" href="/chats.css">
+    <link rel="stylesheet" href="/chats.css?v=20261220b">
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined"/>
 </head>
 <body>
@@ -96,6 +96,7 @@
                 </div>
 
                 <div id="status-composer-drawer" class="status-composer-drawer hidden">
+                  <div id="status-post-as-bar" class="status-post-as-bar hidden" role="radiogroup" aria-label="Post status as"></div>
                   <div id="status-composer-preview" class="status-composer-stage theme-midnight-cyan">
                     <textarea id="status-text-input" maxlength="500" rows="3" placeholder="Drop a thought, vibe, or snap for 24 hours..."></textarea>
                     <div id="status-media-preview-wrap" class="status-media-preview-wrap hidden">
@@ -358,6 +359,7 @@
             <button class="nav-item" data-tab="communities">
               <span class="material-symbols-outlined">group</span>
               <span class="nav-label">Groups</span>
+              <span id="groups-unread-badge" class="nav-badge hidden">0</span>
             </button>
           
             <button class="nav-item" data-tab="calls">
@@ -484,7 +486,8 @@
     <script src="/socket.io/socket.io.js"></script>
     <script src="/dist/searchSuggestions.js"></script>
     <script src="/dist/shareHelper.js"></script>
-    <script src="/dist/chats.js"></script>
+    <script src="/dist/mmunChatCache.js?v=20261220b"></script>
+    <script src="/dist/chats.js?v=20261220b"></script>
     <script src="/dist/androidNotification.js"></script>
     <script src="/dist/androidHeader.js"></script>
     <script src="/dist/webPushClient.js"></script>
