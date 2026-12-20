@@ -1,5 +1,6 @@
 import mongoose from "mongoose";
 import fs from "fs";
+import crypto from "crypto";
 import {
   CallHistory,
   Messages,
@@ -741,6 +742,26 @@ export async function acceptCall(req, res) {
   );
 }
 
+function escapeHtml(raw = "") {
+  return String(raw)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function safeTimingEqual(a, b) {
+  const strA = String(a || "");
+  const strB = String(b || "");
+  if (!strA || !strB || strA.length !== strB.length) return false;
+  try {
+    return crypto.timingSafeEqual(Buffer.from(strA, "utf8"), Buffer.from(strB, "utf8"));
+  } catch {
+    return false;
+  }
+}
+
 export async function declineCall(req, res) {
   const normalizedRoom = String(req.params.room || "").trim();
   const tokenParam = String(req.query.t || req.body?.t || "").trim();
@@ -755,7 +776,7 @@ export async function declineCall(req, res) {
         normalizedRoom.toLowerCase().split("--").includes(currentUsername)),
   );
   const isAuthorizedByToken = Boolean(
-    tokenParam && call?.actionToken && tokenParam === call.actionToken,
+    tokenParam && call?.actionToken && safeTimingEqual(tokenParam, call.actionToken),
   );
 
   if (!isParticipantBySession && !isAuthorizedByToken) {
@@ -791,7 +812,12 @@ export async function declineCall(req, res) {
   );
 
   if (req.headers.accept?.includes("application/json") || req.method === "POST") {
-    return res.json({ success: true, status: "declined", room: normalizedRoom });
+    return res.json({
+      success: true,
+      status: "declined",
+      message: "Call was declined",
+      room: normalizedRoom,
+    });
   }
 
   if (req.user) {
@@ -799,6 +825,207 @@ export async function declineCall(req, res) {
   }
 
   return res.status(200).send(
-    `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Call Declined</title></head><body style="background:#070e0e;color:#fff;font-family:sans-serif;display:flex;align-items:center;justify-content:center;height:100vh;margin:0;text-align:center;"><div><h2>Call Declined</h2><p><a href="/chats" style="color:#00a884;">Return to Chats</a></p></div><script>try{window.close();}catch(e){}</script></body></html>`,
+    `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Call Declined</title></head><body style="background:#070e0e;color:#fff;font-family:sans-serif;display:flex;align-items:center;justify-content:center;height:100vh;margin:0;text-align:center;padding:24px;"><div><h2 style="margin:0 0 8px;">Call was declined</h2><p style="color:#9ca3af;margin:0 0 18px;">The caller has been notified.</p><a href="/chats" style="color:#00a884;font-weight:600;">Return to Chats</a></div><script>try{window.close();}catch(e){}</script></body></html>`,
   );
 }
+
+export async function messageFromCall(req, res) {
+  const normalizedRoom = String(req.params.room || "").trim();
+  const tokenParam = String(req.query.t || req.body?.t || "").trim();
+  const queryUser = normalizeUsername(req.query.user || req.body?.user || "");
+  const replyText = String(req.query.text ?? req.body?.text ?? "").trim().slice(0, 2000);
+  const call = activeCalls.get(normalizedRoom);
+  const currentUsername = normalizeUsername(req.user?.username || "");
+  const currentLower = currentUsername.toLowerCase();
+  const wantsJson = Boolean(req.headers.accept?.includes("application/json") || req.method === "POST");
+
+  const isParticipantBySession = Boolean(
+    currentLower &&
+      ((call &&
+        (call.caller.toLowerCase() === currentLower ||
+          call.callee.toLowerCase() === currentLower)) ||
+        normalizedRoom.toLowerCase().split("--").includes(currentLower)),
+  );
+  const isAuthorizedByToken = Boolean(
+    tokenParam && call?.actionToken && safeTimingEqual(tokenParam, call.actionToken),
+  );
+
+  if (!isParticipantBySession && !isAuthorizedByToken) {
+    if (wantsJson) {
+      return res
+        .status(403)
+        .json({ success: false, error: "Unauthorized call message action" });
+    }
+    return res.redirect("/chats");
+  }
+
+  let sender = "";
+  let recipient = "";
+  if (call) {
+    if (currentLower && call.caller.toLowerCase() === currentLower) {
+      sender = call.caller;
+      recipient = call.callee;
+    } else {
+      sender = call.callee;
+      recipient = call.caller;
+    }
+  } else {
+    try {
+      const latest = await CallHistory.findOne({ room: normalizedRoom })
+        .sort({ startTime: -1 })
+        .lean();
+      if (latest) {
+        if (currentLower && latest.caller.toLowerCase() === currentLower) {
+          sender = latest.caller;
+          recipient = latest.receiver;
+        } else {
+          sender = latest.receiver;
+          recipient = latest.caller;
+        }
+      }
+    } catch {
+      // Fallback below
+    }
+    if (!sender || !recipient) {
+      const parts = normalizedRoom.split("--").filter(Boolean);
+      if (currentUsername && parts.length === 2) {
+        sender = currentUsername;
+        recipient =
+          parts.find((p) => p.toLowerCase() !== currentLower) || queryUser;
+      } else if (queryUser) {
+        recipient = queryUser;
+        sender = currentUsername || parts.find((p) => p.toLowerCase() !== queryUser.toLowerCase()) || "";
+      }
+    }
+  }
+
+  if (!sender || !recipient || sender.toLowerCase() === recipient.toLowerCase()) {
+    if (wantsJson) {
+      return res.status(400).json({ success: false, error: "Could not resolve call participants" });
+    }
+    return res.redirect("/chats");
+  }
+
+  // If user tapped "Message" without inline text, open their conversation directly
+  if (!replyText) {
+    if (wantsJson) {
+      return res.status(400).json({ success: false, error: "Message text cannot be empty" });
+    }
+    return res.redirect(`/chats?user=${encodeURIComponent(recipient)}`);
+  }
+
+  // Mark the incoming call as declined when sending an inline reply
+  if (call) {
+    call.status = "declined";
+  }
+  try {
+    const filter = call?.callHistoryId
+      ? { _id: call.callHistoryId }
+      : { room: normalizedRoom, status: "missed" };
+    await CallHistory.findOneAndUpdate(filter, {
+      status: "declined",
+      endTime: new Date(),
+    });
+  } catch (err) {
+    console.error("Failed to update call history on call reply:", err);
+  }
+  getTargetTargetsForRoom(normalizedRoom, call?.caller || sender, call?.callee || recipient)?.emit(
+    "call-declined",
+    { room: normalizedRoom },
+  );
+
+  // Persist and deliver the reply message
+  let responsePayload = null;
+  try {
+    const now = new Date();
+    const time = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
+    const saved = await Messages.create({
+      from: sender,
+      to: recipient,
+      text: replyText,
+      type: "text",
+      time,
+    });
+    responsePayload = {
+      _id: saved._id.toString(),
+      userid: saved._id.toString(),
+      from: sender,
+      to: recipient,
+      text: replyText,
+      type: "text",
+      msgType: "text",
+      time,
+      createdAt: saved.createdAt,
+    };
+
+    const io = getNotifierIo();
+    if (io) {
+      io.to(getUserRoom(sender)).to(getUserRoom(recipient)).emit("serverReply", responsePayload);
+    }
+
+    setImmediate(async () => {
+      try {
+        const participants = await userModel
+          .find(
+            { username: { $in: [recipient, sender] } },
+            { username: 1, fcmToken: 1, webFcmTokens: 1, profileLink: 1 },
+          )
+          .lean();
+        const receiverDoc = participants.find((u) => u.username === recipient);
+        const senderDoc = participants.find((u) => u.username === sender);
+        if (io) {
+          io.to(getUserRoom(recipient)).emit("message-alert", {
+            ...responsePayload,
+            senderAvatar: senderDoc?.profileLink || "",
+          });
+        }
+        notifyDirectMessageNotic(sender, recipient, "text", replyText, senderDoc?.profileLink);
+        const receiverTokens = getUserPushTokens(receiverDoc);
+        if (receiverTokens.length) {
+          const baseUrl = getPublicBaseUrl();
+          const redirectUrl = baseUrl
+            ? `${baseUrl}/chats?user=${encodeURIComponent(sender)}`
+            : `/chats?user=${encodeURIComponent(sender)}`;
+          await sendPushNotification(
+            "msg",
+            receiverTokens,
+            "New Message",
+            `${sender}: ${replyText}`,
+            redirectUrl,
+            true,
+            senderDoc?.profileLink ? [senderDoc.profileLink] : [],
+          );
+        }
+      } catch (notifErr) {
+        console.warn("[chatsController] call-reply notify error:", notifErr.message);
+      }
+    });
+  } catch (err) {
+    console.error("Failed to send message from call notification:", err);
+    if (wantsJson) {
+      return res.status(500).json({ success: false, error: "Failed to deliver message" });
+    }
+    return res.redirect(`/chats?user=${encodeURIComponent(recipient)}`);
+  }
+
+  if (wantsJson) {
+    return res.json({
+      success: true,
+      status: "sent",
+      callStatus: "declined",
+      message: "Message sent and call was declined",
+      room: normalizedRoom,
+      to: recipient,
+      reply: responsePayload,
+    });
+  }
+
+  if (req.user) {
+    return res.redirect(`/chats?user=${encodeURIComponent(recipient)}&callStatus=declined`);
+  }
+
+  return res.status(200).send(
+    `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Message Sent</title></head><body style="background:#070e0e;color:#fff;font-family:sans-serif;display:flex;align-items:center;justify-content:center;height:100vh;margin:0;text-align:center;padding:24px;"><div><h2 style="margin:0 0 8px;">Message Sent</h2><p style="color:#9ca3af;margin:0 0 12px;">Call was declined and your reply to ${escapeHtml(recipient)} was sent:</p><p style="background:rgba(255,255,255,0.08);padding:10px 14px;border-radius:10px;max-width:340px;margin:0 auto 18px;word-break:break-word;">${escapeHtml(replyText)}</p><a href="/chats?user=${encodeURIComponent(recipient)}" style="color:#00a884;font-weight:600;">Open Chats</a></div><script>try{window.close();}catch(e){}</script></body></html>`,
+  );
+}
+

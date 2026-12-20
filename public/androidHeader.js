@@ -1,29 +1,170 @@
 /**
+ * Safe cross-platform wrapper around window.AndroidInterface.
+ * Every call guards method existence and catches exceptions so iOS,
+ * Windows shortcut/PWA apps, and desktop/mobile browsers never crash.
+ */
+(function initMMUNAndroidBridge() {
+    if (typeof window === "undefined") return;
+
+    const getBridge = () => {
+        try {
+            return window.AndroidInterface || null;
+        } catch {
+            return null;
+        }
+    };
+
+    const callBridge = (method, ...args) => {
+        const bridge = getBridge();
+        if (!bridge || typeof bridge[method] !== "function") return false;
+        try {
+            bridge[method](...args);
+            return true;
+        } catch {
+            return false;
+        }
+    };
+
+    const api = {
+        isAndroidApp() {
+            return Boolean(getBridge());
+        },
+        updateHeaderColor(hexColor, timing = 800) {
+            if (typeof hexColor !== "string") return false;
+            if (!/^#([0-9A-F]{6}|[0-9A-F]{8})$/i.test(hexColor)) return false;
+            if (typeof timing === "number" && Number.isFinite(timing)) {
+                return callBridge("updateHeaderColor", hexColor, Math.max(0, Math.round(timing)));
+            }
+            return callBridge("updateHeaderColor", hexColor);
+        },
+        updateBorderRadius(rounded, durationMs = 300) {
+            const ms = Number.isFinite(Number(durationMs)) ? Math.max(0, Math.round(Number(durationMs))) : 300;
+            return callBridge("updateBorderRadius", Boolean(rounded), ms);
+        },
+        setBorderRadius(dp, durationMs = 300) {
+            const radius = Number.isFinite(Number(dp)) ? Math.max(0, Number(dp)) : 0;
+            const ms = Number.isFinite(Number(durationMs)) ? Math.max(0, Math.round(Number(durationMs))) : 300;
+            return callBridge("setBorderRadius", radius, ms);
+        },
+        setSwipeRefreshEnabled(enabled) {
+            return callBridge("setSwipeRefreshEnabled", Boolean(enabled));
+        },
+        shareContent(subject, textOrUrl) {
+            const title = String(subject || "MMUN");
+            const payload = String(textOrUrl || "");
+            if (callBridge("shareContent", title, payload)) return true;
+            if (typeof navigator !== "undefined" && typeof navigator.share === "function") {
+                try {
+                    const isUrl = /^https?:\/\//i.test(payload);
+                    navigator.share(isUrl ? { title, url: payload } : { title, text: payload }).catch(() => {});
+                    return true;
+                } catch {}
+            }
+            return api.copyToClipboard(payload || title);
+        },
+        copyToClipboard(text) {
+            const value = String(text || "");
+            if (!value) return false;
+            if (callBridge("copyToClipboard", value)) return true;
+            if (typeof navigator !== "undefined" && navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+                try {
+                    navigator.clipboard.writeText(value).catch(() => {});
+                    return true;
+                } catch {}
+            }
+            try {
+                if (typeof document !== "undefined" && document.body) {
+                    const ta = document.createElement("textarea");
+                    ta.value = value;
+                    ta.setAttribute("readonly", "");
+                    ta.style.cssText = "position:fixed;left:-9999px;top:-9999px;opacity:0;";
+                    document.body.appendChild(ta);
+                    ta.select();
+                    const ok = document.execCommand("copy");
+                    ta.remove();
+                    return ok;
+                }
+            } catch {}
+            return false;
+        },
+        showLocalNotification(title, message, targetUrl = "") {
+            const t = String(title || "MMUN");
+            const m = String(message || "");
+            const u = String(targetUrl || "").trim();
+            const bridge = getBridge();
+            if (!bridge || typeof bridge.showLocalNotification !== "function") return false;
+            try {
+                if (u) {
+                    bridge.showLocalNotification(t, m, u);
+                } else {
+                    bridge.showLocalNotification(t, m);
+                }
+                return true;
+            } catch {
+                try {
+                    bridge.showLocalNotification(t, m);
+                    return true;
+                } catch {
+                    return false;
+                }
+            }
+        },
+        requestFcmToken() {
+            return callBridge("requestFcmToken");
+        },
+        downloadFile(url, fileName, mimeType) {
+            return callBridge("downloadFile", String(url || ""), String(fileName || ""), String(mimeType || ""));
+        },
+    };
+
+    window.MMUNAndroid = api;
+
+    // Fallback global FCM token callback on authenticated pages that don't define their own
+    if (typeof window.onFcmTokenReceived !== "function") {
+        window.onFcmTokenReceived = async function (fcmToken) {
+            const token = typeof fcmToken === "string" ? fcmToken.trim() : "";
+            if (!token || token === "null" || token === "undefined") return;
+            try {
+                await fetch("/fcmTokenUpdater", {
+                    method: "POST",
+                    credentials: "same-origin",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ token, platform: "android-app" }),
+                });
+            } catch {}
+        };
+    }
+
+    // Request token safely once per page load when running inside Android app
+    const skipPaths = ["/login", "/signup", "/about", "/privacypolicy", "/contacts", "/offline", "/adminlogin"];
+    const p = String(window.location.pathname || "").toLowerCase();
+    if (!skipPaths.some((s) => p === s || p.startsWith(`${s}/`))) {
+        if (api.isAndroidApp() && !window.__mmunFcmRequested) {
+            window.__mmunFcmRequested = true;
+            api.requestFcmToken();
+        }
+    }
+})();
+
+/**
  * -----------Updates the Android App's header and status bar color------------.
  * @param {string} hexColor - The color in hex format (e.g., "#3302FFEA")
  * @param {number} [timing] - Optional transition duration in milliseconds (default: 800)
  */
 function setAndroidHeaderColor(hexColor, timing = 800) {
+    if (window.MMUNAndroid && typeof window.MMUNAndroid.updateHeaderColor === "function") {
+        window.MMUNAndroid.updateHeaderColor(hexColor, timing);
+        return;
+    }
     if (typeof hexColor !== "string") return;
-
-    const isValidHex = /^#([0-9A-F]{6}|[0-9A-F]{8})$/i.test(hexColor);
-    if (!isValidHex) return;
-
-    if (
-        window.AndroidInterface &&
-        typeof window.AndroidInterface.updateHeaderColor === "function"
-    ) {
+    if (!/^#([0-9A-F]{6}|[0-9A-F]{8})$/i.test(hexColor)) return;
+    if (window.AndroidInterface && typeof window.AndroidInterface.updateHeaderColor === "function") {
         try {
-            if (typeof timing === "number") {
-                window.AndroidInterface.updateHeaderColor(hexColor, timing);
-            } else {
-                window.AndroidInterface.updateHeaderColor(hexColor);
-            }
-        } catch (e) {
-            console.error(e);
-        }
+            window.AndroidInterface.updateHeaderColor(hexColor, timing);
+        } catch {}
     }
 }
+
 
 (function cleanupLegacyServiceWorkers() {
     if ("serviceWorker" in navigator) {
@@ -495,37 +636,118 @@ function setAndroidHeaderColor(hexColor, timing = 800) {
         const style = document.createElement("style");
         style.id = "mmun-header-nav-styles";
         style.textContent = `
-            @keyframes mmunNavSpin {
-                0% { transform: rotate(0deg); }
-                100% { transform: rotate(360deg); }
+            @keyframes mmunLockSettle {
+                0% { opacity: 0; transform: translate(-50%, -50%) translateY(3px); }
+                100% { opacity: 1; transform: translate(-50%, -50%) translateY(0); }
             }
-            @keyframes mmunNavPulse {
-                0%, 100% { transform: scale(1); opacity: 1; }
-                50% { transform: scale(0.84); opacity: 0.72; }
+            @keyframes mmunLockSheen {
+                0% { transform: translateX(-120%) skewX(-18deg); opacity: 0; }
+                30% { opacity: 0.9; }
+                70% { opacity: 0.9; }
+                100% { transform: translateX(220%) skewX(-18deg); opacity: 0; }
             }
-            @keyframes mmunHeaderSweep {
-                0% { transform: translateX(-100%); }
-                100% { transform: translateX(260%); }
+            @keyframes mmunHorizonExpand {
+                0% {
+                    clip-path: inset(0 calc(100% - var(--mmun-origin-x, 50%)) 0 var(--mmun-origin-x, 50%));
+                    opacity: 0.4;
+                }
+                100% {
+                    clip-path: inset(0 0 0 0);
+                    opacity: 1;
+                }
             }
-            #HEADER.is-nav-sweeping {
-                overflow: visible;
+            @keyframes mmunHorizonRunner {
+                0% { transform: translateX(-35%); opacity: 0; }
+                18% { opacity: 1; }
+                82% { opacity: 1; }
+                100% { transform: translateX(135%); opacity: 0; }
             }
-            #HEADER.is-nav-sweeping::after {
+            #mmunNavFlightLayer {
+                position: fixed;
+                inset: 0;
+                pointer-events: none;
+                z-index: 2147483150;
+                overflow: hidden;
+            }
+            .mmun-nav-lock-frame {
+                position: fixed;
+                border-radius: 14px;
+                border: 1.5px solid var(--mmun-accent, #4ade80);
+                background: color-mix(in srgb, var(--mmun-accent, #4ade80) 14%, transparent);
+                box-shadow:
+                    0 0 0 1px rgba(255, 255, 255, 0.22) inset,
+                    0 0 18px color-mix(in srgb, var(--mmun-accent, #4ade80) 45%, transparent);
+                transform: translate(-50%, -50%);
+                overflow: hidden;
+                animation: mmunLockSettle 0.16s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+            }
+            .mmun-nav-lock-frame::after {
                 content: "";
                 position: absolute;
+                top: -20%;
+                bottom: -20%;
+                left: 0;
+                width: 46%;
+                background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.65), transparent);
+                animation: mmunLockSheen 0.85s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+            }
+            .mmun-nav-lock-frame::before {
+                content: "";
+                position: absolute;
+                left: 50%;
+                bottom: 0;
+                transform: translateX(-50%);
+                width: 56%;
+                height: 2.5px;
+                border-radius: 999px;
+                background: var(--mmun-accent, #4ade80);
+                box-shadow: 0 0 8px var(--mmun-accent, #4ade80);
+            }
+            .mmun-nav-horizon {
+                position: fixed;
                 left: 0;
                 right: 0;
+                height: 3px;
+                background: rgba(255, 255, 255, 0.16);
+                overflow: hidden;
+            }
+            .mmun-nav-horizon-fill {
+                position: absolute;
+                inset: 0;
+                background: linear-gradient(
+                    90deg,
+                    color-mix(in srgb, var(--mmun-accent, #4ade80) 65%, #38bdf8),
+                    var(--mmun-accent, #4ade80),
+                    rgba(255, 255, 255, 0.92),
+                    var(--mmun-accent, #4ade80)
+                );
+                box-shadow: 0 0 12px color-mix(in srgb, var(--mmun-accent, #4ade80) 75%, transparent);
+                animation: mmunHorizonExpand 0.34s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+            }
+            .mmun-nav-horizon-runner {
+                position: absolute;
+                top: 0;
                 bottom: 0;
-                height: 2.5px;
-                pointer-events: none;
-                background: linear-gradient(90deg, transparent 0%, #38bdf8 30%, #4ade80 60%, #f472b6 85%, transparent 100%);
-                background-size: 45% 100%;
-                animation: mmunHeaderSweep 0.9s cubic-bezier(0.4, 0, 0.2, 1) infinite;
-                z-index: 9999;
+                left: 0;
+                width: 32%;
+                background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.95), transparent);
+                animation: mmunHorizonRunner 0.95s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+            }
+            @media (prefers-reduced-motion: reduce) {
+                .mmun-nav-lock-frame,
+                .mmun-nav-lock-frame::after,
+                .mmun-nav-horizon-fill,
+                .mmun-nav-horizon-runner {
+                    animation: none !important;
+                }
+                .mmun-nav-lock-frame::after,
+                .mmun-nav-horizon-runner {
+                    display: none;
+                }
             }
             .HEADER-BTNS {
                 position: relative;
-                transition: transform 0.2s ease, box-shadow 0.22s ease, opacity 0.2s ease;
+                transition: transform 0.18s ease, box-shadow 0.2s ease, opacity 0.2s ease, filter 0.18s ease;
             }
             .HEADER-BTNS.is-current-nav {
                 overflow: visible !important;
@@ -545,30 +767,13 @@ function setAndroidHeaderColor(hexColor, timing = 800) {
                 pointer-events: none;
             }
             #HEADER-BTNS.is-nav-busy .HEADER-BTNS:not(.is-nav-loading) {
-                opacity: 0.52;
+                opacity: 0.54;
                 pointer-events: none;
             }
             .HEADER-BTNS.is-nav-loading {
-                overflow: visible !important;
                 pointer-events: none;
-                transform: scale(0.93);
-                box-shadow: 0 0 14px rgba(56, 189, 248, 0.55) !important;
-            }
-            .HEADER-BTNS.is-nav-loading::before {
-                content: "";
-                position: absolute;
-                inset: -3.5px;
-                border-radius: inherit;
-                padding: 2px;
-                background: conic-gradient(from 0deg, transparent 0deg, #4ade80 110deg, #38bdf8 230deg, transparent 360deg);
-                -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-                -webkit-mask-composite: xor;
-                mask-composite: exclude;
-                animation: mmunNavSpin 0.72s linear infinite;
-                pointer-events: none;
-            }
-            .HEADER-BTNS.is-nav-loading > * {
-                animation: mmunNavPulse 0.75s ease-in-out infinite;
+                transform: translateY(-1px);
+                filter: brightness(1.16);
             }
             .HEADER-BTNS.mmun-help-nav-btn {
                 width: auto !important;
@@ -1225,11 +1430,68 @@ function setAndroidHeaderColor(hexColor, timing = 800) {
         return "";
     }
 
+    function normalizeNavAccent(rawColor) {
+        const val = String(rawColor || "").trim();
+        if (/^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/.test(val)) return val;
+        return "#4ade80";
+    }
+
+    function clearNavFlightEffect() {
+        const existing = document.getElementById("mmunNavFlightLayer");
+        if (existing) existing.remove();
+    }
+
+    function launchNavFlightEffect(btnEl, headerColor) {
+        if (!document.body) return;
+        clearNavFlightEffect();
+        const accent = normalizeNavAccent(headerColor);
+        const layer = document.createElement("div");
+        layer.id = "mmunNavFlightLayer";
+        layer.setAttribute("aria-hidden", "true");
+        layer.style.setProperty("--mmun-accent", accent);
+
+        const header = document.getElementById("HEADER");
+        const headerRect = header && header.getBoundingClientRect ? header.getBoundingClientRect() : null;
+        const btnRect = btnEl && btnEl.getBoundingClientRect ? btnEl.getBoundingClientRect() : null;
+
+        let originX = "50%";
+        if (btnRect && btnRect.width > 0 && btnRect.height > 0) {
+            const cx = btnRect.left + btnRect.width / 2;
+            const cy = btnRect.top + btnRect.height / 2;
+            originX = `${Math.round(cx)}px`;
+            const lockW = Math.max(46, Math.round(btnRect.width + 10));
+            const lockH = Math.max(44, Math.min(54, Math.round(btnRect.height + 10)));
+
+            const frame = document.createElement("div");
+            frame.className = "mmun-nav-lock-frame";
+            frame.style.left = `${Math.round(cx)}px`;
+            frame.style.top = `${Math.round(cy)}px`;
+            frame.style.width = `${lockW}px`;
+            frame.style.height = `${lockH}px`;
+            layer.appendChild(frame);
+        }
+
+        const horizon = document.createElement("div");
+        horizon.className = "mmun-nav-horizon";
+        horizon.style.top = `${Math.max(0, Math.round(headerRect && headerRect.bottom > 0 ? headerRect.bottom - 3 : 0))}px`;
+        horizon.style.setProperty("--mmun-origin-x", originX);
+
+        const fill = document.createElement("div");
+        fill.className = "mmun-nav-horizon-fill";
+        horizon.appendChild(fill);
+
+        const runner = document.createElement("div");
+        runner.className = "mmun-nav-horizon-runner";
+        horizon.appendChild(runner);
+
+        layer.appendChild(horizon);
+        document.body.appendChild(layer);
+    }
+
     function clearNavLoadingState() {
         const bar = document.getElementById("HEADER-BTNS");
         if (bar) bar.classList.remove("is-nav-busy");
-        const header = document.getElementById("HEADER");
-        if (header) header.classList.remove("is-nav-sweeping");
+        clearNavFlightEffect();
         document.querySelectorAll(".HEADER-BTNS.is-nav-loading").forEach((b) => {
             b.classList.remove("is-nav-loading");
         });
@@ -1259,6 +1521,7 @@ function setAndroidHeaderColor(hexColor, timing = 800) {
             if (matchedNavBtn && matchedNavBtn.classList) {
                 matchedNavBtn.classList.add("is-nav-loading");
             }
+            launchNavFlightEffect(matchedNavBtn, item.color);
             MMUNSurfaceCache.flushForNavigation().finally(() => {
                 window.location.assign(url);
             });
@@ -1602,9 +1865,8 @@ function setAndroidHeaderColor(hexColor, timing = 800) {
             if (bar.classList.contains("is-nav-busy")) return false;
             bar.classList.add("is-nav-busy");
         }
-        const header = document.getElementById("HEADER");
-        if (header) header.classList.add("is-nav-sweeping");
         if (btnEl && btnEl.classList) btnEl.classList.add("is-nav-loading");
+        launchNavFlightEffect(btnEl, headerColor);
 
         MMUNSurfaceCache.flushForNavigation().finally(() => {
             requestAnimationFrame(() => {
@@ -1712,8 +1974,35 @@ function setAndroidHeaderColor(hexColor, timing = 800) {
             ".mmun-qr-status.is-err{color:#fca5a5;}",
             ".mmun-qr-track{height:3px;width:100%;background:rgba(255,255,255,0.09);}",
             ".mmun-qr-fill{height:100%;width:100%;transform-origin:left center;background:linear-gradient(90deg,#10b981,#22d3ee);}",
+            ".BADGE.mmun-qr-unread-badge{position:absolute;top:2px;right:0;min-width:15px;height:15px;padding:0 4px;border-radius:999px;background:#ef4444;color:#fff;font-size:10px;font-weight:700;line-height:1;display:inline-flex;align-items:center;justify-content:center;pointer-events:none;z-index:5;box-shadow:0 2px 6px rgba(0,0,0,0.45);box-sizing:border-box;}",
+            "@keyframes mmunQrBadgePop{0%{transform:scale(1);}40%{transform:scale(1.4);}100%{transform:scale(1);}}",
+            ".is-mmun-badge-pop{animation:mmunQrBadgePop .36s cubic-bezier(.22,1,.36,1);}",
         ].join("\n");
         document.head.appendChild(style);
+    }
+
+    function incrementTopUnreadBadge() {
+        injectStylesOnce();
+        const btn = document.querySelector('#HEADER-BTNS [data-nav-page="chats"], #MESSAGESH-BTN, [data-nav-page="chats"]');
+        if (!btn) return;
+        let badge = btn.querySelector(".mmun-qr-unread-badge, .BADGE");
+        if (!badge) {
+            if (window.getComputedStyle(btn).position === "static") {
+                btn.style.position = "relative";
+            }
+            badge = document.createElement("div");
+            badge.className = "BADGE mmun-qr-unread-badge";
+            badge.textContent = "0";
+            btn.appendChild(badge);
+        }
+        const rawText = String(badge.textContent || "").trim();
+        const parsed = parseInt(rawText.replace(/[^\d]/g, ""), 10);
+        const nextCount = (Number.isFinite(parsed) && parsed > 0 ? parsed : 0) + 1;
+        badge.textContent = nextCount > 99 ? "99+" : String(nextCount);
+        badge.style.display = "inline-flex";
+        badge.classList.remove("is-mmun-badge-pop");
+        void badge.offsetWidth;
+        badge.classList.add("is-mmun-badge-pop");
     }
 
     function clearHideTimer() {
@@ -1796,6 +2085,7 @@ function setAndroidHeaderColor(hexColor, timing = 800) {
         const msgId = msg?._id || msg?.userid || `${from}:${msg?.time || ""}:${msg?.text || ""}`;
         if (rememberId(msgId)) return;
 
+        incrementTopUnreadBadge();
         injectStylesOnce();
         if (popupEl) {
             clearHideTimer();

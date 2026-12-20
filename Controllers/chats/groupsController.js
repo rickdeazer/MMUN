@@ -2,6 +2,7 @@ import mongoose from "mongoose";
 import fs from "fs";
 import { Group, groupMessages, userModel } from "../../models/models.js";
 import { imagekit } from "../../multer.js";
+import { dispatchNotic } from "../noticspagecontroller.js";
 
 export const GROUP_THEME_PRESETS = [
   { id: "midnight-aurora", label: "Midnight Aurora", accent: "#0cc6de" },
@@ -220,6 +221,49 @@ async function emitGroupUpdated(req, group) {
   });
 }
 
+function notifyGroupEvent({
+  recipients,
+  group,
+  actor,
+  catchyTag = "GROUP:",
+  kindLabel = "Group Update",
+  kindMod = "",
+  headline,
+  body = "",
+  pushTitle = "",
+  pushBody = "",
+  isHeadsUp = false,
+  dedupeKey = null,
+}) {
+  if (!group || !recipients || (Array.isArray(recipients) && !recipients.length)) return;
+  const actorName = actor?.username || "MMUN";
+  const groupName = group.name || "Group Chat";
+  const groupIdStr = String(group._id);
+  dispatchNotic({
+    recipients,
+    group: "social",
+    channel: "messages",
+    catchyTag,
+    kindLabel,
+    kindMod,
+    actor: actorName,
+    actorAvatar: actor?.profileLink || group.icon || "/mediafiles/defaultProfile.png",
+    headline,
+    body,
+    mediaImage: group.icon || "",
+    targetType: "group",
+    targetId: groupIdStr,
+    targetUrl: `/groupChats/${groupIdStr}`,
+    buttons: [{ action: "open", label: "Open Group", style: "is-primary" }],
+    pushTitle: pushTitle || `${groupName}`,
+    pushBody: pushBody || `${actorName} ${headline}`,
+    isHeadsUp,
+    dedupeKey,
+  }).catch((err) => {
+    console.warn("[groupsController] dispatchNotic warning:", err.message);
+  });
+}
+
 export async function getMyGroups(req, res) {
   try {
     if (mongoose.connection.readyState !== 1) {
@@ -401,6 +445,21 @@ export async function addGroupMember(req, res) {
     );
     await emitGroupUpdated(req, group);
 
+    if (!isSelfJoin) {
+      notifyGroupEvent({
+        recipients: [userToAdd.username],
+        group,
+        actor,
+        kindLabel: "Group Invite",
+        headline: `added you to ${group.name}`,
+        body: `Open ${group.name} to join the conversation.`,
+        pushTitle: `Added to ${group.name}`,
+        pushBody: `@${actor.username} added you to ${group.name}.`,
+        isHeadsUp: true,
+        dedupeKey: `group-add:${group._id}:${userToAdd._id}:${Date.now().toString().slice(0, -4)}`,
+      });
+    }
+
     return res.json({
       success: true,
       message: `${userToAdd.username} added successfully!`,
@@ -457,6 +516,18 @@ export async function removeGroupMember(req, res) {
       });
     }
     await emitGroupUpdated(req, group);
+
+    notifyGroupEvent({
+      recipients: [target.username],
+      group,
+      actor,
+      kindLabel: "Group Update",
+      kindMod: "is-warn",
+      headline: `removed you from ${group.name}`,
+      body: `You were removed from ${group.name} by @${actor.username}.`,
+      pushTitle: group.name,
+      pushBody: `@${actor.username} removed you from ${group.name}.`,
+    });
 
     return res.json({ success: true, message: `${target.username} removed` });
   } catch (err) {
@@ -530,6 +601,20 @@ export async function banGroupMember(req, res) {
     }
     await emitGroupUpdated(req, group);
 
+    notifyGroupEvent({
+      recipients: [target.username],
+      group,
+      actor,
+      kindLabel: "Group Update",
+      kindMod: "is-warn",
+      headline: `banned you from ${group.name}`,
+      body: reason ? `Reason: ${reason}` : `You were banned from ${group.name} by @${actor.username}.`,
+      pushTitle: group.name,
+      pushBody: reason
+        ? `@${actor.username} banned you from ${group.name}: ${reason}`
+        : `@${actor.username} banned you from ${group.name}.`,
+    });
+
     return res.json({ success: true, message: `${target.username} banned from group` });
   } catch (err) {
     console.error("[BAN MEMBER ERROR]", err);
@@ -576,6 +661,20 @@ export async function unbanGroupMember(req, res) {
 
     await group.save();
     await emitGroupUpdated(req, group);
+
+    const wasReadded = req.body?.readd === true || req.body?.readd === "true";
+    notifyGroupEvent({
+      recipients: [targetEntry.username],
+      group,
+      actor,
+      kindLabel: "Group Update",
+      headline: wasReadded ? `unbanned and re-added you to ${group.name}` : `lifted your ban in ${group.name}`,
+      body: wasReadded ? `Welcome back to ${group.name}.` : `You can now rejoin ${group.name}.`,
+      pushTitle: group.name,
+      pushBody: wasReadded
+        ? `@${actor.username} unbanned and re-added you to ${group.name}.`
+        : `@${actor.username} unbanned you from ${group.name}.`,
+    });
 
     return res.json({ success: true, message: `${targetEntry.username} unbanned` });
   } catch (err) {
@@ -637,6 +736,25 @@ export async function toggleGroupAdminRole(req, res) {
         : `${actor.username} promoted ${target.username} to Group Admin`,
     );
     await emitGroupUpdated(req, group);
+
+    notifyGroupEvent({
+      recipients: [target.username],
+      group,
+      actor,
+      kindLabel: currentlyAdmin ? "Role Updated" : "Promoted to Admin",
+      kindMod: currentlyAdmin ? "" : "is-admin",
+      headline: currentlyAdmin
+        ? `removed your admin role in ${group.name}`
+        : `promoted you to Admin in ${group.name}`,
+      body: currentlyAdmin
+        ? `You are now a regular member of ${group.name}.`
+        : `You can now help manage members and settings in ${group.name}.`,
+      pushTitle: group.name,
+      pushBody: currentlyAdmin
+        ? `@${actor.username} removed your admin role in ${group.name}.`
+        : `@${actor.username} promoted you to Admin in ${group.name}!`,
+      isHeadsUp: !currentlyAdmin,
+    });
 
     return res.json({
       success: true,
@@ -1048,6 +1166,30 @@ export async function pinGroupMessage(req, res) {
     await emitSystemGroupMessage(req, group._id, actor, `${actor.username} pinned a message`);
     await emitGroupUpdated(req, group);
 
+    const pinMemberIds = (group.members || []).filter((m) => m.toString() !== actor._id.toString());
+    if (pinMemberIds.length) {
+      userModel
+        .find({ _id: { $in: pinMemberIds } }, { _id: 0, username: 1 })
+        .limit(400)
+        .lean()
+        .then((docs) => {
+          const names = docs.map((d) => d.username).filter(Boolean);
+          if (!names.length) return;
+          notifyGroupEvent({
+            recipients: names,
+            group,
+            actor,
+            kindLabel: "Pinned Message",
+            headline: `pinned a message in ${group.name}`,
+            body: preview,
+            pushTitle: `📌 ${group.name}`,
+            pushBody: `@${actor.username} pinned: ${preview.slice(0, 110)}`,
+            dedupeKey: `group-pin:${group._id}:${msg._id}`,
+          });
+        })
+        .catch(() => {});
+    }
+
     return res.json({
       success: true,
       pinnedMessage: {
@@ -1205,6 +1347,31 @@ export async function joinGroupViaLink(req, res) {
       });
       await emitSystemGroupMessage(req, group._id, user, `${user.username} joined via invite link`);
       await emitGroupUpdated(req, group);
+
+      const adminIds = [group.admin, ...(Array.isArray(group.admins) ? group.admins : [])].filter(
+        (id) => id && id.toString() !== userIdStr,
+      );
+      if (adminIds.length) {
+        userModel
+          .find({ _id: { $in: adminIds } }, { _id: 0, username: 1 })
+          .lean()
+          .then((docs) => {
+            const names = docs.map((d) => d.username).filter(Boolean);
+            if (!names.length) return;
+            notifyGroupEvent({
+              recipients: names,
+              group,
+              actor: user,
+              kindLabel: "New Member",
+              headline: `joined ${group.name} via invite link`,
+              body: `@${user.username} is now a member of ${group.name}.`,
+              pushTitle: group.name,
+              pushBody: `@${user.username} joined ${group.name} via invite link.`,
+              dedupeKey: `group-join:${group._id}:${user._id}`,
+            });
+          })
+          .catch(() => {});
+      }
     }
 
     return res.redirect(`/groupChats/${groupId}`);

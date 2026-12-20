@@ -1,12 +1,14 @@
 import fs from "fs";
 import { imagekit } from "../multer.js";
+import { isR2Configured, uploadToR2 } from "./r2Storage.js";
 
 /**
- * Uploads one or more multer files to ImageKit and always removes temporary disk files.
+ * Uploads one or more multer files to Cloudflare R2 (when configured) or ImageKit
+ * and always removes temporary disk files.
  *
  * @param {Array|Object|null} files - Express req.files array or single req.file object
  * @param {Object} options
- * @param {string} [options.folder="/uploads"] - Target ImageKit folder
+ * @param {string} [options.folder="/uploads"] - Target storage folder
  * @param {string} [options.fileNamePrefix="item"] - Prefix for uploaded filenames
  * @param {number} [options.maxFiles=6] - Maximum number of files to process
  * @returns {Promise<Array<{ url: string, mediaType: string, fileId: string|null }>>}
@@ -27,6 +29,7 @@ export async function uploadFilesToImageKit(files, options = {}) {
   if (fileList.length === 0) return [];
 
   const cappedFiles = fileList.slice(0, maxFiles);
+  const useR2 = isR2Configured();
 
   try {
     return await Promise.all(
@@ -35,20 +38,29 @@ export async function uploadFilesToImageKit(files, options = {}) {
           /\s+/g,
           "-",
         );
+        const uploadFileName = `${fileNamePrefix}-${Date.now()}-${index}-${safeName}`;
         let fileStream = null;
         try {
           fileStream = fs.createReadStream(file.path);
-          const response = await imagekit.upload({
-            file: fileStream,
-            fileName: `${fileNamePrefix}-${Date.now()}-${index}-${safeName}`,
-            folder,
-            useUniqueFileName: true,
-          });
+          const response = useR2
+            ? await uploadToR2({
+                file: fileStream,
+                fileName: uploadFileName,
+                folder,
+                useUniqueFileName: true,
+                contentType: file.mimetype || "",
+              })
+            : await imagekit.upload({
+                file: fileStream,
+                fileName: uploadFileName,
+                folder,
+                useUniqueFileName: true,
+              });
 
           return {
             url: response.url,
             mediaType: file.mimetype?.startsWith("video") ? "video" : "image",
-            fileId: response.fileId || null,
+            fileId: response.fileId || response.key || null,
           };
         } finally {
           fileStream?.destroy();

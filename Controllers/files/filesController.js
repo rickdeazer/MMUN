@@ -6,6 +6,7 @@ import { imagekit } from "../../multer.js";
 import { deleteFromR2, isR2Configured, isR2PublicUrl, uploadToR2 } from "../r2Storage.js";
 import { resolveRequestOrigin } from "../shareController.js";
 import {
+  dispatchNotic,
   notifyStudyFileComment,
   notifyStudyFileThanked,
   notifyStudyFileUploaded,
@@ -1304,8 +1305,8 @@ export async function toggleLikeFileComment(req, res) {
     }
 
     const [fileDoc, commentDoc] = await Promise.all([
-      StudyFile.findById(id, { owner: 1, visibility: 1, courseNormalized: 1, yearNormalized: 1 }).lean(),
-      StudyFileComment.findOne({ _id: commentId, fileId: id }, { _id: 1, likedBy: 1 }).lean(),
+      StudyFile.findById(id, { title: 1, slug: 1, owner: 1, visibility: 1, courseNormalized: 1, yearNormalized: 1 }).lean(),
+      StudyFileComment.findOne({ _id: commentId, fileId: id }, { _id: 1, author: 1, text: 1, likedBy: 1 }).lean(),
     ]);
     if (!fileDoc || !commentDoc) {
       return res.status(404).json({ success: false, error: "Comment not found." });
@@ -1325,6 +1326,30 @@ export async function toggleLikeFileComment(req, res) {
 
     const likedBy = Array.isArray(updated?.likedBy) ? updated.likedBy : [];
     await StudyFileComment.updateOne({ _id: commentDoc._id }, { $set: { likesCount: likedBy.length } }).catch(() => {});
+
+    if (!alreadyLiked && commentDoc.author && commentDoc.author.toLowerCase() !== viewer.username.toLowerCase()) {
+      const targetUrl = fileDoc.slug
+        ? `/files/${encodeURIComponent(String(fileDoc._id))}/${encodeURIComponent(fileDoc.slug)}`
+        : `/files/${encodeURIComponent(String(fileDoc._id))}`;
+      const snippet = String(commentDoc.text || "").replace(/\s+/g, " ").trim().slice(0, 100);
+      dispatchNotic({
+        recipients: [commentDoc.author],
+        group: "social",
+        channel: "notics",
+        catchyTag: "FILES:",
+        kindLabel: "Comment Like",
+        actor: viewer.username,
+        actorAvatar: viewer.profileLink || "/mediafiles/defaultProfile.png",
+        headline: `liked your comment on "${fileDoc.title || "a study file"}"`,
+        body: snippet ? `"${snippet}"` : "Open Study Files to view.",
+        targetType: "file",
+        targetId: String(fileDoc._id),
+        targetUrl,
+        pushTitle: `Study Files`,
+        pushBody: `@${viewer.username} liked your comment on "${fileDoc.title || "a study file"}".`,
+        dedupeKey: `file-comment-like:${commentDoc._id}:${viewer.username}`,
+      }).catch(() => {});
+    }
 
     return res.json({
       success: true,
@@ -1354,8 +1379,8 @@ export async function togglePinFileComment(req, res) {
     }
 
     const [fileDoc, commentDoc] = await Promise.all([
-      StudyFile.findById(id, { owner: 1 }).lean(),
-      StudyFileComment.findOne({ _id: commentId, fileId: id }, { _id: 1, parentId: 1, isPinned: 1 }).lean(),
+      StudyFile.findById(id, { title: 1, slug: 1, owner: 1 }).lean(),
+      StudyFileComment.findOne({ _id: commentId, fileId: id }, { _id: 1, author: 1, text: 1, parentId: 1, isPinned: 1 }).lean(),
     ]);
     if (!fileDoc || !commentDoc) {
       return res.status(404).json({ success: false, error: "Comment not found." });
@@ -1379,6 +1404,30 @@ export async function togglePinFileComment(req, res) {
       await StudyFileComment.updateMany({ fileId: fileDoc._id, isPinned: true }, { $set: { isPinned: false } });
     }
     await StudyFileComment.updateOne({ _id: commentDoc._id }, { $set: { isPinned: nextPinned } });
+
+    if (nextPinned && commentDoc.author && commentDoc.author.toLowerCase() !== viewer.username.toLowerCase()) {
+      const targetUrl = fileDoc.slug
+        ? `/files/${encodeURIComponent(String(fileDoc._id))}/${encodeURIComponent(fileDoc.slug)}`
+        : `/files/${encodeURIComponent(String(fileDoc._id))}`;
+      const snippet = String(commentDoc.text || "").replace(/\s+/g, " ").trim().slice(0, 100);
+      dispatchNotic({
+        recipients: [commentDoc.author],
+        group: "activity",
+        channel: "notics",
+        catchyTag: "PINNED:",
+        kindLabel: "Pinned Comment",
+        actor: viewer.username,
+        actorAvatar: viewer.profileLink || "/mediafiles/defaultProfile.png",
+        headline: `pinned your comment on "${fileDoc.title || "a study file"}"`,
+        body: snippet ? `"${snippet}"` : "Your comment is now pinned to the top.",
+        targetType: "file",
+        targetId: String(fileDoc._id),
+        targetUrl,
+        pushTitle: "Comment Pinned 📌",
+        pushBody: `@${viewer.username} pinned your comment on "${fileDoc.title || "a study file"}".`,
+        dedupeKey: `file-comment-pin:${commentDoc._id}`,
+      }).catch(() => {});
+    }
 
     return res.json({ success: true, commentId, isPinned: nextPinned });
   } catch (err) {

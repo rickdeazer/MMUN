@@ -14,7 +14,7 @@ try {
 importScripts("https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js");
 importScripts("https://www.gstatic.com/firebasejs/10.14.1/firebase-messaging-compat.js");
 
-const REELS_MEDIA_CACHE = "mmun-reels-media-v1";
+const REELS_MEDIA_CACHE = "mmun-reels-media-v2";
 const MAX_REELS_CACHE_ITEMS = 72;
 
 self.addEventListener("install", () => {
@@ -54,7 +54,8 @@ function isCacheableReelsAsset(request) {
 
   const p = url.pathname.toLowerCase();
   if (p === "/api/reels/poster" || p.startsWith("/mediafiles/reels/posters/")) return true;
-  if (p.endsWith(".ts") || p.endsWith(".m4s") || p.endsWith(".m3u8")) return true;
+  // Cache immutable video segments only; never cache mutable .m3u8 playlists in SW
+  if (p.endsWith(".ts") || p.endsWith(".m4s")) return true;
   return false;
 }
 
@@ -76,20 +77,30 @@ self.addEventListener("fetch", (event) => {
   if (!isCacheableReelsAsset(event.request)) return;
 
   event.respondWith(
-    caches.open(REELS_MEDIA_CACHE).then(async (cache) => {
-      const cached = await cache.match(event.request);
-      if (cached) {
-        return cached;
+    (async () => {
+      try {
+        const cache = await caches.open(REELS_MEDIA_CACHE);
+        const cached = await cache.match(event.request);
+        if (cached) {
+          return cached;
+        }
+        const netRes = await fetch(event.request);
+        if (
+          netRes &&
+          netRes.status === 200 &&
+          !netRes.headers.has("content-range") &&
+          (netRes.type === "basic" || netRes.type === "cors")
+        ) {
+          cache
+            .put(event.request, netRes.clone())
+            .then(() => trimReelsCache(cache))
+            .catch(() => {});
+        }
+        return netRes;
+      } catch {
+        return fetch(event.request);
       }
-      const netRes = await fetch(event.request);
-      if (netRes && netRes.status === 200 && (netRes.type === "basic" || netRes.type === "cors")) {
-        cache
-          .put(event.request, netRes.clone())
-          .then(() => trimReelsCache(cache))
-          .catch(() => {});
-      }
-      return netRes;
-    }),
+    })(),
   );
 });
 

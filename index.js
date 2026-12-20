@@ -43,6 +43,7 @@ import { Console } from "console";
 import distributeAnnouncementToAll from "./Controllers/notifications_pushers/notificationsDistributor.js";
 import {
   setNotifierIo,
+  dispatchNotic,
   notifyDirectMessageNotic,
   notifyNewDisciple,
   notifyPostComment,
@@ -89,6 +90,10 @@ app.use(cookieParser());
 const PORT = Number(process.env.PORT) || 3000;
 export const APP_URL = process.env.PRODUCTION_URL;
 app.use(cors());
+app.use((req, res, next) => {
+  res.locals.r2PublicOrigin = getR2PublicBaseUrl();
+  next();
+});
 app.use("/", Router);
 app.use("/", announcementRouter);
 app.use("/", jobsRouter);
@@ -108,10 +113,6 @@ app.get("/firebase-messaging-sw.js", (req, res) => {
 app.get("/api/push/config", (req, res) => {
   res.setHeader("Cache-Control", "no-store");
   res.json(getFirebasePublicConfig());
-});
-app.use((req, res, next) => {
-  res.locals.r2PublicOrigin = getR2PublicBaseUrl();
-  next();
 });
 app.get("/api/push/sw-config.js", (req, res) => {
   const cfg = getFirebasePublicConfig();
@@ -1337,7 +1338,7 @@ socket.on("video-offer", async ({ room, offer, to, from, mediaType, isRenegotiat
       const base = getPublicBaseUrl();
       const acceptUrl = `${base}/call/accept/${encodeURIComponent(normalizedRoom)}?user=${encodeURIComponent(callerName)}&mediaType=${encodeURIComponent(mediaMode)}`;
       const declineUrl = `${base}/call/decline/${encodeURIComponent(normalizedRoom)}?t=${encodeURIComponent(actionToken)}&user=${encodeURIComponent(callerName)}`;
-      const messageUrl = `${base}/chats?user=${encodeURIComponent(callerName)}`;
+      const messageUrl = `${base}/call/message/${encodeURIComponent(normalizedRoom)}?t=${encodeURIComponent(actionToken)}&user=${encodeURIComponent(callerName)}`;
 
       await sendPushNotification(
         "call",
@@ -1652,12 +1653,20 @@ app.post(
 
         try {
           fileStream = fs.createReadStream(file.path);
-          const response = await imagekit.upload({
-            file: fileStream,
-            fileName: file.filename,
-            folder: folder,
-            useUniqueFileName: true,
-          });
+          const response = isR2Configured()
+            ? await uploadToR2({
+                file: fileStream,
+                fileName: file.filename,
+                folder: folder === "/gallery" ? "/uploads/gallery" : "/uploads/profile",
+                useUniqueFileName: true,
+                contentType: file.mimetype || "",
+              })
+            : await imagekit.upload({
+                file: fileStream,
+                fileName: file.filename,
+                folder: folder,
+                useUniqueFileName: true,
+              });
 
           url = response.url;
         } finally {
@@ -1884,20 +1893,26 @@ app.post("/interests/accept", authenticate, async (req, res) => {
         { to, from, status: "pending" },
         { $set: { status: "interested" } },
       );
-      const token = await userModel.findOne({ username: from }, { fcmToken: 1, webFcmTokens: 1 }).lean();
-      const acceptTokens = getUserPushTokens(token);
-      if(doc && acceptTokens.length){ 
-        sendPushNotification(
-        "msg",
-        acceptTokens, 
-        `Hey ${from}.`, 
-        `${to} is also interested in you`, 
-        `https://${APP_URL}/interests`,
-        false,
-        req.user.profileLink ? [req.user.profileLink] : []
-    );
-      
-    }
+      if (doc) {
+        dispatchNotic({
+          recipients: [from],
+          group: "social",
+          channel: "notics",
+          catchyTag: "SPARK:",
+          kindLabel: "Interest Accepted",
+          actor: to,
+          actorAvatar: req.user.profileLink || "/mediafiles/defaultProfile.png",
+          headline: "accepted your interest spark!",
+          body: `${to} is also interested in you. Open Interests or start a chat!`,
+          targetType: "interest",
+          targetId: to,
+          targetUrl: "/interests",
+          pushTitle: `Hey ${from}.`,
+          pushBody: `${to} is also interested in you`,
+          isHeadsUp: true,
+          dedupeKey: `interest-accept:${to}:${from}`,
+        }).catch(() => {});
+      }
     res.json({ status: true });
   } catch (err) {
     res.json({ status: false, error: err });
@@ -1915,19 +1930,25 @@ app.post("/interests/decline", authenticate, async (req, res) => {
       { to, from, status: "pending" },
       { $set: { status: "declined" } },
     );
-    const token = await userModel.findOne({ username: from }, { fcmToken: 1, webFcmTokens: 1 }).lean();
-    const declineTokens = getUserPushTokens(token);
-    if(declineDoc && declineTokens.length){ 
-        sendPushNotification(
-        "msg",
-        declineTokens, 
-        "MMUN", 
-        `${to} declined your interest.`, 
-        `https://${APP_URL}/interests`,
-        false,
-        req.user.profileLink ? [req.user.profileLink] : []
-    );
-      }
+    if (declineDoc) {
+      dispatchNotic({
+        recipients: [from],
+        group: "social",
+        channel: "notics",
+        catchyTag: "SPARK:",
+        kindLabel: "Interest Update",
+        actor: to,
+        actorAvatar: req.user.profileLink || "/mediafiles/defaultProfile.png",
+        headline: "declined your interest.",
+        body: `${to} declined your interest request.`,
+        targetType: "interest",
+        targetId: to,
+        targetUrl: "/interests",
+        pushTitle: "MMUN",
+        pushBody: `${to} declined your interest.`,
+        dedupeKey: `interest-decline:${to}:${from}`,
+      }).catch(() => {});
+    }
     res.json({ status: true });
   } catch (err) {
     res.json({ status: false, error: err });
@@ -1942,19 +1963,22 @@ app.post("/post/comments", authenticate, async (req, res) => {
   }
   to = to.trim();
   const time = `${new Date().getHours()}:${new Date().getMinutes()}`;
-  const userprofileFCM = await userModel.findOne({ username: to }, { fcmToken: 1, webFcmTokens: 1 }).lean();
-  const commentTokens = getUserPushTokens(userprofileFCM);
-  if (commentTokens.length){
-    sendPushNotification(
-          "msg",
-          commentTokens, 
-          `${from}, Commented on your profile`, 
-          `${comment}`, 
-          `https://${APP_URL}/modern/${from}`,
-          false,
-          req.user.profileLink ? [req.user.profileLink] : []
-      );
-  }
+  dispatchNotic({
+    recipients: [to],
+    group: "social",
+    channel: "notics",
+    catchyTag: "COMMENT:",
+    kindLabel: "Profile Comment",
+    actor: from,
+    actorAvatar: req.user.profileLink || "/mediafiles/defaultProfile.png",
+    headline: "commented on your profile",
+    body: String(comment).slice(0, 160),
+    targetType: "profile",
+    targetId: from,
+    targetUrl: `/modern/${encodeURIComponent(from)}`,
+    pushTitle: `${from} commented on your profile`,
+    pushBody: String(comment).slice(0, 140),
+  }).catch(() => {});
   const newComment = await comments.create({
     from,
     to,
@@ -2012,20 +2036,25 @@ app.post("/toggleLike", authenticate, async (req, res) => {
   }
 
   await comment.save();
-  if(validateToSend){
-    const profileLiker = await userModel.findOne({ username: from }, { fcmToken: 1, webFcmTokens: 1 }).lean();
-    const tokens4 = getUserPushTokens(profileLiker);
-    if (tokens4.length){
-      sendPushNotification(
-            "msg",
-            tokens4, 
-            `${username} ${additionalMsg}liked your comment on ${to}'s profile` , 
-            `${message}`, 
-            `https://${APP_URL}/modern/${username}`,
-            true,
-            req.user.profileLink ? [req.user.profileLink] : []
-        );
-    }
+  if (validateToSend && from) {
+    dispatchNotic({
+      recipients: [from],
+      group: "social",
+      channel: "notics",
+      catchyTag: "LIKE:",
+      kindLabel: "Comment Like",
+      actor: username,
+      actorAvatar: req.user.profileLink || "/mediafiles/defaultProfile.png",
+      headline: `${additionalMsg}liked your comment on ${to}'s profile`,
+      body: String(message || "").slice(0, 140),
+      targetType: "profile",
+      targetId: username,
+      targetUrl: `/modern/${encodeURIComponent(username)}`,
+      pushTitle: `${username} ${additionalMsg}liked your comment on ${to}'s profile`,
+      pushBody: String(message || "").slice(0, 140),
+      isHeadsUp: true,
+      dedupeKey: `profile-comment-like:${comment._id}:${username}`,
+    }).catch(() => {});
   }
   res.json({
     likes: comment.likes,
@@ -2081,47 +2110,28 @@ app.post("/toggleFollow", async (req, res) => {
         },
       },
     ]);
-    const targetUserTokens =
-      existing && existing.length > 0
-        ? getUserPushTokens({
-            fcmToken: existing[0].fcmToken?.[0],
-            webFcmTokens: existing[0].webFcmTokens?.[0],
-          })
-        : [];
     const fromUser = await userModel.findOne({ username: from }, { profileLink: 1 }).lean();
-    const fromImages = fromUser?.profileLink ? [fromUser.profileLink] : [];
     if (existing && existing.length > 0) {
       await followers.deleteOne({ from, to });
-      if (targetUserTokens.length) {
-        sendPushNotification(
-          "msg",
-          targetUserTokens,
-          `MMUN`,
-          `${from} is no longer your disciple`,
-          `https://${APP_URL}/modern/${from}`,
-          false,
-          fromImages,
-        );
-      }
+      dispatchNotic({
+        recipients: [to],
+        group: "social",
+        channel: "notics",
+        catchyTag: "DISCIPLE:",
+        kindLabel: "Follower Update",
+        actor: from,
+        actorAvatar: fromUser?.profileLink || "/mediafiles/defaultProfile.png",
+        headline: "is no longer your disciple",
+        body: `@${from} unfollowed your profile.`,
+        targetType: "profile",
+        targetId: from,
+        targetUrl: `/modern/${encodeURIComponent(from)}`,
+        pushTitle: "MMUN",
+        pushBody: `${from} is no longer your disciple`,
+      }).catch(() => {});
     } else {
       await followers.create({ from, to });
       notifyNewDisciple(from, to, fromUser?.profileLink);
-      const userToken = await userModel.findOne(
-        { username: to },
-        { fcmToken: 1, webFcmTokens: 1 },
-      ).lean();
-      const followTokens = getUserPushTokens(userToken);
-      if (followTokens.length) {
-        sendPushNotification(
-          "msg",
-          followTokens,
-          `MMUN `,
-          `${from} has started following you.`,
-          `https://${APP_URL}/modern/${from}`,
-          false,
-          fromImages,
-        );
-      }
     }
 
     const followersCount = await followers.countDocuments({ to });
@@ -2391,31 +2401,10 @@ app.post("/post/commentsP",authenticate, async (req, res) => {
   });
 
   const savedComment = await newComment.save();
-  const [userpostFCM, commentedPost] = await Promise.all([
-    userModel.findOne({ username: to }, { fcmToken: 1, webFcmTokens: 1 }).lean(),
-    mongoose.isValidObjectId(postId)
-      ? Posts.findById(postId, { mediaLinks: 1, mediaTypes: 1, description: 1 }).lean()
-      : null,
-  ]);
+  const commentedPost = mongoose.isValidObjectId(postId)
+    ? await Posts.findById(postId, { mediaLinks: 1, mediaTypes: 1, description: 1 }).lean()
+    : null;
   notifyPostComment(from, to, comment, commentedPost, req.user.profileLink);
-  const commentPostTokens = getUserPushTokens(userpostFCM);
-  if (commentPostTokens.length){
-    const postMedia = Array.isArray(commentedPost?.mediaLinks)
-      ? commentedPost.mediaLinks.filter((u, i) => u && commentedPost.mediaTypes?.[i] !== "video")
-      : [];
-    const notifImages = postMedia.length
-      ? postMedia
-      : (req.user.profileLink ? [req.user.profileLink] : []);
-    sendPushNotification(
-          "msg",
-          commentPostTokens, 
-          `New insight on your post from ${from}`, 
-          `${comment}`, 
-          `https://${APP_URL}/modern/${from}`,
-          false,
-          notifImages
-      );
-  }
   res.status(201).json(savedComment);
 });
 
@@ -2549,32 +2538,31 @@ app.post("/comments/:commentId/like",authenticate, async (req, res) => {
     comment.likes = comment.likedBy.length;
 
     await comment.save();
-    if(!alreadyLiked){
-      const [savecommentuser, parentPost] = await Promise.all([
-        userModel.findOne({ username: from }, { fcmToken: 1, webFcmTokens: 1 }).lean(),
-        comment.postId
-          ? Posts.findById(comment.postId, { mediaLinks: 1, mediaTypes: 1 }).lean()
-          : null,
-      ]);
-      const tokens3 = getUserPushTokens(savecommentuser);
-      const message = comment.comment;
-      if (tokens3.length){
-        const postMedia = Array.isArray(parentPost?.mediaLinks)
-          ? parentPost.mediaLinks.filter((u, i) => u && parentPost.mediaTypes?.[i] !== "video")
-          : [];
-        const notifImages = postMedia.length
-          ? postMedia
-          : (req.user.profileLink ? [req.user.profileLink] : []);
-        sendPushNotification(
-              "msg",
-              tokens3, 
-              `${username} ${additionalMsg}liked your comment on ${to}'s post` , 
-              `${message}`, 
-              `https://${APP_URL}/modern/${username}`,
-              false,
-              notifImages
-          );
-      }
+    if (!alreadyLiked && from) {
+      const parentPost = comment.postId
+        ? await Posts.findById(comment.postId, { mediaLinks: 1, mediaTypes: 1 }).lean()
+        : null;
+      const postMedia = Array.isArray(parentPost?.mediaLinks)
+        ? parentPost.mediaLinks.filter((u, i) => u && parentPost.mediaTypes?.[i] !== "video")
+        : [];
+      dispatchNotic({
+        recipients: [from],
+        group: "social",
+        channel: "posts",
+        catchyTag: "LIKE:",
+        kindLabel: "Comment Like",
+        actor: username,
+        actorAvatar: req.user.profileLink || "/mediafiles/defaultProfile.png",
+        headline: `${additionalMsg}liked your comment on ${to}'s post`,
+        body: String(comment.comment || "").slice(0, 140),
+        mediaImage: postMedia[0] || "",
+        targetType: "post",
+        targetId: String(comment.postId || ""),
+        targetUrl: `/modern/${encodeURIComponent(username)}`,
+        pushTitle: `${username} ${additionalMsg}liked your comment on ${to}'s post`,
+        pushBody: String(comment.comment || "").slice(0, 140),
+        dedupeKey: `post-comment-like:${comment._id}:${username}`,
+      }).catch(() => {});
     }
 
     res.json({

@@ -1,6 +1,7 @@
 import mongoose from "mongoose";
 import sanitize from "sanitize-html";
 import { Posts, feedback, postComments, userModel } from "../models/models.js";
+import { dispatchNotic } from "./noticspagecontroller.js";
 
 function sanitizePlain(val, maxLen = 2000) {
   if (val === undefined || val === null) return "";
@@ -168,6 +169,35 @@ export async function reportPost(req, res) {
       ownOopinion: `Author: ${post.fromName || "unknown"} | Reason: ${reason}`,
       username,
     });
+
+    userModel
+      .find({ Role: /^(admin|founder)$/i }, { _id: 0, username: 1 })
+      .limit(20)
+      .lean()
+      .then((admins) => {
+        const names = admins.map((a) => a.username).filter(Boolean);
+        if (!names.length) return;
+        dispatchNotic({
+          recipients: names,
+          group: "activity",
+          channel: "notics",
+          catchyTag: "REPORT:",
+          kindLabel: "Post Reported",
+          kindMod: "is-warn",
+          actor: username,
+          actorAvatar: req.user?.profileLink || "/mediafiles/defaultProfile.png",
+          headline: `reported a post by @${post.fromName || "unknown"}`,
+          body: `Reason: ${reason}`,
+          targetType: "post",
+          targetId: postId,
+          targetUrl: "/admin",
+          pushTitle: "Post Report Submitted",
+          pushBody: `@${username} reported a post by @${post.fromName || "unknown"}: ${reason}`,
+          isHeadsUp: true,
+          dedupeKey: `post-report:${postId}:${username}`,
+        }).catch(() => {});
+      })
+      .catch(() => {});
 
     return res.json({
       success: true,

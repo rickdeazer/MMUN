@@ -2,6 +2,7 @@ import mongoose from "mongoose";
 import { TmtPost, TmtRating, userModel } from "../../models/models.js";
 import { sanitizeText } from "../../middlewares/validations.js";
 import {
+  dispatchNotic,
   formatRelativeTime,
   notifyTmtPostCreated,
   notifyTmtRated,
@@ -700,6 +701,37 @@ export async function cancelTmtPost(req, res) {
 
     post.cancelled = true;
     await post.save();
+
+    const affectedUsers = [
+      ...new Set(
+        (Array.isArray(post.requests) ? post.requests : [])
+          .filter((r) => r && (r.status === "pending" || r.status === "accepted") && r.requester)
+          .map((r) => String(r.requester).trim())
+          .filter((u) => u && u.toLowerCase() !== username.toLowerCase()),
+      ),
+    ];
+    if (affectedUsers.length) {
+      const dest = post.destination || "TMT meetup";
+      dispatchNotic({
+        recipients: affectedUsers,
+        group: "activity",
+        channel: "notics",
+        catchyTag: "TMT:",
+        kindLabel: "Meetup Cancelled",
+        kindMod: "is-warn",
+        actor: username,
+        actorAvatar: req.user?.profileLink || "/mediafiles/defaultProfile.png",
+        headline: `cancelled their ${dest} meetup`,
+        body: `@${username} cancelled the ${dest} TMT plan you joined or requested.`,
+        targetType: "tmt",
+        targetId: String(post._id),
+        targetUrl: "/tmt",
+        pushTitle: `TMT Cancelled`,
+        pushBody: `@${username} cancelled the ${dest} meetup.`,
+        isHeadsUp: true,
+        dedupeKey: `tmt-cancel:${post._id}`,
+      }).catch(() => {});
+    }
 
     return res.json({ success: true, id: String(post._id) });
   } catch (err) {

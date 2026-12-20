@@ -1138,6 +1138,65 @@
         </div>
 
         <div class="section-bar">
+          <h2 class="section-heading">AI Model Prompt Tester</h2>
+          <span id="aiTesterStatusMeta" class="mono-meta">Checking providers…</span>
+        </div>
+        <div class="r2-progress-card ai-tester-card">
+          <div id="aiTesterProviderBar" class="ai-tester-meta mono-meta">
+            Cloudflare: — · Groq: —
+          </div>
+          <div class="ai-tester-grid">
+            <label class="ai-tester-field">
+              <span class="unit-stat-label">Provider</span>
+              <select id="aiTestProviderSelect" class="control-select" aria-label="AI provider">
+                <option value="auto">Auto (Cloudflare → Groq fallback)</option>
+                <option value="cloudflare">Cloudflare Workers AI only</option>
+                <option value="groq">Groq only</option>
+              </select>
+            </label>
+            <label class="ai-tester-field">
+              <span class="unit-stat-label">Model Override (optional)</span>
+              <input
+                id="aiTestModelInput"
+                type="text"
+                class="control-input"
+                maxlength="120"
+                placeholder="Leave blank to use env default"
+              />
+            </label>
+          </div>
+          <label class="ai-tester-field">
+            <span class="unit-stat-label">System Prompt (optional)</span>
+            <input
+              id="aiTestSystemInput"
+              type="text"
+              class="control-input"
+              maxlength="800"
+              value="You are a concise, helpful backend diagnostic assistant."
+            />
+          </label>
+          <label class="ai-tester-field">
+            <span class="unit-stat-label">Test Prompt</span>
+            <textarea
+              id="aiTestPromptInput"
+              class="control-input ai-tester-textarea"
+              rows="3"
+              maxlength="2000"
+              placeholder="Write a 1-sentence campus study reminder to verify the model responds properly."
+            >Say hello in one short sentence and confirm you are responding normally.</textarea>
+          </label>
+          <div class="bar-controls wrap-controls">
+            <button id="aiTestRunBtn" type="button" class="btn-primary">Run Test Prompt</button>
+            <button id="aiTestRefreshBtn" type="button" class="btn-secondary">Check Status</button>
+            <span id="aiTestLatencyLabel" class="mono-meta"></span>
+          </div>
+          <div id="aiTestResultBox" class="ai-tester-output" hidden>
+            <div id="aiTestResultHeader" class="ai-tester-meta mono-meta"></div>
+            <pre id="aiTestResultBody" class="ai-tester-pre"></pre>
+          </div>
+        </div>
+
+        <div class="section-bar">
           <h2 id="envVarsHeading" class="section-heading">Environment Variables (Temporary · Read-Only)</h2>
           <div class="bar-controls wrap-controls">
             <input

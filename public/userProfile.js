@@ -78,7 +78,7 @@ function attachShareListeners() {
   const shareText = "Someone shared something interesting on the platform...";
 
   // 🚀 1. Priority: MMUN Android App Native Bridge
-  if (window.AndroidInterface && window.AndroidInterface.shareContent) {
+  if (window.AndroidInterface && typeof window.AndroidInterface.shareContent === "function") {
     try {
       // We pass the URL as the text so it's clickable in other apps
       window.AndroidInterface.shareContent(shareTitle, postUrl);

@@ -64,6 +64,10 @@ import {
   migrateSingleR2Item,
   bulkReplaceRemainingImageKitDomains,
 } from "../Controllers/admin/r2MigrationController.js";
+import {
+  getAdminAiTesterStatus,
+  runAdminAiPromptTest,
+} from "../Controllers/ai_notifications/aiNotificationsController.js";
 
 export const adminRouter = express.Router();
 const CHART_JS_PATH = path.resolve(process.cwd(), "node_modules", "chart.js", "dist", "chart.umd.min.js");
@@ -349,6 +353,24 @@ adminRouter.get(
   requirePermission("audit_unlock"),
   requireAuditMode,
   getAdminSystemEnvVars,
+);
+
+// Backend AI model diagnostic & prompt tester
+adminRouter.get(
+  "/:gateToken/api/ai/status",
+  verifyAdminGate,
+  requireAdminSession,
+  requirePermission("system_view"),
+  getAdminAiTesterStatus,
+);
+adminRouter.post(
+  "/:gateToken/api/ai/prompt-test",
+  verifyAdminGate,
+  verifySameOrigin,
+  requireAdminSession,
+  requirePermission("system_view"),
+  adminActionLimiter,
+  runAdminAiPromptTest,
 );
 
 // Delegated admin team accounts (mutations require Audit Mode + manage_admins)

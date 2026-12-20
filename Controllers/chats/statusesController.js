@@ -2,11 +2,7 @@ import fs from "fs";
 import mongoose from "mongoose";
 import { UserStatus, followers, interests, userModel } from "../../models/models.js";
 import { imagekit } from "../../multer.js";
-import {
-  getUserPushTokens,
-  sendBatchPushNotification,
-} from "../pushNotificationService.js";
-import { getPublicBaseUrl } from "./chatsController.js";
+import { dispatchNotic } from "../noticspagecontroller.js";
 
 const VALID_THEMES = new Set([
   "midnight-cyan",
@@ -72,23 +68,7 @@ async function notifyFollowersOfNewStatus(doc, author) {
   }
   if (!followerNames.length) return;
 
-  const followerUsers = await userModel
-    .find(
-      { username: { $in: followerNames } },
-      { _id: 0, fcmToken: 1, webFcmTokens: 1 },
-    )
-    .lean();
-
-  const tokens = [];
-  for (const u of followerUsers) {
-    tokens.push(...getUserPushTokens(u));
-  }
-  if (!tokens.length) return;
-
-  const baseUrl = getPublicBaseUrl();
   const redirectPath = `/chats/updates?user=${encodeURIComponent(authorName)}`;
-  const redirectUrl = baseUrl ? `${baseUrl}${redirectPath}` : redirectPath;
-
   const rawSnippet = String(doc?.text || "").trim().replace(/\s+/g, " ");
   const message = rawSnippet
     ? rawSnippet.length > 140
@@ -96,23 +76,25 @@ async function notifyFollowersOfNewStatus(doc, author) {
       : rawSnippet
     : "Shared a new photo status — tap to view.";
 
-  const images = [
-    ...new Set(
-      [
-        sanitizePushMediaUrl(doc?.mediaUrl),
-        sanitizePushMediaUrl(author?.profileLink || doc?.authorAvatar),
-      ].filter(Boolean),
-    ),
-  ];
-
-  await sendBatchPushNotification({
-    type: "msg",
-    tokens,
-    title: `${authorName} posted a status`,
-    message,
-    redirectUrl,
+  await dispatchNotic({
+    recipients: followerNames,
+    group: "social",
+    channel: "posts",
+    catchyTag: "STATUS:",
+    kindLabel: "New Status",
+    actor: authorName,
+    actorAvatar: sanitizePushMediaUrl(author?.profileLink || doc?.authorAvatar) || "/mediafiles/defaultProfile.png",
+    headline: "posted a new status",
+    body: message,
+    mediaImage: sanitizePushMediaUrl(doc?.mediaUrl),
+    targetType: "status",
+    targetId: String(doc?._id || authorName),
+    targetUrl: redirectPath,
+    buttons: [{ action: "open", label: "View Status", style: "is-primary" }],
+    pushTitle: `${authorName} posted a status`,
+    pushBody: message,
     isHeadsUp: true,
-    images,
+    dedupeKey: doc?._id ? `status:${doc._id}` : null,
   });
 }
 

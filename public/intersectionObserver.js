@@ -89,22 +89,45 @@ window.MMUNAttachVideoTimeline = function attachVideoTimeline(videoEl, rootEl) {
   };
   videoEl._mmunTimelineState = state;
 
+  const getContiguousBufferStats = (targetVideo) => {
+    try {
+      const duration = Number.isFinite(targetVideo?.duration) && targetVideo.duration > 0 ? targetVideo.duration : 0;
+      const buffered = targetVideo?.buffered;
+      if (!duration || !buffered || buffered.length === 0) {
+        return { end: 0, ahead: 0, pct: 0, duration, hasRange: false };
+      }
+      const cur = Math.max(0, Number(targetVideo.currentTime || 0));
+      for (let i = 0; i < buffered.length; i += 1) {
+        const start = buffered.start(i);
+        const end = buffered.end(i);
+        if (cur >= start - 0.25 && cur <= end + 0.05) {
+          const ahead = Math.max(0, end - cur);
+          const pct = Math.max(0, Math.min(100, (end / duration) * 100));
+          return { end, ahead, pct, duration, hasRange: true };
+        }
+      }
+      return { end: 0, ahead: 0, pct: 0, duration, hasRange: false };
+    } catch {
+      return { end: 0, ahead: 0, pct: 0, duration: 0, hasRange: false };
+    }
+  };
+  window.MMUNGetPlayheadBufferAhead = getContiguousBufferStats;
+
+  let lastBufLabel = "";
+  let lastBufWidth = "";
   const updateBufferedBar = () => {
     const s = videoEl._mmunTimelineState;
     if (!s || !s.bufferEl) return;
-    try {
-      const duration = Number.isFinite(videoEl.duration) && videoEl.duration > 0 ? videoEl.duration : 0;
-      if (!duration || !videoEl.buffered || videoEl.buffered.length === 0) {
-        s.bufferEl.style.width = "0%";
-        if (s.statEl) s.statEl.textContent = "0% buf";
-        return;
-      }
-      const bufferedEnd = videoEl.buffered.end(videoEl.buffered.length - 1);
-      const pct = Math.max(0, Math.min(100, (bufferedEnd / duration) * 100));
-      s.bufferEl.style.width = `${pct.toFixed(1)}%`;
-      if (s.statEl) s.statEl.textContent = `${Math.round(pct)}% buf`;
-    } catch {
-      // Ignore transient IndexSizeError before metadata settles
+    const stats = getContiguousBufferStats(videoEl);
+    const widthStr = `${stats.pct.toFixed(1)}%`;
+    const labelStr = `${Math.round(stats.pct)}% buf`;
+    if (widthStr !== lastBufWidth) {
+      lastBufWidth = widthStr;
+      s.bufferEl.style.width = widthStr;
+    }
+    if (s.statEl && labelStr !== lastBufLabel) {
+      lastBufLabel = labelStr;
+      s.statEl.textContent = labelStr;
     }
   };
 
@@ -128,7 +151,7 @@ window.MMUNAttachVideoTimeline = function attachVideoTimeline(videoEl, rootEl) {
 
   if (videoEl.dataset.mmunTimelineBound !== "1") {
     videoEl.dataset.mmunTimelineBound = "1";
-    ["progress", "loadedmetadata", "durationchange", "canplay", "canplaythrough", "seeking", "seeked", "emptied"].forEach((evt) => {
+    ["progress", "loadedmetadata", "durationchange", "canplay", "canplaythrough", "seeking", "seeked", "emptied", "timeupdate"].forEach((evt) => {
       videoEl.addEventListener(evt, updateBufferedBar);
     });
     ["loadedmetadata", "durationchange", "timeupdate", "seeking", "seeked", "ended", "emptied"].forEach((evt) => {
@@ -214,6 +237,16 @@ window.pauseAllFeedVideos = function pauseAllFeedVideos() {
     try {
       v.pause();
     } catch {}
+    if (v._mmunFeedHls) {
+      try {
+        v._mmunFeedHls.stopLoad();
+        v._mmunFeedHlsStopped = true;
+      } catch {}
+    } else if (!v.ended && v.readyState < 4) {
+      try {
+        v.preload = "none";
+      } catch {}
+    }
   });
   currentlyPlayingVideo = null;
 };
@@ -228,6 +261,13 @@ window.resumeVisibleFeedVideo = function resumeVisibleFeedVideo() {
     const rect = v.getBoundingClientRect();
     const visibleHeight = Math.min(rect.bottom, window.innerHeight) - Math.max(rect.top, 0);
     if (rect.height > 0 && visibleHeight >= rect.height * 0.45) {
+      ensureFeedVideoHls(v);
+      if (v._mmunFeedHls && v._mmunFeedHlsStopped) {
+        try {
+          v._mmunFeedHls.startLoad();
+          v._mmunFeedHlsStopped = false;
+        } catch {}
+      }
       v.muted = !soundEnabled;
       v.play().catch(() => {});
       currentlyPlayingVideo = v;
@@ -288,23 +328,36 @@ function updateViewer() {
 function ensureFeedVideoHls(video, explicitUrl = "") {
   if (!video) return;
   const hlsUrl = String(explicitUrl || video.dataset.hlsSrc || "").trim();
+  const deferredUrl = String(video.dataset.videoSrc || "").trim();
   const fallbackUrl = String(video.dataset.fallbackSrc || "").trim();
-  const targetUrl = hlsUrl || video.getAttribute("src") || "";
+  const targetUrl = hlsUrl || deferredUrl || video.getAttribute("src") || "";
   if (!targetUrl) return;
 
   if (!/\.m3u8(\?|$)/i.test(targetUrl)) {
     if (video.getAttribute("src") !== targetUrl) {
       video.src = targetUrl;
     }
+    if (video.preload === "none") {
+      video.preload = "metadata";
+    }
     return;
   }
 
-  if (video.dataset.mmunHlsAttached === targetUrl) return;
+  if (video.dataset.mmunHlsAttached === targetUrl) {
+    if (video._mmunFeedHls && video._mmunFeedHlsStopped) {
+      try {
+        video._mmunFeedHls.startLoad();
+        video._mmunFeedHlsStopped = false;
+      } catch {}
+    }
+    return;
+  }
   if (video._mmunFeedHls) {
     try {
       video._mmunFeedHls.destroy();
     } catch {}
     video._mmunFeedHls = null;
+    video._mmunFeedHlsStopped = false;
   }
 
   const canPlayNative = Boolean(
@@ -317,30 +370,51 @@ function ensureFeedVideoHls(video, explicitUrl = "") {
       enableWorker: true,
       lowLatencyMode: false,
       startLevel: 0,
+      startFragPrefetch: true,
+      abrEwmaDefaultEstimate: 500000,
       capLevelToPlayerSize: true,
-      maxBufferLength: 10,
-      maxMaxBufferLength: 20,
+      maxBufferLength: 8,
+      maxMaxBufferLength: 16,
+      maxBufferSize: 12 * 1000 * 1000,
     });
+    let feedNetRetries = 0;
     hls.on(window.Hls.Events.ERROR, (_event, data) => {
-      if (data && data.fatal) {
+      if (!data || !data.fatal) return;
+      const httpCode = Number(data?.response?.code || data?.networkDetails?.status || 0);
+      const isTerminal =
+        data.type === window.Hls.ErrorTypes.NETWORK_ERROR &&
+        (httpCode === 0 || httpCode === 403 || httpCode === 404 || httpCode === 429 || feedNetRetries >= 2);
+      if (data.type === window.Hls.ErrorTypes.NETWORK_ERROR && !isTerminal) {
+        feedNetRetries += 1;
         try {
-          hls.destroy();
+          hls.startLoad();
         } catch {}
-        video._mmunFeedHls = null;
-        if (fallbackUrl) {
-          video.src = fallbackUrl;
-        }
+        return;
+      }
+      try {
+        hls.destroy();
+      } catch {}
+      video._mmunFeedHls = null;
+      video._mmunFeedHlsStopped = false;
+      const stageSpinner = video.closest(".feed-video-stage")?.querySelector(".feed-video-loader");
+      if (stageSpinner) stageSpinner.style.display = "none";
+      if (fallbackUrl && fallbackUrl !== targetUrl && !/\.m3u8(\?|$)/i.test(fallbackUrl)) {
+        video.src = fallbackUrl;
+        video.preload = "metadata";
       }
     });
     hls.loadSource(targetUrl);
     hls.attachMedia(video);
     video._mmunFeedHls = hls;
+    video._mmunFeedHlsStopped = false;
     video.dataset.mmunHlsAttached = targetUrl;
   } else if (canPlayNative) {
     video.src = targetUrl;
+    video.preload = "metadata";
     video.dataset.mmunHlsAttached = targetUrl;
   } else if (fallbackUrl) {
     video.src = fallbackUrl;
+    video.preload = "metadata";
     video.dataset.mmunHlsAttached = fallbackUrl;
   }
 }
@@ -356,14 +430,22 @@ function observeThis(post) {
           const video = entry.target;
           if (entry.isIntersecting) {
             ensureFeedVideoHls(video);
-            if (currentlyPlayingVideo && currentlyPlayingVideo !== video) {
-              currentlyPlayingVideo.pause();
+            if (entry.intersectionRatio >= 0.45) {
+              if (currentlyPlayingVideo && currentlyPlayingVideo !== video) {
+                currentlyPlayingVideo.pause();
+              }
+              video.muted = !soundEnabled;
+              video.play().catch(() => {});
+              currentlyPlayingVideo = video;
             }
-            video.muted = !soundEnabled;
-            video.play().catch(() => {});
-            currentlyPlayingVideo = video;
           } else {
             video.pause();
+            if (video._mmunFeedHls && !video._mmunFeedHlsStopped) {
+              try {
+                video._mmunFeedHls.stopLoad();
+                video._mmunFeedHlsStopped = true;
+              } catch {}
+            }
             if (currentlyPlayingVideo === video) {
               currentlyPlayingVideo = null;
             }
@@ -371,8 +453,8 @@ function observeThis(post) {
         });
       },
       {
-        rootMargin: "0px 0px 180px 0px",
-        threshold: 0.45,
+        rootMargin: "250px 0px 250px 0px",
+        threshold: [0, 0.45],
       }
     );
   }
@@ -382,7 +464,7 @@ function observeThis(post) {
     const video = stage.querySelector("video");
     if (!video) return;
 
-    ensureFeedVideoHls(video);
+    // Defer network loading until IntersectionObserver sees this video near the viewport
     video.muted = !soundEnabled;
     window.MMUNAttachVideoTimeline(video, stage);
 
@@ -391,7 +473,7 @@ function observeThis(post) {
       video.addEventListener("waiting", () => {
         if (!video.paused) spinner.style.display = "flex";
       });
-      ["playing", "canplay", "loadeddata", "pause"].forEach((evt) => {
+      ["playing", "canplay", "loadeddata", "pause", "error"].forEach((evt) => {
         video.addEventListener(evt, () => {
           spinner.style.display = "none";
         });
@@ -453,7 +535,7 @@ function openMediaViewer(media) {
 
   const mediaElems = post.querySelectorAll(".fb-media img:not(.fb-media-bg), .fb-media video");
   activeMedia = [...mediaElems].map((el) => ({
-    src: el.currentSrc || el.src,
+    src: el.currentSrc || el.src || el.dataset.hlsSrc || el.dataset.videoSrc || "",
     type: el.tagName.toLowerCase(),
   }));
 

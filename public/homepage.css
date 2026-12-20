@@ -894,29 +894,40 @@ body {
   display: flex;
   flex-direction: column;
   width: 56px;
+  height: 100%;
   flex-shrink: 0;
   justify-content: center;
   align-items: center;
-  margin-top: 10px;
+  margin-top: 0;
   z-index: 30;
-  gap: 5px;
+  gap: 2px;
   padding-right: 4px;
+  box-sizing: border-box;
 }
 #HEADER-USERNAME {
   font-family: "lora";
   font-size: 0.6em;
   font-style: italic;
-  padding-top: 25px;
+  padding-top: 0;
   margin: 0;
+  line-height: 1;
+  max-width: 100%;
+  overflow: hidden;
 }
 #HEADER-USERNAME h3 {
   margin: 0;
+  font-size: inherit;
+  line-height: 1.05;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
 }
 #HEADER-PROFILEPIC {
   display: block;
   background: radial-gradient(rgb(1, 39, 1), rgb(207, 98, 173));
-  width: 50px;
-  height: 50px;
+  width: 36px;
+  height: 36px;
   border-radius: 50%;
   justify-self: center;
   border: 1px solid rgb(207, 208, 203);

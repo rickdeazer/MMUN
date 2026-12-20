@@ -8,7 +8,7 @@
 import mongoose from "mongoose";
 import { ReminderDispatchLog } from "../../models/models.js";
 import { VALID_TEMPLATE_CATEGORIES, getCategorySpec } from "./defaultTemplates.js";
-import { getAiProvidersStatus } from "./aiProviderClient.js";
+import { getAiProvidersStatus, testAiModelPrompt } from "./aiProviderClient.js";
 import {
   getActiveTemplatePool,
   listCachedTemplatePools,
@@ -175,5 +175,46 @@ export async function getSmartReminderLogs(req, res) {
     return res.json({ ok: true, logs });
   } catch (err) {
     return res.status(500).json({ ok: false, error: err.message });
+  }
+}
+
+export async function getAdminAiTesterStatus(req, res) {
+  try {
+    return res.json({
+      ok: true,
+      providers: getAiProvidersStatus(),
+    });
+  } catch (err) {
+    return res.status(500).json({ ok: false, error: err.message });
+  }
+}
+
+export async function runAdminAiPromptTest(req, res) {
+  try {
+    const provider = String(req.body?.provider || "auto").trim().toLowerCase();
+    const prompt = String(req.body?.prompt || "").trim();
+    const systemPrompt = String(req.body?.systemPrompt || "").trim();
+    const model = String(req.body?.model || "").trim();
+    const maxTokens = Number(req.body?.maxTokens) || 400;
+
+    if (!prompt) {
+      return res.status(400).json({ ok: false, error: "Please enter a test prompt." });
+    }
+
+    const result = await testAiModelPrompt({
+      provider,
+      prompt,
+      systemPrompt,
+      model,
+      maxTokens,
+    });
+
+    return res.json(result);
+  } catch (err) {
+    const status = err?.statusCode || 500;
+    return res.status(status).json({
+      ok: false,
+      error: err?.message || "Failed to run AI prompt test.",
+    });
   }
 }

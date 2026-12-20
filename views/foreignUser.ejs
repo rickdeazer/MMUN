@@ -500,10 +500,12 @@ function shareProfile(user) {
   const shareText = "This is a modern profile for a user on MMUN";
 
   // 🚀 1. Priority: MMUN Android App Native Bridge
-  if (window.AndroidInterface && window.AndroidInterface.shareContent) {
-    // We pass the URL as the text so it's clickable in messages
-    window.AndroidInterface.shareContent(shareTitle, profileUrl);
-    return; 
+  if (window.AndroidInterface && typeof window.AndroidInterface.shareContent === "function") {
+    try {
+      // We pass the URL as the text so it's clickable in messages
+      window.AndroidInterface.shareContent(shareTitle, profileUrl);
+      return;
+    } catch {}
   }
 
   // 🌐 2. Fallback: Browser Web Share API (Standard Browsers)

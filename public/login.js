@@ -521,10 +521,10 @@ window.onFcmTokenReceived = function (token) {
   input4.value = tokenSaved;
   mainForm.appendChild(input4);
 };
-if (window.AndroidInterface && window.AndroidInterface.requestFcmToken) {
-  window.AndroidInterface.requestFcmToken();
-} else {
-  console.log("Android app bridge not detected. User is on a web browser.");
+if (window.AndroidInterface && typeof window.AndroidInterface.requestFcmToken === "function") {
+  try {
+    window.AndroidInterface.requestFcmToken();
+  } catch {}
 }
 
 // PASSWORD RESET MODAL FLOW (Step 1: Username -> Step 2: Phone -> Step 3: Email/Code -> Step 4: New Password)

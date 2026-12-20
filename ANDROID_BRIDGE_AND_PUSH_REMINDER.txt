@@ -1,0 +1,147 @@
+================================================================================
+MMUN ANDROID BRIDGE & PUSH NOTIFICATION REMINDER
+(Read this before adding/editing calls, modals, drawers, reels, sharing,
+clipboard actions, or push notifications.)
+================================================================================
+
+GOLDEN SAFETY RULE (CRITICAL):
+Never call window.AndroidInterface.* directly without checking both
+existence and typeof === "function", and wrapping in try/catch — otherwise
+iOS WebViews, Windows shortcut/PWA apps, and desktop/mobile browsers can throw.
+Prefer the centralized safe helper `window.MMUNAndroid` (defined in
+public/androidHeader.js), which handles all guards and fallbacks automatically.
+
+
+--------------------------------------------------------------------------------
+1. FRONTEND SAFE BRIDGE HELPERS (window.MMUNAndroid)
+--------------------------------------------------------------------------------
+Defined in: public/androidHeader.js (loaded on main authenticated pages).
+
+A. Header / Status Bar Color
+   window.MMUNAndroid?.updateHeaderColor("#651E5E", 800);
+   // Legacy alias still supported: setAndroidHeaderColor("#651E5E", 800);
+
+B. Top Container Border Radius Animations (Full-Screen Overlays / Reels / Calls)
+   // Remove curved corners (flat 0dp) when entering full-screen views (e.g. Reels)
+   window.MMUNAndroid?.updateBorderRadius(false, 300);
+   // Restore curved corners (24dp) when leaving full-screen views
+   window.MMUNAndroid?.updateBorderRadius(true, 500);
+   // Custom radius in DP and duration in MS
+   window.MMUNAndroid?.setBorderRadius(0, 300);
+   window.MMUNAndroid?.setBorderRadius(16, 400);
+
+C. Pull-to-Refresh Control (Gesture Management)
+   // Disable inside Reels, modals, comment drawers, carousels, call overlays
+   window.MMUNAndroid?.setSwipeRefreshEnabled(false);
+   // Re-enable when back on normal scrollable page content
+   window.MMUNAndroid?.setSwipeRefreshEnabled(true);
+
+D. Native System Share Sheet (falls back to navigator.share -> clipboard)
+   window.MMUNAndroid?.shareContent("Check out MMUN!", "https://mmun.rickdeazer.com/post/123");
+
+E. System Clipboard (falls back to navigator.clipboard -> hidden textarea)
+   window.MMUNAndroid?.copyToClipboard("https://mmun.rickdeazer.com/modern/username");
+
+F. Local System Notification (supports optional 3rd deep-link URL arg)
+   window.MMUNAndroid?.showLocalNotification(
+     "New Update",
+     "You have a new message",
+     "https://mmun.rickdeazer.com/notics"
+   );
+   // Also supported via public/androidNotification.js:
+   // sendAndroidNotification(title, message, targetUrl);
+   // notifyLiveContent("post", { title, message, targetUrl });
+
+G. Firebase FCM Token Registration & Callback
+   - Backend endpoint used in this app: POST /fcmTokenUpdater
+     (Accepts { token, platform: "android-app" } — requires authentication.)
+   - Fallback window.onFcmTokenReceived is registered in public/androidHeader.js
+     whenever a page does not define its own (login.js attaches token to login
+     form; homepage.js posts to /fcmTokenUpdater).
+   - Safely triggered once per page load via window.__mmunFcmRequested guard:
+     window.MMUNAndroid?.requestFcmToken();
+
+H. Native File Download (used in public/files.js)
+   window.MMUNAndroid?.downloadFile(absUrl, safeFileName, mimeType);
+
+
+--------------------------------------------------------------------------------
+2. BACKEND PUSH NOTIFICATIONS (Controllers/pushNotificationService.js)
+--------------------------------------------------------------------------------
+Always use sendPushNotification(...) (or sendBatchPushNotification(...)).
+It sends data-only FCM payloads with Android priority/TTL and WebPush headers.
+
+A. Incoming Voice/Video Call (Accept + Decline + Inline Quick Message)
+   Routes (Routes/chatsrouter.js -> Controllers/chats/chatsController.js):
+   - Accept:  GET  /call/accept/:room?user=<caller>&mediaType=<audio|video>
+   - Decline: GET/POST /call/decline/:room?t=<actionToken>&user=<caller>
+              (Marks call declined, notifies caller via Socket.IO "call-declined",
+               returns JSON { success: true, status: "declined", message: "Call was declined" }
+               or redirects logged-in user to /chats?callStatus=declined,
+               or renders "Call was declined" confirmation HTML.)
+   - Message: GET/POST /call/message/:room?t=<actionToken>&user=<caller>&text=<UserMessage>
+              (Reads ?text= or body.text appended by Android inline reply.
+               Declines the ringing call, saves message in Messages collection,
+               emits "serverReply" + "message-alert" + push notification to caller,
+               returns JSON or redirects or renders "Message Sent" HTML.
+               If text is empty, redirects to /chats?user=<caller>.)
+
+   Call example:
+   sendPushNotification(
+     "call",                                                 // type
+     userFcmToken,                                           // token or token[]
+     callerName,                                             // title
+     "Incoming Video Call",                                  // message
+     `${base}/call/accept/${room}?user=${caller}&mediaType=video`,
+     true,                                                   // isHeadsUp (auto-true for calls)
+     callerAvatar ? [callerAvatar] : [],                     // avatar image URL
+     `${base}/call/decline/${room}?t=${actionToken}&user=${caller}`,
+     `${base}/call/message/${room}?t=${actionToken}&user=${caller}`
+   );
+   Note: Android sets ttl=30000ms (30s) and priority="high" automatically for type="call".
+
+B. Standard Push Notification with Single Image
+   sendPushNotification(
+     "msg",
+     userFcmToken,
+     "John Doe liked your photo",
+     "Check out the comment updates...",
+     "https://mmun.rickdeazer.com/modern/johndoe",
+     false,
+     "https://mmun.rickdeazer.com/uploads/photo1.jpg"
+   );
+
+C. Standard Push Notification with Multiple Images (Auto Collage Grid on Android)
+   sendPushNotification(
+     "msg",
+     userFcmToken,
+     "John Doe posted 3 new photos",
+     "Check out the new gallery post...",
+     "https://mmun.rickdeazer.com/post/456",
+     true,
+     [
+       "https://mmun.rickdeazer.com/uploads/photo1.jpg",
+       "https://mmun.rickdeazer.com/uploads/photo2.jpg",
+       "https://mmun.rickdeazer.com/uploads/photo3.jpg"
+     ]
+   );
+
+
+--------------------------------------------------------------------------------
+3. WHERE IT IS ALREADY WIRED (CHECK BEFORE REBUILDING)
+--------------------------------------------------------------------------------
+- public/androidHeader.js     : window.MMUNAndroid bridge, fallback FCM listener,
+                                cross-page quick-reply popup + unread badge sync.
+- public/androidNotification.js: sendAndroidNotification(title, message, targetUrl).
+- public/shareHelper.js       : shareContent + copyToClipboard with web fallbacks.
+- public/homepage.js          : Reels border radius (false/300 on open, true/500 on close),
+                                pull-to-refresh disable in Reels & comment drawer,
+                                guarded shareContent & requestFcmToken.
+- public/chats.js             : pull-to-refresh & border radius toggle on call overlay.
+- public/login.js             : guarded requestFcmToken & hidden login form token input.
+- public/userProfile.js       : guarded shareContent.
+- views/userProfile.ejs       : guarded shareContent.
+- views/foreignUser.ejs       : guarded shareContent.
+- Controllers/chats/chatsController.js + Routes/chatsrouter.js + index.js:
+  /call/accept/:room, /call/decline/:room, /call/message/:room (signed token auth).
+================================================================================

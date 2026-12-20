@@ -3250,6 +3250,7 @@
   });
 
   async function loadSystem() {
+    loadAiTesterStatus();
     try {
       const data = await apiRequest("/api/system");
       setTableBody(
@@ -4563,6 +4564,109 @@
     } finally {
       btn.disabled = false;
       btn.textContent = "Run Bulk Replace";
+    }
+  });
+
+  /* ---------- AI Model Prompt Tester ---------- */
+  async function loadAiTesterStatus() {
+    const metaEl = document.getElementById("aiTesterStatusMeta");
+    const barEl = document.getElementById("aiTesterProviderBar");
+    if (!metaEl || !barEl) return;
+    metaEl.textContent = "Checking providers…";
+    try {
+      const data = await apiRequest("/api/ai/status");
+      const cf = data?.providers?.cloudflare || {};
+      const groq = data?.providers?.groq || {};
+      const cfText = cf.configured
+        ? `Cloudflare: Ready (${cf.model || "default"})`
+        : "Cloudflare: Not configured";
+      const groqText = groq.configured
+        ? `Groq: Ready (${groq.model || "default"})`
+        : "Groq: Not configured";
+      barEl.textContent = `${cfText}  ·  ${groqText}`;
+      metaEl.textContent =
+        cf.configured || groq.configured ? "Live provider ready" : "No provider keys set";
+    } catch (err) {
+      metaEl.textContent = "Status unavailable";
+      barEl.textContent = err?.message || "Could not load provider status.";
+    }
+  }
+
+  document.getElementById("aiTestRefreshBtn")?.addEventListener("click", () => {
+    loadAiTesterStatus();
+  });
+
+  document.getElementById("aiTestRunBtn")?.addEventListener("click", async () => {
+    const btn = document.getElementById("aiTestRunBtn");
+    const providerEl = document.getElementById("aiTestProviderSelect");
+    const modelEl = document.getElementById("aiTestModelInput");
+    const systemEl = document.getElementById("aiTestSystemInput");
+    const promptEl = document.getElementById("aiTestPromptInput");
+    const latencyEl = document.getElementById("aiTestLatencyLabel");
+    const boxEl = document.getElementById("aiTestResultBox");
+    const headerEl = document.getElementById("aiTestResultHeader");
+    const bodyEl = document.getElementById("aiTestResultBody");
+    if (!btn || !promptEl || !boxEl || !headerEl || !bodyEl) return;
+
+    const prompt = promptEl.value.trim();
+    if (!prompt) {
+      showToast("Enter a test prompt first.", "err");
+      promptEl.focus();
+      return;
+    }
+
+    btn.disabled = true;
+    btn.textContent = "Running…";
+    if (latencyEl) latencyEl.textContent = "Waiting for model response…";
+    boxEl.hidden = false;
+    boxEl.classList.remove("is-ok", "is-err");
+    headerEl.textContent = "Contacting backend AI provider…";
+    bodyEl.textContent = "";
+
+    try {
+      const res = await apiRequest("/api/ai/prompt-test", {
+        method: "POST",
+        body: {
+          provider: providerEl?.value || "auto",
+          model: modelEl?.value?.trim() || "",
+          systemPrompt: systemEl?.value?.trim() || "",
+          prompt,
+        },
+      });
+
+      const latencyText = res.latencyMs ? `${res.latencyMs} ms` : "—";
+      if (latencyEl) latencyEl.textContent = `Latency: ${latencyText}`;
+
+      if (res.ok) {
+        boxEl.classList.add("is-ok");
+        const fallbackNote = res.fallbackUsed ? " · Fallback used" : "";
+        headerEl.textContent = `OK · Provider: ${res.provider || "?"} · Model: ${res.model || "?"} · ${latencyText}${fallbackNote}`;
+        const parts = [];
+        if (res.reply) parts.push(res.reply);
+        else parts.push("(Model returned an empty reply)");
+        if (Array.isArray(res.errors) && res.errors.length) {
+          parts.push(`\nPrimary attempt note:\n${res.errors.join("\n")}`);
+        }
+        bodyEl.textContent = parts.join("\n");
+        showToast(`AI responded via ${res.provider}.`, "ok");
+      } else {
+        boxEl.classList.add("is-err");
+        headerEl.textContent = `FAILED · Provider: ${res.provider || "none"}${res.model ? ` · Model: ${res.model}` : ""}`;
+        bodyEl.textContent =
+          Array.isArray(res.errors) && res.errors.length
+            ? res.errors.join("\n")
+            : res.error || "Unknown error.";
+        showToast("AI test failed. See error details.", "err");
+      }
+    } catch (err) {
+      boxEl.classList.add("is-err");
+      if (latencyEl) latencyEl.textContent = "";
+      headerEl.textContent = "REQUEST ERROR";
+      bodyEl.textContent = err?.message || "Failed to reach backend endpoint.";
+      showToast(err?.message || "Request failed.", "err");
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "Run Test Prompt";
     }
   });
 

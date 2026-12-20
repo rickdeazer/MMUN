@@ -1726,3 +1726,65 @@ body.is-audit-expiring .audit-timer {
   font-size: 11.5px;
   white-space: nowrap;
 }
+
+.ai-tester-card {
+  gap: 12px;
+}
+
+.ai-tester-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 10px;
+}
+
+.ai-tester-field {
+  display: grid;
+  gap: 5px;
+}
+
+.ai-tester-field .control-input,
+.ai-tester-field .control-select {
+  width: 100%;
+}
+
+.ai-tester-textarea {
+  resize: vertical;
+  min-height: 76px;
+  font-family: inherit;
+  line-height: 1.45;
+  padding: 8px 10px;
+}
+
+.ai-tester-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.ai-tester-output {
+  background: var(--bg-canvas);
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  padding: 10px 12px;
+  display: grid;
+  gap: 8px;
+}
+
+.ai-tester-output.is-ok {
+  border-color: var(--ok);
+}
+
+.ai-tester-output.is-err {
+  border-color: var(--err);
+}
+
+.ai-tester-pre {
+  margin: 0;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 0.78rem;
+  line-height: 1.5;
+  color: var(--ink);
+}

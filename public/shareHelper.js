@@ -97,6 +97,14 @@
   }
 
   async function _copyText(text) {
+    if (window.AndroidInterface && typeof window.AndroidInterface.copyToClipboard === "function") {
+      try {
+        window.AndroidInterface.copyToClipboard(String(text || ""));
+        return true;
+      } catch {
+        // Fallback below
+      }
+    }
     if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
       try {
         await navigator.clipboard.writeText(text);
@@ -157,9 +165,13 @@
       const { url, title, text } = linkInfo;
 
       if (window.AndroidInterface && typeof window.AndroidInterface.shareContent === "function") {
-        window.AndroidInterface.shareContent(title, url);
-        if (typeof params.onDone === "function") params.onDone(linkInfo, "android");
-        return linkInfo;
+        try {
+          window.AndroidInterface.shareContent(title, url);
+          if (typeof params.onDone === "function") params.onDone(linkInfo, "android");
+          return linkInfo;
+        } catch {
+          // Fall through to Web Share / clipboard
+        }
       }
 
       if (navigator.share) {

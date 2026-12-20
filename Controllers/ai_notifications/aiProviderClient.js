@@ -349,3 +349,254 @@ export async function generateTemplatePoolForCategory(
     lastError: fallbackError,
   };
 }
+
+const SAFE_MODEL_ID_RE = /^[a-zA-Z0-9._:/@-]{3,120}$/;
+
+function resolveModelOverride(rawModel, fallbackModel) {
+  const trimmed = String(rawModel || "").trim();
+  if (!trimmed) return fallbackModel;
+  if (!SAFE_MODEL_ID_RE.test(trimmed)) {
+    throw new Error("Invalid model ID format");
+  }
+  return trimmed;
+}
+
+async function runCloudflareRawPrompt({ cf, model, systemPrompt, prompt, maxTokens, fetchImpl }) {
+  if (!cf.configured) {
+    throw new Error("Cloudflare Workers AI is not configured (missing CLOUDFLARE_ACCOUNT_ID/R2_ACCOUNT_ID or CLOUDFLARE_API_TOKEN)");
+  }
+  const endpoint = `https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(cf.accountId)}/ai/run/${model}`;
+  const messages = [];
+  if (systemPrompt) messages.push({ role: "system", content: systemPrompt });
+  messages.push({ role: "user", content: prompt });
+
+  const startedAt = Date.now();
+  const resp = await fetchWithTimeout(
+    endpoint,
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${cf.apiToken}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        messages,
+        max_tokens: maxTokens,
+        temperature: 0.7,
+      }),
+    },
+    REQUEST_TIMEOUT_MS,
+    fetchImpl,
+  );
+  const latencyMs = Date.now() - startedAt;
+
+  let data = null;
+  try {
+    data = await resp.json();
+  } catch {
+    data = null;
+  }
+
+  if (!resp.ok || data?.success === false) {
+    const apiMsg =
+      data?.errors?.[0]?.message ||
+      data?.error?.message ||
+      `HTTP ${resp.status}`;
+    throw new Error(`Cloudflare AI (${resp.status}): ${apiMsg}`);
+  }
+
+  const reply = String(
+    data?.result?.response ??
+      data?.result?.choices?.[0]?.message?.content ??
+      "",
+  ).trim();
+  return {
+    provider: "cloudflare",
+    model,
+    reply,
+    latencyMs,
+    usage: data?.result?.usage || null,
+  };
+}
+
+async function runGroqRawPrompt({ groq, model, systemPrompt, prompt, maxTokens, fetchImpl }) {
+  if (!groq.configured) {
+    throw new Error("Groq API is not configured (missing GROQ_API_KEY)");
+  }
+  const endpoint = "https://api.groq.com/openai/v1/chat/completions";
+  const messages = [];
+  if (systemPrompt) messages.push({ role: "system", content: systemPrompt });
+  messages.push({ role: "user", content: prompt });
+
+  const startedAt = Date.now();
+  const resp = await fetchWithTimeout(
+    endpoint,
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${groq.apiKey}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        model,
+        messages,
+        max_tokens: maxTokens,
+        temperature: 0.7,
+      }),
+    },
+    REQUEST_TIMEOUT_MS,
+    fetchImpl,
+  );
+  const latencyMs = Date.now() - startedAt;
+
+  let data = null;
+  try {
+    data = await resp.json();
+  } catch {
+    data = null;
+  }
+
+  if (!resp.ok) {
+    const apiMsg = data?.error?.message || `HTTP ${resp.status}`;
+    throw new Error(`Groq (${resp.status}): ${apiMsg}`);
+  }
+
+  const reply = String(data?.choices?.[0]?.message?.content ?? "").trim();
+  return {
+    provider: "groq",
+    model,
+    reply,
+    latencyMs,
+    usage: data?.usage || null,
+  };
+}
+
+/**
+ * Admin diagnostic helper to send a single live test prompt to Cloudflare Workers AI
+ * and/or Groq without exposing any server API credentials.
+ */
+export async function testAiModelPrompt({
+  provider = "auto",
+  prompt,
+  systemPrompt = "",
+  model = "",
+  maxTokens = 400,
+  fetchImpl = globalThis.fetch,
+} = {}) {
+  const safePrompt = String(prompt || "").trim().slice(0, 2000);
+  if (!safePrompt) {
+    const err = new Error("Prompt text is required.");
+    err.statusCode = 400;
+    throw err;
+  }
+
+  const safeSystemPrompt = String(systemPrompt || "").trim().slice(0, 800);
+  const safeMaxTokens = Math.max(64, Math.min(800, Number(maxTokens) || 400));
+  const mode = ["auto", "cloudflare", "groq"].includes(String(provider || "").toLowerCase())
+    ? String(provider).toLowerCase()
+    : "auto";
+
+  const cf = getCloudflareConfig();
+  const groq = getGroqConfig();
+  const errors = [];
+
+  if (mode === "cloudflare") {
+    try {
+      const targetModel = resolveModelOverride(model, cf.model);
+      const result = await runCloudflareRawPrompt({
+        cf,
+        model: targetModel,
+        systemPrompt: safeSystemPrompt,
+        prompt: safePrompt,
+        maxTokens: safeMaxTokens,
+        fetchImpl,
+      });
+      return { ok: true, ...result, fallbackUsed: false, errors: [] };
+    } catch (err) {
+      return {
+        ok: false,
+        provider: "cloudflare",
+        model: model || cf.model,
+        reply: "",
+        latencyMs: 0,
+        fallbackUsed: false,
+        usage: null,
+        errors: [sanitizeErrorSummary(err)],
+      };
+    }
+  }
+
+  if (mode === "groq") {
+    try {
+      const targetModel = resolveModelOverride(model, groq.model);
+      const result = await runGroqRawPrompt({
+        groq,
+        model: targetModel,
+        systemPrompt: safeSystemPrompt,
+        prompt: safePrompt,
+        maxTokens: safeMaxTokens,
+        fetchImpl,
+      });
+      return { ok: true, ...result, fallbackUsed: false, errors: [] };
+    } catch (err) {
+      return {
+        ok: false,
+        provider: "groq",
+        model: model || groq.model,
+        reply: "",
+        latencyMs: 0,
+        fallbackUsed: false,
+        usage: null,
+        errors: [sanitizeErrorSummary(err)],
+      };
+    }
+  }
+
+  // auto mode: try Cloudflare first, fall back to Groq
+  if (cf.configured) {
+    try {
+      const result = await runCloudflareRawPrompt({
+        cf,
+        model: cf.model,
+        systemPrompt: safeSystemPrompt,
+        prompt: safePrompt,
+        maxTokens: safeMaxTokens,
+        fetchImpl,
+      });
+      return { ok: true, ...result, fallbackUsed: false, errors: [] };
+    } catch (err) {
+      errors.push(sanitizeErrorSummary(err));
+    }
+  } else {
+    errors.push("Cloudflare Workers AI not configured");
+  }
+
+  if (groq.configured) {
+    try {
+      const result = await runGroqRawPrompt({
+        groq,
+        model: groq.model,
+        systemPrompt: safeSystemPrompt,
+        prompt: safePrompt,
+        maxTokens: safeMaxTokens,
+        fetchImpl,
+      });
+      return { ok: true, ...result, fallbackUsed: true, errors };
+    } catch (err) {
+      errors.push(sanitizeErrorSummary(err));
+    }
+  } else {
+    errors.push("Groq API not configured");
+  }
+
+  return {
+    ok: false,
+    provider: "none",
+    model: "",
+    reply: "",
+    latencyMs: 0,
+    fallbackUsed: false,
+    usage: null,
+    errors,
+  };
+}

@@ -214,9 +214,9 @@
         messaging.onMessage((payload) => {
           const data = payload?.data || {};
           const notif = payload?.notification || {};
-          const title = notif.title || data.title || "MMUN";
-          const body = notif.body || data.body || "";
-          const url = data.url || payload?.fcmOptions?.link || "/notics";
+          const title = data.title || notif.title || "MMUN";
+          const body = data.message || data.body || notif.body || "";
+          const url = data.targetUrl || data.url || payload?.fcmOptions?.link || "/notics";
           if (!title && !body) return;
           showForegroundToast(title, body, url);
         });

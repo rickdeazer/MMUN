@@ -10,6 +10,7 @@ import {
   declineCall,
   deleteMessage,
   editMessage,
+  messageFromCall,
   getCallHistory,
   getChatContacts,
   getChatHistory,
@@ -97,6 +98,18 @@ chatsRouter.post(
   writeLimiter,
   authenticateOptional,
   declineCall,
+);
+chatsRouter.get(
+  "/call/message/:room",
+  writeLimiter,
+  authenticateOptional,
+  messageFromCall,
+);
+chatsRouter.post(
+  "/call/message/:room",
+  writeLimiter,
+  authenticateOptional,
+  messageFromCall,
 );
 
 /* ── Groups ───────────────────────────────────────────────────── */

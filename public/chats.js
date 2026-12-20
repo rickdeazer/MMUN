@@ -1705,6 +1705,8 @@ async function showCallPermissionPrompt(actionType, mode, err) {
   syncCallOverlayMode(mode);
   els.callAvatar?.classList.remove("pulsing", "hidden");
   els.callOverlay.classList.add("active");
+  window.MMUNAndroid?.updateBorderRadius(false, 300);
+  window.MMUNAndroid?.setSwipeRefreshEnabled(false);
 
   const needText = mode === "video" ? "Camera & microphone" : "Microphone";
   const states = await getMediaPermissionStates(mode);
@@ -1918,6 +1920,8 @@ async function attemptCall(mode) {
   els.callTitle.textContent = `${mode === "video" ? "Video" : "Voice"} call with ${activeChat.username}`;
   els.callStatus.textContent = "Calling...";
   els.callOverlay.classList.add("active");
+  window.MMUNAndroid?.updateBorderRadius(false, 300);
+  window.MMUNAndroid?.setSwipeRefreshEnabled(false);
 
   try {
     if (callTimeout) clearTimeout(callTimeout);
@@ -1987,6 +1991,8 @@ async function acceptPendingCall() {
   els.callTitle.textContent = `${callMode === "video" ? "Video" : "Voice"} call with ${targetCall.from}`;
   els.callStatus.textContent = "Connecting...";
   els.callOverlay.classList.add("active");
+  window.MMUNAndroid?.updateBorderRadius(false, 300);
+  window.MMUNAndroid?.setSwipeRefreshEnabled(false);
 
   try {
     await ensureLocalStream(callMode);
@@ -2065,6 +2071,8 @@ function endCall(emitLeave = true) {
   els.callAvatar?.classList.remove("pulsing", "hidden");
   els.incoming.classList.remove("active");
   els.callOverlay.classList.remove("active", "video-mode");
+  window.MMUNAndroid?.updateBorderRadius(true, 500);
+  window.MMUNAndroid?.setSwipeRefreshEnabled(true);
   els.callVideoStage?.classList.add("hidden");
 
   if (pc) {

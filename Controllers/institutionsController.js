@@ -1516,6 +1516,26 @@ export async function toggleInstitutionApplauseApi(req, res) {
       { $set: { applaudedBy: nextList, applauseCount: nextList.length } },
     );
 
+    if (!already && profile.presidentUsername && profile.presidentUsername.toLowerCase() !== username.toLowerCase()) {
+      dispatchNotic({
+        recipients: [profile.presidentUsername],
+        group: "social",
+        channel: "notics",
+        catchyTag: "CAMPUS:",
+        kindLabel: "Campus Applause",
+        actor: username,
+        actorAvatar: req.user?.profileLink || profile.crestUrl || DEFAULT_CREST_URL,
+        headline: `applauded ${profile.name}`,
+        body: `@${username} sent applause to ${profile.name} (${nextList.length} total).`,
+        targetType: "institution",
+        targetId: profile.slug,
+        targetUrl: `/institutions/${encodeURIComponent(profile.slug)}`,
+        pushTitle: profile.name,
+        pushBody: `@${username} applauded ${profile.name}!`,
+        dedupeKey: `inst-applause:${profile.slug}:${username}`,
+      }).catch(() => {});
+    }
+
     return res.json({
       ok: true,
       hasApplauded: !already,
@@ -1577,6 +1597,40 @@ export async function claimPresidentSeatApi(req, res) {
       },
     );
 
+    userModel
+      .find({ Role: /^(admin|founder)$/i }, { _id: 0, username: 1 })
+      .limit(20)
+      .lean()
+      .then((admins) => {
+        const recipients = [
+          ...new Set(
+            [profile.presidentUsername, ...admins.map((a) => a.username)].filter(Boolean),
+          ),
+        ];
+        if (!recipients.length) return;
+        dispatchNotic({
+          recipients,
+          group: "activity",
+          channel: "notics",
+          catchyTag: "GOVERNANCE:",
+          kindLabel: "President Application",
+          kindMod: "is-admin",
+          actor: perms.username,
+          actorAvatar: req.user?.profileLink || profile.crestUrl || DEFAULT_CREST_URL,
+          headline: `applied for ${roleClaim} at ${profile.name}`,
+          body: manifesto.slice(0, 180),
+          targetType: "institution",
+          targetId: profile.slug,
+          targetUrl: `/institutions/${encodeURIComponent(profile.slug)}/office`,
+          buttons: [{ action: "open", label: "Review", style: "is-primary" }],
+          pushTitle: `🏛️ ${profile.name} Application`,
+          pushBody: `@${perms.username} applied for ${roleClaim}. Tap to review.`,
+          isHeadsUp: true,
+          dedupeKey: `pres-apply:${profile.slug}:${perms.username}:${new Date().toISOString().slice(0, 10)}`,
+        }).catch(() => {});
+      })
+      .catch(() => {});
+
     return res.json({
       ok: true,
       message: "Your President seat application has been submitted for review by MMUN Governance or the outgoing President.",
@@ -1623,6 +1677,23 @@ export async function appointPresidentApi(req, res) {
           },
         },
       );
+      dispatchNotic({
+        recipients: [targetUsername],
+        group: "activity",
+        channel: "notics",
+        catchyTag: "GOVERNANCE:",
+        kindLabel: "Application Update",
+        actor: perms.username,
+        actorAvatar: req.user?.profileLink || profile.crestUrl || DEFAULT_CREST_URL,
+        headline: `reviewed your ${profile.name} President application`,
+        body: `Your application for the ${profile.name} seat was not approved at this time.`,
+        targetType: "institution",
+        targetId: profile.slug,
+        targetUrl: `/institutions/${encodeURIComponent(profile.slug)}`,
+        pushTitle: `${profile.name} Update`,
+        pushBody: `Your President seat application was not approved at this time.`,
+        dedupeKey: `pres-reject:${applicationId}`,
+      }).catch(() => {});
       const refreshed = await InstitutionProfile.findById(profile._id).lean();
       return res.json({ ok: true, profile: formatPublicProfile(refreshed, perms) });
     }
