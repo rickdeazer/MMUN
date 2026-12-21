@@ -162,7 +162,7 @@ export const createArena = createPostHandler({
       hasSpecialGuests,
       specialGuests: hasSpecialGuests ? specialGuests : [],
       host: username,
-      hostPic: userDoc?.profileLink || req.user.profileLink || "/mediafiles/defaultProfile.png",
+      hostPic: userDoc?.profileLink || req.user.profileLink || "/Assets/media/defaultProfile.png",
       attendees: [],
       joinRequests: [],
       inspiredBy: [],
@@ -235,7 +235,7 @@ export async function getArenaDetail(req, res) {
         const u = userMap.get(uname);
         return {
           username: uname,
-          avatar: u?.profileLink || "/mediafiles/defaultProfile.png",
+          avatar: u?.profileLink || "/Assets/media/defaultProfile.png",
           institution: u?.Institution || "",
           course: u?.course || "",
           year: u?.year || "",
@@ -283,7 +283,7 @@ export async function getArenaAttendees(req, res) {
         const u = userMap.get(uname);
         return {
           username: uname,
-          avatar: u?.profileLink || "/mediafiles/defaultProfile.png",
+          avatar: u?.profileLink || "/Assets/media/defaultProfile.png",
           institution: u?.Institution || "",
           course: u?.course || "",
           year: u?.year || "",

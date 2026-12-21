@@ -237,7 +237,7 @@ body {
   width: 34px;
   height: 34px;
   border-radius: 12px 6px 12px 6px;
-  background: url("/mediafiles/MMUNlogo_production.png") center / cover no-repeat;
+  background: url("/Assets/media/MMUNlogo_production.png") center / cover no-repeat;
   border: none;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
   transition: 1s ease;

@@ -2,7 +2,7 @@ const root = document.getElementById("CHATS-PAGE");
 const currentUser = root?.dataset?.currentUser?.trim() || "";
 const socket = io();
 window.__mmunSharedSocket = socket;
-const ringtone = new Audio("/mediafiles/sounds/ring1.MP3");
+const ringtone = new Audio("/Assets/audio/ring1.MP3");
 ringtone.loop = true;
 
 const els = {
@@ -346,7 +346,7 @@ function buildReplyQuoteHtml(data) {
 function buildMetaRowHtml(data, _origin) {
   const editedTag = data?.edited ? `<span class="msg-edited-tag">edited</span>` : "";
   const timeHtml = `<span class="TIME">${esc(data?.time || clock())}</span>`;
-  const dotBtn = `<button type="button" class="msg-menu-dot" title="Message options" aria-label="Message options"><span class="material-symbols-outlined">more_horiz</span></button>`;
+  const dotBtn = `<button type="button" class="msg-menu-dot" title="Message options" aria-label="Message options"><span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/more_horiz.svg)" data-icon="more_horiz" aria-hidden="true"></span></button>`;
   return `<div class="msg-meta-row">${editedTag}${timeHtml}${dotBtn}</div>`;
 }
 
@@ -566,7 +566,7 @@ function populateFormBubble(box, data, origin) {
   card.innerHTML = `
     <div class="chat-form-card-header">
       <h4 class="chat-form-card-title">
-        <span class="material-symbols-outlined">assignment</span>
+        <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/folder_open.svg)" data-icon="assignment" aria-hidden="true"></span>
         <span>${esc(title)}</span>
       </h4>
       <span class="chat-form-badge ${isAnswers ? "answered" : ""}">${esc(badgeText)}</span>
@@ -753,7 +753,7 @@ function renderFormBuilderList() {
               <option value="select" ${q.type === "select" ? "selected" : ""}>Yes / No</option>
             </select>
             <button type="button" class="builder-q-remove" title="Remove question" aria-label="Remove question">
-              <span class="material-symbols-outlined" style="font-size:16px;">close</span>
+              <span class="material-symbols-outlined mmun-svg-icon" style="font-size:16px;--mmun-icon:url(/Assets/navbutton-svgs/close.svg)" data-icon="close" aria-hidden="true"></span>
             </button>`
       }
     `;
@@ -2318,7 +2318,7 @@ function formatRelativeStamp(dateLike) {
 
 function getSafeAvatarUrl(rawUrl) {
   const url = String(rawUrl || "").trim();
-  if (!url || url.endsWith("/defaultProfile.png") || url === "/mediafiles/defaultProfile.png") {
+  if (!url || url.endsWith("/defaultProfile.png") || url === "/Assets/media/defaultProfile.png") {
     return "";
   }
   return url;
@@ -2371,14 +2371,14 @@ function renderStatusPostAsBar() {
   bar.innerHTML = `
     <span class="status-post-as-label">Post as:</span>
     <button type="button" class="status-post-as-chip ${!statusesState.postTargetGroupId ? "active" : ""}" data-target-group="">
-      <span class="material-symbols-outlined" style="font-size:14px;">person</span>
+      <span class="material-symbols-outlined mmun-svg-icon" style="font-size:14px;--mmun-icon:url(/Assets/navbutton-svgs/person.svg)" data-icon="person" aria-hidden="true"></span>
       <span>My Status</span>
     </button>
     ${adminGroups
       .map(
         (g) => `
       <button type="button" class="status-post-as-chip ${String(statusesState.postTargetGroupId) === String(g._id) ? "active" : ""}" data-target-group="${esc(g._id)}">
-        <span class="material-symbols-outlined" style="font-size:14px;">groups</span>
+        <span class="material-symbols-outlined mmun-svg-icon" style="font-size:14px;--mmun-icon:url(/Assets/navbutton-svgs/groups.svg)" data-icon="groups" aria-hidden="true"></span>
         <span>${esc(g.name || "Group")}</span>
       </button>`,
       )
@@ -2674,7 +2674,7 @@ async function openContactStatus(username) {
         [
           {
             username: myDisplayName,
-            avatar: statusesState.myStories[0]?.authorAvatar || "/mediafiles/defaultProfile.png",
+            avatar: statusesState.myStories[0]?.authorAvatar || "/Assets/media/defaultProfile.png",
             isMine: true,
             hasUnviewed: false,
             stories: statusesState.myStories,
@@ -2923,7 +2923,7 @@ function renderUpdatesList() {
         ? `<img class="status-story-thumb" src="${esc(latestMine.mediaUrl)}" alt="My status preview" />`
         : latestMine
           ? `<div class="status-mood-badge ${getMoodClass(latestMine.bgTheme)}">Aa</div>`
-          : `<span class="material-symbols-outlined" style="color:rgb(14,193,217);">auto_awesome</span>`
+          : `<span class="material-symbols-outlined mmun-svg-icon" style="color:rgb(14,193,217);--mmun-icon:url(/Assets/navbutton-svgs/auto_awesome.svg)" data-icon="auto_awesome" aria-hidden="true"></span>`
     }
   `;
 
@@ -2941,7 +2941,7 @@ function renderUpdatesList() {
       [
         {
           username: myDisplayName,
-          avatar: myAvatar || "/mediafiles/defaultProfile.png",
+          avatar: myAvatar || "/Assets/media/defaultProfile.png",
           isMine: true,
           hasUnviewed: false,
           stories: myStories,
@@ -3006,7 +3006,7 @@ function renderUpdatesList() {
     const empty = document.createElement("div");
     empty.className = "deck-empty-card";
     empty.innerHTML = `
-      <span class="material-symbols-outlined">update</span>
+      <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/refresh.svg)" data-icon="update" aria-hidden="true"></span>
       <h3>${query ? "No matching statuses" : "No peer statuses yet"}</h3>
       <p>${
         query
@@ -3135,7 +3135,7 @@ function buildGroupIconHtml(group) {
     : group.name || "Group";
   return `
     <div class="conf-room-emblem-wrap">
-      <div class="conf-room-emblem${ringCls}" data-group-avatar-id="${esc(group._id || "")}" title="${esc(title)}" style="${isImage ? `background-image:url('${esc(icon)}');` : ""}">${isImage ? "" : esc(icon) || '<span class="material-symbols-outlined">groups</span>'}</div>
+      <div class="conf-room-emblem${ringCls}" data-group-avatar-id="${esc(group._id || "")}" title="${esc(title)}" style="${isImage ? `background-image:url('${esc(icon)}');` : ""}">${isImage ? "" : esc(icon) || '<span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/groups.svg)" data-icon="groups" aria-hidden="true"></span>'}</div>
       ${group.isAdmin ? `<button type="button" class="group-status-plus-pip" data-group-add-status="${esc(group._id || "")}" title="Post group status" aria-label="Post group status">+</button>` : ""}
     </div>
   `;
@@ -3165,7 +3165,7 @@ function renderMyGroupsList() {
     const empty = document.createElement("div");
     empty.className = "deck-empty-card";
     empty.innerHTML = `
-      <span class="material-symbols-outlined">groups</span>
+      <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/groups.svg)" data-icon="groups" aria-hidden="true"></span>
       <h3>${query ? "No matching groups" : "No Groups yet"}</h3>
       <p>${
         query
@@ -3173,7 +3173,7 @@ function renderMyGroupsList() {
           : "Create a group to collaborate with classmates, clubs, or study squads."
       }</p>
       <button type="button" class="chats-deck-cta-btn" id="empty-create-group-btn">
-        <span class="material-symbols-outlined">group_add</span>
+        <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/groups.svg)" data-icon="group_add" aria-hidden="true"></span>
         <span>New Group</span>
       </button>
     `;
@@ -3211,9 +3211,9 @@ function renderMyGroupsList() {
       </div>
       <div class="conf-room-actions">
         <button type="button" class="conf-invite-btn" title="Copy invite link" aria-label="Copy invite link">
-          <span class="material-symbols-outlined">link</span>
+          <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/link.svg)" data-icon="link" aria-hidden="true"></span>
         </button>
-        <span class="material-symbols-outlined" style="color:rgb(14,193,217);">chevron_right</span>
+        <span class="material-symbols-outlined mmun-svg-icon" style="color:rgb(14,193,217);--mmun-icon:url(/Assets/navbutton-svgs/chevron_right.svg)" data-icon="chevron_right" aria-hidden="true"></span>
       </div>
     `;
 
@@ -3418,10 +3418,10 @@ function renderCallHistoryList() {
       </div>
       <div class="call-log-actions">
         <button type="button" class="call-log-btn" data-call-mode="audio" title="Voice call" aria-label="Voice call">
-          <span class="material-symbols-outlined">call</span>
+          <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/call.svg)" data-icon="call" aria-hidden="true"></span>
         </button>
         <button type="button" class="call-log-btn" data-call-mode="video" title="Video call" aria-label="Video call">
-          <span class="material-symbols-outlined">videocam</span>
+          <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/smart_display.svg)" data-icon="videocam" aria-hidden="true"></span>
         </button>
       </div>
     `;

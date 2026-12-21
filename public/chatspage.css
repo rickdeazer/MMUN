@@ -59,7 +59,7 @@ body {
   justify-content: center;
 }
 #HEADER-LOGO {
-  background: url("/mediafiles/MMUNlogo_production.png");
+  background: url("/Assets/media/MMUNlogo_production.png");
   width: 38px;
   margin-right: 5px;
   height: 38px;
@@ -228,7 +228,7 @@ body {
   overflow: auto;
   width: 100% !important;
   min-height: 80vh;
-  background: white url("/mediafiles/berries-8577873_1920.jpg") !important;
+  background: white url("/Assets/media/berries-8577873_1920.jpg") !important;
   background-attachment: fixed !important;
   background-color: wheat !important;
   scroll-behavior: smooth;
@@ -550,7 +550,7 @@ body {
 }
 
 #MESSAGE-INPUT:focus {
-  background: url("/mediafiles/autumn-7517221_1920.jpg") !important;
+  background: url("/Assets/media/autumn-7517221_1920.jpg") !important;
   background-size: cover !important;
   background-color: rgb(8, 108, 10) !important;
   background-blend-mode: color-burn !important;

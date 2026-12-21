@@ -30,11 +30,14 @@ function formatArenaDateShort(val) {
 function extractPostImages(post) {
   const mediaLinks = Array.isArray(post?.mediaLinks) ? post.mediaLinks : [];
   const mediaTypes = Array.isArray(post?.mediaTypes) ? post.mediaTypes : [];
+  const mediaPosters = Array.isArray(post?.mediaPosters) ? post.mediaPosters : [];
   const imgs = mediaLinks.filter((url, idx) => {
     if (!url || typeof url !== "string") return false;
     return mediaTypes[idx] !== "video";
   });
   if (imgs.length) return imgs;
+  const posters = mediaPosters.filter((url) => url && typeof url === "string");
+  if (posters.length) return posters;
   return post?.fromPic ? [post.fromPic] : [];
 }
 
@@ -199,12 +202,17 @@ function buildCampaignFromContent(block, explicitKind) {
 
   const author = String(block.fromName || "Someone").trim();
   const images = extractPostImages(block);
+  const mediaTypes = Array.isArray(block.mediaTypes) ? block.mediaTypes : [];
+  const isReel = mediaTypes.some((t) => t === "video");
   const desc = truncateText(block.description, 120);
-  const title =
-    images.length > 1
+  const title = isReel
+    ? `New reel from ${author}`
+    : images.length > 1
       ? `${author} shared ${images.length} new photos`
       : `New post from ${author}`;
-  const message = desc || "Tap to see what's trending on MMUN right now!";
+  const message =
+    desc || (isReel ? "Tap to watch this new campus reel on MMUN!" : "Tap to see what's trending on MMUN right now!");
+  const targetPath = isReel ? "/home/reels" : "/home";
 
   return {
     kind: "post",
@@ -212,10 +220,10 @@ function buildCampaignFromContent(block, explicitKind) {
     creator: author,
     title,
     message,
-    redirectUrl: baseUrl ? `${baseUrl}/home` : "/home",
+    redirectUrl: baseUrl ? `${baseUrl}${targetPath}` : targetPath,
     isHeadsUp: false,
     images,
-    cooldownMs: 2 * 60 * 60 * 1000, // max 1 immediate post push per 2 hours per user
+    cooldownMs: 2 * 60 * 60 * 1000, // max 1 immediate post/reel push per 2 hours per user
   };
 }
 

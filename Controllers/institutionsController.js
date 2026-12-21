@@ -463,7 +463,7 @@ function sanitizeMemberRow(u) {
     profileLink:
       isSafeImageOrWebUrl(u.profileLink, { allowRelative: true })
         ? u.profileLink
-        : "/mediafiles/defaultProfile.png",
+        : "/Assets/media/defaultProfile.png",
     slogan: cleanPlainText(u.slogan || "", 120),
     blogTitle: cleanPlainText(u.blogTitle || "", 80),
   };

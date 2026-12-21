@@ -13,13 +13,13 @@ export const GROUP_THEME_PRESETS = [
 ];
 
 export const GROUP_WALLPAPERS = [
-  { id: "botanical", label: "Classic Berries", url: "/mediafiles/berries-8577873_1920.jpg" },
+  { id: "botanical", label: "Classic Berries", url: "/Assets/media/berries-8577873_1920.jpg" },
   { id: "aurora-dunes", label: "Aurora Night", url: "/Assets/groupChats.jpg" },
   { id: "deep-wave", label: "Deep Current", url: "/Assets/groupChats1.jpg" },
   { id: "campus-mist", label: "Campus Dusk", url: "/Assets/groupChats2.jpg" },
-  { id: "geometric", label: "Geo Pattern", url: "/mediafiles/pattern-9225925_1920.jpg" },
-  { id: "autumn", label: "Autumn Ember", url: "/mediafiles/autumn-7517221_1920.jpg" },
-  { id: "sunset", label: "Horizon Glow", url: "/mediafiles/sunset-166637_1920.jpg" },
+  { id: "geometric", label: "Geo Pattern", url: "/Assets/media/pattern-9225925_1920.jpg" },
+  { id: "autumn", label: "Autumn Ember", url: "/Assets/media/autumn-7517221_1920.jpg" },
+  { id: "sunset", label: "Horizon Glow", url: "/Assets/media/sunset-166637_1920.jpg" },
   { id: "none", label: "Clean Color", url: "none" },
 ];
 
@@ -32,7 +32,7 @@ function sanitizeWallpaperUrl(raw) {
   if (!val || val === "none") return "none";
   if (val.startsWith("/Assets/") || val.startsWith("/mediafiles/") || val.startsWith("/uploads/")) return val;
   if (/^https?:\/\/[^\s<>"']+$/i.test(val)) return val;
-  return "/mediafiles/berries-8577873_1920.jpg";
+  return "/Assets/media/berries-8577873_1920.jpg";
 }
 
 function getGroupAuthContext(group, userId) {
@@ -96,7 +96,7 @@ function normalizeUiTheme(raw = {}) {
   return {
     mode,
     preset,
-    wallpaper: sanitizeWallpaperUrl(raw?.wallpaper || "/mediafiles/berries-8577873_1920.jpg"),
+    wallpaper: sanitizeWallpaperUrl(raw?.wallpaper || "/Assets/media/berries-8577873_1920.jpg"),
     wallpaperOpacity,
     bubbleStyle,
     accentColor,
@@ -205,7 +205,7 @@ async function buildFormattedGroupPayload(group, currentUserId, currentUsername 
       return {
         _id: idStr,
         username: m.username,
-        profileLink: m.profileLink || "/mediafiles/defaultProfile.png",
+        profileLink: m.profileLink || "/Assets/media/defaultProfile.png",
         slogan: m.slogan || "",
         lastSeen: m.lastSeen || null,
         role,
@@ -264,7 +264,7 @@ async function emitSystemGroupMessage(req, groupId, actorUser, text) {
     groupId,
     from: actorUser._id,
     username: actorUser.username,
-    senderAvatar: actorUser.profileLink || "/mediafiles/defaultProfile.png",
+    senderAvatar: actorUser.profileLink || "/Assets/media/defaultProfile.png",
     text,
     type: "system",
     time: new Date(),
@@ -333,7 +333,7 @@ function notifyGroupEvent({
     kindLabel,
     kindMod,
     actor: actorName,
-    actorAvatar: actor?.profileLink || group.icon || "/mediafiles/defaultProfile.png",
+    actorAvatar: actor?.profileLink || group.icon || "/Assets/media/defaultProfile.png",
     headline,
     body,
     mediaImage: group.icon || "",
@@ -552,7 +552,7 @@ export async function searchUsersToAdd(req, res) {
       users: users.map((u) => ({
         _id: u._id.toString(),
         username: u.username,
-        profileLink: u.profileLink || "/mediafiles/defaultProfile.png",
+        profileLink: u.profileLink || "/Assets/media/defaultProfile.png",
         slogan: u.slogan || "",
       })),
     });
@@ -997,7 +997,7 @@ export async function renderGroupChatsPage(req, res) {
       currentUserId: user._id.toString(),
       groupId: formattedGroup._id,
       currentUsername: user.username,
-      currentUserAvatar: user.profileLink || "/mediafiles/defaultProfile.png",
+      currentUserAvatar: user.profileLink || "/Assets/media/defaultProfile.png",
       wallpapers: GROUP_WALLPAPERS,
       themePresets: GROUP_THEME_PRESETS,
     });

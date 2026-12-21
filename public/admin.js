@@ -1546,11 +1546,11 @@
 
   function safeBannerSrc(raw) {
     const s = String(raw || "").trim();
-    if (!s) return "/mediafiles/MMUNlogo_production.png";
+    if (!s) return "/Assets/media/MMUNlogo_production.png";
     if ((s.startsWith("/") && !s.startsWith("//")) || /^https:\/\/[^\s]+$/i.test(s)) {
       return s;
     }
-    return "/mediafiles/MMUNlogo_production.png";
+    return "/Assets/media/MMUNlogo_production.png";
   }
 
   function formatUnitScheduleSummary(u) {
@@ -1665,6 +1665,7 @@
                   <td class="cell-wrap">${lastStat}</td>
                   <td class="num">
                     <div class="unit-row-actions">
+                      <button type="button" class="btn-ghost" data-unit-variants="${idx}">Templates</button>
                       <button type="button" class="btn-secondary" data-unit-edit="${idx}">${canEdit ? "Edit" : "View"}</button>
                       ${
                         canEdit
@@ -1692,6 +1693,180 @@
     } catch (err) {
       setTableBody("unitsDirectoryTable", `<tr><td colspan="6" class="empty-cell">${esc(err.message)}</td></tr>`);
       showToast(err.message, "err");
+    }
+    loadAiTemplatePools();
+  }
+
+  /* ---------- Saved AI Notification Templates (Next Cycle) ---------- */
+  function openUnitVariantsDrawer(unit) {
+    if (!unit) return;
+    const variants = Array.isArray(unit.variants) ? unit.variants : [];
+    const lastIdx = Number.isInteger(unit.lastVariantIndex) ? unit.lastVariantIndex : -1;
+    const nextRun = unit.enabled && unit.nextRunAt ? fmtTime(unit.nextRunAt) : "Paused";
+    openDrawer(
+      `Saved Templates: ${unit.name}`,
+      `${variants.length} saved variants · Next scheduled wake: ${nextRun}`,
+      variants.length
+        ? `<div class="ai-tpl-list">${variants
+            .map(
+              (v, i) => `
+          <div class="ai-tpl-card ${i === lastIdx ? "is-last-sent" : ""}">
+            <div class="ai-tpl-card-head">
+              <span class="mono-meta">#${i + 1}</span>
+              ${i === lastIdx ? '<span class="tone-ok ai-tpl-badge">Last sent</span>' : '<span class="tone-muted ai-tpl-badge">Queued</span>'}
+            </div>
+            <div class="cell-primary">${esc(v.title || "")}</div>
+            <div class="cell-sub">${esc(v.body || "")}</div>
+          </div>`,
+            )
+            .join("")}</div>`
+        : '<div class="empty-cell">No saved templates in this unit yet.</div>',
+    );
+  }
+
+  function openAiPoolTemplatesDrawer(pool) {
+    if (!pool) return;
+    const list = Array.isArray(pool.templates) && pool.templates.length
+      ? pool.templates
+      : Array.isArray(pool.sampleTemplates)
+        ? pool.sampleTemplates
+        : [];
+    const cursorIdx = Number(pool.cursorIndex || 0);
+    const expiryLabel = pool.expiresAt ? fmtTime(pool.expiresAt) : "Not cached in DB yet";
+    openDrawer(
+      `AI Pool: ${pool.label || pool.category}`,
+      `${list.length} templates · Provider: ${pool.provider} (${pool.model || "—"}) · Expires: ${expiryLabel}`,
+      `
+        <div class="ai-tpl-meta-row mono-meta">
+          Allowed markers: ${esc((pool.allowedMarkers || []).join(", ") || "None")}
+        </div>
+        ${pool.lastError ? `<div class="inline-notice is-warn">${esc(pool.lastError)}</div>` : ""}
+        <div class="ai-tpl-list">
+          ${list
+            .map(
+              (tpl, i) => `
+            <div class="ai-tpl-card ${i === cursorIdx ? "is-next-up" : ""}">
+              <div class="ai-tpl-card-head">
+                <span class="mono-meta">#${i + 1}</span>
+                ${i === cursorIdx ? '<span class="tone-ok ai-tpl-badge">Next cursor</span>' : '<span class="tone-muted ai-tpl-badge">Ready</span>'}
+              </div>
+              <div class="cell-primary">${esc(tpl.title || "")}</div>
+              <div class="cell-sub">${esc(tpl.body || "")}</div>
+            </div>`,
+            )
+            .join("") || '<div class="empty-cell">No templates saved yet.</div>'}
+        </div>
+      `,
+    );
+  }
+
+  function renderAiTemplatePools() {
+    const status = dataCache.aiNotifStatus;
+    const pools = dataCache.aiNotifPools || [];
+    const setStat = (id, val) => {
+      const el = document.getElementById(id);
+      if (el) el.textContent = val;
+    };
+
+    const providers = status?.providers || {};
+    const cfLabel = providers.cloudflare?.configured ? "CF✓" : "CF—";
+    const groqLabel = providers.groq?.configured ? "Groq✓" : "Groq—";
+    setStat("aiPoolsProvidersStat", `${cfLabel} · ${groqLabel} · Fallback✓`);
+    setStat(
+      "aiPoolsPromptSourceStat",
+      providers.systemPromptSource === "env" ? "ENV override" : "Built-in default",
+    );
+    const ttlHrs = status?.ttlHours || 168;
+    const scanMins = status?.scheduler?.scanIntervalMinutes || 15;
+    setStat("aiPoolsTtlStat", `TTL ${ttlHrs}h · Scan ${scanMins}m`);
+    const sc = status?.startupConfig || {};
+    setStat(
+      "aiPoolsStartupStat",
+      `AI:${sc.aiStartupRun ? "ON" : "OFF"} · Units:${sc.aiStartupSendUnits ? "ON" : "OFF"} · Cap:${sc.globalPushCooldownHours ?? 1}h`,
+    );
+
+    const metaEl = document.getElementById("aiPoolsMeta");
+    if (metaEl) {
+      const cached = status?.poolsSummary?.cachedInDb ?? 0;
+      const total = status?.poolsSummary?.totalCategories ?? pools.length;
+      const totalTpls = status?.poolsSummary?.totalTemplates ?? 0;
+      const sent24h = status?.dispatchedLast24h ?? 0;
+      metaEl.textContent = `${cached}/${total} categories cached in DB · ${totalTpls} saved templates ready · ${sent24h} smart reminders dispatched (24h)`;
+    }
+
+    const promptWrap = document.getElementById("aiPoolsPromptPreview");
+    const promptText = document.getElementById("aiPoolsPromptText");
+    if (promptWrap && promptText && providers.systemPromptPreview) {
+      promptWrap.hidden = false;
+      promptText.textContent = providers.systemPromptPreview;
+    }
+
+    const canEdit = can("push_send");
+    setTableBody(
+      "aiTemplatePoolsTable",
+      pools.length
+        ? pools
+            .map((p, idx) => {
+              const provClass =
+                p.provider === "cloudflare" || p.provider === "groq" ? "tone-ok" : "tone-muted";
+              const count = Number(p.templateCount || p.templates?.length || 0);
+              const nextCycleText = p.expiresAt
+                ? `${fmtTime(p.expiresAt)}${typeof p.nextCycleInHours === "number" ? `<div class="cell-sub mono-cell">${p.nextCycleInHours > 0 ? `in ${p.nextCycleInHours}h` : "due now"}</div>` : ""}`
+                : '<span class="tone-muted">Not cached yet</span>';
+              const statusHtml = p.lastError
+                ? `<span class="tone-warn" title="${esc(p.lastError)}">Note: ${esc(p.lastError.slice(0, 48))}</span>`
+                : p.cachedInDb
+                  ? '<span class="tone-ok">Cached &amp; ready</span>'
+                  : '<span class="tone-muted">Built-in fallback</span>';
+              return `
+                <tr>
+                  <td class="cell-wrap">
+                    <div class="cell-primary">${esc(p.label || p.category)}</div>
+                    <div class="cell-sub mono-cell">${esc(p.category)} · ${esc((p.allowedMarkers || []).join(" "))}</div>
+                  </td>
+                  <td class="cell-wrap">
+                    <div class="cell-primary ${provClass}">${esc(p.provider || "fallback")}</div>
+                    <div class="cell-sub mono-cell">${esc(p.model || "—")}</div>
+                  </td>
+                  <td>
+                    <div class="cell-primary">${fmtNum(count)} templates</div>
+                    <div class="cell-sub mono-cell">Cursor #${Number(p.cursorIndex || 0) + 1}</div>
+                  </td>
+                  <td class="cell-wrap">${nextCycleText}</td>
+                  <td class="cell-wrap">${statusHtml}</td>
+                  <td class="num">
+                    <div class="unit-row-actions">
+                      <button type="button" class="btn-secondary" data-pool-view="${idx}">View All</button>
+                      <button type="button" class="btn-ghost" data-pool-preview="${idx}">Preview</button>
+                      ${
+                        canEdit
+                          ? `<button type="button" class="btn-secondary" data-pool-refresh="${esc(p.category)}">Refresh</button>`
+                          : ""
+                      }
+                    </div>
+                  </td>
+                </tr>`;
+            })
+            .join("")
+        : '<tr><td colspan="6" class="empty-cell">No saved AI template pools found.</td></tr>',
+    );
+  }
+
+  async function loadAiTemplatePools() {
+    if (!document.getElementById("aiTemplatePoolsTable")) return;
+    try {
+      const [statusRes, poolsRes] = await Promise.all([
+        apiRequest("/api/ai-notifications/status"),
+        apiRequest("/api/ai-notifications/pools"),
+      ]);
+      dataCache.aiNotifStatus = statusRes;
+      dataCache.aiNotifPools = poolsRes?.pools || [];
+      renderAiTemplatePools();
+    } catch (err) {
+      setTableBody(
+        "aiTemplatePoolsTable",
+        `<tr><td colspan="6" class="empty-cell">${esc(err?.message || "Failed to load AI pools.")}</td></tr>`,
+      );
     }
   }
 
@@ -1781,8 +1956,8 @@
       courses: [],
       institutions: [],
       genders: ["Female", "Male"],
-      unitKeys: ["tmt", "sit", "arenas", "posts", "reels", "files", "jobs", "mabs", "chats", "custom"],
-      contextTypes: ["none", "tmt_dinner", "tmt_sit", "arena_spotlight", "posts_or_reels", "study_files", "jobs_mabs"],
+      unitKeys: ["tmt", "sit", "arenas", "posts", "reels", "files", "jobs", "mabs", "chats", "topics", "custom"],
+      contextTypes: ["none", "tmt_dinner", "tmt_sit", "arena_spotlight", "posts_or_reels", "study_files", "jobs_mabs", "topics_prompt"],
       noticChannels: ["notics", "arenas", "posts", "nounces", "messages"],
     };
     const presets = dataCache.units?.bannerPresets || [];
@@ -1795,7 +1970,7 @@
           unitKey: "custom",
           contextType: "none",
           enabled: true,
-          bannerImage: "/mediafiles/MMUNlogo_production.png",
+          bannerImage: "/Assets/media/MMUNlogo_production.png",
           redirectUrl: "/notics",
           alsoSaveInAppNotic: true,
           noticGroup: "activity",
@@ -1906,7 +2081,7 @@
               <div class="unit-banner-controls">
                 <div class="field-group">
                   <label for="ueBannerUrl">Banner Image URL or Path</label>
-                  <input id="ueBannerUrl" type="text" maxlength="1000" value="${esc(unit.bannerImage)}" placeholder="/mediafiles/..."${roAttr} />
+                  <input id="ueBannerUrl" type="text" maxlength="1000" value="${esc(unit.bannerImage)}" placeholder="/Assets/media/..."${roAttr} />
                 </div>
                 <div class="unit-editor-grid">
                   <div class="field-group">
@@ -3412,6 +3587,147 @@
   });
   document.getElementById("openDirectPushBtn")?.addEventListener("click", () => openDirectPushDrawer(""));
 
+  function collectGroupPushAudience() {
+    const checkedValues = (name) =>
+      [...document.querySelectorAll(`#groupPushForm input[name="${name}"]:checked`)].map(
+        (el) => el.value,
+      );
+    const splitList = (id) =>
+      String(document.getElementById(id)?.value || "")
+        .split(/[\n,;]+/)
+        .map((s) => s.trim())
+        .filter(Boolean);
+    const genderVal = (document.getElementById("gpGender")?.value || "").trim();
+    return {
+      roles: checkedValues("gpRole"),
+      years: checkedValues("gpYear"),
+      courses: splitList("gpCourses"),
+      institutions: splitList("gpInstitutions"),
+      genders: genderVal ? [genderVal] : [],
+      usernames: splitList("gpUsernames"),
+    };
+  }
+
+  function setGroupPushStatus(text, tone = "info") {
+    const el = document.getElementById("gpStatusLine");
+    if (!el) return;
+    if (!text) {
+      el.hidden = true;
+      el.textContent = "";
+      return;
+    }
+    el.hidden = false;
+    el.textContent = text;
+    el.classList.remove("is-ok", "is-err", "is-info");
+    el.classList.add(tone === "ok" ? "is-ok" : tone === "err" ? "is-err" : "is-info");
+  }
+
+  document.getElementById("gpClearBtn")?.addEventListener("click", () => {
+    const form = document.getElementById("groupPushForm");
+    if (!form) return;
+    form.querySelectorAll('input[type="checkbox"][name="gpRole"], input[type="checkbox"][name="gpYear"]').forEach((cb) => {
+      cb.checked = false;
+    });
+    ["gpCourses", "gpInstitutions", "gpUsernames", "gpMessage", "gpBannerImage"].forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) el.value = "";
+    });
+    const genderEl = document.getElementById("gpGender");
+    if (genderEl) genderEl.value = "";
+    const titleEl = document.getElementById("gpTitle");
+    if (titleEl) titleEl.value = "Update from MMUN Team";
+    const urlEl = document.getElementById("gpRedirectUrl");
+    if (urlEl) urlEl.value = "/notics";
+    const reachEl = document.getElementById("gpReachReadout");
+    if (reachEl) reachEl.textContent = "Select filters & preview reach";
+    setGroupPushStatus("");
+  });
+
+  document.getElementById("gpPreviewBtn")?.addEventListener("click", async () => {
+    const reachEl = document.getElementById("gpReachReadout");
+    const audience = collectGroupPushAudience();
+    if (reachEl) reachEl.textContent = "Calculating reach…";
+    try {
+      const res = await apiRequest("/api/push/units/preview-reach", {
+        method: "POST",
+        body: { targetAudience: audience },
+      });
+      if (reachEl) {
+        reachEl.textContent = `Matches ${fmtNum(res.matchedUsers)} user(s) · ${fmtNum(res.pushDevicesUsers)} with push`;
+      }
+      setGroupPushStatus(
+        `Audience preview: ${fmtNum(res.matchedUsers)} matched user(s), ${fmtNum(res.pushDevicesUsers)} push-enabled device account(s).`,
+        "info",
+      );
+    } catch (err) {
+      if (reachEl) reachEl.textContent = "Preview failed";
+      setGroupPushStatus(err.message || "Could not preview reach.", "err");
+    }
+  });
+
+  document.getElementById("groupPushForm")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (!can("push_send")) {
+      showToast("Your account does not have permission to send push notifications.", "err");
+      return;
+    }
+    const targetAudience = collectGroupPushAudience();
+    const hasFilter =
+      targetAudience.roles.length > 0 ||
+      targetAudience.years.length > 0 ||
+      targetAudience.courses.length > 0 ||
+      targetAudience.institutions.length > 0 ||
+      targetAudience.genders.length > 0 ||
+      targetAudience.usernames.length > 0;
+    if (!hasFilter) {
+      setGroupPushStatus("Select at least one filter (role, year, course, institution, gender, or username).", "err");
+      return;
+    }
+
+    const title = (document.getElementById("gpTitle")?.value || "").trim();
+    const message = (document.getElementById("gpMessage")?.value || "").trim();
+    const redirectUrl = (document.getElementById("gpRedirectUrl")?.value || "/notics").trim();
+    const bannerImage = (document.getElementById("gpBannerImage")?.value || "").trim();
+    const isHeadsUp = Boolean(document.getElementById("gpHeadsUp")?.checked);
+    const alsoSaveInAppNotic = Boolean(document.getElementById("gpSaveNotic")?.checked);
+
+    const btn = document.getElementById("gpSendBtn");
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = "Sending…";
+    }
+    setGroupPushStatus("Sending targeted notification…", "info");
+
+    try {
+      const res = await apiRequest("/api/push/send-group", {
+        method: "POST",
+        body: {
+          targetAudience,
+          title,
+          message,
+          redirectUrl,
+          bannerImage,
+          isHeadsUp,
+          alsoSaveInAppNotic,
+        },
+      });
+      const summary = `Sent to ${fmtNum(res.matchedUsers)} matched user(s) · ${fmtNum(res.inAppCreated)} in-app · ${fmtNum(res.sentCount)} push delivered${res.failureCount ? ` · ${fmtNum(res.failureCount)} failed` : ""}`;
+      setGroupPushStatus(summary, res.sentCount > 0 || res.inAppCreated > 0 ? "ok" : "info");
+      showToast(summary, res.sentCount > 0 ? "ok" : "info");
+      const msgEl = document.getElementById("gpMessage");
+      if (msgEl) msgEl.value = "";
+      if (activeSection === "push") loadPushLogs();
+    } catch (err) {
+      setGroupPushStatus(err.message || "Failed to send targeted push.", "err");
+      showToast(err.message || "Failed to send targeted push.", "err");
+    } finally {
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = "Send Targeted Push";
+      }
+    }
+  });
+
   document.getElementById("unitSearchInput")?.addEventListener("input", renderUnitsTable);
   document.getElementById("unitStatusFilter")?.addEventListener("change", renderUnitsTable);
   document.getElementById("createUnitBtn")?.addEventListener("click", () => {
@@ -3423,6 +3739,12 @@
   });
   document.getElementById("unitsDirectoryTable")?.addEventListener("click", async (e) => {
     const allUnits = dataCache.units?.units || [];
+    const variantsBtn = e.target.closest("[data-unit-variants]");
+    if (variantsBtn) {
+      const unit = allUnits[Number(variantsBtn.getAttribute("data-unit-variants"))];
+      if (unit) openUnitVariantsDrawer(unit);
+      return;
+    }
     const editBtn = e.target.closest("[data-unit-edit]");
     if (editBtn) {
       const unit = allUnits[Number(editBtn.getAttribute("data-unit-edit"))];
@@ -4705,4 +5027,174 @@
   } else {
     showToast("No dashboard sections are assigned to your account.", "err");
   }
+
+  /* ---------- Saved AI Template Pools Controls ---------- */
+  document.getElementById("aiPoolsReloadBtn")?.addEventListener("click", () => {
+    loadAiTemplatePools();
+  });
+
+  document.getElementById("aiPoolsRefreshAllBtn")?.addEventListener("click", async () => {
+    const btn = document.getElementById("aiPoolsRefreshAllBtn");
+    if (!btn) return;
+    btn.disabled = true;
+    btn.textContent = "Compiling…";
+    try {
+      const res = await apiRequest("/api/ai-notifications/pools/refresh-all", {
+        method: "POST",
+        body: { onlyExpiredOrFallback: false },
+      });
+      const count = Array.isArray(res?.results) ? res.results.length : 0;
+      showToast(`Compiled ${count} AI notification template pools.`, "ok");
+      await loadAiTemplatePools();
+    } catch (err) {
+      showToast(err?.message || "Failed to refresh AI template pools.", "err");
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "Compile / Refresh All AI";
+    }
+  });
+
+  document.getElementById("aiPoolsDryScanBtn")?.addEventListener("click", async () => {
+    const btn = document.getElementById("aiPoolsDryScanBtn");
+    if (!btn) return;
+    btn.disabled = true;
+    btn.textContent = "Scanning…";
+    try {
+      const res = await apiRequest("/api/ai-notifications/scan", {
+        method: "POST",
+        body: { dryRun: true, ignoreQuietHours: true },
+      });
+      const items = Array.isArray(res?.items) ? res.items : [];
+      openDrawer(
+        "Smart Reminder Dry-Run Preview",
+        `Scanned ${res?.scannedAnnouncements || 0} announcements · ${items.length} queued items`,
+        items.length
+          ? `<div class="ai-tpl-list">${items
+              .map(
+                (it) => `
+              <div class="ai-tpl-card">
+                <div class="ai-tpl-card-head">
+                  <span class="mono-meta">${esc(it.category)} · ${esc(it.stage)}</span>
+                  <span class="tone-ok ai-tpl-badge">${fmtNum(it.recipientsCount || 0)} users</span>
+                </div>
+                <div class="cell-primary">${esc(it.headlinePreview || "")}</div>
+                <div class="cell-sub">${esc(it.bodyPreview || "")}</div>
+              </div>`,
+              )
+              .join("")}</div>`
+          : '<div class="empty-cell">No announcements or arenas currently qualify for a reminder window.</div>',
+      );
+    } catch (err) {
+      showToast(err?.message || "Dry-run scan failed.", "err");
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "Dry-Run Scan";
+    }
+  });
+
+  document.getElementById("aiPoolsLiveScanBtn")?.addEventListener("click", async () => {
+    const btn = document.getElementById("aiPoolsLiveScanBtn");
+    if (!btn) return;
+    btn.disabled = true;
+    btn.textContent = "Sending…";
+    try {
+      const res = await apiRequest("/api/ai-notifications/scan", {
+        method: "POST",
+        body: { dryRun: false, ignoreQuietHours: false },
+      });
+      if (res?.skipped) {
+        showToast(`Scan skipped: ${res.reason}`, "warn");
+      } else {
+        showToast(`Batch done — scanned ${res?.scannedAnnouncements || 0}, dispatched ${res?.dispatched || 0}.`, "ok");
+      }
+      await loadAiTemplatePools();
+    } catch (err) {
+      showToast(err?.message || "Batch run failed.", "err");
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "Run Batch Now";
+    }
+  });
+
+  document.getElementById("aiTemplatePoolsTable")?.addEventListener("click", async (e) => {
+    const pools = dataCache.aiNotifPools || [];
+    const viewBtn = e.target.closest("[data-pool-view]");
+    if (viewBtn) {
+      const pool = pools[Number(viewBtn.getAttribute("data-pool-view"))];
+      if (pool) openAiPoolTemplatesDrawer(pool);
+      return;
+    }
+    const previewBtn = e.target.closest("[data-pool-preview]");
+    if (previewBtn) {
+      const pool = pools[Number(previewBtn.getAttribute("data-pool-preview"))];
+      if (!pool) return;
+      try {
+        const res = await apiRequest("/api/ai-notifications/preview", {
+          method: "POST",
+          body: {
+            category: pool.category,
+            count: 5,
+            context: {
+              user: "Amina",
+              title: "CSC 301 Exam",
+              course: "BSc Computer Science",
+              venue: "Hall B",
+              time: "08:30",
+              date: "Tomorrow",
+              deadline: "Fri 11:59 PM",
+              author: "mmun_rep",
+              arena: "Campus Tech Night",
+              host: "tech_club",
+              dest: "Dinner",
+              spot: "Gate A",
+              item: "HP EliteBook",
+              specs: "16GB RAM",
+              price: "KES 38,000",
+              location: "Hostel K",
+              company: "Safaricom",
+              topic: "First-Year Survival Guide",
+              body: "Check the updated room list before heading out.",
+            },
+          },
+        });
+        const samples = Array.isArray(res?.samples) ? res.samples : [];
+        openDrawer(
+          `Rendered Preview: ${pool.label || pool.category}`,
+          `Sample marker fill (${res?.provider || "fallback"})`,
+          `<div class="ai-tpl-list">${samples
+            .map(
+              (s, i) => `
+            <div class="ai-tpl-card">
+              <div class="ai-tpl-card-head"><span class="mono-meta">Sample #${i + 1}</span></div>
+              <div class="cell-primary">${esc(s.renderedTitle || "")}</div>
+              <div class="cell-sub">${esc(s.renderedBody || "")}</div>
+            </div>`,
+            )
+            .join("")}</div>`,
+        );
+      } catch (err) {
+        showToast(err?.message || "Preview failed.", "err");
+      }
+      return;
+    }
+    const refreshBtn = e.target.closest("[data-pool-refresh]");
+    if (refreshBtn) {
+      const cat = refreshBtn.getAttribute("data-pool-refresh");
+      if (!cat) return;
+      refreshBtn.disabled = true;
+      refreshBtn.textContent = "…";
+      try {
+        const res = await apiRequest(`/api/ai-notifications/pools/${encodeURIComponent(cat)}/refresh`, {
+          method: "POST",
+        });
+        showToast(`${cat}: ${res?.templateCount || 0} templates (${res?.provider || "fallback"})`, "ok");
+        await loadAiTemplatePools();
+      } catch (err) {
+        showToast(err?.message || "Category refresh failed.", "err");
+      } finally {
+        refreshBtn.disabled = false;
+        refreshBtn.textContent = "Refresh";
+      }
+    }
+  });
 })();

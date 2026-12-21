@@ -9,12 +9,8 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="MMUN" />
     <title>MMUN</title>
-    <link rel="stylesheet" href="/homepage.css" />
-    <link
-      rel="stylesheet" 
-      href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined"
-    />
-    <link rel="apple-touch-icon" sizes="180x180" href="/icons/mmun-180.png" />
+    <link rel="stylesheet" href="/homepage.css?v=20261221d" />
+<link rel="apple-touch-icon" sizes="180x180" href="/icons/mmun-180.png" />
     <link rel="icon" type="image/png" sizes="32x32" href="/icons/mmun-32.png" />
     <link rel="icon" type="image/png" sizes="16x16" href="/icons/mmun-16.png" />
     <link rel="manifest" href="/manifest.json" />
@@ -24,7 +20,9 @@
     <% } %>
     <link rel="preconnect" href="https://ik.imagekit.io" crossorigin />
     <link rel="dns-prefetch" href="https://ik.imagekit.io" />
-  </head>
+    <link rel="stylesheet" href="/navbuttonIcons.css?v=20261220h" />
+  <script src="/navbuttonIcons.js?v=20261220h" defer></script>
+</head>
   <body class="body">
     <div id="HOME-PAGE">
       <!-- Header Starts Here -->
@@ -34,7 +32,7 @@
           <div id="APP-DETAILS">
             <img
               id="HEADER-LOGO"
-              src="/mediafiles/MMUNlogo_production.png"
+              src="/Assets/media/MMUNlogo_production.png"
               alt="MMUN"
               decoding="async"
             />
@@ -200,7 +198,7 @@
               title="Campus Reels"
               aria-label="Reels"
             >
-              <span class="material-symbols-outlined home-reels-icon">smart_display</span>
+              <span class="material-symbols-outlined home-reels-icon mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/smart_display.svg)" data-icon="smart_display" aria-hidden="true"></span>
             </button>
             <button
               onclick="return window.mmunNavGo ? window.mmunNavGo(this, '/chats', '#651E5E') : (setAndroidHeaderColor('#651E5E'), window.location.href='/chats')"
@@ -268,7 +266,7 @@
               title="Files &amp; Notes"
               aria-label="Files and Notes"
             >
-              <span class="material-symbols-outlined home-files-icon">folder_open</span>
+              <span class="material-symbols-outlined home-files-icon mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/folder_open.svg)" data-icon="folder_open" aria-hidden="true"></span>
             </button>
             <button
               type="button"
@@ -286,31 +284,48 @@
           
           <div
             id="USER-DETAILS"
-            onclick="window.location.href = '/userProfile'"
+            role="link"
+            tabindex="0"
+            aria-label="Open your profile"
+            onclick="return window.mmunOpenMyProfile ? window.mmunOpenMyProfile(this) : (window.location.href = '/userProfile')"
+            onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click();}"
           >
             <div id="HEADER-USERNAME"><h3 id="username"><%= user.username %></h3></div>
             <img
               id="HEADER-PROFILEPIC"
-              src="<%= user.profileLink || '/mediafiles/chalk-4829602_1280.jpg' %>"
+              src="<%= user.profileLink || '/Assets/media/chalk-4829602_1280.jpg' %>"
               alt="<%= user.username %> profile"
               decoding="async"
               fetchpriority="high"
-              onerror="this.onerror=null;this.src='/mediafiles/chalk-4829602_1280.jpg';"
+              onerror="this.onerror=null;this.src='/Assets/media/chalk-4829602_1280.jpg';"
             />
           </div>
         </div>
         <!--Header Bottom Div Begins Here-->
         <div id="HEADER-BOTTOM-DIV">
-          <div id="HEADER-APPNAME"><h2>MMUN</h2></div>
+          <div
+            id="HEADER-APPNAME"
+            role="link"
+            tabindex="0"
+            title="Open MMUN Topics"
+            aria-label="Open MMUN Topics"
+            style="cursor: pointer;"
+            onclick="return window.mmunNavGo ? window.mmunNavGo(this, '/modern-topic', '#0A0618') : (window.location.href='/modern-topic')"
+            onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click();}"
+          ><h2>MMUN</h2></div>
           <div id="bottomSubdiv">
             <input
               type="text"
               placeholder="..Search for users.."
               id="HOME-SEARCH"
             />
-            <span class="material-symbols-outlined" id="searchInputBtn"
-              >search</span
-            >
+            <span
+              class="material-symbols-outlined mmun-svg-icon"
+              id="searchInputBtn"
+              data-icon="search"
+              style="--mmun-icon:url(/Assets/navbutton-svgs/search.svg)"
+              aria-hidden="true"
+            ></span>
           </div>
         </div>
       </section>
@@ -555,7 +570,7 @@
       <section id="reelsSection" class="reels-section hidden" aria-hidden="true" aria-label="Campus Reels">
         <div class="reels-topbar">
           <button type="button" id="reelsBackBtn" class="reels-nav-btn" aria-label="Back to posts">
-            <span class="material-symbols-outlined">arrow_back</span>
+            <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/arrow_back.svg)" data-icon="arrow_back" aria-hidden="true"></span>
             <span class="reels-back-label">Posts</span>
           </button>
 
@@ -570,13 +585,13 @@
 
           <div class="reels-topbar-right">
             <button type="button" id="reelsSoundBtn" class="reels-icon-btn" aria-label="Toggle sound" title="Toggle sound">
-              <span class="material-symbols-outlined" id="reelsSoundIcon">volume_off</span>
+              <span class="material-symbols-outlined mmun-svg-icon" id="reelsSoundIcon" style="--mmun-icon:url(/Assets/navbutton-svgs/notifications.svg)" data-icon="volume_off" aria-hidden="true"></span>
             </button>
           </div>
         </div>
 
         <button type="button" id="reelsRestoreHudBtn" class="reels-restore-hud-btn hidden" aria-label="Show controls">
-          <span class="material-symbols-outlined">visibility</span>
+          <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/visibility.svg)" data-icon="visibility" aria-hidden="true"></span>
           <span>Show HUD</span>
         </button>
 
@@ -584,10 +599,10 @@
 
         <div class="reels-desktop-nav" aria-label="Navigate reels">
           <button type="button" id="reelsPrevBtn" class="reels-step-btn" aria-label="Previous reel" title="Previous reel">
-            <span class="material-symbols-outlined">keyboard_arrow_up</span>
+            <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/keyboard_arrow_up.svg)" data-icon="keyboard_arrow_up" aria-hidden="true"></span>
           </button>
           <button type="button" id="reelsNextBtn" class="reels-step-btn" aria-label="Next reel" title="Next reel">
-            <span class="material-symbols-outlined">keyboard_arrow_down</span>
+            <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/keyboard_arrow_down.svg)" data-icon="keyboard_arrow_down" aria-hidden="true"></span>
           </button>
         </div>
       </section>
@@ -605,10 +620,10 @@
           <div class="CREATE-POST-USER">
             <img
               class="user-pic"
-              src="<%= user.profileLink || '/mediafiles/chalk-4829602_1280.jpg' %>"
+              src="<%= user.profileLink || '/Assets/media/chalk-4829602_1280.jpg' %>"
               alt="<%= user.username %> profile"
               decoding="async"
-              onerror="this.onerror=null;this.src='/mediafiles/chalk-4829602_1280.jpg';"
+              onerror="this.onerror=null;this.src='/Assets/media/chalk-4829602_1280.jpg';"
             />
             <span id="nameT">~ <%=user.username%></span>
           </div>
@@ -671,18 +686,18 @@
               <button type="button" class="cmt-sort-tab" data-cmt-sort="newest">Newest</button>
             </div>
             <button type="button" id="closeCommentsP" aria-label="Close comments">
-              <span class="material-symbols-outlined">close</span>
+              <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/close.svg)" data-icon="close" aria-hidden="true"></span>
             </button>
           </div>
         </div>
         <div id="commentListP" class="cmt-list"></div>
         <div id="commentReplyBanner" class="cmt-reply-banner hidden">
           <div class="cmt-reply-banner-copy">
-            <span class="material-symbols-outlined">subdirectory_arrow_right</span>
+            <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/reply.svg)" data-icon="subdirectory_arrow_right" aria-hidden="true"></span>
             <span id="commentReplyTargetLabel">Replying to @user</span>
           </div>
           <button type="button" id="cancelCommentReply" class="cmt-reply-cancel" aria-label="Cancel reply">
-            <span class="material-symbols-outlined">close</span>
+            <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/close.svg)" data-icon="close" aria-hidden="true"></span>
           </button>
         </div>
         <div id="commentQuickEmojis" class="cmt-quick-emojis" aria-label="Quick reactions">
@@ -708,7 +723,7 @@
             autocomplete="off"
           />
           <button type="button" id="sendCommentP" aria-label="Post comment" disabled>
-            <span class="material-symbols-outlined">arrow_upward</span>
+            <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/arrow_upward.svg)" data-icon="arrow_upward" aria-hidden="true"></span>
           </button>
         </div>
       </div>
@@ -742,7 +757,41 @@
     <script src="/dist/androidHeader.js"></script>
     <script src="/dist/webPushClient.js"></script>
     <script src="/dist/shareHelper.js"></script>
+    <script>
+      window.mmunOpenMyProfile = function (el) {
+        var wrap = el || document.getElementById("USER-DETAILS");
+        if (wrap && wrap.dataset.navigating === "1") return false;
+        if (wrap) {
+          wrap.dataset.navigating = "1";
+          var pic = document.getElementById("HEADER-PROFILEPIC");
+          if (pic) {
+            var wr = wrap.getBoundingClientRect();
+            var pr = pic.getBoundingClientRect();
+            var size = Math.max(pr.width, pr.height, 36);
+            wrap.style.setProperty("--mmun-pic-size", size + "px");
+            wrap.style.setProperty("--mmun-pic-cx", pr.left - wr.left + pr.width / 2 + "px");
+            wrap.style.setProperty("--mmun-pic-cy", pr.top - wr.top + pr.height / 2 + "px");
+          }
+          wrap.classList.add("is-loading");
+          wrap.setAttribute("aria-busy", "true");
+        }
+        requestAnimationFrame(function () {
+          requestAnimationFrame(function () {
+            window.location.href = "/userProfile";
+          });
+        });
+        return false;
+      };
+      window.addEventListener("pageshow", function () {
+        var wrap = document.getElementById("USER-DETAILS");
+        if (wrap) {
+          wrap.classList.remove("is-loading");
+          wrap.removeAttribute("aria-busy");
+          delete wrap.dataset.navigating;
+        }
+      });
+    </script>
     <script src="/vendor/hls.min.js"></script>
-    <script src="/dist/homepage.js"></script>
+    <script src="/dist/homepage.js?v=20261221c"></script>
     <script src="/dist/updatesFacilitator.js"></script>
 </html>

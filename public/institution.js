@@ -171,7 +171,7 @@
           <div class="inst-kicker">${esc(badge)}</div>
           <div class="inst-meta-line" style="margin-top:3px;">
             ${metaParts.map((m) => `<span>${esc(m)}</span>`).join('<span class="inst-meta-sep">·</span>')}
-            ${p.verified ? `<span class="inst-meta-sep">·</span><span class="inst-verified-seal"><span class="material-symbols-outlined" style="font-size:15px;">verified</span>Verified</span>` : ""}
+            ${p.verified ? `<span class="inst-meta-sep">·</span><span class="inst-verified-seal"><span class="material-symbols-outlined mmun-svg-icon" style="font-size:15px;--mmun-icon:url(/Assets/navbutton-svgs/check_circle.svg)" data-icon="verified" aria-hidden="true"></span>Verified</span>` : ""}
           </div>
         </div>
       </div>
@@ -246,7 +246,7 @@
                     (m) => `
                     <img
                       class="inst-face-chip"
-                      src="${esc(safeUrl(m.profileLink, "/mediafiles/defaultProfile.png"))}"
+                      src="${esc(safeUrl(m.profileLink, "/Assets/media/defaultProfile.png"))}"
                       alt="@${esc(m.username)}"
                       title="@${esc(m.username)} (${esc(m.role)})"
                       data-profile-user="${esc(m.username)}"
@@ -354,7 +354,7 @@
           uname
             ? `
           <div class="inst-person-row" style="cursor:pointer; margin-top:14px;" data-profile-user="${esc(uname)}">
-            <img class="inst-avatar" style="width:36px; height:36px;" src="${esc(safeUrl(presUser?.profileLink, "/mediafiles/defaultProfile.png"))}" alt="@${esc(uname)}" />
+            <img class="inst-avatar" style="width:36px; height:36px;" src="${esc(safeUrl(presUser?.profileLink, "/Assets/media/defaultProfile.png"))}" alt="@${esc(uname)}" />
             <div>
               <div style="font-weight:700; font-size:0.86rem;">@${esc(uname)}</div>
               <div class="inst-table-sub">${esc(p.presidentTerm || "2025/2026")}</div>
@@ -396,7 +396,7 @@
     let presidentStrip = "";
     if (presUser || p.presidentUsername) {
       const uname = presUser?.username || p.presidentUsername;
-      const avatar = safeUrl(presUser?.profileLink, "/mediafiles/defaultProfile.png");
+      const avatar = safeUrl(presUser?.profileLink, "/Assets/media/defaultProfile.png");
       presidentStrip = `
         <div class="inst-band inst-band-tint" style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:14px;">
           <div class="inst-person-row" style="cursor:pointer;" data-profile-user="${esc(uname)}">
@@ -560,7 +560,7 @@
           <tbody>
             ${dirState.members
               .map((m) => {
-                const avatar = safeUrl(m.profileLink, "/mediafiles/defaultProfile.png");
+                const avatar = safeUrl(m.profileLink, "/Assets/media/defaultProfile.png");
                 const roleClass = m.bucket === "staff" ? "inst-role-tag is-staff" : "inst-role-tag";
                 return `
                   <tr class="is-clickable" data-profile-user="${esc(m.username)}">

@@ -396,7 +396,7 @@ const Notics = (() => {
     banner.id = "noticLivePopPreview";
     banner.className = "notic-pop-banner";
     banner.innerHTML = `
-      <img src="${_esc(sample.avatar || "/mediafiles/MMUNlogo_production.png")}" alt="Alert">
+      <img src="${_esc(sample.avatar || "/Assets/media/MMUNlogo_production.png")}" alt="Alert">
       <div style="min-width:0;flex:1;">
         <div style="display:flex;justify-content:space-between;gap:8px;align-items:center;">
           <strong style="font-size:0.86rem;color:#ffffff;">${_esc(sample.title)}</strong>
@@ -550,7 +550,7 @@ const Notics = (() => {
     el.innerHTML = `
       <div class="notic-inline-detail-top">
         <div class="notic-author-row">
-          <img class="notic-avatar${actorLinkCls}"${actorAttr} src="${_esc(item.avatar)}" alt="${_esc(item.actor)}" onerror="this.onerror=null;this.src='/mediafiles/defaultProfile.png';">
+          <img class="notic-avatar${actorLinkCls}"${actorAttr} src="${_esc(item.avatar)}" alt="${_esc(item.actor)}" onerror="this.onerror=null;this.src='/Assets/media/defaultProfile.png';">
           <div>
             <strong class="${actorLinkCls.trim()}"${actorAttr} style="color:var(--n-ink);font-size:0.95rem;">${_esc(item.detail.title)}</strong>
             <div class="notic-time-text">${_esc(item.detail.meta)}</div>
@@ -708,7 +708,7 @@ const Notics = (() => {
         <div class="notic-card-header">
           <div class="notic-author-row">
             <div class="notic-avatar-wrap">
-              <img class="notic-avatar${profileCls}"${profileAttr} src="${_esc(item.avatar)}" alt="${_esc(item.actor)}" onerror="this.onerror=null;this.src='/mediafiles/defaultProfile.png';">
+              <img class="notic-avatar${profileCls}"${profileAttr} src="${_esc(item.avatar)}" alt="${_esc(item.actor)}" onerror="this.onerror=null;this.src='/Assets/media/defaultProfile.png';">
               <span class="notic-service-emblem" aria-hidden="true">
                 <span class="material-symbols-outlined">${_esc(_serviceIcon(item))}</span>
               </span>
@@ -1030,7 +1030,7 @@ const Notics = (() => {
     _showPopBanner({
       title: "MMUN Alert Preview",
       body: "Device & lock-screen push alerts are active for your enabled channels.",
-      avatar: "/mediafiles/MMUNlogo_production.png",
+      avatar: "/Assets/media/MMUNlogo_production.png",
     });
   }
 
@@ -1650,24 +1650,24 @@ const Arenas = (() => {
       if (isCancelled && !arena.hasJoined) {
         joinBtn.disabled = true;
         joinBtn.classList.remove("active-joined", "active-requested");
-        joinBtn.innerHTML = `<span class="material-symbols-outlined arena-btn-icon" aria-hidden="true">event_busy</span><span>Cancelled</span>`;
+        joinBtn.innerHTML = `<span class="material-symbols-outlined arena-btn-icon mmun-svg-icon" aria-hidden="true" style="--mmun-icon:url(/Assets/navbutton-svgs/schedule.svg)" data-icon="event_busy"></span><span>Cancelled</span>`;
       } else if (arena.hasJoined) {
         joinBtn.disabled = false;
         joinBtn.classList.add("active-joined");
         joinBtn.classList.remove("active-requested");
-        joinBtn.innerHTML = `<span class="material-symbols-outlined arena-btn-icon" aria-hidden="true">check_circle</span><span>I'm Going</span>`;
+        joinBtn.innerHTML = `<span class="material-symbols-outlined arena-btn-icon mmun-svg-icon" aria-hidden="true" style="--mmun-icon:url(/Assets/navbutton-svgs/check_circle.svg)" data-icon="check_circle"></span><span>I'm Going</span>`;
       } else if (mode === "request") {
         joinBtn.disabled = false;
         joinBtn.classList.remove("active-joined");
         joinBtn.classList.toggle("active-requested", requested);
         joinBtn.innerHTML = requested
-          ? `<span class="material-symbols-outlined arena-btn-icon" aria-hidden="true">hourglass_top</span><span>Requested ✓</span>`
-          : `<span class="material-symbols-outlined arena-btn-icon" aria-hidden="true">person_add</span><span>Request to join</span>`;
+          ? `<span class="material-symbols-outlined arena-btn-icon mmun-svg-icon" aria-hidden="true" style="--mmun-icon:url(/Assets/navbutton-svgs/schedule.svg)" data-icon="hourglass_top"></span><span>Requested ✓</span>`
+          : `<span class="material-symbols-outlined arena-btn-icon mmun-svg-icon" aria-hidden="true" style="--mmun-icon:url(/Assets/navbutton-svgs/person.svg)" data-icon="person_add"></span><span>Request to join</span>`;
       } else {
         joinBtn.disabled = false;
         joinBtn.classList.remove("active-joined", "active-requested");
         const labelText = mode === "amount" && fee ? `Join for ${fee}` : "Join for free";
-        joinBtn.innerHTML = `<span class="material-symbols-outlined arena-btn-icon" aria-hidden="true">celebration</span><span>${_esc(labelText)}</span>`;
+        joinBtn.innerHTML = `<span class="material-symbols-outlined arena-btn-icon mmun-svg-icon" aria-hidden="true" style="--mmun-icon:url(/Assets/navbutton-svgs/celebration.svg)" data-icon="celebration"></span><span>${_esc(labelText)}</span>`;
       }
     }
 
@@ -1678,8 +1678,8 @@ const Arenas = (() => {
       const liked = Boolean(arena.hasLiked);
       likeBtn.classList.toggle("active-liked", liked);
       likeBtn.innerHTML = liked
-        ? `<span class="material-symbols-outlined arena-btn-icon" aria-hidden="true">favorite</span><span>Hyped!</span>`
-        : `<span class="material-symbols-outlined arena-btn-icon" aria-hidden="true">favorite_border</span><span>Love It</span>`;
+        ? `<span class="mmun-heart-stack mmun-heart-stack--sm" aria-hidden="true"><img class="mmun-heart-img mmun-heart-img--unliked hidden" src="/Assets/MMUN-white-heart-svg.svg" alt="" /><img class="mmun-heart-img mmun-heart-img--liked" src="/Assets/MMUN-red-heart-svg.svg" alt="" /></span><span>Hyped!</span>`
+        : `<span class="mmun-heart-stack mmun-heart-stack--sm" aria-hidden="true"><img class="mmun-heart-img mmun-heart-img--unliked" src="/Assets/MMUN-white-heart-svg.svg" alt="" /><img class="mmun-heart-img mmun-heart-img--liked hidden" src="/Assets/MMUN-red-heart-svg.svg" alt="" /></span><span>Love It</span>`;
     }
   }
 
@@ -1691,7 +1691,7 @@ const Arenas = (() => {
     }
     card.dataset.arenaId = arena._id;
 
-    const hostPic = arena.hostPic || "/mediafiles/defaultProfile.png";
+    const hostPic = arena.hostPic || "/Assets/media/defaultProfile.png";
     const images = Array.isArray(arena.images) && arena.images.length
       ? arena.images
       : arena.image
@@ -1790,14 +1790,14 @@ const Arenas = (() => {
     card.innerHTML = `
       <div class="block1">
         <img class="userPic${hostCls}"${hostAttr} src="${_esc(hostPic)}" alt="${_esc(arena.host)}" loading="lazy"
-             onerror="this.onerror=null;this.src='/mediafiles/defaultProfile.png';">
+             onerror="this.onerror=null;this.src='/Assets/media/defaultProfile.png';">
         <div class="arena-title-wrap">
           <h3 class="arenaTitle">${_esc(arena.title)}</h3>
           ${badgesHtml}
         </div>
         <div class="arena-header-controls">
           <button type="button" class="arena-share-icon-btn" data-arena-share="${_esc(arena._id)}" title="Share invitation link" aria-label="Share event">
-            <span class="material-symbols-outlined" aria-hidden="true">share</span>
+            <span class="material-symbols-outlined mmun-svg-icon" aria-hidden="true" style="--mmun-icon:url(/Assets/navbutton-svgs/share.svg)" data-icon="share"></span>
           </button>
           ${hostControlsHtml}
         </div>
@@ -2020,7 +2020,7 @@ const Arenas = (() => {
                  (u) => `
                  <div class="arena-roster-req-card">
                    <div style="display:flex;align-items:center;gap:8px;min-width:0;" class="mmun-profile-link" data-profile-user="${_esc(u.username)}">
-                     <img src="${_esc(u.avatar || "/mediafiles/defaultProfile.png")}" alt="${_esc(u.username)}" style="width:32px;height:32px;border-radius:50%;object-fit:cover;flex-shrink:0;" onerror="this.onerror=null;this.src='/mediafiles/defaultProfile.png';">
+                     <img src="${_esc(u.avatar || "/Assets/media/defaultProfile.png")}" alt="${_esc(u.username)}" style="width:32px;height:32px;border-radius:50%;object-fit:cover;flex-shrink:0;" onerror="this.onerror=null;this.src='/Assets/media/defaultProfile.png';">
                      <div style="min-width:0;">
                        <div style="font-size:0.8rem;font-weight:700;color:var(--arena-card-ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${_esc(u.username)}</div>
                        ${u.course || u.institution ? `<div style="font-size:0.68rem;opacity:0.75;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${_esc([u.course, u.institution].filter(Boolean).join(" · "))}</div>` : ""}
@@ -2050,7 +2050,7 @@ const Arenas = (() => {
                     .map(
                       (u) => `
                       <div class="arena-roster-chip mmun-profile-link" data-profile-user="${_esc(u.username)}">
-                        <img src="${_esc(u.avatar || "/mediafiles/defaultProfile.png")}" alt="${_esc(u.username)}" onerror="this.onerror=null;this.src='/mediafiles/defaultProfile.png';">
+                        <img src="${_esc(u.avatar || "/Assets/media/defaultProfile.png")}" alt="${_esc(u.username)}" onerror="this.onerror=null;this.src='/Assets/media/defaultProfile.png';">
                         <div style="min-width:0;display:flex;flex-direction:column;">
                           <span>${_esc(u.username)}</span>
                           ${u.course || u.institution ? `<small style="font-size:0.67rem;opacity:0.75;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${_esc([u.course, u.institution].filter(Boolean).join(" · "))}</small>` : ""}
@@ -3497,7 +3497,7 @@ const Nounces = (() => {
     const picEl = document.getElementById("HEADER-PROFILEPIC");
     const username = (nameEl?.textContent || rootEl?.dataset?.currentUser || "Comrade").trim() || "Comrade";
 
-    let avatar = "/mediafiles/defaultProfile.png";
+    let avatar = "/Assets/media/defaultProfile.png";
     const bg = picEl?.style?.backgroundImage || picEl?.style?.background || "";
     const match = bg.match(/url\(['"]?([^'")]+)['"]?\)/i);
     if (match && match[1]) avatar = match[1];
@@ -3929,7 +3929,7 @@ const Nounces = (() => {
         return `
           <div class="nounce-dir-row">
             <div class="nounce-dir-left">
-              <img class="nounce-avatar${uCls}"${uAttr} src="${_esc(a.avatar)}" alt="${_esc(a.username)}" onerror="this.onerror=null;this.src='/mediafiles/defaultProfile.png';">
+              <img class="nounce-avatar${uCls}"${uAttr} src="${_esc(a.avatar)}" alt="${_esc(a.username)}" onerror="this.onerror=null;this.src='/Assets/media/defaultProfile.png';">
               <div style="min-width:0;">
                 <div class="nounce-dir-name"><span class="${uCls.trim()}"${uAttr}>@${_esc(a.username)}</span> · <code class="nounce-id-code" style="font-size:0.75rem;">${_esc(a.announcerId)}</code></div>
                 <div class="nounce-dir-meta">${_esc(a.role)} · ${_esc(a.dept)}</div>
@@ -4491,7 +4491,7 @@ const Nounces = (() => {
           <article class="nounce-card ${cardTypeCls} ${isDetailsOpen ? "is-details-open" : ""}" data-nounce-id="${_esc(item.id)}">
             <header class="nounce-card-head">
               <div class="nounce-author-wrap">
-                <img class="nounce-avatar${authorCls}"${authorAttr} src="${_esc(item.authorAvatar)}" alt="${_esc(item.authorUsername)}" onerror="this.onerror=null;this.src='/mediafiles/defaultProfile.png';">
+                <img class="nounce-avatar${authorCls}"${authorAttr} src="${_esc(item.authorAvatar)}" alt="${_esc(item.authorUsername)}" onerror="this.onerror=null;this.src='/Assets/media/defaultProfile.png';">
                 <div class="nounce-author-info">
                   <div class="nounce-author-line">
                     <span class="nounce-author-name${authorCls}"${authorAttr}>${_esc(item.authorUsername)}</span>
@@ -4567,7 +4567,7 @@ const Nounces = (() => {
 
     return `
       <div class="nounce-comment-row" data-comment-id="${_esc(c.id)}">
-        <img class="nounce-comment-avatar${authorCls}"${authorAttr} src="${_esc(c.authorAvatar || "/mediafiles/defaultProfile.png")}" alt="${_esc(c.authorUsername)}" onerror="this.onerror=null;this.src='/mediafiles/defaultProfile.png';">
+        <img class="nounce-comment-avatar${authorCls}"${authorAttr} src="${_esc(c.authorAvatar || "/Assets/media/defaultProfile.png")}" alt="${_esc(c.authorUsername)}" onerror="this.onerror=null;this.src='/Assets/media/defaultProfile.png';">
         <div class="nounce-comment-bubble">
           <div class="nounce-comment-meta">
             <span class="nounce-comment-author${authorCls}"${authorAttr}>${_esc(c.authorUsername)}</span>

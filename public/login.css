@@ -18,7 +18,7 @@ body {
     overflow-y: scroll;
   }
   #TOP-WRAPPER {
-    background: url("/mediafiles/1WhatsApp\ Image\ 2026-06-02\ at\ 13.42.16.jpeg");
+    background: url("/Assets/media/login-bg.jpeg");
     border: solid 1px black;
     background-color: white;
     background-position: 100% 100%;
@@ -151,7 +151,7 @@ body {
     margin-top: 110px;
     font-family: 'Work Sans', sans-serif;
     color: transparent;
-    background: url("/mediafiles/1WhatsApp\ Image\ 2026-06-02\ at\ 13.42.16.jpeg");
+    background: url("/Assets/media/login-bg.jpeg");
     background-clip: text;
     background-size: 300% 200%;
     background-position: 40%;

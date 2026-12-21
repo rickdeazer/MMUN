@@ -55,7 +55,7 @@ if (info1 && info2?.username) {
   room = buildPrivateRoom(info1, info2.username);
 }
 
-let ringtone = new Audio("/mediafiles/sounds/ring1.mp3");
+let ringtone = new Audio("/Assets/audio/ring1.MP3");
 ringtone.loop = true;
 
 if (info1) {

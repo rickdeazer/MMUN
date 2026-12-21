@@ -240,7 +240,7 @@ async function dispatchTemplateReminderToUsers({
   targetUrl = "/notics?tab=nounces",
   dedupKey = "",
   actor = "MMUN",
-  actorAvatar = "/mediafiles/MMUNlogo_production.png",
+  actorAvatar = "/Assets/media/MMUNlogo_production.png",
   mediaImage = "",
   isHeadsUp = true,
   dryRun = false,
@@ -534,7 +534,7 @@ export async function runSmartDeadlineReminderScan({
         targetUrl: "/notics?tab=nounces",
         dedupKey,
         actor: context.author,
-        actorAvatar: ann.authorAvatar || "/mediafiles/MMUNlogo_production.png",
+        actorAvatar: ann.authorAvatar || "/Assets/media/MMUNlogo_production.png",
         mediaImage: ann.image || "",
         isHeadsUp: category === "exam_reminder" || category === "cat_reminder" || stage === "soon_2h",
         dryRun,
@@ -591,7 +591,7 @@ export async function runSmartDeadlineReminderScan({
             host: arena.host || "MMUN",
           },
           channel: "arenas",
-          actorAvatar: arena.hostPic || "/mediafiles/MMUNlogo_production.png",
+          actorAvatar: arena.hostPic || "/Assets/media/MMUNlogo_production.png",
           mediaImage: arenaImage,
           dryRun: true,
         });
@@ -674,12 +674,35 @@ export function startSmartReminderScheduler() {
 
   const scanMinutes = Math.max(5, Math.min(120, Number(process.env.SMART_REMINDER_SCAN_MINUTES) || 15));
   const intervalMs = scanMinutes * 60 * 1000;
+  const runOnStartup = String(process.env.AI_STARTUP_RUN ?? "1").trim() !== "0";
+  const ignoreQuietOnStartup = String(process.env.AI_STARTUP_IGNORE_QUIET_HOURS ?? "0").trim() === "1";
 
-  // Non-blocking startup warm of any missing template pools (30s after DB connect)
-  const startupTimer = setTimeout(() => {
-    refreshAllTemplatePools({ onlyExpiredOrFallback: true }).catch(() => {});
-  }, 30000);
-  if (typeof startupTimer.unref === "function") startupTimer.unref();
+  if (runOnStartup) {
+    // Immediate non-blocking startup compile + first batch (3s after DB connect so Socket.IO finishes wiring)
+    const startupTimer = setTimeout(async () => {
+      try {
+        console.log("[SmartReminder] Startup compile: refreshing missing/expired/fallback AI template pools...");
+        const poolResults = await refreshAllTemplatePools({ onlyExpiredOrFallback: true });
+        const compiledSummary = poolResults
+          .map((r) => `${r.category}:${r.skipped ? `cached(${r.provider})` : `${r.provider}(${r.count})`}`)
+          .join(", ");
+        console.log(`[SmartReminder] Startup AI pools ready -> ${compiledSummary}`);
+
+        const scanRes = await runSmartDeadlineReminderScan({
+          dryRun: false,
+          ignoreQuietHours: ignoreQuietOnStartup,
+        });
+        console.log(
+          scanRes.skipped
+            ? `[SmartReminder] Startup first batch skipped (${scanRes.reason}).`
+            : `[SmartReminder] Startup first batch complete -> scanned ${scanRes.scannedAnnouncements}, dispatched ${scanRes.dispatched}.`,
+        );
+      } catch (err) {
+        console.warn("[SmartReminder] Startup compile/batch warning:", err.message);
+      }
+    }, 3000);
+    if (typeof startupTimer.unref === "function") startupTimer.unref();
+  }
 
   schedulerTimer = setInterval(() => {
     runOffPeakPoolWarmIfNeeded().catch(() => {});
@@ -690,5 +713,7 @@ export function startSmartReminderScheduler() {
     schedulerTimer.unref();
   }
 
-  console.log(`[SmartReminder] Scheduler armed — scanning deadlines every ${scanMinutes}m (EAT-aware, low RAM).`);
+  console.log(
+    `[SmartReminder] Scheduler armed — scanning deadlines every ${scanMinutes}m (EAT-aware, startupRun=${runOnStartup ? "ON" : "OFF"}).`,
+  );
 }

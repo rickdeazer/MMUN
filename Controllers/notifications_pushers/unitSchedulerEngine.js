@@ -9,6 +9,7 @@ import {
   Posts,
   StudyFile,
   TmtPost,
+  Topic,
   settings,
   userModel,
 } from "../../models/models.js";
@@ -59,7 +60,7 @@ export function sanitizeInternalPath(raw, fallback = "/notics") {
   return fallback;
 }
 
-export function sanitizeBannerImageUrl(raw, fallback = "/mediafiles/MMUNlogo_production.png") {
+export function sanitizeBannerImageUrl(raw, fallback = "/Assets/media/MMUNlogo_production.png") {
   const s = String(raw || "").trim();
   if (!s) return fallback;
   if (s.includes("..") || /^javascript:/i.test(s) || /^data:/i.test(s)) return fallback;
@@ -493,6 +494,18 @@ async function resolveDynamicUnitContext(unit) {
           .lean();
         if (openMabs?.title) ctx.contextVars.jobTitle = openMabs.title;
       }
+    } else if (unit.contextType === "topics_prompt") {
+      const recentCutoff = new Date(Date.now() - 24 * 60 * 60 * 1000);
+      const recentAuthors = await Topic.distinct("authorUsername", {
+        status: "published",
+        publishedAt: { $gte: recentCutoff },
+      }).catch(() => []);
+      ctx.excludeUsernames = recentAuthors.filter(Boolean);
+      ctx.noticDetail = {
+        title: unit.name || "MMUN Topics · Share Your Story",
+        meta: "Magazine-style campus stories with section discussions",
+        notes: "Write a Topic with headings, photos, and numbered sections readers can like and discuss.",
+      };
     }
   } catch (err) {
     console.warn("[UnitScheduler] Context resolution warning:", err.message);
@@ -511,12 +524,27 @@ export async function ensureDefaultNotificationUnits() {
   try {
     const [existingCount, settingsDoc] = await Promise.all([
       NotificationUnit.countDocuments({}),
-      settings.findOne({}, { notificationUnitsSeededAt: 1 }).lean(),
+      settings.findOne({}, { notificationUnitsSeededAt: 1, topicsUnitSeededAt: 1 }).lean(),
     ]);
 
     if (existingCount > 0) {
       if (!settingsDoc?.notificationUnitsSeededAt) {
         await settings.updateOne({}, { $set: { notificationUnitsSeededAt: new Date() } }, { upsert: true });
+      }
+      // One-time safe top-up for the newly introduced Topics notification unit
+      if (!settingsDoc?.topicsUnitSeededAt) {
+        const topicsDef = DEFAULT_NOTIFICATION_UNITS.find((d) => d.slug === "topics-campus-stories");
+        if (topicsDef) {
+          const exists = await NotificationUnit.exists({ slug: topicsDef.slug });
+          if (!exists) {
+            await NotificationUnit.create({
+              ...topicsDef,
+              nextRunAt: computeNextRunAt(topicsDef, new Date()),
+            }).catch(() => {});
+            console.log("[UnitScheduler] Added missing default unit: topics-campus-stories");
+          }
+        }
+        await settings.updateOne({}, { $set: { topicsUnitSeededAt: new Date() } }, { upsert: true });
       }
       // Ensure every enabled unit has a valid nextRunAt computed
       const missingNext = await NotificationUnit.find({ enabled: true, nextRunAt: null }).lean();
@@ -613,15 +641,20 @@ export async function dispatchNotificationUnit(
   const ctx = await resolveDynamicUnitContext(unit);
   const bannerImg = sanitizeBannerImageUrl(
     variant.bannerImage || unit.bannerImage,
-    "/mediafiles/MMUNlogo_production.png",
+    "/Assets/media/MMUNlogo_production.png",
   );
   const pushImages = [...new Set([bannerImg, ...ctx.extraImages].filter(Boolean))];
   const safePath = sanitizeInternalPath(ctx.redirectUrl || unit.redirectUrl, "/notics");
   const absTargetUrl = resolveAbsoluteUrl(safePath);
 
   const isSingleTest = Boolean(testUsername && String(testUsername).trim());
+  // Cap cross-unit cooldown using AI_GLOBAL_PUSH_COOLDOWN_HOURS (default 1h) so noon pushes
+  // never starve evening Dinner TMT / SIT / Study Files / Topics campaigns.
+  const rawGlobalCap = Number(process.env.AI_GLOBAL_PUSH_COOLDOWN_HOURS);
+  const globalCapHours = Number.isFinite(rawGlobalCap) && rawGlobalCap >= 0 ? rawGlobalCap : 1;
+  const effectiveCooldownHours = Math.min(Math.max(0, Number(unit.cooldownHours || 0)), globalCapHours);
   const cooldownMs =
-    isSingleTest || !respectUserCooldown ? 0 : Math.max(0, Number(unit.cooldownHours || 0)) * 3600000;
+    isSingleTest || !respectUserCooldown ? 0 : effectiveCooldownHours * 3600000;
   const skipActiveMinutes = isSingleTest ? 0 : Math.max(0, Number(unit.skipActiveMinutes || 0));
 
   const targetAudience = isSingleTest
@@ -709,7 +742,7 @@ export async function dispatchNotificationUnit(
           kindLabel: unit.kindLabel || unit.name || "Campus Update",
           kindMod: noticChannel === "arenas" || unit.unitKey === "tmt" || unit.unitKey === "sit" ? "is-arena" : "",
           actor: "MMUN",
-          actorAvatar: bannerImg || "/mediafiles/MMUNlogo_production.png",
+          actorAvatar: bannerImg || "/Assets/media/MMUNlogo_production.png",
           headline: titleTxt,
           body: bodyTxt,
           mediaImage: bannerImg || "",
@@ -1031,11 +1064,45 @@ export async function rescheduleNotificationUnitsTimer() {
 export async function startAdaptiveNotificationScheduler() {
   await ensureDefaultNotificationUnits();
   const nextAt = await rescheduleNotificationUnitsTimer();
+  const sendStartupUnits = String(process.env.AI_STARTUP_SEND_UNITS ?? "1").trim() !== "0";
+  const ignoreQuietOnStartup = String(process.env.AI_STARTUP_IGNORE_QUIET_HOURS ?? "0").trim() === "1";
+
   console.log(
     nextAt
-      ? `[UnitScheduler] Adaptive low-CPU scheduler armed — next wake at ${new Date(nextAt).toISOString()}`
+      ? `[UnitScheduler] Adaptive low-CPU scheduler armed — next wake at ${new Date(nextAt).toISOString()} (startupSend=${sendStartupUnits ? "ON" : "OFF"})`
       : "[UnitScheduler] Adaptive low-CPU scheduler ready (no enabled units yet).",
   );
+
+  if (sendStartupUnits && isDbReady()) {
+    const bootTimer = setTimeout(async () => {
+      try {
+        // First run any already-due units
+        const dueRes = await runDueNotificationUnits({ ignoreQuietHours: ignoreQuietOnStartup });
+        if (dueRes.ran > 0) {
+          console.log(`[UnitScheduler] Startup due batch dispatched ${dueRes.ran} unit(s).`);
+          return;
+        }
+        // If nothing was due yet, check for any enabled unit that has never run once and send its first batch
+        const neverRunUnit = await NotificationUnit.findOne({ enabled: true, lastRunAt: null })
+          .sort({ nextRunAt: 1 })
+          .lean();
+        if (neverRunUnit) {
+          const stats = await dispatchNotificationUnit(neverRunUnit, {
+            ignoreQuietHours: ignoreQuietOnStartup,
+          });
+          console.log(
+            `[UnitScheduler] Startup first batch "${neverRunUnit.name}" -> ${stats.skipped ? `skipped (${stats.reason})` : `${stats.totalSent}/${stats.totalEligible} push, ${stats.created} notics`}`,
+          );
+          rescheduleNotificationUnitsTimer();
+        } else {
+          console.log("[UnitScheduler] Startup check complete — no overdue or never-run units right now.");
+        }
+      } catch (err) {
+        console.warn("[UnitScheduler] Startup batch warning:", err.message);
+      }
+    }, 5000);
+    if (typeof bootTimer.unref === "function") bootTimer.unref();
+  }
 }
 
 export { DEFAULT_BANNER_PRESETS };

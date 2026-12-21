@@ -185,7 +185,7 @@ export async function reportPost(req, res) {
           kindLabel: "Post Reported",
           kindMod: "is-warn",
           actor: username,
-          actorAvatar: req.user?.profileLink || "/mediafiles/defaultProfile.png",
+          actorAvatar: req.user?.profileLink || "/Assets/media/defaultProfile.png",
           headline: `reported a post by @${post.fromName || "unknown"}`,
           body: `Reason: ${reason}`,
           targetType: "post",

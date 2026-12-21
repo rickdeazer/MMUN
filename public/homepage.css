@@ -9,7 +9,7 @@ html, body {
   box-sizing: border-box;
 }
 body {
-  background: url("/mediafiles/flowers-8500337_1280.jpg");
+  background: url("/Assets/media/flowers-8500337_1280.jpg");
   background-size: cover;
   background-attachment: local;
   color: #fff;
@@ -708,7 +708,7 @@ body {
   left: 0;
   right: 0;
   margin: 0 auto;
-  background: url("/mediafiles/signupBackground1.jpg");
+  background: url("/Assets/media/signupBackground1.jpg");
   background-position: 0% 0%;
   background-size: cover;
   z-index: 120;
@@ -1179,9 +1179,14 @@ body {
 .profileImg {
   width: 40px;
   height: 40px;
+  flex-shrink: 0;
   border-radius: 45%;
-  margin-right: 5px;
+  margin-right: 8px;
   border: solid 1px rgba(218, 253, 214, 0.916);
+  object-fit: cover;
+  background: linear-gradient(135deg, #2d323d, #1c1f26);
+  font-size: 0;
+  color: transparent;
 }
 
 /* ─── POST DESCRIPTION ───────────────────────────────────── */
@@ -1281,13 +1286,19 @@ body {
   color: #052e16;
 }
 
-/* ─── POST MEDIA ─────────────────────────────────────────── */
+/* ─── POST MEDIA (Production-standard shimmer skeletons & adaptive aspect ratios) ── */
+@keyframes mmunMediaShimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+
 .POST-MEDIA {
   display: flex;
   align-items: center;
   flex-direction: column;
   gap: 5px;
   padding: 0;
+  width: 100%;
 }
 .POST-MEDIA img,
 .POST-MEDIA video {
@@ -1295,7 +1306,7 @@ body {
   border-radius: 12px;
 }
 .POST-MEDIA video {
-  height: auto;
+  height: 100%;
   display: block;
   position: relative;
 }
@@ -1305,20 +1316,19 @@ body {
 }
 .fb-media {
   position: relative;
+  width: 100%;
   max-width: 100%;
-  height: min-content;
+  height: auto;
   display: grid;
   justify-self: center;
   outline: groove 1px rgba(204, 226, 233, 0.73);
   gap: 4px;
-  background-color: rgba(0, 9, 0, 0.397);
+  background-color: rgba(18, 20, 26, 0.72);
   overflow: hidden;
   justify-content: center;
-  align-items: center;
-  border-radius: 30px;
-  width: 90%;
-  padding: 10px;
-  aspect-ratio: auto;
+  align-items: stretch;
+  border-radius: 20px;
+  padding: 6px;
 }
 .POST-MEDIA .fb-media > .fb-media-bg {
   position: absolute;
@@ -1330,21 +1340,65 @@ body {
   z-index: 0;
   pointer-events: none;
   border-radius: inherit;
+  opacity: 0.35;
 }
 .media-box {
   position: relative;
   z-index: 1;
   width: 100%;
+  min-height: 140px;
   overflow: hidden;
+  border-radius: 14px;
+  background: linear-gradient(110deg, #232730 22%, #343946 48%, #232730 76%);
+  background-size: 200% 100%;
+  animation: mmunMediaShimmer 1.6s linear infinite;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.media-box.is-media-loaded {
+  background: #0d1016;
+  animation: none;
+}
+.media-box.is-media-error {
+  animation: none;
+  background-color: #24272f;
+  background-image:
+    radial-gradient(circle at 50% 42%, rgba(255, 255, 255, 0.08), transparent 62%),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='48' viewBox='0 0 24 24' fill='none' stroke='%238c93a3' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='3' width='18' height='18' rx='2' ry='2'/%3E%3Ccircle cx='8.5' cy='8.5' r='1.5'/%3E%3Cpolyline points='21 15 16 10 5 21'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: 100% 100%, 44px 44px;
+}
+.media-box.is-media-error::after {
+  content: "Media unavailable";
+  position: absolute;
+  bottom: 18px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 0.76rem;
+  font-family: system-ui, -apple-system, sans-serif;
+  color: rgba(203, 213, 225, 0.78);
+  white-space: nowrap;
+  pointer-events: none;
 }
 .media-box img {
-  width: 90%;
-  max-height: auto;
-  border-radius: 30px;
-  align-self: center;
-  justify-self: center;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
   object-fit: cover;
-  border: solid 5px rgba(37, 170, 0, 0.312);
+  font-size: 0;
+  color: transparent;
+  opacity: 0;
+  transition: opacity 0.28s ease;
+  border: solid 3px rgba(37, 170, 0, 0.28);
+}
+.media-box.is-media-loaded img {
+  opacity: 1;
+}
+.media-box.is-media-error img {
+  opacity: 0 !important;
+  visibility: hidden;
 }
 .media-box.dark img {
   filter: brightness(55%);
@@ -1352,60 +1406,109 @@ body {
 .media-overlay {
   position: absolute;
   inset: 0;
+  margin: auto;
   background: rgba(0, 0, 0, 0.6);
   color: #fff;
-  font-size: 2.5rem;
-  border-radius: 20px;
+  font-size: 1.9rem;
+  border-radius: 16px;
   font-weight: bold;
   display: flex;
-  width: 60px;
-  border: solid 5px rgba(2, 255, 2, 0.095);
-  height: 40px;
+  width: 68px;
+  border: solid 3px rgba(2, 255, 2, 0.16);
+  height: 46px;
   align-items: center;
   justify-content: center;
+  pointer-events: none;
 }
 
 /* Media grid layouts */
-.media-1 { grid-template-columns: 1fr; }
-.media-1 img{border: none; width: 100%;}
-.fb-media:has(.video-1) {
+.media-1 {
+  grid-template-columns: 1fr;
+  padding: 0;
+}
+/* Default 4:3 placeholder for single image before natural dimensions load */
+.media-1 .media-box:not(.video-1) {
+  aspect-ratio: var(--mmun-media-ar, 4 / 3);
+  min-height: 210px;
+  max-height: 76vh;
+  border-radius: 12px;
+}
+.media-1 .media-box:not(.video-1).is-media-loaded img {
+  border: none;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
   border-radius: 0;
+}
+.media-1 img {
+  border: none;
+  width: 100%;
+}
+/* Single video: safe 16:9 default (never forces 9:16 onto landscape videos); adapts dynamically on poster/metadata */
+.fb-media:has(.video-1) {
+  border-radius: 12px;
   padding: 0;
   width: 100%;
 }
-.fb-media:has(.video-1) video{
-  border-radius: 0%;
+.media-1 .media-box.video-1 {
+  aspect-ratio: var(--mmun-media-ar, 16 / 9);
+  min-height: 190px;
+  max-height: 74vh;
+  width: 100%;
+  border-radius: 12px;
+}
+.fb-media:has(.video-1) video {
+  border-radius: 0;
   border: none;
   outline: none;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  background: transparent;
 }
 .fb-media:has(.video-n) {
-  border-radius: 0px;
+  border-radius: 12px;
   padding: 0;
-  border-top-left-radius: 20px;
   width: 100%;
 }
-.fb-media:has(.video-n) img{
-  border-radius: 0%;
-  transition: all 2s ease;
+.fb-media:has(.video-n) img {
+  border-radius: 0;
+  transition: opacity 0.28s ease;
 }
-.fb-media:has(.video-n) img:hover{
-  animation: zoomer 2s ease 1;
+.media-2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  padding: 4px;
 }
-@keyframes zoomer {
-  0%{scale: 1;transform: rotate(0deg);}  
-  50%{scale: 1.3;transform: rotate(5deg); }
-  100%{scale: 1; transform: rotate(0deg);}
+.media-2 .media-box {
+  aspect-ratio: 4 / 5;
+  min-height: 160px;
+  max-height: 56vh;
 }
-.media-2 { grid-template-columns: repeat(2, 1fr); }
 .media-3 {
-  grid-template-columns: 2fr 1fr;
-  grid-template-rows: repeat(2, 1fr);
+  grid-template-columns: 1.4fr 1fr;
+  grid-template-rows: repeat(2, minmax(120px, 1fr));
+  min-height: 250px;
+  max-height: 62vh;
+  padding: 4px;
 }
-.media-3 .media-box:first-child { grid-row: span 2; }
+.media-3 .media-box {
+  height: 100%;
+  min-height: 120px;
+}
+.media-3 .media-box:first-child {
+  grid-row: span 2;
+}
 .media-4 {
-  grid-template-columns: repeat(2, 1fr);
-  height: 80vh;
-  row-gap: 50px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  height: auto;
+  gap: 6px;
+  row-gap: 6px;
+  padding: 4px;
+}
+.media-4 .media-box {
+  aspect-ratio: 1 / 1;
+  min-height: 130px;
+  max-height: 40vh;
 }
 
 /* Legacy media grid */
@@ -1456,56 +1559,71 @@ body {
   font-size: 2rem;
 }
 
-/* Media viewer */
+/* Inline media viewer — scales cleanly inside any screen width */
 .media-viewer {
   position: relative;
   width: 100%;
-  height: fit-content;
-  max-height: 100vh;
+  min-height: 240px;
+  max-height: 82dvh;
   background: #000;
-  border-radius: 10px;
-  align-items: start;
-  justify-content: start;
-  overflow: hidden;
-}
-.media-viewer img{
-  width: 100%;
-  height: auto;
-  object-fit: cover;
-}
-.media-viewer .nav {
-  position: absolute;
-  top: 50%;
-  transform: translateY(-50%);
-  font-size: 20px;
-  color: white;
-  cursor: pointer;
-  width: 25px;
+  border-radius: 12px;
   display: flex;
   align-items: center;
   justify-content: center;
-  height: 25px;
-  border: solid 1px rgba(255, 255, 255, 0.504);
-  padding: 10px;
-  text-align: center;
-  justify-items: center;
-  background: rgba(0, 0, 0, 0.4);
-  border-radius: 50%;
+  overflow: hidden;
+}
+.media-viewer img,
+.media-viewer video {
+  max-width: 100%;
+  max-height: 82dvh;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+  display: block;
+}
+.media-viewer .nav {
+  position: absolute;
+  top: auto;
+  bottom: 12px;
+  transform: none;
+  font-size: 18px;
+  color: #f8fafc;
+  cursor: pointer;
+  width: 40px;
+  height: 40px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  background: rgba(12, 10, 26, 0.72);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border-radius: 999px;
   user-select: none;
   z-index: 122;
+  transition: transform 0.2s ease, background 0.2s ease, border-color 0.2s ease;
 }
-.media-viewer .left { left: 10px; }
-.media-viewer .right { right: 10px; }
+.media-viewer .nav:hover {
+  transform: scale(1.08);
+  background: rgba(30, 27, 75, 0.88);
+  border-color: rgba(56, 189, 248, 0.75);
+}
+.media-viewer .left { left: 12px; }
+.media-viewer .right { right: 12px; }
 .close-viewer {
   position: absolute;
-  top: 15px;
-  right: 10px;
-  font-size: 15px;
+  top: 12px;
+  right: 12px;
+  font-size: 16px;
   border: solid 1px rgba(255, 255, 255, 0.599);
   color: white;
   cursor: pointer;
-  background: rgba(0, 0, 0, 0.5);
-  padding: 6px 10px;
+  background: rgba(0, 0, 0, 0.65);
+  width: 36px;
+  height: 36px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   border-radius: 50%;
   z-index: 122;
 }
@@ -3048,16 +3166,28 @@ body {
 .feed-video-stage {
   position: relative;
   width: 100%;
-  background: #05070c;
+  aspect-ratio: var(--mmun-media-ar, 16 / 9);
+  min-height: 190px;
+  max-height: 74vh;
+  background: linear-gradient(110deg, #1d2129 22%, #2c313d 48%, #1d2129 76%);
+  background-size: 200% 100%;
+  animation: mmunMediaShimmer 1.6s linear infinite;
   overflow: hidden;
   cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.feed-video-stage.is-media-loaded {
+  background: #05070c;
+  animation: none;
 }
 .feed-video-stage video {
   display: block;
   width: 100%;
   height: 100%;
   max-height: 74vh;
-  object-fit: cover;
+  object-fit: contain;
   cursor: pointer;
 }
 .feed-video-loader {

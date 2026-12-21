@@ -6,15 +6,7 @@
     <meta name="theme-color" content="rgb(7,14,14)" />
     <title>Home Page</title>
     <link rel="stylesheet" href="/chatspage.css?v=20261220b" />
-    <link
-      rel="stylesheet"
-      href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200&icon_names=arrow_back"
-    />
-    <link
-      rel="stylesheet"
-      href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200&icon_names=send"
-    />
-    <style>
+<style>
       .chat-img {
         max-width: 200px;
         max-height: 200px;
@@ -85,7 +77,9 @@
       .cp-status-foot { padding: 10px 16px; background: rgba(0,0,0,0.36); display: flex; justify-content: flex-end; z-index: 3; }
       .cp-status-profile-btn { border: 1px solid rgba(12,198,222,0.5); background: rgba(12,198,222,0.16); color: #fff; border-radius: 999px; padding: 7px 14px; font-size: 0.8rem; cursor: pointer; }
     </style>
-  </head>
+    <link rel="stylesheet" href="/navbuttonIcons.css?v=20261220h" />
+  <script src="/navbuttonIcons.js?v=20261220h" defer></script>
+</head>
   <body>
     <div id="CHATS-PAGE" data-current-user="<%= user.username %>">
       <!--Header Starts Here-->
@@ -98,10 +92,8 @@
                   window.history.back();
                 " class="HEADER-BTNS">
               <span
-                class="material-symbols-outlined"
-              >
-                arrow_back
-              </span>
+                class="material-symbols-outlined mmun-svg-icon"
+               style="--mmun-icon:url(/Assets/navbutton-svgs/arrow_back.svg)" data-icon="arrow_back" aria-hidden="true"></span>
             </button>
           </div>
           <div id="APP-DETAILS">
@@ -181,7 +173,7 @@
             placeholder="Send a message..."
           ></textarea>
           <button id="SEND-BTN" type="submit">
-            <span class="material-symbols-outlined">send</span>
+            <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/send.svg)" data-icon="send" aria-hidden="true"></span>
           </button>
         </div>
       </section>

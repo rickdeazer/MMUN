@@ -2,24 +2,30 @@
   const hub = document.getElementById("profileHubSection");
   if (!hub) return;
 
-  const profileUsername = String(hub.dataset.profileUsername || "").trim();
+  const profileUsername = String(
+    hub.dataset.profileUsername || document.getElementById("profName")?.textContent || "",
+  ).trim();
   const isOwnerFlag = hub.dataset.isOwner === "true";
   const TABS = [
     { key: "topics", label: "Topics", icon: "auto_stories" },
-    { key: "photos", label: "Photos", icon: "photo_library" },
+    { key: "discussions", label: "Discussions", icon: "forum" },
+    { key: "photos", label: "Photos", icon: "image" },
     { key: "reels", label: "Reels", icon: "smart_display" },
-    { key: "jobs", label: "Jobs", icon: "work" },
+    { key: "jobs", label: "Jobs", icon: "business_center" },
     { key: "tmt", label: "TMT", icon: "directions_walk" },
-    { key: "files", label: "Files", icon: "description" },
+    { key: "files", label: "Files", icon: "folder_open" },
     { key: "notics", label: "Notics", icon: "notifications" },
   ];
 
   const cache = new Map();
+  const sectionControllers = new Map();
   let activeTab = "topics";
   let isOwner = isOwnerFlag;
   let currentViewerItems = [];
   let currentViewerIndex = 0;
   let currentViewerMode = "photo";
+  let activeViewerHls = null;
+  let viewerSlideObserver = null;
   let autosaveTimer = null;
   let composerState = {
     topicId: "",
@@ -30,8 +36,17 @@
     blocks: [],
   };
 
-  function escapeHtml(str) {
+  function decodeHtmlEntities(str) {
     return String(str || "")
+      .replace(/&amp;/g, "&")
+      .replace(/&lt;/g, "<")
+      .replace(/&gt;/g, ">")
+      .replace(/&quot;/g, '"')
+      .replace(/&#39;|&#x27;/gi, "'");
+  }
+
+  function escapeHtml(str) {
+    return decodeHtmlEntities(str)
       .replace(/&/g, "&amp;")
       .replace(/</g, "&lt;")
       .replace(/>/g, "&gt;")
@@ -80,6 +95,16 @@
     showToast._timer = setTimeout(() => el.classList.add("hidden"), 3200);
   }
 
+  function renderLoadingState(tabKey) {
+    const label = escapeHtml(String(tabKey || "items").toLowerCase());
+    return `
+      <div class="pb-loading" role="status" aria-live="polite">
+        <div class="pb-loading-text">Loading ${label}...</div>
+        <div class="loadB pb-loadB" aria-hidden="true"></div>
+      </div>
+    `;
+  }
+
   function renderHubShell() {
     hub.innerHTML = `
       <div class="pb-tabs-wrap">
@@ -93,7 +118,7 @@
               aria-selected="${t.key === activeTab}"
               data-pb-tab="${t.key}"
             >
-              <span class="material-symbols-outlined">${t.icon}</span>
+              <span class="material-symbols-outlined mmun-svg-icon" data-icon="${t.icon}" style="--mmun-icon:url(/Assets/navbutton-svgs/${t.icon}.svg)" aria-hidden="true"></span>
               <span>${t.label}</span>
               <span class="pb-tab-count" data-pb-count="${t.key}">—</span>
             </button>`,
@@ -102,39 +127,128 @@
       </div>
       <div class="pb-panel-bar" id="pbPanelBar"></div>
       <div class="pb-panel-body" id="pbPanelBody">
-        <div class="pb-loading">Loading ${activeTab}...</div>
+        ${renderLoadingState(activeTab)}
       </div>
     `;
 
     hub.querySelectorAll("[data-pb-tab]").forEach((btn) => {
       btn.addEventListener("click", () => {
         const next = btn.dataset.pbTab;
-        if (!next || next === activeTab) return;
-        selectTab(next);
+        if (!next) return;
+        const shouldForce = next === activeTab;
+        selectTab(next, shouldForce);
         btn.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" });
       });
     });
   }
 
-  async function loadCounts() {
-    try {
-      const res = await fetch(
-        `/api/profile/${encodeURIComponent(profileUsername)}/sections?tab=counts`,
-        { credentials: "same-origin" },
-      );
-      if (!res.ok) return;
-      const data = await res.json();
-      if (data.success && data.counts) {
-        if (typeof data.isOwner === "boolean") isOwner = data.isOwner;
-        Object.entries(data.counts).forEach(([k, v]) => {
-          const badge = hub.querySelector(`[data-pb-count="${k}"]`);
-          if (badge) badge.textContent = String(v ?? 0);
-        });
-      }
-    } catch {}
+  function applyCounts(counts) {
+    if (!counts || typeof counts !== "object") return;
+    Object.entries(counts).forEach(([k, v]) => {
+      const badge = hub.querySelector(`[data-pb-count="${k}"]`);
+      if (badge) badge.textContent = String(v ?? 0);
+    });
   }
 
-  async function selectTab(tabKey, forceRefresh = false) {
+  async function fetchProfileTabJson(
+    tabKey,
+    { timeoutMs = 8000, retries = 1, includeCounts = false } = {},
+  ) {
+    if (!profileUsername) {
+      throw new Error("Profile username is missing.");
+    }
+    const prev = sectionControllers.get(tabKey);
+    if (prev) {
+      try {
+        prev.abort();
+      } catch {}
+    }
+
+    const extraQuery = includeCounts ? "&includeCounts=1" : "";
+    let lastErr = null;
+    for (let attempt = 0; attempt <= retries; attempt += 1) {
+      const controller = typeof AbortController === "function" ? new AbortController() : null;
+      if (controller) sectionControllers.set(tabKey, controller);
+      let timeoutTimer = null;
+      const timeoutPromise = new Promise((_, reject) => {
+        timeoutTimer = setTimeout(() => {
+          if (controller) {
+            try {
+              controller.abort();
+            } catch {}
+          }
+          const abortErr = new Error("Loading took too long. Tap Retry to load again.");
+          abortErr.name = "AbortError";
+          reject(abortErr);
+        }, timeoutMs);
+      });
+
+      try {
+        const fetchOpts = {
+          credentials: "same-origin",
+          cache: "no-store",
+          headers: { Accept: "application/json" },
+        };
+        if (controller) fetchOpts.signal = controller.signal;
+
+        const workPromise = (async () => {
+          const res = await fetch(
+            `/api/profile/${encodeURIComponent(profileUsername)}/sections?tab=${encodeURIComponent(tabKey)}${extraQuery}`,
+            fetchOpts,
+          );
+          const rawText = await res.text();
+          let data = null;
+          try {
+            data = rawText ? JSON.parse(rawText) : null;
+          } catch {
+            throw new Error(
+              res.ok
+                ? "Server returned an unexpected response. Tap Retry."
+                : `Request failed (HTTP ${res.status}). Tap Retry.`,
+            );
+          }
+          if (!res.ok || !data?.success) {
+            throw new Error(data?.error || `Failed to load section (HTTP ${res.status}).`);
+          }
+          return data;
+        })();
+
+        return await Promise.race([workPromise, timeoutPromise]);
+      } catch (err) {
+        lastErr = err;
+        // Stop retrying if a newer call explicitly replaced this controller
+        if (controller && sectionControllers.get(tabKey) !== controller) {
+          throw err;
+        }
+        // Only retry once on transient network blip (TypeError), never after waiting out a full timeout
+        if (attempt < retries && err?.name === "TypeError") {
+          await new Promise((r) => setTimeout(r, 300));
+          continue;
+        }
+        throw err;
+      } finally {
+        clearTimeout(timeoutTimer);
+        if (controller && sectionControllers.get(tabKey) === controller) {
+          sectionControllers.delete(tabKey);
+        }
+      }
+    }
+    throw lastErr || new Error("Failed to load section.");
+  }
+
+  async function loadCounts() {
+    try {
+      const data = await fetchProfileTabJson("counts", { timeoutMs: 8000, retries: 1 });
+      if (data.success && data.counts) {
+        if (typeof data.isOwner === "boolean") isOwner = data.isOwner;
+        applyCounts(data.counts);
+      }
+    } catch (err) {
+      console.warn("[profileSections] counts error:", err?.message || err);
+    }
+  }
+
+  async function selectTab(tabKey, forceRefresh = false, { includeCounts = false } = {}) {
     activeTab = tabKey;
     hub.querySelectorAll("[data-pb-tab]").forEach((b) => {
       const active = b.dataset.pbTab === tabKey;
@@ -146,37 +260,76 @@
     const barEl = document.getElementById("pbPanelBar");
     if (!bodyEl || !barEl) return;
 
-    renderPanelHeader(tabKey, 0);
+    renderPanelHeader(tabKey, cache.has(tabKey) ? cache.get(tabKey).length : 0);
 
     if (!forceRefresh && cache.has(tabKey)) {
       renderTabItems(tabKey, cache.get(tabKey));
       return;
     }
 
-    bodyEl.innerHTML = `<div class="pb-loading">Loading ${escapeHtml(tabKey)}...</div>`;
+    bodyEl.innerHTML = renderLoadingState(tabKey);
     try {
-      const res = await fetch(
-        `/api/profile/${encodeURIComponent(profileUsername)}/sections?tab=${encodeURIComponent(tabKey)}`,
-        { credentials: "same-origin" },
-      );
-      const data = await res.json();
-      if (!res.ok || !data.success) throw new Error(data.error || "Failed to load section");
+      const data = await fetchProfileTabJson(tabKey, {
+        timeoutMs: 8000,
+        retries: 1,
+        includeCounts,
+      });
       if (typeof data.isOwner === "boolean") isOwner = data.isOwner;
+      if (data.counts) applyCounts(data.counts);
       const items = Array.isArray(data.items) ? data.items : [];
       cache.set(tabKey, items);
       const countEl = hub.querySelector(`[data-pb-count="${tabKey}"]`);
-      if (countEl) countEl.textContent = String(items.length);
+      if (countEl && !data.counts) countEl.textContent = String(items.length);
+      if (activeTab !== tabKey) return;
       renderTabItems(tabKey, items);
     } catch (err) {
-      bodyEl.innerHTML = `<div class="pb-empty"><span class="material-symbols-outlined">error</span><div>${escapeHtml(err.message || "Could not load items.")}</div></div>`;
+      if (activeTab !== tabKey) return;
+      const msg =
+        err?.name === "AbortError"
+          ? "Loading took too long. Tap Retry to load again."
+          : err?.message || "Could not load items.";
+      bodyEl.innerHTML = `
+        <div class="pb-empty">
+          <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/error.svg)" data-icon="error" aria-hidden="true"></span>
+          <div>${escapeHtml(msg)}</div>
+          <button type="button" class="pb-ghost-btn" data-pb-retry="${escapeHtml(tabKey)}">Retry</button>
+        </div>
+      `;
+      bodyEl.querySelector("[data-pb-retry]")?.addEventListener("click", () => {
+        selectTab(tabKey, true, { includeCounts });
+      });
     }
   }
+
+  // Explicit named section loader functions for each profile section
+  const loadTopicsSection = (force = false) => selectTab("topics", force);
+  const loadDiscussionsSection = (force = false) => selectTab("discussions", force);
+  const loadPhotosSection = (force = false) => selectTab("photos", force);
+  const loadReelsSection = (force = false) => selectTab("reels", force);
+  const loadJobsSection = (force = false) => selectTab("jobs", force);
+  const loadTmtSection = (force = false) => selectTab("tmt", force);
+  const loadFilesSection = (force = false) => selectTab("files", force);
+  const loadNoticsSection = (force = false) => selectTab("notics", force);
+
+  window.mmunProfileSections = {
+    loadCounts,
+    selectTab,
+    loadTopicsSection,
+    loadDiscussionsSection,
+    loadPhotosSection,
+    loadReelsSection,
+    loadJobsSection,
+    loadTmtSection,
+    loadFilesSection,
+    loadNoticsSection,
+  };
 
   function renderPanelHeader(tabKey, count) {
     const barEl = document.getElementById("pbPanelBar");
     if (!barEl) return;
     const titles = {
-      topics: ["Topics & Blog Stories", "Magazine-style campus discussions"],
+      topics: ["Topics & Blog Stories", "Magazine-style campus stories"],
+      discussions: ["Discussions", "Additions and replies across campus topics"],
       photos: ["Photos", "Tap any photo to view fullscreen"],
       reels: ["Reels & Videos", "Tap any clip to play"],
       jobs: ["Jobs", "Opportunities posted by this user"],
@@ -190,32 +343,68 @@
         <h2 class="pb-panel-title">${escapeHtml(t)}</h2>
         <div class="pb-panel-sub">${escapeHtml(sub)}${count ? ` · ${count} item${count === 1 ? "" : "s"}` : ""}</div>
       </div>
-      ${
-        tabKey === "topics" && isOwner
-          ? `<button type="button" class="pb-primary-btn" id="pbNewTopicBtn">
-               <span class="material-symbols-outlined">edit_square</span>
-               <span>New Topic</span>
-             </button>`
-          : tabKey === "topics"
-            ? `<a class="pb-ghost-btn" href="/topics">Browse All Topics</a>`
+      <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
+        ${
+          tabKey === "topics" || tabKey === "discussions"
+            ? `<a class="pb-ghost-btn" href="/browse-topics">Browse Topics</a>`
             : ""
-      }
+        }
+        ${
+          tabKey === "topics" && isOwner
+            ? `<button type="button" class="pb-primary-btn" id="pbNewTopicBtn">
+                 <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/edit.svg)" data-icon="edit_square" aria-hidden="true"></span>
+                 <span>New Topic</span>
+               </button>`
+            : ""
+        }
+      </div>
     `;
     document.getElementById("pbNewTopicBtn")?.addEventListener("click", () => {
       openTopicComposer(null);
     });
   }
 
+  function hydrateHubTileImages(root) {
+    if (!root) return;
+    root
+      .querySelectorAll(".pb-topic-cover img, .pb-photo-tile img, .pb-reel-tile img")
+      .forEach((img) => {
+        const container = img.closest(".pb-topic-cover, .pb-photo-tile, .pb-reel-tile");
+        if (!container || img.dataset.pbBound === "1") return;
+        img.dataset.pbBound = "1";
+        const onLoad = () => {
+          container.classList.remove("is-error");
+          container.classList.add("is-loaded");
+        };
+        const onErr = () => {
+          container.classList.remove("is-loaded");
+          container.classList.add("is-error");
+        };
+        if (img.complete) {
+          if (img.naturalWidth > 0) onLoad();
+          else onErr();
+        } else {
+          img.addEventListener("load", onLoad, { once: true });
+          img.addEventListener("error", onErr, { once: true });
+        }
+      });
+  }
+
   function renderTabItems(tabKey, items) {
     renderPanelHeader(tabKey, items.length);
     const bodyEl = document.getElementById("pbPanelBody");
     if (!bodyEl) return;
+    const origFinish = () => hydrateHubTileImages(bodyEl);
+    setTimeout(origFinish, 0);
 
     if (!items.length) {
       const empties = {
         topics: isOwner
-          ? "You haven't written a Topic yet. Start a magazine-style campus discussion!"
+          ? "Topics are your space to publish magazine-style campus stories with images, videos, quotes, and numbered sections."
           : `No published topics from @${profileUsername} yet.`,
+        discussions: isOwner
+          ? "You haven't joined a Topic discussion yet. Browse Topics to add your perspective!"
+          : `@${profileUsername} hasn't added to any Topic discussions yet.`,
         photos: "No photos shared yet.",
         reels: "No reels or videos posted yet.",
         jobs: "No job listings posted yet.",
@@ -223,14 +412,20 @@
         files: "No study files uploaded yet.",
         notics: isOwner ? "No notics yet." : "No public announcements yet.",
       };
+      const activeTabIcon = TABS.find((t) => t.key === tabKey)?.icon || "folder_open";
+      const isOwnerTopicsEmpty = tabKey === "topics" && isOwner;
       bodyEl.innerHTML = `
-        <div class="pb-empty">
-          <span class="material-symbols-outlined">${escapeHtml(TABS.find((t) => t.key === tabKey)?.icon || "folder_open")}</span>
-          <div>${escapeHtml(empties[tabKey] || "Nothing here yet.")}</div>
+        <div class="pb-empty ${isOwnerTopicsEmpty ? "pb-empty-topics" : ""}">
+          <span class="material-symbols-outlined mmun-svg-icon" data-icon="${escapeHtml(activeTabIcon)}" style="--mmun-icon:url(/Assets/navbutton-svgs/${escapeHtml(activeTabIcon)}.svg)" aria-hidden="true"></span>
           ${
-            tabKey === "topics" && isOwner
-              ? `<button type="button" class="pb-primary-btn" id="pbEmptyNewTopicBtn">Write Your First Topic</button>`
-              : ""
+            isOwnerTopicsEmpty
+              ? `
+                <h3 class="pb-empty-title">Share your first Topic</h3>
+                <p class="pb-empty-copy">${escapeHtml(empties.topics)}</p>
+                <p class="pb-empty-why">Unlike quick feed posts, every numbered section gets its own shareable link, likes, and nested campus discussion thread—so your ideas, guides, debates, and stories stay organized and easy to discover.</p>
+                <button type="button" class="pb-primary-btn" id="pbEmptyNewTopicBtn">Write Your First Topic</button>
+              `
+              : `<div>${escapeHtml(empties[tabKey] || "Nothing here yet.")}</div>`
           }
         </div>
       `;
@@ -251,7 +446,7 @@
                 ${
                   topic.coverImage
                     ? `<img src="${escapeHtml(topic.coverImage)}" alt="${escapeHtml(topic.title)}" loading="lazy" />`
-                    : `<span class="material-symbols-outlined pb-topic-cover-placeholder">auto_stories</span>`
+                    : `<span class="material-symbols-outlined pb-topic-cover-placeholder mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/auto_stories.svg)" data-icon="auto_stories" aria-hidden="true"></span>`
                 }
                 ${
                   isOwner
@@ -272,17 +467,17 @@
                 </div>
                 <div class="pb-topic-actions">
                   <a class="pb-ghost-btn" href="${escapeHtml(topic.url)}">
-                    <span class="material-symbols-outlined" style="font-size:15px;">menu_book</span>
+                    <span class="material-symbols-outlined mmun-svg-icon" style="font-size:15px;--mmun-icon:url(/Assets/navbutton-svgs/auto_stories.svg)" data-icon="menu_book" aria-hidden="true"></span>
                     <span>${topic.status === "published" ? "Read" : "Preview"}</span>
                   </a>
                   ${
                     isOwner
                       ? `<button type="button" class="pb-ghost-btn" data-edit-topic="${escapeHtml(topic._id)}">
-                           <span class="material-symbols-outlined" style="font-size:15px;">edit</span>
+                           <span class="material-symbols-outlined mmun-svg-icon" style="font-size:15px;--mmun-icon:url(/Assets/navbutton-svgs/edit.svg)" data-icon="edit" aria-hidden="true"></span>
                            <span>Edit</span>
                          </button>
                          <button type="button" class="pb-ghost-btn is-danger" data-del-topic="${escapeHtml(topic._id)}">
-                           <span class="material-symbols-outlined" style="font-size:15px;">delete</span>
+                           <span class="material-symbols-outlined mmun-svg-icon" style="font-size:15px;--mmun-icon:url(/Assets/navbutton-svgs/delete.svg)" data-icon="delete" aria-hidden="true"></span>
                            <span>Delete</span>
                          </button>`
                       : ""
@@ -332,6 +527,31 @@
       return;
     }
 
+    if (tabKey === "discussions") {
+      bodyEl.innerHTML = `
+        <div class="pb-cards-grid">
+          ${items
+            .map(
+              (d) => `
+            <a class="pb-info-card" href="${escapeHtml(d.targetUrl || "/browse-topics")}">
+              <div class="pb-info-label">
+                ${escapeHtml(d.isReply ? "Reply" : "Addition")} · Section ${escapeHtml(String(d.sectionNumber || 1).padStart(2, "0"))}
+              </div>
+              <h3 class="pb-info-title">${escapeHtml(d.topicTitle || "Campus Topic")}</h3>
+              <p class="pb-info-desc">${escapeHtml(d.body || "")}</p>
+              ${d.imageUrl ? `<img class="pb-media-preview" src="${escapeHtml(d.imageUrl)}" alt="Discussion attachment" loading="lazy" referrerpolicy="no-referrer" style="max-height:160px;margin:4px 0;" />` : ""}
+              <div class="pb-info-meta">
+                <span>${Number(d.likesCount || 0)} likes · ${Number(d.repliesCount || 0)} replies</span>
+                <span>${escapeHtml(formatDate(d.createdAt))}</span>
+              </div>
+            </a>`,
+            )
+            .join("")}
+        </div>
+      `;
+      return;
+    }
+
     if (tabKey === "photos") {
       bodyEl.innerHTML = `
         <div class="pb-photos-grid">
@@ -339,7 +559,7 @@
             .map(
               (ph, idx) => `
             <button type="button" class="pb-photo-tile" data-photo-idx="${idx}" aria-label="View photo ${idx + 1}">
-              <img src="${escapeHtml(ph.src)}" alt="${escapeHtml(ph.description || "Photo")}" loading="lazy" />
+              <img src="${escapeHtml(ph.src)}" alt="${escapeHtml(ph.description || "Photo")}" loading="lazy" referrerpolicy="no-referrer" onerror="this.onerror=null;this.src='/Assets/media/chalk-4829602_1280.jpg';" />
             </button>`,
             )
             .join("")}
@@ -360,9 +580,9 @@
             .map(
               (r, idx) => `
             <button type="button" class="pb-reel-tile" data-reel-idx="${idx}" aria-label="Play reel ${idx + 1}">
-              <img src="${escapeHtml(r.poster || "")}" alt="${escapeHtml(r.description || "Reel")}" loading="lazy" onerror="this.style.opacity='0.2'" />
+              <img src="${escapeHtml(r.poster || "")}" alt="${escapeHtml(r.description || "Reel")}" loading="lazy" referrerpolicy="no-referrer" onerror="this.style.opacity='0.18'" />
               <div class="pb-reel-overlay">
-                <span class="pb-reel-play-icon"><span class="material-symbols-outlined">play_arrow</span></span>
+                <span class="pb-reel-play-icon"><span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/play_arrow.svg)" data-icon="play_arrow" aria-hidden="true"></span></span>
                 <div class="pb-reel-caption">${escapeHtml(r.description || "Watch reel")}</div>
               </div>
             </button>`,
@@ -465,7 +685,53 @@
     }
   }
 
-  /* ───── Media Lightbox / Reel Player ───── */
+  /* ───── Global Overlay Scroll Lock (prevents background scroll leak) ───── */
+  function syncBodyScrollLock() {
+    const viewerOpen = !document.getElementById("pbViewerBackdrop")?.classList.contains("hidden");
+    const composerOpen = !document.getElementById("pbComposerBackdrop")?.classList.contains("hidden");
+    const previewOpen = !document.getElementById("pbPreviewOverlay")?.classList.contains("hidden");
+    const avatarZoomed = Boolean(document.querySelector(".clickedPhoto"));
+    const locked = Boolean(viewerOpen || composerOpen || previewOpen || avatarZoomed);
+    document.documentElement.classList.toggle("pb-scroll-locked", locked);
+    document.body.classList.toggle("pb-scroll-locked", locked);
+  }
+  window.mmunSyncProfileScrollLock = syncBodyScrollLock;
+
+  function attachBackdropScrollGuard(backdrop, allowInnerSelector) {
+    if (!backdrop || backdrop.dataset.pbScrollGuarded === "1") return;
+    backdrop.dataset.pbScrollGuarded = "1";
+    backdrop.addEventListener(
+      "wheel",
+      (e) => {
+        if (allowInnerSelector && e.target.closest(allowInnerSelector)) return;
+        e.preventDefault();
+      },
+      { passive: false },
+    );
+    backdrop.addEventListener(
+      "touchmove",
+      (e) => {
+        if (allowInnerSelector && e.target.closest(allowInnerSelector)) return;
+        e.preventDefault();
+      },
+      { passive: false },
+    );
+  }
+
+  /* ───── Media Lightbox / Reel Player (Scroll-Snap + Non-blocking Orbital Dock) ───── */
+  function destroyActiveViewerHls() {
+    if (activeViewerHls) {
+      try {
+        activeViewerHls.destroy();
+      } catch {}
+      activeViewerHls = null;
+    }
+  }
+
+  function padIndex(n) {
+    return String(n).padStart(2, "0");
+  }
+
   function ensureViewerModal() {
     let backdrop = document.getElementById("pbViewerBackdrop");
     if (backdrop) return backdrop;
@@ -475,81 +741,256 @@
     backdrop.setAttribute("role", "dialog");
     backdrop.setAttribute("aria-modal", "true");
     backdrop.innerHTML = `
-      <button type="button" class="pb-viewer-close" id="pbViewerClose" aria-label="Close">
-        <span class="material-symbols-outlined">close</span>
-      </button>
-      <button type="button" class="pb-viewer-nav is-prev" id="pbViewerPrev" aria-label="Previous">
-        <span class="material-symbols-outlined">chevron_left</span>
-      </button>
-      <button type="button" class="pb-viewer-nav is-next" id="pbViewerNext" aria-label="Next">
-        <span class="material-symbols-outlined">chevron_right</span>
-      </button>
-      <div class="pb-viewer" id="pbViewerContent"></div>
+      <div class="pb-viewer-shell" id="pbViewerShell">
+        <div class="pb-viewer-topbar">
+          <div class="pb-viewer-counter" id="pbViewerCounter">01 / 01</div>
+          <button type="button" class="pb-viewer-close" id="pbViewerClose" aria-label="Close">
+            <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/close.svg)" data-icon="close" aria-hidden="true"></span>
+          </button>
+        </div>
+        <div class="pb-viewer">
+          <div class="pb-viewer-track" id="pbViewerTrack"></div>
+        </div>
+        <div class="pb-viewer-dock is-hidden" id="pbViewerDock" aria-label="Media navigation">
+          <button type="button" class="pb-orb-btn is-prev" id="pbViewerPrev" aria-label="Previous">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
+            <span>Prev</span>
+          </button>
+          <div class="pb-dock-rail" id="pbDockRail" role="tablist" aria-label="Slides"></div>
+          <button type="button" class="pb-orb-btn is-next" id="pbViewerNext" aria-label="Next">
+            <span>Next</span>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg>
+          </button>
+        </div>
+      </div>
     `;
     backdrop.addEventListener("click", (e) => {
-      if (e.target === backdrop) closeMediaViewer();
+      if (e.target === backdrop || e.target.id === "pbViewerShell") closeMediaViewer();
     });
+    attachBackdropScrollGuard(backdrop, ".pb-dock-rail");
     document.body.appendChild(backdrop);
+
     document.getElementById("pbViewerClose")?.addEventListener("click", closeMediaViewer);
     document.getElementById("pbViewerPrev")?.addEventListener("click", () => stepViewer(-1));
     document.getElementById("pbViewerNext")?.addEventListener("click", () => stepViewer(1));
+
+    const track = document.getElementById("pbViewerTrack");
+    if (track) {
+      track.addEventListener(
+        "wheel",
+        (e) => {
+          // Allow horizontal trackpad swipe inside carousel; block vertical page bleed
+          if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
+          if (e.shiftKey) {
+            track.scrollLeft += e.deltaY;
+          }
+          e.preventDefault();
+        },
+        { passive: false },
+      );
+
+      track.addEventListener(
+        "touchmove",
+        (e) => {
+          // Stop touch scroll from bubbling to document behind overlay
+          e.stopPropagation();
+        },
+        { passive: true },
+      );
+    }
+
     return backdrop;
   }
 
   function closeMediaViewer() {
+    destroyActiveViewerHls();
+    if (viewerSlideObserver) {
+      viewerSlideObserver.disconnect();
+      viewerSlideObserver = null;
+    }
     const backdrop = document.getElementById("pbViewerBackdrop");
-    const content = document.getElementById("pbViewerContent");
-    if (content) {
-      content.querySelectorAll("video").forEach((v) => {
+    const track = document.getElementById("pbViewerTrack");
+    if (track) {
+      track.querySelectorAll("video").forEach((v) => {
         try {
           v.pause();
-          v.src = "";
+          v.removeAttribute("src");
+          v.load();
         } catch {}
       });
-      content.innerHTML = "";
+      track.innerHTML = "";
     }
+    const rail = document.getElementById("pbDockRail");
+    if (rail) rail.innerHTML = "";
     backdrop?.classList.add("hidden");
+    syncBodyScrollLock();
+  }
+
+  function syncViewerActiveState(attachMedia) {
+    const total = currentViewerItems.length;
+    const counter = document.getElementById("pbViewerCounter");
+    if (counter) {
+      counter.textContent = `${padIndex(currentViewerIndex + 1)} / ${padIndex(Math.max(1, total))}`;
+    }
+
+    const track = document.getElementById("pbViewerTrack");
+    if (track) {
+      const slides = track.querySelectorAll(".pb-viewer-slide");
+      slides.forEach((slide, idx) => {
+        const isCurrent = idx === currentViewerIndex;
+        slide.classList.toggle("is-current", isCurrent);
+        const vid = slide.querySelector("video");
+        if (vid && !isCurrent) {
+          try {
+            vid.pause();
+          } catch {}
+        }
+      });
+
+      if (attachMedia && currentViewerMode === "reel") {
+        destroyActiveViewerHls();
+        const activeSlide = slides[currentViewerIndex];
+        const activeItem = currentViewerItems[currentViewerIndex];
+        const vid = activeSlide?.querySelector("video");
+        if (vid && activeItem) {
+          if (activeItem.hlsUrl && window.Hls && window.Hls.isSupported()) {
+            try {
+              const hls = new window.Hls();
+              hls.loadSource(activeItem.hlsUrl);
+              hls.attachMedia(vid);
+              activeViewerHls = hls;
+            } catch {}
+          } else if (activeItem.src && !vid.getAttribute("src")) {
+            vid.setAttribute("src", activeItem.src);
+          }
+          vid.play?.().catch(() => {});
+        }
+      }
+    }
+
+    const rail = document.getElementById("pbDockRail");
+    if (rail) {
+      const pips = rail.querySelectorAll(".pb-dock-pip");
+      pips.forEach((pip, idx) => {
+        const active = idx === currentViewerIndex;
+        pip.classList.toggle("is-active", active);
+        pip.setAttribute("aria-selected", active ? "true" : "false");
+        if (active) {
+          try {
+            pip.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" });
+          } catch {}
+        }
+      });
+    }
+  }
+
+  function goToViewerSlide(index, smooth = true) {
+    if (!currentViewerItems.length) return;
+    const total = currentViewerItems.length;
+    const nextIdx = ((index % total) + total) % total;
+    currentViewerIndex = nextIdx;
+    const track = document.getElementById("pbViewerTrack");
+    if (track) {
+      const targetLeft = nextIdx * (track.clientWidth || 1);
+      if (smooth) {
+        track.scrollTo({ left: targetLeft, behavior: "smooth" });
+      } else {
+        const prevBehavior = track.style.scrollBehavior;
+        track.style.scrollBehavior = "auto";
+        track.scrollLeft = targetLeft;
+        track.style.scrollBehavior = prevBehavior;
+      }
+    }
+    syncViewerActiveState(true);
   }
 
   function stepViewer(delta) {
-    if (!currentViewerItems.length) return;
-    currentViewerIndex =
-      (currentViewerIndex + delta + currentViewerItems.length) % currentViewerItems.length;
-    renderViewerItem();
+    goToViewerSlide(currentViewerIndex + delta, true);
   }
 
-  function renderViewerItem() {
-    const content = document.getElementById("pbViewerContent");
-    if (!content) return;
-    const item = currentViewerItems[currentViewerIndex];
-    if (!item) return;
+  function renderViewerSlides() {
+    const track = document.getElementById("pbViewerTrack");
+    const dock = document.getElementById("pbViewerDock");
+    const rail = document.getElementById("pbDockRail");
+    if (!track) return;
 
-    const prevBtn = document.getElementById("pbViewerPrev");
-    const nextBtn = document.getElementById("pbViewerNext");
+    destroyActiveViewerHls();
     const showNav = currentViewerItems.length > 1;
-    if (prevBtn) prevBtn.style.display = showNav ? "inline-flex" : "none";
-    if (nextBtn) nextBtn.style.display = showNav ? "inline-flex" : "none";
+    if (dock) dock.classList.toggle("is-hidden", !showNav);
 
-    if (currentViewerMode === "reel") {
-      content.innerHTML = `
-        <video src="${escapeHtml(item.src)}" poster="${escapeHtml(item.poster || "")}" controls autoplay playsinline loop></video>
-        ${item.description ? `<div class="pb-viewer-caption">${escapeHtml(item.description)}</div>` : ""}
-      `;
-    } else {
-      content.innerHTML = `
-        <img src="${escapeHtml(item.src)}" alt="${escapeHtml(item.description || "Photo")}" />
-        ${item.description ? `<div class="pb-viewer-caption">${escapeHtml(item.description)}</div>` : ""}
-      `;
+    track.innerHTML = currentViewerItems
+      .map((item, idx) => {
+        const caption = item.description
+          ? `<div class="pb-viewer-caption">${escapeHtml(item.description)}</div>`
+          : "";
+        if (currentViewerMode === "reel") {
+          const initialSrc = idx === currentViewerIndex && !item.hlsUrl ? item.src || "" : item.src || "";
+          return `
+            <div class="pb-viewer-slide ${idx === currentViewerIndex ? "is-current" : ""}" data-slide-idx="${idx}">
+              <video ${initialSrc ? `src="${escapeHtml(initialSrc)}"` : ""} poster="${escapeHtml(item.poster || "")}" controls playsinline loop preload="metadata"></video>
+              ${caption}
+            </div>
+          `;
+        }
+        return `
+          <div class="pb-viewer-slide ${idx === currentViewerIndex ? "is-current" : ""}" data-slide-idx="${idx}">
+            <img src="${escapeHtml(item.src)}" alt="${escapeHtml(item.description || "Photo")}" referrerpolicy="no-referrer" onerror="this.onerror=null;this.src='/Assets/media/chalk-4829602_1280.jpg';" />
+            ${caption}
+          </div>
+        `;
+      })
+      .join("");
+
+    if (rail) {
+      rail.innerHTML = showNav
+        ? currentViewerItems
+            .map(
+              (_, idx) =>
+                `<button type="button" class="pb-dock-pip ${idx === currentViewerIndex ? "is-active" : ""}" role="tab" aria-selected="${idx === currentViewerIndex ? "true" : "false"}" aria-label="View item ${idx + 1}" data-pip-idx="${idx}"></button>`,
+            )
+            .join("")
+        : "";
+      rail.querySelectorAll(".pb-dock-pip").forEach((pip) => {
+        pip.addEventListener("click", () => {
+          goToViewerSlide(Number(pip.dataset.pipIdx), true);
+        });
+      });
+    }
+
+    // Track active slide via IntersectionObserver (zero scroll event listeners)
+    if (viewerSlideObserver) {
+      viewerSlideObserver.disconnect();
+      viewerSlideObserver = null;
+    }
+    if (showNav && typeof IntersectionObserver === "function") {
+      viewerSlideObserver = new IntersectionObserver(
+        (entries) => {
+          for (const entry of entries) {
+            if (!entry.isIntersecting) continue;
+            const idx = Number(entry.target.dataset.slideIdx);
+            if (Number.isInteger(idx) && idx !== currentViewerIndex) {
+              currentViewerIndex = idx;
+              syncViewerActiveState(true);
+            }
+          }
+        },
+        { root: track, threshold: 0.6 },
+      );
+      track.querySelectorAll(".pb-viewer-slide").forEach((el) => viewerSlideObserver.observe(el));
     }
   }
 
   function openMediaViewer(mode, items, startIndex) {
     currentViewerMode = mode;
-    currentViewerItems = items;
-    currentViewerIndex = startIndex;
+    currentViewerItems = Array.isArray(items) ? items : [];
+    currentViewerIndex = Math.max(0, Math.min(currentViewerItems.length - 1, Number(startIndex) || 0));
     const backdrop = ensureViewerModal();
-    renderViewerItem();
+    renderViewerSlides();
     backdrop.classList.remove("hidden");
+    syncBodyScrollLock();
+    requestAnimationFrame(() => {
+      goToViewerSlide(currentViewerIndex, false);
+    });
   }
 
   /* ───── Magazine Topic Composer (localStorage Auto-save + Save Draft + Publish) ───── */
@@ -596,18 +1037,18 @@
             <div class="pb-autosave-status" id="pbAutosaveStatus">Auto-saves locally as you type</div>
           </div>
           <button type="button" class="pb-mini-btn" id="pbComposerClose" aria-label="Close">
-            <span class="material-symbols-outlined">close</span>
+            <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/close.svg)" data-icon="close" aria-hidden="true"></span>
           </button>
         </div>
 
         <div class="pb-composer-body">
-          <input type="text" id="pbTopicTitleInput" class="pb-input pb-title-input" maxlength="180" placeholder="Topic Headline..." />
-          <input type="text" id="pbTopicSummaryInput" class="pb-input" maxlength="400" placeholder="Short magazine deck / subtitle (shown on Google & cards)" />
+          <textarea id="pbTopicTitleInput" class="pb-textarea pb-title-input pb-thin-textarea" rows="1" maxlength="180" placeholder="Topic Headline..."></textarea>
+          <textarea id="pbTopicSummaryInput" class="pb-textarea pb-thin-textarea" rows="2" maxlength="400" placeholder="Short magazine deck / subtitle (shown on Google & cards)"></textarea>
           <div style="display:grid;grid-template-columns:1fr;gap:10px;">
-            <input type="text" id="pbTopicTagsInput" class="pb-input" placeholder="Tags separated by commas (e.g. hostels, exams, campus-life)" />
+            <textarea id="pbTopicTagsInput" class="pb-textarea pb-thin-textarea" rows="1" placeholder="Tags separated by commas (e.g. hostels, exams, campus-life)"></textarea>
             <div style="display:flex;flex-wrap:wrap;align-items:center;gap:10px;">
               <label class="pb-ghost-btn" style="cursor:pointer;">
-                <span class="material-symbols-outlined" style="font-size:16px;">add_photo_alternate</span>
+                <span class="material-symbols-outlined mmun-svg-icon" style="font-size:16px;--mmun-icon:url(/Assets/navbutton-svgs/add_photo_alternate.svg)" data-icon="add_photo_alternate" aria-hidden="true"></span>
                 <span>Upload Cover Image</span>
                 <input type="file" id="pbCoverFileInput" accept="image/*" hidden />
               </label>
@@ -632,23 +1073,29 @@
         <div class="pb-composer-foot">
           <button type="button" class="pb-ghost-btn" id="pbDiscardLocalBtn">Reset</button>
           <div style="display:flex;flex-wrap:wrap;gap:8px;">
+            <button type="button" class="pb-ghost-btn" id="pbPreviewTopicBtn">
+              <span class="material-symbols-outlined mmun-svg-icon" style="font-size:16px;--mmun-icon:url(/Assets/navbutton-svgs/visibility.svg)" data-icon="visibility" aria-hidden="true"></span>
+              <span>Preview</span>
+            </button>
             <button type="button" class="pb-ghost-btn" id="pbSaveDraftBtn">
-              <span class="material-symbols-outlined" style="font-size:16px;">save</span>
+              <span class="material-symbols-outlined mmun-svg-icon" style="font-size:16px;--mmun-icon:url(/Assets/navbutton-svgs/bookmark.svg)" data-icon="save" aria-hidden="true"></span>
               <span>Save Draft</span>
             </button>
             <button type="button" class="pb-primary-btn" id="pbPublishTopicBtn">
-              <span class="material-symbols-outlined" style="font-size:16px;">publish</span>
+              <span class="material-symbols-outlined mmun-svg-icon" style="font-size:16px;--mmun-icon:url(/Assets/navbutton-svgs/send.svg)" data-icon="publish" aria-hidden="true"></span>
               <span>Publish Topic</span>
             </button>
           </div>
         </div>
       </div>
     `;
+    attachBackdropScrollGuard(backdrop, ".pb-composer-body");
     document.body.appendChild(backdrop);
 
     document.getElementById("pbComposerClose")?.addEventListener("click", () => {
       persistLocalAutosave();
       backdrop.classList.add("hidden");
+      syncBodyScrollLock();
     });
 
     const titleIn = document.getElementById("pbTopicTitleInput");
@@ -719,15 +1166,216 @@
       showToast("Draft cleared locally");
     });
 
+    document.getElementById("pbPreviewTopicBtn")?.addEventListener("click", openTopicPreview);
     document.getElementById("pbSaveDraftBtn")?.addEventListener("click", () => submitTopic("draft"));
     document.getElementById("pbPublishTopicBtn")?.addEventListener("click", () => submitTopic("publish"));
 
     return backdrop;
   }
 
+  function getSavedTopicTheme() {
+    const allowed = ["light", "dark", "colorful-dark", "colorful-light"];
+    try {
+      const val = localStorage.getItem("mmun_topics_theme");
+      if (allowed.includes(val)) return val;
+    } catch {}
+    return "dark";
+  }
+
+  function closeTopicPreview() {
+    const el = document.getElementById("pbPreviewOverlay");
+    if (el) el.classList.add("hidden");
+    syncBodyScrollLock();
+  }
+
+  function getAuthorAvatarForPreview() {
+    const img =
+      document.querySelector(".profile-pic, #profileImage, .avatar-img, img[alt*='profile' i]") ||
+      null;
+    const src = img?.getAttribute("src") || "";
+    return src && !src.startsWith("javascript:") ? src : "/Assets/media/chalk-4829602_1280.jpg";
+  }
+
+  function openTopicPreview() {
+    const title = String(composerState.title || "").trim() || "Untitled Topic";
+    const summary = String(composerState.summary || "").trim();
+    const tags = String(composerState.tags || "")
+      .split(",")
+      .map((s) => s.trim().replace(/^#+/, ""))
+      .filter(Boolean)
+      .slice(0, 8);
+    const validBlocks = (composerState.blocks || []).filter((b) => {
+      if (b.type === "divider") return true;
+      if (b.type === "image" || b.type === "video") return Boolean(b.mediaUrl);
+      return Boolean(String(b.content || "").trim());
+    });
+    const coverImage =
+      composerState.coverImage ||
+      validBlocks.find((b) => b.type === "image" && b.mediaUrl)?.mediaUrl ||
+      "";
+    const words = validBlocks
+      .map((b) => `${b.content || ""} ${b.caption || ""}`)
+      .join(" ")
+      .trim()
+      .split(/\s+/)
+      .filter(Boolean).length;
+    const readingMinutes = Math.max(1, Math.round(words / 180));
+    const activeTheme = getSavedTopicTheme();
+    const avatarUrl = getAuthorAvatarForPreview();
+    const todayStr = new Date().toLocaleDateString("en-US", {
+      year: "numeric",
+      month: "short",
+      day: "numeric",
+    });
+
+    let overlay = document.getElementById("pbPreviewOverlay");
+    if (!overlay) {
+      overlay = document.createElement("div");
+      overlay.id = "pbPreviewOverlay";
+      overlay.className = "tr-preview-overlay hidden";
+      overlay.setAttribute("role", "dialog");
+      overlay.setAttribute("aria-modal", "true");
+      overlay.setAttribute("aria-label", "Topic publish preview");
+      document.body.appendChild(overlay);
+    }
+
+    const blocksHtml = validBlocks.length
+      ? validBlocks
+          .map((blk, i) => {
+            const lineNum = i + 1;
+            const lineStr = String(lineNum).padStart(2, "0");
+            const refBtn = `<button type="button" class="tr-line-ref" data-pv-line="${lineNum}" title="Section ${lineStr}">${lineStr}</button>`;
+            let bodyHtml = "";
+            if (blk.type === "heading") {
+              bodyHtml = `<h2 class="tr-block-heading">${refBtn}${escapeHtml(blk.content)}</h2>`;
+            } else if (blk.type === "subheading") {
+              bodyHtml = `<h3 class="tr-block-subheading">${refBtn}${escapeHtml(blk.content)}</h3>`;
+            } else if (blk.type === "quote") {
+              bodyHtml = `<blockquote class="tr-block-quote">${refBtn}“${escapeHtml(blk.content)}”${blk.caption ? `<cite>— ${escapeHtml(blk.caption)}</cite>` : ""}</blockquote>`;
+            } else if (blk.type === "image") {
+              bodyHtml = `<figure class="tr-block-figure"><div class="tr-block-figure-head">${refBtn}<span class="tr-author-meta">Image</span></div><img src="${escapeHtml(blk.mediaUrl)}" alt="${escapeHtml(blk.caption || title)}" />${blk.caption ? `<figcaption>${escapeHtml(blk.caption)}</figcaption>` : ""}</figure>`;
+            } else if (blk.type === "video") {
+              bodyHtml = `<figure class="tr-block-figure"><div class="tr-block-figure-head">${refBtn}<span class="tr-author-meta">Video</span></div><video src="${escapeHtml(blk.mediaUrl)}" controls playsinline preload="metadata"></video>${blk.caption ? `<figcaption>${escapeHtml(blk.caption)}</figcaption>` : ""}</figure>`;
+            } else if (blk.type === "divider") {
+              bodyHtml = `<div class="tr-divider-wrap">${refBtn}<hr class="tr-block-divider" /></div>`;
+            } else {
+              bodyHtml = `<p class="tr-block-text">${refBtn}${escapeHtml(blk.content)}</p>`;
+            }
+            return `<div class="tr-line-row" id="pv-line-${lineNum}"><div class="tr-line-inline">${bodyHtml}</div></div>`;
+          })
+          .join("")
+      : `<div class="tr-empty">Add at least one heading, paragraph, quote, image, or video block to preview content.</div>`;
+
+    overlay.innerHTML = `
+      <div class="tr-preview-surface" data-tr-theme="${escapeHtml(activeTheme)}" style="min-height:100%;">
+        <div class="tr-preview-bar">
+          <div class="tr-preview-badge">
+            <span class="material-symbols-outlined mmun-svg-icon" style="font-size:18px;--mmun-icon:url(/Assets/navbutton-svgs/visibility.svg)" data-icon="visibility" aria-hidden="true"></span>
+            <span>Exact Publish Preview</span>
+          </div>
+          <div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px;">
+            <select id="pbPreviewThemeSelect" class="tr-btn" style="padding:0 10px;" aria-label="Preview color mode">
+              <option value="light" ${activeTheme === "light" ? "selected" : ""}>Light</option>
+              <option value="dark" ${activeTheme === "dark" ? "selected" : ""}>Dark</option>
+              <option value="colorful-dark" ${activeTheme === "colorful-dark" ? "selected" : ""}>Colorful Dark</option>
+              <option value="colorful-light" ${activeTheme === "colorful-light" ? "selected" : ""}>Colorful Light</option>
+            </select>
+            <button type="button" class="tr-btn" id="pbClosePreviewBtn">
+              <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/close.svg)" data-icon="close" aria-hidden="true"></span>
+              <span>Close preview</span>
+            </button>
+            <button type="button" class="tr-btn tr-btn-primary" id="pbPublishFromPreviewBtn">
+              <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/send.svg)" data-icon="publish" aria-hidden="true"></span>
+              <span>Publish</span>
+            </button>
+          </div>
+        </div>
+
+        <main class="tr-shell">
+          <article>
+            <header class="tr-hero">
+              <div class="tr-kicker">
+                <span>Campus Magazine</span>
+                <span>·</span>
+                <span>${readingMinutes} min read</span>
+                ${tags.map((t) => `<span class="tr-tag">#${escapeHtml(t)}</span>`).join("")}
+              </div>
+              <h1 class="tr-title">${escapeHtml(title)}</h1>
+              ${summary ? `<p class="tr-subtitle">${escapeHtml(summary)}</p>` : ""}
+              <div class="tr-byline">
+                <div class="tr-author">
+                  <img src="${escapeHtml(avatarUrl)}" alt="${escapeHtml(profileUsername)}" />
+                  <div>
+                    <div class="tr-author-name">@${escapeHtml(profileUsername || "you")}</div>
+                    <div class="tr-author-meta">Campus Writer · ${escapeHtml(todayStr)}</div>
+                  </div>
+                </div>
+                <div class="tr-stats">
+                  <span><span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/visibility.svg)" data-icon="visibility" aria-hidden="true"></span> 0</span>
+                  <span><span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/forum.svg)" data-icon="forum" aria-hidden="true"></span> 0</span>
+                </div>
+              </div>
+            </header>
+
+            ${coverImage ? `<figure class="tr-cover"><img src="${escapeHtml(coverImage)}" alt="${escapeHtml(title)}" /></figure>` : ""}
+
+            <section class="tr-article-body" aria-label="Preview topic content">
+              ${blocksHtml}
+            </section>
+          </article>
+        </main>
+      </div>
+    `;
+
+    overlay.classList.remove("hidden");
+    syncBodyScrollLock();
+
+    overlay.querySelector("#pbClosePreviewBtn")?.addEventListener("click", closeTopicPreview);
+    overlay.querySelector("#pbPublishFromPreviewBtn")?.addEventListener("click", () => {
+      closeTopicPreview();
+      submitTopic("publish");
+    });
+    overlay.querySelector("#pbPreviewThemeSelect")?.addEventListener("change", (e) => {
+      const next = e.target.value;
+      const surface = overlay.querySelector(".tr-preview-surface");
+      if (surface) surface.setAttribute("data-tr-theme", next);
+      try {
+        localStorage.setItem("mmun_topics_theme", next);
+      } catch {}
+    });
+    overlay.querySelectorAll("[data-pv-line]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const num = btn.dataset.pvLine;
+        const row = overlay.querySelector(`#pv-line-${num}`);
+        const isAlready = row?.classList.contains("is-highlighted");
+        overlay.querySelectorAll(".tr-line-row.is-highlighted").forEach((el) => {
+          el.classList.remove("is-highlighted");
+        });
+        if (!isAlready && row) {
+          void row.offsetWidth;
+          row.classList.add("is-highlighted");
+        }
+      });
+    });
+  }
+
   async function uploadTopicMediaFile(file) {
     const fd = new FormData();
     fd.append("media", file);
+    if (typeof window.uploadWithProgress === "function") {
+      const result = await window.uploadWithProgress({
+        url: "/api/topics/upload-media",
+        method: "POST",
+        body: fd,
+        label: "Uploading media to Topic...",
+        processingLabel: "Finalizing upload...",
+      });
+      const data = result?.data;
+      if (!result?.ok || !data?.success || !data?.url) {
+        throw new Error(data?.error || "Upload failed");
+      }
+      return data;
+    }
     const res = await fetch("/api/topics/upload-media", {
       method: "POST",
       credentials: "same-origin",
@@ -784,7 +1432,7 @@
                     : `<img class="pb-media-preview" src="${escapeHtml(blk.mediaUrl)}" alt="Uploaded block media" />`
                   : `<span class="pb-panel-sub">No ${blk.type} uploaded yet.</span>`
               }
-              <input type="text" class="pb-input" data-blk-caption="${idx}" maxlength="300" value="${escapeHtml(blk.caption || "")}" placeholder="Optional caption..." />
+              <textarea class="pb-textarea pb-thin-textarea" rows="1" data-blk-caption="${idx}" maxlength="300" placeholder="Optional caption...">${escapeHtml(blk.caption || "")}</textarea>
             </div>
           `;
         } else {
@@ -800,7 +1448,7 @@
             <textarea class="pb-textarea" data-blk-content="${idx}" rows="${blk.type === "text" ? 4 : 2}" maxlength="6000" placeholder="${placeholder}">${escapeHtml(blk.content || "")}</textarea>
             ${
               blk.type === "quote"
-                ? `<input type="text" class="pb-input" style="margin-top:6px;" data-blk-caption="${idx}" maxlength="300" value="${escapeHtml(blk.caption || "")}" placeholder="Quote attribution (optional)" />`
+                ? `<textarea class="pb-textarea pb-thin-textarea" rows="1" style="margin-top:6px;" data-blk-caption="${idx}" maxlength="300" placeholder="Quote attribution (optional)">${escapeHtml(blk.caption || "")}</textarea>`
                 : ""
             }
           `;
@@ -814,13 +1462,13 @@
                 <span class="pb-block-type-label">${escapeHtml(blk.type)}</span>
                 <div class="pb-block-controls">
                   <button type="button" class="pb-mini-btn" data-blk-move="-1" data-blk-idx="${idx}" ${idx === 0 ? "disabled" : ""} aria-label="Move up">
-                    <span class="material-symbols-outlined">arrow_upward</span>
+                    <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/arrow_upward.svg)" data-icon="arrow_upward" aria-hidden="true"></span>
                   </button>
                   <button type="button" class="pb-mini-btn" data-blk-move="1" data-blk-idx="${idx}" ${idx === composerState.blocks.length - 1 ? "disabled" : ""} aria-label="Move down">
-                    <span class="material-symbols-outlined">arrow_downward</span>
+                    <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/keyboard_arrow_down.svg)" data-icon="arrow_downward" aria-hidden="true"></span>
                   </button>
                   <button type="button" class="pb-mini-btn is-danger" data-blk-del="${idx}" aria-label="Remove block">
-                    <span class="material-symbols-outlined">delete</span>
+                    <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/delete.svg)" data-icon="delete" aria-hidden="true"></span>
                   </button>
                 </div>
               </div>
@@ -955,6 +1603,7 @@
     syncComposerInputs();
     renderComposerBlocks();
     backdrop.classList.remove("hidden");
+    syncBodyScrollLock();
   }
 
   async function submitTopic(mode) {
@@ -974,22 +1623,39 @@
     const method = !isPublish && composerState.topicId ? "PATCH" : "POST";
 
     try {
-      const res = await fetch(endpoint, {
-        method,
-        credentials: "same-origin",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          topicId: composerState.topicId || undefined,
-          title: composerState.title,
-          summary: composerState.summary,
-          tags: composerState.tags,
-          coverImage: composerState.coverImage,
-          blocks: composerState.blocks,
-        }),
+      const payload = JSON.stringify({
+        topicId: composerState.topicId || undefined,
+        title: composerState.title,
+        summary: composerState.summary,
+        tags: composerState.tags,
+        coverImage: composerState.coverImage,
+        blocks: composerState.blocks,
       });
-      const data = await res.json();
-      if (!res.ok || !data.success) {
-        throw new Error(data.error || "Could not save topic");
+      let data = null;
+      if (typeof window.uploadWithProgress === "function") {
+        const result = await window.uploadWithProgress({
+          url: endpoint,
+          method,
+          headers: { "Content-Type": "application/json" },
+          body: payload,
+          label: isPublish ? "Publishing Topic..." : "Saving Draft...",
+          processingLabel: isPublish ? "Going live..." : "Saving to account...",
+        });
+        data = result?.data;
+        if (!result?.ok || !data?.success) {
+          throw new Error(data?.error || "Could not save topic");
+        }
+      } else {
+        const res = await fetch(endpoint, {
+          method,
+          credentials: "same-origin",
+          headers: { "Content-Type": "application/json" },
+          body: payload,
+        });
+        data = await res.json();
+        if (!res.ok || !data.success) {
+          throw new Error(data.error || "Could not save topic");
+        }
       }
 
       const saved = data.topic;
@@ -997,6 +1663,7 @@
         clearLocalAutosave(composerState.topicId);
         clearLocalAutosave("");
         document.getElementById("pbComposerBackdrop")?.classList.add("hidden");
+        syncBodyScrollLock();
         showToast("Topic published! Redirecting...");
         cache.delete("topics");
         selectTab("topics", true);
@@ -1023,11 +1690,17 @@
 
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape") {
+      const prev = document.getElementById("pbPreviewOverlay");
+      if (prev && !prev.classList.contains("hidden")) {
+        closeTopicPreview();
+        return;
+      }
       closeMediaViewer();
       const comp = document.getElementById("pbComposerBackdrop");
       if (comp && !comp.classList.contains("hidden")) {
         persistLocalAutosave();
         comp.classList.add("hidden");
+        syncBodyScrollLock();
       }
     } else if (!document.getElementById("pbViewerBackdrop")?.classList.contains("hidden")) {
       if (e.key === "ArrowLeft") stepViewer(-1);
@@ -1035,10 +1708,137 @@
     }
   });
 
-  // Boot: Topics selected & open by default
+  // Hydrate profile gallery slides: shimmer state, fullscreen swipe viewer & animated snap-scroll bar
+  const galleryEl = document.querySelector(".gallery");
+  if (galleryEl) {
+    const galleryImgs = Array.from(galleryEl.querySelectorAll(".item img"));
+    const galleryItems = galleryImgs.map((img, idx) => ({
+      src: img.currentSrc || img.getAttribute("src") || "/Assets/media/chalk-4829602_1280.jpg",
+      description: img.getAttribute("alt") || `Gallery photo ${idx + 1}`,
+    }));
+
+    galleryImgs.forEach((img, idx) => {
+      const item = img.closest(".item");
+      if (!item) return;
+      const markOk = () => {
+        item.classList.add("is-loaded");
+        galleryItems[idx].src = img.currentSrc || img.getAttribute("src") || galleryItems[idx].src;
+      };
+      const markFail = () => {
+        item.classList.add("is-error");
+        if (img.dataset.pbFallback !== "1") {
+          img.dataset.pbFallback = "1";
+          img.src = "/Assets/media/chalk-4829602_1280.jpg";
+          galleryItems[idx].src = "/Assets/media/chalk-4829602_1280.jpg";
+        }
+      };
+      if (img.complete) {
+        if (img.naturalWidth > 0) markOk();
+        else markFail();
+      } else {
+        img.addEventListener("load", markOk, { once: true });
+        img.addEventListener("error", markFail, { once: true });
+      }
+
+      item.setAttribute("role", "button");
+      item.setAttribute("tabindex", "0");
+      item.setAttribute("aria-label", `View ${galleryItems[idx].description} fullscreen`);
+      const openFull = () => openMediaViewer("photo", galleryItems, idx);
+      item.addEventListener("click", openFull);
+      item.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          openFull();
+        }
+      });
+    });
+
+    if (galleryItems.length > 1 && !galleryEl.nextElementSibling?.classList.contains("pb-gallery-snapbar")) {
+      const snapbar = document.createElement("div");
+      snapbar.className = "pb-gallery-snapbar";
+      snapbar.setAttribute("aria-label", "Gallery scroll progress");
+      snapbar.innerHTML = `
+        <div class="pb-gallery-dots" role="tablist">
+          ${galleryItems
+            .map(
+              (_, idx) =>
+                `<button type="button" class="pb-gallery-dot ${idx === 0 ? "is-active" : ""}" role="tab" aria-selected="${idx === 0 ? "true" : "false"}" aria-label="Show gallery photo ${idx + 1}" data-g-idx="${idx}"></button>`,
+            )
+            .join("")}
+        </div>
+      `;
+      galleryEl.insertAdjacentElement("afterend", snapbar);
+
+      const dots = Array.from(snapbar.querySelectorAll(".pb-gallery-dot"));
+      const slideNodes = Array.from(galleryEl.querySelectorAll(".item"));
+
+      const updateGallerySnap = (activeIdx) => {
+        dots.forEach((d, i) => {
+          const isAct = i === activeIdx;
+          d.classList.toggle("is-active", isAct);
+          d.setAttribute("aria-selected", isAct ? "true" : "false");
+        });
+      };
+
+      dots.forEach((dot) => {
+        dot.addEventListener("click", () => {
+          const idx = Number(dot.dataset.gIdx) || 0;
+          const targetItem = slideNodes[idx];
+          if (targetItem) {
+            galleryEl.scrollTo({
+              left: targetItem.offsetLeft - galleryEl.offsetLeft,
+              behavior: "smooth",
+            });
+          }
+          updateGallerySnap(idx);
+        });
+      });
+
+      // Track active gallery slide via IntersectionObserver (zero scroll event listeners)
+      if (typeof IntersectionObserver === "function") {
+        const gObs = new IntersectionObserver(
+          (entries) => {
+            for (const entry of entries) {
+              if (!entry.isIntersecting) continue;
+              const idx = slideNodes.indexOf(entry.target);
+              if (idx >= 0) updateGallerySnap(idx);
+            }
+          },
+          { root: galleryEl, threshold: 0.6 },
+        );
+        slideNodes.forEach((el) => gObs.observe(el));
+      }
+
+      // Subtle one-time elastic peek so users immediately see it scrolls sideways
+      setTimeout(() => {
+        if (galleryEl.scrollLeft === 0) {
+          galleryEl.classList.add("is-peeking");
+          setTimeout(() => galleryEl.classList.remove("is-peeking"), 1350);
+        }
+      }, 650);
+    }
+  }
+
+  /* ───── Pure CSS Scroll-Driven Fixed Tiny Rails (0 scroll listeners, 0 arrows) ───── */
+  function initCssScrollRails() {
+    const grid = document.querySelector(".pb-layout-grid");
+    if (!grid || grid.querySelector(".pb-css-rail")) return;
+    ["left", "right"].forEach((side) => {
+      const rail = document.createElement("div");
+      rail.className = `pb-css-rail is-${side}`;
+      rail.setAttribute("aria-hidden", "true");
+      const thumb = document.createElement("div");
+      thumb.className = "pb-css-thumb";
+      rail.appendChild(thumb);
+      grid.appendChild(rail);
+    });
+  }
+
+  initCssScrollRails();
+
+  // Boot: load Topics + all section counts in a single request
   renderHubShell();
-  loadCounts();
-  selectTab("topics");
+  selectTab("topics", false, { includeCounts: true });
 
   // Support deep links from /topics or draft preview
   try {

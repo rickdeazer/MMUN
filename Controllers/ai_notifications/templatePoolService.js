@@ -62,6 +62,7 @@ export function renderMarkerTemplate(templateStr, context = {}) {
     PRICE: context.price || "",
     LOCATION: context.location || context.venue || "campus",
     COMPANY: context.company || "A campus partner",
+    TOPIC: context.topic || context.title || "campus life",
     BODY: context.body || "",
   };
 
@@ -307,6 +308,13 @@ export async function resolveNotificationCopyFromPool({
 }
 
 export async function listCachedTemplatePools() {
+  const ttlHours = Math.round(getPoolTtlMs() / 3600000);
+  const calcNextCycleHours = (expiresAt) => {
+    if (!expiresAt) return null;
+    const diffMs = new Date(expiresAt).getTime() - Date.now();
+    return Number((diffMs / 3600000).toFixed(1));
+  };
+
   if (!isDbReady()) {
     return VALID_TEMPLATE_CATEGORIES.map((cat) => {
       const fb = buildEphemeralFallbackPool(cat);
@@ -321,7 +329,10 @@ export async function listCachedTemplatePools() {
         lastError: "Database offline — serving built-in templates",
         generatedAt: fb.generatedAt,
         expiresAt: fb.expiresAt,
+        ttlHours,
+        nextCycleInHours: calcNextCycleHours(fb.expiresAt),
         cachedInDb: false,
+        templates: fb.templates,
         sampleTemplates: fb.templates.slice(0, 3),
       };
     });
@@ -345,10 +356,14 @@ export async function listCachedTemplatePools() {
         lastError: "",
         generatedAt: null,
         expiresAt: null,
+        ttlHours,
+        nextCycleInHours: null,
         cachedInDb: false,
+        templates: spec.templates,
         sampleTemplates: spec.templates.slice(0, 3),
       };
     }
+    const list = Array.isArray(doc.templates) ? doc.templates : [];
     return {
       category: doc.category,
       label: doc.label || spec.label,
@@ -357,13 +372,16 @@ export async function listCachedTemplatePools() {
         : spec.allowedMarkers,
       provider: doc.provider || "fallback",
       model: doc.model || "",
-      templateCount: Array.isArray(doc.templates) ? doc.templates.length : 0,
+      templateCount: list.length,
       cursorIndex: Number(doc.cursorIndex || 0),
       lastError: doc.lastError || "",
       generatedAt: doc.generatedAt || null,
       expiresAt: doc.expiresAt || null,
+      ttlHours,
+      nextCycleInHours: calcNextCycleHours(doc.expiresAt),
       cachedInDb: true,
-      sampleTemplates: Array.isArray(doc.templates) ? doc.templates.slice(0, 5) : [],
+      templates: list,
+      sampleTemplates: list.slice(0, 5),
     };
   });
 }

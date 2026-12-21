@@ -84,7 +84,7 @@ const validateUser = async (req, res) => {
     return res.render("index", { errors });
   }
 
-  let profileLink = "/mediafiles/defaultProfile.png";
+  let profileLink = "/Assets/media/defaultProfile.png";
 
   try {
     const hashedPassword = await bcrypt.hash(password, saltRounds);

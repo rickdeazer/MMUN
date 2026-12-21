@@ -22,6 +22,7 @@ import {
   triggerScheduledPush,
   triggerTestPush,
   triggerDirectPush,
+  triggerGroupTargetedPush,
   getAdminUsers,
   updateAdminUserRole,
   getAdminContent,
@@ -222,6 +223,15 @@ adminRouter.post(
   requirePermission("push_send"),
   adminActionLimiter,
   triggerDirectPush,
+);
+adminRouter.post(
+  "/:gateToken/api/push/send-group",
+  verifyAdminGate,
+  verifySameOrigin,
+  requireAdminSession,
+  requirePermission("push_send"),
+  adminActionLimiter,
+  triggerGroupTargetedPush,
 );
 
 adminRouter.get(

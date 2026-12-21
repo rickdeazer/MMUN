@@ -79,7 +79,7 @@
       let targetUser = JSON.parse(localStorage.getItem("chatInfo2")).username;
       let from = JSON.parse(localStorage.getItem("mainUser"));
 
-      const ringtone = new Audio("/mediafiles/sounds/ring1.mp3");
+      const ringtone = new Audio("/Assets/audio/ring1.MP3");
       ringtone.loop = true;
       socket.emit("join-room", room);
 

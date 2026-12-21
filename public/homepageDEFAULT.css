@@ -256,7 +256,7 @@ body {
   width:100px;
 }
 #HEADER-LOGO {
-  background: url("/mediafiles/HeaderLogo.png");
+  background: url("/Assets/media/HeaderLogo.png");
   min-width: 39px;
   border-radius: 30%;
   padding-right: 0px;
@@ -360,7 +360,7 @@ body {
   margin-right: 10px;
   justify-self: center;
   border: 1px solid rgb(207, 208, 203);
-  background: url("/mediafiles/chalk-4829602_1280.jpg");
+  background: url("/Assets/media/chalk-4829602_1280.jpg");
   background-size: cover;
   margin: 0;
 }

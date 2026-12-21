@@ -346,6 +346,8 @@ const giveUserPage = async (req, res) => {
     };
 
 
+    res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate");
+    res.setHeader("Pragma", "no-cache");
     res.render("foreignUser", { user: userInfo, links });
   } catch (error) {
     console.log(error);
@@ -417,6 +419,8 @@ const giveUserFromLink = async (req, res) => {
     const links = userInfo.gallaryLinks
       ? userInfo.gallaryLinks.split(",").map(l => l.trim()).filter(Boolean)
       : [];
+    res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate");
+    res.setHeader("Pragma", "no-cache");
     res.render("foreignUser", { user: userInfo, links });
   } catch (err) {
     console.error("Error in giveUserFromLink:", err.message);
@@ -467,6 +471,8 @@ const giveUserProfile = async (req, res) => {
     }} else {
       userInfo.facebookLink = "missing";
     };
+    res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate");
+    res.setHeader("Pragma", "no-cache");
     res.render("userProfile", { user: userInfo, links });
   } catch (error) {
     console.log(error);

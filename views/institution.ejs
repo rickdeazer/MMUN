@@ -27,8 +27,9 @@
     href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&family=Cormorant+Garamond:ital,wght@0,600;0,700;1,600&family=Fraunces:opsz,wght@9..144,600;9..144,700&family=JetBrains+Mono:wght@400;600;700&family=Playfair+Display:ital,wght@0,600;0,700;1,600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Trade+Winds&display=swap"
     rel="stylesheet"
   />
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined" />
-  <link rel="stylesheet" href="/institution.css" />
+<link rel="stylesheet" href="/institution.css" />
+  <link rel="stylesheet" href="/navbuttonIcons.css?v=20261220h" />
+  <script src="/navbuttonIcons.js?v=20261220h" defer></script>
 </head>
 <body data-current-user="<%= user?.username || '' %>">
   <section id="HEADER">
@@ -38,17 +39,17 @@
         <div id="HEADER-APPNAME"><h2>MMUN</h2></div>
       </div>
       <div id="HEADER-BTNS">
-        <button type="button" onclick="window.location.href='/home'" class="HEADER-BTNS" data-nav-page="home" title="Home"><span class="material-symbols-outlined">home</span></button>
-        <button type="button" onclick="window.location.href='/chats'" class="HEADER-BTNS" data-nav-page="chats" title="Chats"><span class="material-symbols-outlined">chat_bubble</span></button>
-        <button type="button" onclick="window.location.href='/interests'" class="HEADER-BTNS" data-nav-page="interests" title="Interests"><span class="material-symbols-outlined">heart_check</span></button>
-        <button type="button" onclick="window.location.href='/notics'" class="HEADER-BTNS" data-nav-page="notics" title="Notics"><span class="material-symbols-outlined">notifications</span></button>
-        <button type="button" onclick="window.location.href='/jobs'" class="HEADER-BTNS" data-nav-page="jobs" title="Jobs"><span class="material-symbols-outlined">business_center</span></button>
-        <button type="button" onclick="window.location.href='/tmt'" class="HEADER-BTNS" data-nav-page="tmt" title="Take Me To"><span class="material-symbols-outlined">emoji_people</span></button>
-        <button type="button" onclick="window.location.href='/files'" class="HEADER-BTNS" data-nav-page="files" title="Files &amp; Notes"><span class="material-symbols-outlined">folder_open</span></button>
+        <button type="button" onclick="window.location.href='/home'" class="HEADER-BTNS" data-nav-page="home" title="Home"><span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/home.svg)" data-icon="home" aria-hidden="true"></span></button>
+        <button type="button" onclick="window.location.href='/chats'" class="HEADER-BTNS" data-nav-page="chats" title="Chats"><span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/chat_bubble.svg)" data-icon="chat_bubble" aria-hidden="true"></span></button>
+        <button type="button" onclick="window.location.href='/interests'" class="HEADER-BTNS" data-nav-page="interests" title="Interests"><span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/heart_check.svg)" data-icon="heart_check" aria-hidden="true"></span></button>
+        <button type="button" onclick="window.location.href='/notics'" class="HEADER-BTNS" data-nav-page="notics" title="Notics"><span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/notifications.svg)" data-icon="notifications" aria-hidden="true"></span></button>
+        <button type="button" onclick="window.location.href='/jobs'" class="HEADER-BTNS" data-nav-page="jobs" title="Jobs"><span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/business_center.svg)" data-icon="business_center" aria-hidden="true"></span></button>
+        <button type="button" onclick="window.location.href='/tmt'" class="HEADER-BTNS" data-nav-page="tmt" title="Take Me To"><span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/emoji_people.svg)" data-icon="emoji_people" aria-hidden="true"></span></button>
+        <button type="button" onclick="window.location.href='/files'" class="HEADER-BTNS" data-nav-page="files" title="Files &amp; Notes"><span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/folder_open.svg)" data-icon="folder_open" aria-hidden="true"></span></button>
         <button type="button" onclick="return window.mmunToggleHelp ? window.mmunToggleHelp(this) : false" class="HEADER-BTNS mmun-help-nav-btn" data-mmun-help-btn="1" title="Help"><span class="mmun-help-letter">HELP</span></button>
       </div>
       <div id="USER-DETAILS" onclick="window.location.href='/userProfile'">
-        <div id="HEADER-PROFILEPIC" style="background-image: url('<%= user?.profileLink || "/mediafiles/defaultProfile.png" %>');"></div>
+        <div id="HEADER-PROFILEPIC" style="background-image: url('<%= user?.profileLink || "/Assets/media/defaultProfile.png" %>');"></div>
       </div>
     </div>
   </section>
@@ -65,7 +66,7 @@
 
         <div class="inst-facade-top">
           <a href="/institutions" class="inst-btn inst-btn-glass inst-btn-pill inst-btn-sm">
-            <span class="material-symbols-outlined" style="font-size:16px;">arrow_back</span>
+            <span class="material-symbols-outlined mmun-svg-icon" style="font-size:16px;--mmun-icon:url(/Assets/navbutton-svgs/arrow_back.svg)" data-icon="arrow_back" aria-hidden="true"></span>
             <span>All Campuses</span>
           </a>
           <div style="display:flex; gap:8px; align-items:center;">
@@ -75,11 +76,11 @@
               class="inst-btn inst-btn-glass inst-btn-pill inst-btn-sm <%= p.hasApplauded ? 'is-active' : '' %>"
               title="Show campus love"
             >
-              <span class="material-symbols-outlined" style="font-size:16px;">auto_awesome</span>
+              <span class="material-symbols-outlined mmun-svg-icon" style="font-size:16px;--mmun-icon:url(/Assets/navbutton-svgs/auto_awesome.svg)" data-icon="auto_awesome" aria-hidden="true"></span>
               <span class="tabular" id="applauseCountLabel"><%= Number(p.applauseCount || 0) %></span>
             </button>
             <button type="button" id="btnShareCampus" class="inst-btn inst-btn-glass inst-btn-pill inst-btn-sm" title="Share campus">
-              <span class="material-symbols-outlined" style="font-size:16px;">share</span>
+              <span class="material-symbols-outlined mmun-svg-icon" style="font-size:16px;--mmun-icon:url(/Assets/navbutton-svgs/share.svg)" data-icon="share" aria-hidden="true"></span>
             </button>
           </div>
         </div>
@@ -95,7 +96,7 @@
                 <% if (p.foundedYear) { %><span class="inst-meta-sep">·</span><span>Est. <%= p.foundedYear %></span><% } %>
                 <% if (p.verified) { %>
                   <span class="inst-meta-sep">·</span>
-                  <span class="inst-verified-seal"><span class="material-symbols-outlined" style="font-size:15px;">verified</span>Verified</span>
+                  <span class="inst-verified-seal"><span class="material-symbols-outlined mmun-svg-icon" style="font-size:15px;--mmun-icon:url(/Assets/navbutton-svgs/check_circle.svg)" data-icon="verified" aria-hidden="true"></span>Verified</span>
                 <% } %>
               </div>
             </div>
@@ -144,7 +145,7 @@
             <% } %>
             <% if (perms.canManage) { %>
               <button type="button" id="btnOpenStudio" class="inst-btn inst-btn-primary inst-btn-pill inst-btn-sm">
-                <span class="material-symbols-outlined" style="font-size:16px;">palette</span>
+                <span class="material-symbols-outlined mmun-svg-icon" style="font-size:16px;--mmun-icon:url(/Assets/navbutton-svgs/palette.svg)" data-icon="palette" aria-hidden="true"></span>
                 <span>President's Studio</span>
               </button>
             <% } %>
@@ -217,7 +218,7 @@
 
                   <div class="inst-search-shell">
                     <div class="inst-search-inner">
-                      <span class="material-symbols-outlined inst-search-icon">search</span>
+                      <span class="material-symbols-outlined inst-search-icon mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/search.svg)" data-icon="search" aria-hidden="true"></span>
                       <input
                         type="search"
                         id="dirSearchInput"

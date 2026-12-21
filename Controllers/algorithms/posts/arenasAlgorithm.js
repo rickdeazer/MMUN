@@ -143,7 +143,7 @@ function formatArenaDoc(doc, currentUsername, hostPicMap = {}) {
     hasSpecialGuests: Boolean(obj.hasSpecialGuests),
     specialGuests: Array.isArray(obj.specialGuests) ? obj.specialGuests : [],
     host: hostName,
-    hostPic: hostPicMap[hostName] || obj.hostPic || "/mediafiles/defaultProfile.png",
+    hostPic: hostPicMap[hostName] || obj.hostPic || "/Assets/media/defaultProfile.png",
     isHost: Boolean(currentUsername && hostName === currentUsername),
     joinedCount: attendees.length,
     requestsCount: joinRequests.length,

@@ -30,19 +30,25 @@ import {
   AdminAuditLog,
 } from "../../models/models.js";
 import { imagekit } from "../../multer.js";
-import { isFirebasePushReady } from "../pushNotificationService.js";
+import {
+  getUserPushTokens,
+  isFirebasePushReady,
+  sendBatchPushNotification,
+} from "../pushNotificationService.js";
 import {
   dispatchScheduledMarketingNotification,
   sendPreferenceTestPush,
   sendAdminDirectNotification,
 } from "../noticspagecontroller.js";
 import {
+  buildCohortUserQuery,
   computeNextRunAt,
   dispatchNotificationUnit,
   ensureDefaultNotificationUnits,
   estimateCohortReach,
   parseDailyTimeStrings,
   rescheduleNotificationUnitsTimer,
+  resolveAbsoluteUrl,
   sanitizeActiveDays,
   sanitizeBannerImageUrl,
   sanitizeInternalPath,
@@ -1735,6 +1741,193 @@ export async function triggerDirectPush(req, res) {
   }
 }
 
+export async function triggerGroupTargetedPush(req, res) {
+  try {
+    if (!isDbReady()) {
+      return res.status(503).json({ ok: false, error: "Database is connecting." });
+    }
+
+    const body = req.body && typeof req.body === "object" ? req.body : {};
+    const audience = sanitizeTargetAudience(body.targetAudience || {});
+    const hasFilter =
+      audience.roles.length > 0 ||
+      audience.years.length > 0 ||
+      audience.courses.length > 0 ||
+      audience.institutions.length > 0 ||
+      audience.genders.length > 0 ||
+      audience.usernames.length > 0;
+
+    if (!hasFilter && body.confirmAllUsers !== true) {
+      return res.status(400).json({
+        ok: false,
+        error: "Select at least one group filter (role, year, course, institution, gender, or username) before sending.",
+      });
+    }
+
+    const rawTitle = typeof body.title === "string" ? body.title.trim() : "";
+    const rawMessage = typeof body.message === "string" ? body.message.trim() : "";
+    const cleanTitle = rawTitle ? rawTitle.slice(0, 120) : "Update from MMUN Team";
+    const cleanMessage = rawMessage.slice(0, 400);
+
+    if (body.previewOnly === true) {
+      const reach = await estimateCohortReach(audience);
+      return res.json({ ok: true, previewOnly: true, audience, ...reach });
+    }
+
+    if (cleanMessage.length < 2) {
+      return res.status(400).json({ ok: false, error: "Please enter a message (at least 2 characters)." });
+    }
+
+    const safePath = sanitizeInternalPath(body.redirectUrl, "/notics");
+    const absTargetUrl = resolveAbsoluteUrl(safePath);
+    const rawBanner = typeof body.bannerImage === "string" ? body.bannerImage.trim() : "";
+    const safeBanner = rawBanner ? sanitizeBannerImageUrl(rawBanner, "") : "";
+    const pushImages = safeBanner ? [resolveAbsoluteUrl(safeBanner)] : [];
+    const isHeadsUp = body.isHeadsUp !== false;
+    const alsoSaveInAppNotic = body.alsoSaveInAppNotic !== false;
+
+    const filter = buildCohortUserQuery(audience, { requirePushToken: false });
+    const matchedUsers = await userModel
+      .find(filter)
+      .select("_id username fcmToken webFcmTokens")
+      .limit(5000)
+      .lean();
+
+    if (!matchedUsers.length) {
+      return res.status(404).json({
+        ok: false,
+        error: "No users matched your selected group filters.",
+      });
+    }
+
+    const summaryParts = [];
+    if (audience.roles.length) summaryParts.push(`roles=${audience.roles.join("/")}`);
+    if (audience.years.length) summaryParts.push(`years=${audience.years.join("/")}`);
+    if (audience.courses.length) summaryParts.push(`courses=${audience.courses.join("/")}`);
+    if (audience.institutions.length) summaryParts.push(`inst=${audience.institutions.join("/")}`);
+    if (audience.genders.length) summaryParts.push(`gender=${audience.genders.join("/")}`);
+    if (audience.usernames.length) summaryParts.push(`users=${audience.usernames.slice(0, 5).join(",")}`);
+    const targetSummary = summaryParts.join(" · ") || "all users";
+
+    const io = req.app?.get("io") || null;
+    const BATCH_SIZE = 250;
+    let totalCreated = 0;
+    let totalTokens = 0;
+    let totalSent = 0;
+    let totalFailed = 0;
+    let totalStale = 0;
+
+    for (let i = 0; i < matchedUsers.length; i += BATCH_SIZE) {
+      const batch = matchedUsers.slice(i, i + BATCH_SIZE);
+
+      if (alsoSaveInAppNotic) {
+        const noticDocs = batch.map((u) => ({
+          username: u.username,
+          description: cleanTitle,
+          recipientUsername: u.username,
+          group: "activity",
+          channel: "notics",
+          catchyTag: "CAMPUS UPDATE:",
+          kindLabel: "MMUN Team",
+          kindMod: "is-admin",
+          actor: "MMUN Team",
+          actorAvatar: safeBanner || "/Assets/media/MMUNlogo_production.png",
+          headline: cleanTitle,
+          body: cleanMessage,
+          mediaImage: safeBanner || "",
+          targetType: "notics",
+          targetId: "",
+          targetUrl: safePath,
+          unread: true,
+        }));
+
+        const inserted = await Notic.insertMany(noticDocs, { ordered: false }).catch((err) => {
+          console.warn("[AdminGroupPush] Notic insertMany warning:", err.message);
+          return [];
+        });
+        totalCreated += inserted.length;
+
+        if (io && inserted.length) {
+          for (const doc of inserted) {
+            io.to(`user:${String(doc.recipientUsername).toLowerCase()}`).emit("new_notic", {
+              id: String(doc._id),
+              group: doc.group,
+              channel: doc.channel,
+              catchyTag: doc.catchyTag,
+              kindLabel: doc.kindLabel,
+              kindMod: doc.kindMod,
+              actor: doc.actor,
+              headline: doc.headline,
+              body: doc.body,
+              timeLabel: "Just now",
+              createdAt: doc.createdAt ? new Date(doc.createdAt).getTime() : Date.now(),
+              avatar: doc.actorAvatar,
+              mediaImage: doc.mediaImage,
+              targetType: doc.targetType,
+              targetId: doc.targetId,
+              targetUrl: doc.targetUrl,
+              unread: true,
+            });
+          }
+        }
+      }
+
+      const tokenSet = new Set();
+      for (const u of batch) {
+        for (const t of getUserPushTokens(u)) {
+          if (t) tokenSet.add(t);
+        }
+      }
+      const tokens = [...tokenSet];
+      if (tokens.length) {
+        const pushRes = await sendBatchPushNotification({
+          type: "admin_group",
+          tokens,
+          title: cleanTitle,
+          message: cleanMessage,
+          redirectUrl: absTargetUrl,
+          isHeadsUp,
+          images: pushImages,
+        });
+        totalTokens += Number(pushRes?.totalTokens || 0);
+        totalSent += Number(pushRes?.sentCount || 0);
+        totalFailed += Number(pushRes?.failureCount || 0);
+        totalStale += Number(pushRes?.staleCount || 0);
+      }
+    }
+
+    writeAuditLog({
+      event: "push_send_group",
+      actor: req.admin.username,
+      ip: getClientIp(req),
+      status: "ok",
+      detail: `${targetSummary} matched=${matchedUsers.length} notics=${totalCreated} sent=${totalSent} fail=${totalFailed}`,
+    });
+
+    return res.json({
+      ok: true,
+      targetSummary,
+      matchedUsers: matchedUsers.length,
+      inAppCreated: totalCreated,
+      totalTokens,
+      sentCount: totalSent,
+      failureCount: totalFailed,
+      staleCount: totalStale,
+      pushReady: isFirebasePushReady(),
+    });
+  } catch (err) {
+    console.error("Admin group push error:", err.message);
+    writeAuditLog({
+      event: "push_send_group",
+      actor: req.admin.username,
+      ip: getClientIp(req),
+      status: "error",
+      detail: err.message,
+    });
+    return res.status(500).json({ ok: false, error: "Failed to send targeted group push." });
+  }
+}
+
 export async function getAdminUsers(req, res) {
   try {
     if (!isDbReady()) {
@@ -2652,6 +2845,7 @@ const VALID_UNIT_KEYS = new Set([
   "jobs",
   "mabs",
   "chats",
+  "topics",
   "custom",
 ]);
 const VALID_UNIT_CONTEXTS = new Set([
@@ -2662,6 +2856,7 @@ const VALID_UNIT_CONTEXTS = new Set([
   "posts_or_reels",
   "study_files",
   "jobs_mabs",
+  "topics_prompt",
 ]);
 const VALID_NOTIC_CHANNELS = new Set(["posts", "messages", "arenas", "nounces", "notics"]);
 const ALLOWED_BANNER_MIMES = new Map([
@@ -2720,7 +2915,7 @@ function serializeUnitForAdmin(doc) {
     unitKey: doc.unitKey || "custom",
     contextType: doc.contextType || "none",
     enabled: doc.enabled !== false,
-    bannerImage: doc.bannerImage || "/mediafiles/MMUNlogo_production.png",
+    bannerImage: doc.bannerImage || "/Assets/media/MMUNlogo_production.png",
     redirectUrl: doc.redirectUrl || "/notics",
     alsoSaveInAppNotic: doc.alsoSaveInAppNotic !== false,
     noticGroup: doc.noticGroup || "activity",
@@ -2796,7 +2991,7 @@ function buildValidatedUnitPayload(body, existing = null) {
   if (src.bannerImage !== undefined || !existing) {
     payload.bannerImage = sanitizeBannerImageUrl(
       src.bannerImage,
-      existing?.bannerImage || "/mediafiles/MMUNlogo_production.png",
+      existing?.bannerImage || "/Assets/media/MMUNlogo_production.png",
     );
   }
 

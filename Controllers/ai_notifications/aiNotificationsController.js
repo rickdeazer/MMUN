@@ -50,10 +50,20 @@ export async function getAiNotificationsStatus(req, res) {
       poolsSummary: {
         totalCategories: VALID_TEMPLATE_CATEGORIES.length,
         cachedInDb: pools.filter((p) => p.cachedInDb).length,
+        totalTemplates: pools.reduce((sum, p) => sum + Number(p.templateCount || 0), 0),
         providerCounts,
       },
       dispatchedLast24h: recentLogsCount,
       ttlHours: Number(process.env.AI_TEMPLATE_TTL_HOURS) || 168,
+      startupConfig: {
+        aiStartupRun: String(process.env.AI_STARTUP_RUN ?? "1").trim() !== "0",
+        aiStartupSendUnits: String(process.env.AI_STARTUP_SEND_UNITS ?? "1").trim() !== "0",
+        aiStartupIgnoreQuietHours: String(process.env.AI_STARTUP_IGNORE_QUIET_HOURS ?? "0").trim() === "1",
+        globalPushCooldownHours: Number.isFinite(Number(process.env.AI_GLOBAL_PUSH_COOLDOWN_HOURS))
+          ? Number(process.env.AI_GLOBAL_PUSH_COOLDOWN_HOURS)
+          : 1,
+        templateCountTarget: Number(process.env.AI_TEMPLATE_COUNT) || 20,
+      },
     });
   } catch (err) {
     return res.status(500).json({ ok: false, error: err.message });

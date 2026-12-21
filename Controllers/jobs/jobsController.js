@@ -104,7 +104,7 @@ function formatJobDoc(doc, currentUsername = "") {
     description: obj.description || "",
     image: obj.image || "",
     owner: obj.owner || "",
-    avatar: obj.avatar || "/mediafiles/defaultProfile.png",
+    avatar: obj.avatar || "/Assets/media/defaultProfile.png",
     createdAt: obj.createdAt ? new Date(obj.createdAt).getTime() : Date.now(),
     isMine,
     closed: Boolean(obj.closed),
@@ -115,7 +115,7 @@ function formatJobDoc(doc, currentUsername = "") {
       ? apps.map((a) => ({
           id: String(a._id || ""),
           applicant: a.applicant,
-          applicantAvatar: a.applicantAvatar || "/mediafiles/defaultProfile.png",
+          applicantAvatar: a.applicantAvatar || "/Assets/media/defaultProfile.png",
           contact: a.contact,
           portfolio: a.portfolio || "",
           note: a.note,
@@ -147,7 +147,7 @@ function formatMabsDoc(doc, currentUsername = "") {
     description: obj.description || "",
     image: obj.image || "",
     seller: obj.seller || "",
-    avatar: obj.avatar || "/mediafiles/defaultProfile.png",
+    avatar: obj.avatar || "/Assets/media/defaultProfile.png",
     tradesCount: Number(obj.tradesCount || 1),
     verified: Boolean(obj.verified),
     status: obj.closed ? "Sold / Closed" : obj.status || "Available",
@@ -172,7 +172,7 @@ function formatMabsDoc(doc, currentUsername = "") {
       ? offers.map((o) => ({
           id: String(o._id || ""),
           buyer: o.buyer,
-          buyerAvatar: o.buyerAvatar || "/mediafiles/defaultProfile.png",
+          buyerAvatar: o.buyerAvatar || "/Assets/media/defaultProfile.png",
           amount: Number(o.amount || 0),
           meetupSpot: o.meetupSpot || "",
           meetupTime: o.meetupTime || "",
@@ -334,7 +334,7 @@ export async function createJob(req, res) {
       description,
       image: imageUrl,
       owner: username,
-      avatar: userDoc?.profileLink || req.user.profileLink || "/mediafiles/defaultProfile.png",
+      avatar: userDoc?.profileLink || req.user.profileLink || "/Assets/media/defaultProfile.png",
       closed: false,
       savedBy: [],
       applicantsCount: 0,
@@ -408,7 +408,7 @@ export async function applyToJob(req, res) {
     }
 
     const userDoc = await userModel.findOne({ username }, { profileLink: 1 }).lean();
-    const avatar = userDoc?.profileLink || req.user.profileLink || "/mediafiles/defaultProfile.png";
+    const avatar = userDoc?.profileLink || req.user.profileLink || "/Assets/media/defaultProfile.png";
 
     job.applications.unshift({
       applicant: username,
@@ -662,7 +662,7 @@ export async function createMabsItem(req, res) {
       description,
       image: imageUrl,
       seller: username,
-      avatar: userDoc?.profileLink || req.user.profileLink || "/mediafiles/defaultProfile.png",
+      avatar: userDoc?.profileLink || req.user.profileLink || "/Assets/media/defaultProfile.png",
       tradesCount: pastTrades + 1,
       verified: true,
       status: intent === "Wanted" ? "Active Request" : intent === "Service" ? "Open Daily" : "Available",
@@ -719,7 +719,7 @@ export async function toggleMabsInterest(req, res) {
       emitJobsNotic({
         recipient: updated.seller,
         actor: username,
-        actorAvatar: actorDoc?.profileLink || req.user.profileLink || "/mediafiles/defaultProfile.png",
+        actorAvatar: actorDoc?.profileLink || req.user.profileLink || "/Assets/media/defaultProfile.png",
         catchyTag: "MABS_INTEREST:",
         kindLabel: "MABS Interest",
         headline: `is interested in "${updated.title}"`,
@@ -772,7 +772,7 @@ export async function submitMabsOffer(req, res) {
     }
 
     const userDoc = await userModel.findOne({ username }, { profileLink: 1 }).lean();
-    const avatar = userDoc?.profileLink || req.user.profileLink || "/mediafiles/defaultProfile.png";
+    const avatar = userDoc?.profileLink || req.user.profileLink || "/Assets/media/defaultProfile.png";
 
     item.offers = item.offers.filter((o) => o.buyer !== username);
     item.offers.unshift({

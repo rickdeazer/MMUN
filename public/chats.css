@@ -47,7 +47,7 @@ body {
     justify-content: start;
   }
   #HEADER-LOGO {
-    background: url("/mediafiles/MMUNlogo_production.png");
+    background: url("/Assets/media/MMUNlogo_production.png");
     min-width: 38px;
     height: 38px;
     margin-left: 5px;
@@ -216,7 +216,7 @@ body {
     border-top-right-radius: 20px;
     align-items: center;
     background: linear-gradient(50deg, rgb(110, 56, 56), #24011d);
-    background: url("/mediafiles/autumn-7517221_1920.jpg");
+    background: url("/Assets/media/autumn-7517221_1920.jpg");
     background-size: cover;
     background-blend-mode: darken;
     background-color: rgb(5, 16, 16);
@@ -446,7 +446,7 @@ body {
     flex-shrink: 0;
   }
   #HEADER-LOGO {
-    background: url("/mediafiles/MMUNlogo_production.png");
+    background: url("/Assets/media/MMUNlogo_production.png");
     width: 40px;
     height: 40px;
     border-radius: 10px;
@@ -576,7 +576,7 @@ body {
     display: flex;
     flex-direction: column;
     align-items: stretch;
-    background: url("/mediafiles/autumn-7517221_1920.jpg");
+    background: url("/Assets/media/autumn-7517221_1920.jpg");
     background-size: cover;
     background-position: center;
     background-blend-mode: darken;
@@ -2166,7 +2166,7 @@ body.chat-open {
   z-index: 1200;
   background:
     linear-gradient(180deg, rgba(7, 14, 14, 0.98), rgba(31, 5, 32, 0.98)),
-    url("/mediafiles/berries-8577873_1920.jpg");
+    url("/Assets/media/berries-8577873_1920.jpg");
   background-size: cover;
   display: none;
   flex-direction: column;
@@ -2308,7 +2308,7 @@ body.chat-open {
   padding-top: 20px;
   width: 100%;
   min-height: 80vh;
-  background: white url("/mediafiles/berries-8577873_1920.jpg");
+  background: white url("/Assets/media/berries-8577873_1920.jpg");
   background-attachment: fixed;
   background-color: wheat;
   scroll-behavior: smooth;
@@ -2481,7 +2481,7 @@ body.chat-open {
 }
 
 #MESSAGE-INPUT:focus {
-  background: url("/mediafiles/autumn-7517221_1920.jpg");
+  background: url("/Assets/media/autumn-7517221_1920.jpg");
   background-size: cover;
   background-color: rgb(8, 108, 10);
   background-blend-mode: color-burn;
@@ -3027,7 +3027,7 @@ body.chat-open {
     flex-direction: column;
     background:
       linear-gradient(180deg, rgba(7, 14, 14, 0.94), rgba(31, 5, 32, 0.95)),
-      url("/mediafiles/berries-8577873_1920.jpg");
+      url("/Assets/media/berries-8577873_1920.jpg");
     background-size: cover;
     background-position: center;
     overflow: hidden;
@@ -3053,7 +3053,7 @@ body.chat-open {
     color: #f4e5e5;
     background:
       linear-gradient(180deg, rgba(7, 14, 14, 0.86), rgba(65, 1, 53, 0.84)),
-      url("/mediafiles/berries-8577873_1920.jpg");
+      url("/Assets/media/berries-8577873_1920.jpg");
     background-size: cover;
     background-position: center;
   }
@@ -3172,7 +3172,7 @@ body.chat-open {
     overflow-y: auto;
     background:
       linear-gradient(180deg, rgba(7, 14, 14, 0.45), rgba(31, 5, 32, 0.5)),
-      url("/mediafiles/berries-8577873_1920.jpg");
+      url("/Assets/media/berries-8577873_1920.jpg");
     background-size: cover;
     background-position: center;
   }
@@ -3275,7 +3275,7 @@ body.chat-open {
   }
 
   #MESSAGE-INPUT:focus {
-    background: url("/mediafiles/autumn-7517221_1920.jpg");
+    background: url("/Assets/media/autumn-7517221_1920.jpg");
     background-size: cover;
     background-color: rgb(8, 108, 10);
     background-blend-mode: color-burn;

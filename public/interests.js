@@ -272,7 +272,7 @@ function renderDetailsPane() {
   if (!found) {
     detailsBody.innerHTML = `
       <div class="details-empty">
-        <span class="material-symbols-outlined details-empty-icon" aria-hidden="true">person_search</span>
+        <span class="material-symbols-outlined details-empty-icon mmun-svg-icon" aria-hidden="true" style="--mmun-icon:url(/Assets/navbutton-svgs/search.svg)" data-icon="person_search"></span>
         <h3>Select a contact</h3>
         <p>Click any person in Received or Sent to view their year, course, institution, about me, about you, status, options, and photos.</p>
       </div>
@@ -281,7 +281,7 @@ function renderDetailsPane() {
   }
 
   const { direction, user } = found;
-  const avatarUrl = safeUrl(user.profileLink, "/mediafiles/africanGirl.jpg");
+  const avatarUrl = safeUrl(user.profileLink, "/Assets/media/africanGirl.jpg");
   const statusInfo = formatStatusInfo(user.status);
   const directionTag = direction === "received" ? "Received Interest" : "Sent Interest";
   const courseText = String(user.course || "").trim() || "Not specified";
@@ -312,7 +312,7 @@ function renderDetailsPane() {
           .map(
             (src, i) => `
               <button type="button" class="details-gallery-item" data-src="${esc(src)}" aria-label="View photo ${i + 1}">
-                <img src="${esc(src)}" alt="${esc(user.username)} photo ${i + 1}" referrerpolicy="no-referrer" onerror="this.onerror=null;this.src='/mediafiles/defaultProfile.png';" />
+                <img src="${esc(src)}" alt="${esc(user.username)} photo ${i + 1}" referrerpolicy="no-referrer" onerror="this.onerror=null;this.src='/Assets/media/defaultProfile.png';" />
               </button>
             `
           )
@@ -327,7 +327,7 @@ function renderDetailsPane() {
         src="${esc(avatarUrl)}"
         alt="${esc(user.username)}"
         referrerpolicy="no-referrer"
-        onerror="this.onerror=null;this.src='/mediafiles/africanGirl.jpg';"
+        onerror="this.onerror=null;this.src='/Assets/media/africanGirl.jpg';"
       />
       <div class="details-hero-info">
         <span class="details-direction-tag">${esc(directionTag)}</span>
@@ -463,7 +463,7 @@ let renderSent = (sentList) => {
 
     const contactPic = document.createElement("div");
     contactPic.classList.add("CONTACTS-PROFILEPIC");
-    contactPic.style.backgroundImage = `url('${safeUrl(v.profileLink, "/mediafiles/africanGirl.jpg")}')`;
+    contactPic.style.backgroundImage = `url('${safeUrl(v.profileLink, "/Assets/media/africanGirl.jpg")}')`;
     contactPic.style.cursor = "pointer";
     contactPic.addEventListener("click", (e) => {
       e.stopPropagation();
@@ -526,7 +526,7 @@ let renderReceived = (receivedList) => {
 
     const contactPic = document.createElement("div");
     contactPic.classList.add("CONTACTS-PROFILEPIC");
-    contactPic.style.backgroundImage = `url('${safeUrl(u.profileLink, "/mediafiles/africanGirl.jpg")}')`;
+    contactPic.style.backgroundImage = `url('${safeUrl(u.profileLink, "/Assets/media/africanGirl.jpg")}')`;
     contactPic.style.cursor = "pointer";
     contactPic.addEventListener("click", (e) => {
       e.stopPropagation();

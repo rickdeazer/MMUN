@@ -687,7 +687,7 @@ export function buildViewerContext(userDoc, fallbackUsername = "") {
   const institution = cleanPlainText(userDoc?.Institution || "", 140);
   return {
     username,
-    profileLink: userDoc?.profileLink || "/mediafiles/defaultProfile.png",
+    profileLink: userDoc?.profileLink || "/Assets/media/defaultProfile.png",
     role,
     isPrivileged: isPrivilegedRole(role),
     course,
@@ -834,7 +834,7 @@ export function formatFileRecord(doc, viewer, avatarMap = new Map(), origin = ""
     sizeBytes: Number(doc.sizeBytes || 0),
     sizeLabel: formatFileSize(doc.sizeBytes),
     owner: doc.owner,
-    ownerAvatar: avatarMap.get(doc.owner) || doc.ownerAvatar || "/mediafiles/defaultProfile.png",
+    ownerAvatar: avatarMap.get(doc.owner) || doc.ownerAvatar || "/Assets/media/defaultProfile.png",
     ownerRole: doc.ownerRole || "Student",
     sourceType: sourceMeta.key,
     sourceLabel: sourceMeta.label,

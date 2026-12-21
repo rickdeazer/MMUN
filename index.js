@@ -36,6 +36,8 @@ import { chatsRouter } from "./Routes/chatsrouter.js";
 import { filesRouter } from "./Routes/files_routes.js";
 import { adminRouter } from "./Routes/admin_routes.js";
 import { aiNotificationsRouter } from "./Routes/ai_notifications_routes.js";
+import { setUnitSchedulerIo } from "./Controllers/notifications_pushers/unitSchedulerEngine.js";
+import { setSmartReminderIo } from "./Controllers/ai_notifications/smartReminderEngine.js";
 import { institutionRouter } from "./Routes/institution_routes.js";
 import { topicsRouter } from "./Routes/topics_routes.js";
 import { profileSectionsRouter } from "./Routes/profile_sections_routes.js";
@@ -83,6 +85,8 @@ dotenv.config();
 const app = express();
 const server = http.createServer(app);
 const io = new Server(server, { cors: { origin: "*" } });
+setUnitSchedulerIo(io);
+setSmartReminderIo(io);
 setNotifierIo(io);
 app.set("io", io);
 
@@ -179,6 +183,18 @@ app.use(
 app.use(express.static("public"));
 app.use("/", express.static("html"));
 app.use("/mediafiles", express.static("mediafiles"));
+// Backwards-compatible fallbacks for old DB records / previously sent emails
+app.get("/mediafiles/users/p5.jpg", (req, res) =>
+  res.redirect(301, "/Assets/media/default-contact-avatar.jpg"),
+);
+app.use(
+  "/mediafiles/sounds",
+  express.static(path.resolve(process.cwd(), "public", "Assets", "audio")),
+);
+app.use(
+  "/mediafiles",
+  express.static(path.resolve(process.cwd(), "public", "Assets", "media")),
+);
 app.use("/uploads", express.static("uploads"));
 app.use("/", adminRouter);
 app.use("/", aiNotificationsRouter);
@@ -234,7 +250,7 @@ function getPresenceList(groupId) {
       dedup.set(entry.username, {
         userId: entry.userId,
         username: entry.username,
-        avatar: entry.avatar || "/mediafiles/defaultProfile.png",
+        avatar: entry.avatar || "/Assets/media/defaultProfile.png",
       });
     }
   }
@@ -323,7 +339,7 @@ async function leaveAllGroupCallRooms(socket, targetGroupId = null) {
             groupId: gId,
             from: leavingPeer.userId,
             username: leavingPeer.username || "Group",
-            senderAvatar: leavingPeer.avatar || "/mediafiles/defaultProfile.png",
+            senderAvatar: leavingPeer.avatar || "/Assets/media/defaultProfile.png",
             text: `Group ${endedType} call ended`,
             type: "system",
             time: new Date(),
@@ -660,7 +676,7 @@ io.on("connection", async (socket) => {
         }
       }
 
-      const senderAvatar = access.user.profileLink || "/mediafiles/defaultProfile.png";
+      const senderAvatar = access.user.profileLink || "/Assets/media/defaultProfile.png";
       const messageData = {
         groupId,
         from: access.user._id,
@@ -1079,7 +1095,7 @@ io.on("connection", async (socket) => {
         socketId: socket.id,
         userId: access.userIdStr,
         username: access.user.username,
-        avatar: access.user.profileLink || "/mediafiles/defaultProfile.png",
+        avatar: access.user.profileLink || "/Assets/media/defaultProfile.png",
         micMuted: false,
         camOff: normalizedType !== "video",
       };
@@ -1191,7 +1207,7 @@ io.on("connection", async (socket) => {
         socketId: socket.id,
         userId: access.userIdStr,
         username: access.user.username,
-        avatar: access.user.profileLink || "/mediafiles/defaultProfile.png",
+        avatar: access.user.profileLink || "/Assets/media/defaultProfile.png",
         micMuted: false,
         camOff: call.callType !== "video",
       };
@@ -1278,7 +1294,7 @@ io.on("connection", async (socket) => {
         groupRoomPresence.get(normalizedRoom).set(socket.id, {
           userId: access.userIdStr,
           username: access.user.username,
-          avatar: access.user.profileLink || "/mediafiles/defaultProfile.png",
+          avatar: access.user.profileLink || "/Assets/media/defaultProfile.png",
         });
         io.to(normalizedRoom).emit("group:presence", {
           groupId: normalizedRoom,
@@ -1964,7 +1980,7 @@ app.post("/interests/accept", authenticate, async (req, res) => {
           catchyTag: "SPARK:",
           kindLabel: "Interest Accepted",
           actor: to,
-          actorAvatar: req.user.profileLink || "/mediafiles/defaultProfile.png",
+          actorAvatar: req.user.profileLink || "/Assets/media/defaultProfile.png",
           headline: "accepted your interest spark!",
           body: `${to} is also interested in you. Open Interests or start a chat!`,
           targetType: "interest",
@@ -2001,7 +2017,7 @@ app.post("/interests/decline", authenticate, async (req, res) => {
         catchyTag: "SPARK:",
         kindLabel: "Interest Update",
         actor: to,
-        actorAvatar: req.user.profileLink || "/mediafiles/defaultProfile.png",
+        actorAvatar: req.user.profileLink || "/Assets/media/defaultProfile.png",
         headline: "declined your interest.",
         body: `${to} declined your interest request.`,
         targetType: "interest",
@@ -2033,7 +2049,7 @@ app.post("/post/comments", authenticate, async (req, res) => {
     catchyTag: "COMMENT:",
     kindLabel: "Profile Comment",
     actor: from,
-    actorAvatar: req.user.profileLink || "/mediafiles/defaultProfile.png",
+    actorAvatar: req.user.profileLink || "/Assets/media/defaultProfile.png",
     headline: "commented on your profile",
     body: String(comment).slice(0, 160),
     targetType: "profile",
@@ -2107,7 +2123,7 @@ app.post("/toggleLike", authenticate, async (req, res) => {
       catchyTag: "LIKE:",
       kindLabel: "Comment Like",
       actor: username,
-      actorAvatar: req.user.profileLink || "/mediafiles/defaultProfile.png",
+      actorAvatar: req.user.profileLink || "/Assets/media/defaultProfile.png",
       headline: `${additionalMsg}liked your comment on ${to}'s profile`,
       body: String(message || "").slice(0, 140),
       targetType: "profile",
@@ -2183,7 +2199,7 @@ app.post("/toggleFollow", async (req, res) => {
         catchyTag: "DISCIPLE:",
         kindLabel: "Follower Update",
         actor: from,
-        actorAvatar: fromUser?.profileLink || "/mediafiles/defaultProfile.png",
+        actorAvatar: fromUser?.profileLink || "/Assets/media/defaultProfile.png",
         headline: "is no longer your disciple",
         body: `@${from} unfollowed your profile.`,
         targetType: "profile",
@@ -2358,7 +2374,7 @@ app.post("/posts", upload.array("media[]"), authenticate, async (req, res) => {
     const newPost = await Posts.create({
       _id: tempJobId,
       fromName: req.user.username,
-      fromPic: req.user.profileLink || "/mediafiles/defaultProfile.png",
+      fromPic: req.user.profileLink || "/Assets/media/defaultProfile.png",
       description,
       mediaLinks,
       mediaTypes,
@@ -2615,7 +2631,7 @@ app.post("/comments/:commentId/like",authenticate, async (req, res) => {
         catchyTag: "LIKE:",
         kindLabel: "Comment Like",
         actor: username,
-        actorAvatar: req.user.profileLink || "/mediafiles/defaultProfile.png",
+        actorAvatar: req.user.profileLink || "/Assets/media/defaultProfile.png",
         headline: `${additionalMsg}liked your comment on ${to}'s post`,
         body: String(comment.comment || "").slice(0, 140),
         mediaImage: postMedia[0] || "",

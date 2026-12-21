@@ -139,7 +139,7 @@
 
 
   #HEADER-LOGO {
-    background: url("/mediafiles/MMUNlogo_production.png");
+    background: url("/Assets/media/MMUNlogo_production.png");
     min-width: 40px;
     min-height: 40px;
     align-self: center;
@@ -620,7 +620,7 @@
   border: none;
   background-color: white;
   height: 100%;
-  background: url(/uploads/gallery/1775481764693-875407372-Picture1.png);
+  background: url(/Assets/media/emergency-bg.png);
   background-size: 100% auto;
   background-repeat: no-repeat;
   scroll-snap-align: start;

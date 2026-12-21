@@ -124,7 +124,7 @@ a { color: inherit; }
 }
 
 #HEADER-LOGO {
-  background: url("/mediafiles/MMUNlogo_production.png");
+  background: url("/Assets/media/MMUNlogo_production.png");
   min-width: 38px; width: 38px; height: 38px;
   margin-left: 5px;
   border-radius: 10px;

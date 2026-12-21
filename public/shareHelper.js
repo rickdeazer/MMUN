@@ -660,7 +660,7 @@
             .join(" · ");
           return `
             <button type="button" class="mmun-share-user-row ${isSelected ? "is-selected" : ""}" data-username="${_escapeHtml(u.username)}">
-              <img class="mmun-share-avatar" src="${_escapeHtml(u.profileLink || "/mediafiles/defaultProfile.png")}" alt="${_escapeHtml(u.username)}" referrerpolicy="no-referrer" />
+              <img class="mmun-share-avatar" src="${_escapeHtml(u.profileLink || "/Assets/media/defaultProfile.png")}" alt="${_escapeHtml(u.username)}" referrerpolicy="no-referrer" />
               <div class="mmun-share-user-info">
                 <span class="mmun-share-user-name">${_escapeHtml(u.username)}</span>
                 <span class="mmun-share-user-meta">${_escapeHtml(subtitle)}</span>

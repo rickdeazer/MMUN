@@ -51,7 +51,7 @@ function formatAnnouncerDoc(doc, currentUsername = "", subscribedSet = new Set()
     username: obj.username || "",
     role: obj.role || "Class / Community Announcer",
     dept: obj.dept || "MMUN Campus Channel",
-    avatar: obj.avatar || "/mediafiles/defaultProfile.png",
+    avatar: obj.avatar || "/Assets/media/defaultProfile.png",
     subscribers: typeof obj.subscribersCount === "number" ? obj.subscribersCount : subs.length,
     verifiedBadge: Boolean(obj.verifiedBadge),
     subscribed: subscribedSet.has(annId) || (currentUsername ? subs.includes(currentUsername) : false),
@@ -72,7 +72,7 @@ export function formatAnnouncementDoc(doc, currentUsername = "", commentsCountMa
     body: obj.body || "",
     categoryTag: obj.categoryTag || "",
     authorUsername: obj.authorUsername || "Announcer",
-    authorAvatar: obj.authorAvatar || "/mediafiles/defaultProfile.png",
+    authorAvatar: obj.authorAvatar || "/Assets/media/defaultProfile.png",
     announcerId: obj.announcerId || "ANN-0000",
     createdLabel: formatRelativeTime(obj.createdAt),
     createdAt: obj.createdAt ? new Date(obj.createdAt).getTime() : Date.now(),
@@ -406,7 +406,7 @@ export async function activateAnnouncer(req, res) {
       announcerId,
       role,
       dept,
-      avatar: userDoc?.profileLink || req.user.profileLink || "/mediafiles/defaultProfile.png",
+      avatar: userDoc?.profileLink || req.user.profileLink || "/Assets/media/defaultProfile.png",
       subscribers: [],
       subscribersCount: 0,
     });
@@ -605,7 +605,7 @@ export async function createNounce(req, res) {
       userDoc?.profileLink ||
       announcerDoc.avatar ||
       req.user.profileLink ||
-      "/mediafiles/defaultProfile.png";
+      "/Assets/media/defaultProfile.png";
 
     const catchy = buildCatchyAnnouncementCopy(
       {
@@ -776,7 +776,7 @@ function formatCommentDoc(doc, currentUsername = "", avatarMap = {}) {
     announcementId: String(obj.announcementId || ""),
     parentId: obj.parentId ? String(obj.parentId) : null,
     authorUsername: author || "Student",
-    authorAvatar: avatarMap[author] || obj.authorAvatar || "/mediafiles/defaultProfile.png",
+    authorAvatar: avatarMap[author] || obj.authorAvatar || "/Assets/media/defaultProfile.png",
     body: obj.body || "",
     likesCount: likedBy.length,
     hasLiked: currentUsername ? likedBy.includes(currentUsername) : false,
@@ -874,7 +874,7 @@ export async function createNounceComment(req, res) {
       return res.status(404).json({ success: false, error: "Parent comment not found" });
     }
 
-    const avatar = userDoc?.profileLink || req.user.profileLink || "/mediafiles/defaultProfile.png";
+    const avatar = userDoc?.profileLink || req.user.profileLink || "/Assets/media/defaultProfile.png";
     const created = await AnnouncementComment.create({
       announcementId,
       parentId: parentComment ? parentComment._id : null,

@@ -16,8 +16,9 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=JetBrains+Mono:wght@500;700&family=Lora:ital,wght@0,500..700;1,400&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">
   <link rel="stylesheet" href="/notics.css">
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined">
-  <script src="https://cdn.tailwindcss.com"></script>
+<script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="/navbuttonIcons.css?v=20261220h" />
+  <script src="/navbuttonIcons.js?v=20261220h" defer></script>
 </head>
 <body>
   <div id="NOTICS-PAGE" data-current-user="<%= user.username %>">
@@ -61,7 +62,7 @@
               <% if (user.profileLink) { %>
                 style="background: url('<%= user.profileLink %>'); background-size: cover; background-position: center;"
               <% } else { %>
-                style="background: #ccc url('/mediafiles/defaultProfile.png') center/cover no-repeat;"
+                style="background: #ccc url('/Assets/media/defaultProfile.png') center/cover no-repeat;"
               <% } %>>
             </div>
           </a>
@@ -87,7 +88,7 @@
               <button type="button" id="savedArenasBtn" class="major1btns">Saved</button>
               <div id="arenaSearchShell" class="arena-search-shell">
                 <button type="button" id="arenaSearchToggleBtn" class="major1btns arena-search-toggle" aria-label="Search arenas" aria-expanded="false" title="Search arenas">
-                  <span class="material-symbols-outlined" aria-hidden="true">search</span>
+                  <span class="material-symbols-outlined mmun-svg-icon" aria-hidden="true" style="--mmun-icon:url(/Assets/navbutton-svgs/search.svg)" data-icon="search"></span>
                 </button>
                 <input type="text" id="searchArena" placeholder="Search arenas.." aria-label="Search arenas">
                 <button type="button" id="clearArenaSearchBtn" class="arena-search-clear hidden" aria-label="Clear arena search" title="Clear">✕</button>
@@ -222,7 +223,7 @@
                   aria-expanded="false"
                   title="Search"
                 >
-                  <span class="material-symbols-outlined nounce-search-icon" aria-hidden="true">search</span>
+                  <span class="material-symbols-outlined nounce-search-icon mmun-svg-icon" aria-hidden="true" style="--mmun-icon:url(/Assets/navbutton-svgs/search.svg)" data-icon="search"></span>
                 </button>
                 <input
                   type="text"
@@ -311,7 +312,7 @@
                     <h4 id="subscribeHeading" class="nounce-choice-title">Subscribe</h4>
 
                     <div class="nounce-sub-search-box">
-                      <span class="material-symbols-outlined nounce-search-icon" aria-hidden="true">person_search</span>
+                      <span class="material-symbols-outlined nounce-search-icon mmun-svg-icon" aria-hidden="true" style="--mmun-icon:url(/Assets/navbutton-svgs/search.svg)" data-icon="person_search"></span>
                       <input
                         type="text"
                         id="announcerDirSearchInput"
@@ -395,7 +396,7 @@
                         <span class="nounce-expand-chevron" aria-hidden="true">▾</span>
                       </button>
                       <button type="button" id="nounceQuickImageBtn" class="nounce-ghost-btn nounce-img-toggle-btn" aria-expanded="false">
-                        <span class="material-symbols-outlined" aria-hidden="true" style="font-size:16px;">add_photo_alternate</span>
+                        <span class="material-symbols-outlined mmun-svg-icon" aria-hidden="true" style="font-size:16px;--mmun-icon:url(/Assets/navbutton-svgs/add_photo_alternate.svg)" data-icon="add_photo_alternate"></span>
                         <span>Image</span>
                       </button>
                     </div>
@@ -479,7 +480,7 @@
                       <div id="nounceUploadZone" class="nounce-upload-zone">
                         <input type="file" id="nounceImageInput" accept="image/*" hidden>
                         <div id="nounceUploadEmpty" class="nounce-upload-empty">
-                          <span class="material-symbols-outlined nounce-upload-icon" aria-hidden="true">add_photo_alternate</span>
+                          <span class="material-symbols-outlined nounce-upload-icon mmun-svg-icon" aria-hidden="true" style="--mmun-icon:url(/Assets/navbutton-svgs/add_photo_alternate.svg)" data-icon="add_photo_alternate"></span>
                           <div class="nounce-upload-copy">
                             <strong>Add image</strong>
                             <span id="nounceUploadHint">Optional</span>
@@ -512,7 +513,7 @@
                 </div>
 
                 <div class="nounce-sub-search-box">
-                  <span class="material-symbols-outlined nounce-search-icon" aria-hidden="true">person_search</span>
+                  <span class="material-symbols-outlined nounce-search-icon mmun-svg-icon" aria-hidden="true" style="--mmun-icon:url(/Assets/navbutton-svgs/search.svg)" data-icon="person_search"></span>
                   <input
                     type="text"
                     id="announcerDirSearchInput2"

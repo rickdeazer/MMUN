@@ -2,9 +2,6 @@ import mongoose from "mongoose";
 import sanitize from "sanitize-html";
 import { Posts, feedback, postComments, userModel } from "../models/models.js";
 import { createNoticAnnouncement, notifyPostComment } from "./noticspagecontroller.js";
-import { getUserPushTokens, sendPushNotification } from "./pushNotificationService.js";
-
-const APP_URL = process.env.PRODUCTION_URL || "";
 
 function cleanPlainText(val, maxLen = 1000) {
   if (val === undefined || val === null) return "";
@@ -273,7 +270,7 @@ export async function createPostComment(req, res) {
             catchyTag: "REPLY:",
             kindLabel: "Comment Reply 💬",
             actor: viewerUsername,
-            actorAvatar: req.user?.profileLink || "/mediafiles/defaultProfile.png",
+            actorAvatar: req.user?.profileLink || "/Assets/media/defaultProfile.png",
             headline: "replied to your comment",
             body: `↩️ "${text.slice(0, 120)}"`,
             targetType: "post",
@@ -292,26 +289,6 @@ export async function createPostComment(req, res) {
           postOwner.toLowerCase() !== replyToAuthor.toLowerCase()
         ) {
           await notifyPostComment(viewerUsername, postOwner, text, postDoc, req.user?.profileLink || "");
-          const ownerDoc = await userModel
-            .findOne({ username: postOwner }, { fcmToken: 1, webFcmTokens: 1 })
-            .lean();
-          const tokens = getUserPushTokens(ownerDoc);
-          if (tokens.length) {
-            const imgs = Array.isArray(postDoc.mediaLinks)
-              ? postDoc.mediaLinks.filter((u, i) => u && postDoc.mediaTypes?.[i] !== "video")
-              : [];
-            const notifImages = imgs.length ? imgs : req.user?.profileLink ? [req.user.profileLink] : [];
-            const link = APP_URL ? `https://${APP_URL}/modern/post/${postId}` : `/modern/post/${postId}`;
-            sendPushNotification(
-              "msg",
-              tokens,
-              `New comment from ${viewerUsername}`,
-              text.slice(0, 140),
-              link,
-              false,
-              notifImages,
-            );
-          }
         }
       } catch (notifyErr) {
         console.warn("[reelsCommentsController] notify warning:", notifyErr.message);
@@ -371,6 +348,32 @@ export async function toggleLikePostComment(req, res) {
         nextLikedBy.some((u) => String(u || "").toLowerCase() === postOwner.toLowerCase()),
     );
 
+    if (
+      !alreadyLiked &&
+      commentDoc.from &&
+      String(commentDoc.from).toLowerCase() !== viewerUsername.toLowerCase()
+    ) {
+      createNoticAnnouncement({
+        async: true,
+        recipients: [commentDoc.from],
+        group: "social",
+        channel: "posts",
+        catchyTag: "LIKE:",
+        kindLabel: "Comment Like",
+        actor: viewerUsername,
+        actorAvatar: req.user?.profileLink || "/Assets/media/defaultProfile.png",
+        headline: "liked your comment",
+        body: String(commentDoc.comment || "").slice(0, 140),
+        targetType: "post",
+        targetId: postId,
+        targetUrl: `/modern/post/${encodeURIComponent(postId)}`,
+        pushTitle: `@${viewerUsername} liked your comment`,
+        pushBody: String(commentDoc.comment || "").slice(0, 120),
+        isHeadsUp: false,
+        dedupeKey: `comment-like:${commentId}:${viewerUsername}`,
+      });
+    }
+
     return res.json({
       success: true,
       commentId,
@@ -425,6 +428,32 @@ export async function togglePinPostComment(req, res) {
     }
     commentDoc.isPinned = nextPinned;
     await commentDoc.save();
+
+    if (
+      nextPinned &&
+      commentDoc.from &&
+      String(commentDoc.from).toLowerCase() !== viewerUsername.toLowerCase()
+    ) {
+      createNoticAnnouncement({
+        async: true,
+        recipients: [commentDoc.from],
+        group: "social",
+        channel: "posts",
+        catchyTag: "PIN:",
+        kindLabel: "Comment Pinned",
+        actor: viewerUsername,
+        actorAvatar: req.user?.profileLink || "/Assets/media/defaultProfile.png",
+        headline: "pinned your comment",
+        body: String(commentDoc.comment || "").slice(0, 140),
+        targetType: "post",
+        targetId: postId,
+        targetUrl: `/modern/post/${encodeURIComponent(postId)}`,
+        pushTitle: `@${viewerUsername} pinned your comment`,
+        pushBody: String(commentDoc.comment || "").slice(0, 120),
+        isHeadsUp: false,
+        dedupeKey: `comment-pin:${commentId}`,
+      });
+    }
 
     return res.json({ success: true, commentId, isPinned: nextPinned });
   } catch (err) {
@@ -572,6 +601,36 @@ export async function reportPostComment(req, res) {
       ownOopinion: `Post: ${postId} | Author: ${commentDoc.from || "unknown"} | Reason: ${reason} | Text: ${String(commentDoc.comment || "").slice(0, 120)}`,
       username: viewerUsername,
     });
+
+    userModel
+      .find({ Role: /^(admin|founder)$/i }, { _id: 0, username: 1 })
+      .limit(20)
+      .lean()
+      .then((admins) => {
+        const names = admins.map((a) => a.username).filter(Boolean);
+        if (!names.length) return;
+        createNoticAnnouncement({
+          async: true,
+          recipients: names,
+          group: "activity",
+          channel: "notics",
+          catchyTag: "REPORT:",
+          kindLabel: "Comment Reported",
+          kindMod: "is-warn",
+          actor: viewerUsername,
+          actorAvatar: req.user?.profileLink || "/Assets/media/defaultProfile.png",
+          headline: `reported a comment by @${commentDoc.from || "unknown"}`,
+          body: `Reason: ${reason}`,
+          targetType: "post",
+          targetId: postId,
+          targetUrl: "/admin",
+          pushTitle: "Comment Report Submitted",
+          pushBody: `@${viewerUsername} reported a comment by @${commentDoc.from || "unknown"}: ${reason}`,
+          isHeadsUp: true,
+          dedupeKey: `comment-report:${commentId}:${viewerUsername}`,
+        });
+      })
+      .catch(() => {});
 
     return res.json({ success: true, message: "Comment reported for review." });
   } catch (err) {

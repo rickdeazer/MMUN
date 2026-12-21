@@ -17,7 +17,15 @@ const POSTER_CACHE_DIR = path.resolve(process.cwd(), "mediafiles", "reels", "pos
 const HLS_OUTPUT_DIR = path.resolve(process.cwd(), "mediafiles", "hls");
 const RAW_VIDEO_DIR = path.resolve(process.cwd(), "mediafiles", "videos");
 const TRANSCODE_QUEUE_DIR = path.resolve(process.cwd(), "uploads", "transcode-queue");
-const FALLBACK_POSTER_PATH = path.join(POSTER_CACHE_DIR, "_fallback.webp");
+const FALLBACK_POSTER_PATH = path.resolve(
+  process.cwd(),
+  "public",
+  "Assets",
+  "media",
+  "reels",
+  "posters",
+  "_fallback.webp",
+);
 
 const MAX_TRANSCODE_QUEUE = 20;
 const FFMPEG_BIN = process.env.FFMPEG_PATH || "ffmpeg";

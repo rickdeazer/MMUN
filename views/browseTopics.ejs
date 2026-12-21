@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="en" data-bt-theme="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#080711" />
+    <meta name="robots" content="index, follow, max-image-preview:large" />
+    <title><%= seo.title %></title>
+    <meta name="description" content="<%= seo.description %>" />
+    <link rel="canonical" href="<%= seo.canonicalUrl %>" />
+    <link rel="sitemap" type="application/xml" title="Sitemap" href="/sitemap.xml" />
+    <link rel="alternate" type="application/rss+xml" title="MMUN Topics RSS" href="/modern-topic/feed.xml" />
+    <meta property="og:site_name" content="MMUN Topics" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="<%= seo.title %>" />
+    <meta property="og:description" content="<%= seo.description %>" />
+    <meta property="og:url" content="<%= seo.canonicalUrl %>" />
+    <meta property="og:image" content="<%= seo.ogImage %>" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="<%= seo.title %>" />
+    <meta name="twitter:description" content="<%= seo.description %>" />
+    <meta name="twitter:image" content="<%= seo.ogImage %>" />
+    <script>
+      (function () {
+        try {
+          var allowed = ["light", "dark", "colorful-dark", "colorful-light"];
+          var saved = localStorage.getItem("mmun_topics_theme");
+          if (allowed.indexOf(saved) !== -1) {
+            document.documentElement.setAttribute("data-bt-theme", saved);
+          }
+        } catch (e) {}
+      })();
+    </script>
+<link rel="stylesheet" href="/browseTopics.css?v=20261220h" />
+    <% if (seo.jsonLd) { %>
+      <script type="application/ld+json"><%- seo.jsonLd %></script>
+    <% } %>
+    <link rel="stylesheet" href="/navbuttonIcons.css?v=20261220h" />
+  <script src="/navbuttonIcons.js?v=20261220h" defer></script>
+</head>
+  <body class="bt-page">
+    <!-- Minimal dedicated Browse Topics topbar (no homepage nav clutter) -->
+    <header class="bt-topbar">
+      <div class="bt-topbar-left">
+        <a class="bt-icon-btn" href="/home" aria-label="Back to home" title="Home">
+          <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/arrow_back.svg)" data-icon="arrow_back" aria-hidden="true"></span>
+        </a>
+        <a class="bt-brand" href="/modern-topic">
+          <span class="bt-brand-dot" aria-hidden="true"></span>
+          <span>Browse Topics</span>
+        </a>
+      </div>
+
+      <div class="bt-topbar-actions">
+        <div class="bt-theme-wrap">
+          <button
+            type="button"
+            class="bt-theme-trigger"
+            id="btThemeTrigger"
+            aria-label="Switch color mode"
+            aria-expanded="false"
+          >
+            <span class="bt-theme-swatch-dot" aria-hidden="true"></span>
+            <span class="bt-hide-xs" id="btThemeLabel">Dark</span>
+          </button>
+          <div class="bt-theme-menu hidden" id="btThemeMenu" role="menu">
+            <button type="button" class="bt-theme-option" data-set-bt-theme="light" role="menuitem">
+              <span class="bt-swatch is-light"></span><span>Light</span>
+            </button>
+            <button type="button" class="bt-theme-option" data-set-bt-theme="dark" role="menuitem">
+              <span class="bt-swatch is-dark"></span><span>Dark</span>
+            </button>
+            <button type="button" class="bt-theme-option" data-set-bt-theme="colorful-dark" role="menuitem">
+              <span class="bt-swatch is-colorful-dark"></span><span>Colorful Dark</span>
+            </button>
+            <button type="button" class="bt-theme-option" data-set-bt-theme="colorful-light" role="menuitem">
+              <span class="bt-swatch is-colorful-light"></span><span>Colorful Light</span>
+            </button>
+          </div>
+        </div>
+
+        <a class="bt-btn bt-btn-primary" href="/userProfile?newTopic=1">
+          <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/edit.svg)" data-icon="edit_square" aria-hidden="true"></span>
+          <span class="bt-hide-xs">Write</span>
+        </a>
+      </div>
+    </header>
+
+    <!-- Fixed floating search button (scrolls straight to & focuses the search bar) -->
+    <button type="button" class="bt-fixed-search-btn" id="btFixedSearchBtn" aria-label="Search topics">
+      <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/search.svg)" data-icon="search" aria-hidden="true"></span>
+      <span class="bt-fixed-search-label">Search</span>
+    </button>
+
+    <main class="bt-shell" id="browseTopicsApp">
+      <section class="bt-hero">
+        <div class="bt-hero-head">
+          <div class="bt-title-row">
+            <h1>Campus Topics</h1>
+            <span class="bt-count-note" id="btVisibleCount"><%= topics.length %> <%= topics.length === 1 ? 'story' : 'stories' %></span>
+          </div>
+          <% if (query || activeTag) { %>
+            <div class="bt-active-filter">
+              <span>
+                <% if (query) { %>“<strong><%= query %></strong>”<% } %>
+                <% if (activeTag) { %>#<strong><%= activeTag %></strong><% } %>
+              </span>
+              <a href="/modern-topic">Clear</a>
+            </div>
+          <% } %>
+        </div>
+
+        <form class="bt-searchbar" id="btSearchForm" method="GET" action="/modern-topic" role="search">
+          <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/search.svg)" data-icon="search" aria-hidden="true"></span>
+          <input
+            type="search"
+            id="btSearchInput"
+            name="q"
+            value="<%= query || '' %>"
+            placeholder="Search topics, tags, or writers..."
+            autocomplete="off"
+          />
+          <button
+            type="button"
+            class="bt-search-clear <%= query ? '' : 'hidden' %>"
+            id="btSearchClearBtn"
+            aria-label="Clear search"
+          >
+            <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/close.svg)" data-icon="close" aria-hidden="true"></span>
+          </button>
+          <button type="submit" class="bt-btn bt-btn-primary bt-search-submit">Go</button>
+        </form>
+
+        <nav class="bt-filter-row" aria-label="Filter topics">
+          <% const curSort = typeof activeSort !== 'undefined' ? activeSort : 'latest'; %>
+          <% const curTag = typeof activeTag !== 'undefined' ? activeTag : ''; %>
+          <a
+            class="bt-chip <%= curSort === 'latest' && !curTag ? 'is-active' : '' %>"
+            href="/modern-topic?sort=latest<%= query ? '&q=' + encodeURIComponent(query) : '' %>"
+          >
+            <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/schedule.svg)" data-icon="schedule" aria-hidden="true"></span><span>Latest</span>
+          </a>
+          <a
+            class="bt-chip <%= curSort === 'trending' ? 'is-active' : '' %>"
+            href="/modern-topic?sort=trending<%= query ? '&q=' + encodeURIComponent(query) : '' %>"
+          >
+            <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/local_fire_department.svg)" data-icon="local_fire_department" aria-hidden="true"></span><span>Trending</span>
+          </a>
+          <a
+            class="bt-chip <%= curSort === 'discussed' ? 'is-active' : '' %>"
+            href="/modern-topic?sort=discussed<%= query ? '&q=' + encodeURIComponent(query) : '' %>"
+          >
+            <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/forum.svg)" data-icon="forum" aria-hidden="true"></span><span>Discussed</span>
+          </a>
+          <button type="button" class="bt-chip" id="btSavedFilterBtn" aria-pressed="false">
+            <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/bookmark.svg)" data-icon="bookmark" aria-hidden="true"></span><span>Saved</span>
+          </button>
+          <% if (typeof popularTags !== 'undefined' && popularTags && popularTags.length) { %>
+            <% popularTags.forEach(function(tg) { %>
+              <a
+                class="bt-chip <%= curTag.toLowerCase() === tg.toLowerCase() ? 'is-active' : '' %>"
+                href="/modern-topic?tag=<%= encodeURIComponent(tg) %>"
+              >#<%= tg %></a>
+            <% }) %>
+          <% } %>
+        </nav>
+      </section>
+
+      <% if (!topics.length) { %>
+        <div class="bt-empty">
+          <% if (query || activeTag) { %>
+            No topics matched your filter. <a href="/modern-topic">Show all topics</a>
+          <% } else { %>
+            No published topics yet. <a href="/userProfile?newTopic=1">Write the first campus topic</a>
+          <% } %>
+        </div>
+      <% } else { %>
+        <section class="bt-grid" id="btTopicsGrid" aria-label="Published topics">
+          <% topics.forEach(function(t) { %>
+            <% if (t.coverImage) { %>
+              <a
+                class="bt-card-banner"
+                href="<%= t.url %>"
+                data-topic-id="<%= t._id %>"
+                data-topic-search="<%= (t.title + ' ' + t.authorUsername + ' ' + (t.tags || []).join(' ')).toLowerCase() %>"
+                aria-label="<%= t.title %>"
+              >
+                <img src="<%= t.coverImage %>" alt="<%= t.title %>" loading="lazy" referrerpolicy="no-referrer" />
+                <div class="bt-card-banner-scrim">
+                  <h2 class="bt-card-title"><%= t.title %></h2>
+                </div>
+              </a>
+            <% } else { %>
+              <a
+                class="bt-card-minimal"
+                href="<%= t.url %>"
+                data-topic-id="<%= t._id %>"
+                data-topic-search="<%= (t.title + ' ' + t.authorUsername + ' ' + (t.tags || []).join(' ')).toLowerCase() %>"
+              >
+                <h2 class="bt-card-title"><%= t.title %></h2>
+                <span class="bt-card-author">@<%= t.authorUsername %></span>
+              </a>
+            <% } %>
+          <% }) %>
+        </section>
+
+        <div class="bt-empty hidden" id="btFilterEmpty">
+          No matching topics on this page. Press <strong>Go</strong> to search every published topic.
+        </div>
+      <% } %>
+    </main>
+
+    <div id="btToast" class="bt-toast hidden" role="status" aria-live="polite"></div>
+    <script src="/dist/browseTopics.js?v=20261220h"></script>
+  </body>
+</html>

@@ -128,10 +128,10 @@
 
   function safeAvatarUrl(raw) {
     const str = String(raw || "").trim();
-    if (!str) return "/mediafiles/defaultProfile.png";
+    if (!str) return "/Assets/media/defaultProfile.png";
     if (str.startsWith("/") && !str.startsWith("//")) return str;
     if (/^https?:\/\//i.test(str)) return str;
-    return "/mediafiles/defaultProfile.png";
+    return "/Assets/media/defaultProfile.png";
   }
 
   function findBlockedExtension(fileName) {

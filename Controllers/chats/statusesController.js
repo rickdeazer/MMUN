@@ -48,7 +48,7 @@ function formatStory(doc, viewerName, options = {}) {
     targetType: isGroupStatus ? "group" : "user",
     groupId: isGroupStatus ? String(doc.groupId) : null,
     groupName: isGroupStatus ? (options.groupName || doc.groupName || "Group") : "",
-    authorAvatar: doc.authorAvatar || "/mediafiles/defaultProfile.png",
+    authorAvatar: doc.authorAvatar || "/Assets/media/defaultProfile.png",
     text: doc.text || "",
     mediaUrl: doc.mediaUrl || "",
     bgTheme: VALID_THEMES.has(doc.bgTheme) ? doc.bgTheme : "midnight-cyan",
@@ -109,7 +109,7 @@ async function notifyFollowersOfNewStatus(doc, author) {
     catchyTag: "STATUS:",
     kindLabel: "New Status",
     actor: authorName,
-    actorAvatar: sanitizePushMediaUrl(author?.profileLink || doc?.authorAvatar) || "/mediafiles/defaultProfile.png",
+    actorAvatar: sanitizePushMediaUrl(author?.profileLink || doc?.authorAvatar) || "/Assets/media/defaultProfile.png",
     headline: "posted a new status",
     body: message,
     mediaImage: sanitizePushMediaUrl(doc?.mediaUrl),
@@ -242,7 +242,7 @@ export async function getStatuses(req, res) {
       if (!uname) continue;
       const key = uname.toLowerCase();
       const userInfo = userMap.get(key);
-      const avatar = userInfo?.profileLink || doc.authorAvatar || "/mediafiles/defaultProfile.png";
+      const avatar = userInfo?.profileLink || doc.authorAvatar || "/Assets/media/defaultProfile.png";
 
       if (!grouped.has(key)) {
         grouped.set(key, {
@@ -407,7 +407,7 @@ export async function createStatus(req, res) {
       postedBy: author.username || me,
       authorAvatar: targetGroup
         ? targetGroup.icon || "/Assets/groupChats.jpg"
-        : author.profileLink || "/mediafiles/defaultProfile.png",
+        : author.profileLink || "/Assets/media/defaultProfile.png",
       targetType: targetGroup ? "group" : "user",
       groupId: targetGroup ? targetGroup._id : null,
       groupName: targetGroup ? targetGroup.name : "",

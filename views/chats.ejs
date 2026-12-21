@@ -12,7 +12,8 @@
     <link rel="manifest" href="/manifest.json">
     <link rel="apple-touch-icon" sizes="180x180" href="/icons/mmun-180.png">
     <link rel="stylesheet" href="/chats.css?v=20261220b">
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined"/>
+  <link rel="stylesheet" href="/navbuttonIcons.css?v=20261220h" />
+  <script src="/navbuttonIcons.js?v=20261220h" defer></script>
 </head>
 <body>
     <div id="CHATS-PAGE" data-current-user="<%= user.username %>">
@@ -27,13 +28,13 @@
                 </div>
 
                 <div id="HEADER-BTNS">
-                    <button type="button" onclick="return window.mmunNavGo ? window.mmunNavGo(this, '/home', '#1B5A1B') : (setAndroidHeaderColor('#1B5A1B'), window.location.href='/home')" id="CHATSH-BTN" class="HEADER-BTNS" data-nav-page="home" title="Home" aria-label="Home"><span class="material-symbols-outlined">home</span></button>
-                    <button type="button" onclick="return window.mmunNavGo ? window.mmunNavGo(this, '/chats', '#651E5E') : (setAndroidHeaderColor('#651E5E'), window.location.href='/chats')" class="HEADER-BTNS" data-nav-page="chats" title="Chats" aria-label="Chats"><span class="material-symbols-outlined" id="chat_bubble">chat_bubble</span></button>
-                    <button type="button" onclick="return window.mmunNavGo ? window.mmunNavGo(this, '/interests', '#7D1404') : (setAndroidHeaderColor('#7D1404'), window.location.href='/interests')" id="INTERESTSH-BTN" class="HEADER-BTNS" data-nav-page="interests" title="Interests" aria-label="Interests"><span class="material-symbols-outlined">heart_check</span></button>
-                    <button type="button" onclick="return window.mmunNavGo ? window.mmunNavGo(this, '/notics', '#5B2A90') : (setAndroidHeaderColor('#5B2A90'), window.location.href='/notics')" class="HEADER-BTNS" data-nav-page="notics" title="Notics &amp; Arenas" aria-label="Notics"><span class="material-symbols-outlined">notifications</span></button>
-                    <button type="button" onclick="return window.mmunNavGo ? window.mmunNavGo(this, '/jobs', '#6B3A9B') : (setAndroidHeaderColor('#6B3A9B'), window.location.href='/jobs')" class="HEADER-BTNS" data-nav-page="jobs" title="Jobs &amp; MABS" aria-label="Jobs"><span class="material-symbols-outlined">business_center</span></button>
-                    <button type="button" onclick="return window.mmunNavGo ? window.mmunNavGo(this, '/tmt', '#FF5722') : (setAndroidHeaderColor('#FF5722'), window.location.href='/tmt')" class="HEADER-BTNS" data-nav-page="tmt" title="Take Me To" aria-label="Take Me To"><span class="material-symbols-outlined">emoji_people</span></button>
-                    <button type="button" onclick="return window.mmunNavGo ? window.mmunNavGo(this, '/files', '#0F766E') : (setAndroidHeaderColor('#0F766E'), window.location.href='/files')" class="HEADER-BTNS" data-nav-page="files" title="Files &amp; Notes" aria-label="Files and Notes"><span class="material-symbols-outlined">folder_open</span></button>
+                    <button type="button" onclick="return window.mmunNavGo ? window.mmunNavGo(this, '/home', '#1B5A1B') : (setAndroidHeaderColor('#1B5A1B'), window.location.href='/home')" id="CHATSH-BTN" class="HEADER-BTNS" data-nav-page="home" title="Home" aria-label="Home"><span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/home.svg)" data-icon="home" aria-hidden="true"></span></button>
+                    <button type="button" onclick="return window.mmunNavGo ? window.mmunNavGo(this, '/chats', '#651E5E') : (setAndroidHeaderColor('#651E5E'), window.location.href='/chats')" class="HEADER-BTNS" data-nav-page="chats" title="Chats" aria-label="Chats"><span class="material-symbols-outlined mmun-svg-icon" id="chat_bubble" style="--mmun-icon:url(/Assets/navbutton-svgs/chat_bubble.svg)" data-icon="chat_bubble" aria-hidden="true"></span></button>
+                    <button type="button" onclick="return window.mmunNavGo ? window.mmunNavGo(this, '/interests', '#7D1404') : (setAndroidHeaderColor('#7D1404'), window.location.href='/interests')" id="INTERESTSH-BTN" class="HEADER-BTNS" data-nav-page="interests" title="Interests" aria-label="Interests"><span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/heart_check.svg)" data-icon="heart_check" aria-hidden="true"></span></button>
+                    <button type="button" onclick="return window.mmunNavGo ? window.mmunNavGo(this, '/notics', '#5B2A90') : (setAndroidHeaderColor('#5B2A90'), window.location.href='/notics')" class="HEADER-BTNS" data-nav-page="notics" title="Notics &amp; Arenas" aria-label="Notics"><span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/notifications.svg)" data-icon="notifications" aria-hidden="true"></span></button>
+                    <button type="button" onclick="return window.mmunNavGo ? window.mmunNavGo(this, '/jobs', '#6B3A9B') : (setAndroidHeaderColor('#6B3A9B'), window.location.href='/jobs')" class="HEADER-BTNS" data-nav-page="jobs" title="Jobs &amp; MABS" aria-label="Jobs"><span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/business_center.svg)" data-icon="business_center" aria-hidden="true"></span></button>
+                    <button type="button" onclick="return window.mmunNavGo ? window.mmunNavGo(this, '/tmt', '#FF5722') : (setAndroidHeaderColor('#FF5722'), window.location.href='/tmt')" class="HEADER-BTNS" data-nav-page="tmt" title="Take Me To" aria-label="Take Me To"><span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/emoji_people.svg)" data-icon="emoji_people" aria-hidden="true"></span></button>
+                    <button type="button" onclick="return window.mmunNavGo ? window.mmunNavGo(this, '/files', '#0F766E') : (setAndroidHeaderColor('#0F766E'), window.location.href='/files')" class="HEADER-BTNS" data-nav-page="files" title="Files &amp; Notes" aria-label="Files and Notes"><span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/folder_open.svg)" data-icon="folder_open" aria-hidden="true"></span></button>
                     <button type="button" onclick="return window.mmunToggleHelp ? window.mmunToggleHelp(this) : false" class="HEADER-BTNS mmun-help-nav-btn" data-mmun-help-btn="1" title="Help &amp; Quick Navigator" aria-label="Help and Page Guide" aria-expanded="false"><span class="mmun-help-letter">HELP</span></button>
                 </div>
 
@@ -57,7 +58,7 @@
         <section id="mainSection">
             <div id="mainSection-HEADER">
               <input type="text" placeholder="Search contacts..." id="CONTACTS-SEARCH" />
-              <span class="material-symbols-outlined" id="searchBtn">search</span>
+              <span class="material-symbols-outlined mmun-svg-icon" id="searchBtn" style="--mmun-icon:url(/Assets/navbutton-svgs/search.svg)" data-icon="search" aria-hidden="true"></span>
             </div>
           
             <div id="tab-contents">
@@ -86,10 +87,10 @@
                   </div>
                   <div class="chats-deck-actions">
                     <button id="refresh-updates-btn" class="chats-deck-icon-btn" type="button" title="Refresh statuses" aria-label="Refresh statuses">
-                      <span class="material-symbols-outlined">refresh</span>
+                      <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/refresh.svg)" data-icon="refresh" aria-hidden="true"></span>
                     </button>
                     <button id="toggle-status-composer-btn" class="chats-deck-cta-btn" type="button">
-                      <span class="material-symbols-outlined">add_circle</span>
+                      <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/add.svg)" data-icon="add_circle" aria-hidden="true"></span>
                       <span>Status</span>
                     </button>
                   </div>
@@ -114,11 +115,11 @@
                     </div>
                     <div class="status-composer-right">
                       <label for="status-media-input" class="chats-deck-icon-btn" title="Attach photo" aria-label="Attach photo">
-                        <span class="material-symbols-outlined">add_a_photo</span>
+                        <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/add_photo_alternate.svg)" data-icon="add_a_photo" aria-hidden="true"></span>
                       </label>
                       <input type="file" id="status-media-input" accept="image/*" hidden />
                       <button id="status-post-submit-btn" class="chats-deck-cta-btn" type="button">
-                        <span class="material-symbols-outlined">send</span>
+                        <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/send.svg)" data-icon="send" aria-hidden="true"></span>
                         <span>Post</span>
                       </button>
                     </div>
@@ -140,10 +141,10 @@
                   </div>
                   <div class="chats-deck-actions">
                     <button id="refresh-groups-btn" class="chats-deck-icon-btn" type="button" title="Refresh groups" aria-label="Refresh groups">
-                      <span class="material-symbols-outlined">refresh</span>
+                      <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/refresh.svg)" data-icon="refresh" aria-hidden="true"></span>
                     </button>
                     <button id="open-create-group-btn" class="chats-deck-cta-btn" type="button">
-                      <span class="material-symbols-outlined">group_add</span>
+                      <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/groups.svg)" data-icon="group_add" aria-hidden="true"></span>
                       <span>New Group</span>
                     </button>
                   </div>
@@ -159,16 +160,16 @@
                     <div class="conf-modal-top">
                       <h3>Create New Group</h3>
                       <button id="create-group-close-x" type="button" class="chats-deck-icon-btn" aria-label="Close">
-                        <span class="material-symbols-outlined">close</span>
+                        <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/close.svg)" data-icon="close" aria-hidden="true"></span>
                       </button>
                     </div>
                     <div class="group-icon-picker">
                       <div id="icon-preview" class="icon-preview">
-                        <span class="placeholder-icon material-symbols-outlined">groups</span>
+                        <span class="placeholder-icon material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/groups.svg)" data-icon="groups" aria-hidden="true"></span>
                         <img id="preview-img" class="hidden" alt="Group icon preview" />
                       </div>
                       <label for="group-icon-file" class="btn-upload">
-                        <span class="material-symbols-outlined">photo_camera</span>
+                        <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/image.svg)" data-icon="photo_camera" aria-hidden="true"></span>
                         <span>Group Icon</span>
                       </label>
                       <input type="file" id="group-icon-file" accept="image/*" hidden />
@@ -190,7 +191,7 @@
                   </div>
                   <div class="chats-deck-actions">
                     <button id="refresh-calls-btn" class="chats-deck-icon-btn" type="button" title="Refresh calls" aria-label="Refresh calls">
-                      <span class="material-symbols-outlined">refresh</span>
+                      <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/refresh.svg)" data-icon="refresh" aria-hidden="true"></span>
                     </button>
                   </div>
                 </div>
@@ -212,20 +213,20 @@
             aria-label="Hide contacts"
             aria-expanded="true"
           >
-            <span class="material-symbols-outlined">chevron_left</span>
+            <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/chevron_left.svg)" data-icon="chevron_left" aria-hidden="true"></span>
           </button>
 
           <section id="CHAT-VIEW">
             <div id="CHAT-EMPTY-STATE" class="chat-empty-state">
               <div class="chat-empty-icon">
-                <span class="material-symbols-outlined">forum</span>
+                <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/forum.svg)" data-icon="forum" aria-hidden="true"></span>
               </div>
               <h3>Select a conversation</h3>
               <p>Pick a contact from the left to read messages, send photos, or start a voice or video call.</p>
             </div>
             <div id="CHAT-VIEW-HEADER">
               <button id="CHAT-BACK-BTN" class="chat-icon-btn" type="button">
-                <span class="material-symbols-outlined">arrow_back</span>
+                <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/arrow_back.svg)" data-icon="arrow_back" aria-hidden="true"></span>
               </button>
               <div id="CHAT-VIEW-IDENTITY">
                 <div id="CHAT-VIEW-PROFILEPIC"></div>
@@ -236,10 +237,10 @@
               </div>
               <div id="CHAT-VIEW-ACTIONS">
                 <button id="VOICE-CALL" class="chat-icon-btn" type="button">
-                  <span class="material-symbols-outlined">call</span>
+                  <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/call.svg)" data-icon="call" aria-hidden="true"></span>
                 </button>
                 <button id="VIDEO-CALL" class="chat-icon-btn" type="button">
-                  <span class="material-symbols-outlined">videocam</span>
+                  <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/smart_display.svg)" data-icon="videocam" aria-hidden="true"></span>
                 </button>
               </div>
             </div>
@@ -254,7 +255,7 @@
                 <span id="REPLY-PREVIEW-SNIPPET" class="reply-preview-snippet"></span>
               </div>
               <button id="CANCEL-REPLY-BTN" type="button" class="reply-preview-close" title="Cancel reply" aria-label="Cancel reply">
-                <span class="material-symbols-outlined">close</span>
+                <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/close.svg)" data-icon="close" aria-hidden="true"></span>
               </button>
             </div>
 
@@ -262,11 +263,11 @@
               <button id="FILE-ICON" type="button">+</button>
               <div id="mediaPopup" class="media-popup">
                 <button class="media-btn" id="FORM-BTN" type="button">
-                  <span class="material-symbols-outlined">assignment</span>
+                  <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/folder_open.svg)" data-icon="assignment" aria-hidden="true"></span>
                   <span>Form</span>
                 </button>
                 <button class="media-btn" id="PIC-BTN" type="button">
-                  <span class="material-symbols-outlined">image</span>
+                  <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/image.svg)" data-icon="image" aria-hidden="true"></span>
                   <span>Pic</span>
                 </button>
                 <input type="file" id="imageInput" accept="image/*" hidden />
@@ -279,7 +280,7 @@
                   placeholder="Send a message..."
                 ></textarea>
                 <button id="SEND-BTN" type="button">
-                  <span class="material-symbols-outlined">send</span>
+                  <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/send.svg)" data-icon="send" aria-hidden="true"></span>
                 </button>
               </div>
 
@@ -310,13 +311,13 @@
               </button>
               <div id="CALL-CONTROLS">
                 <button id="toggleCam" class="call-control hidden" type="button" title="Toggle camera" aria-label="Toggle camera">
-                  <span class="material-symbols-outlined">videocam</span>
+                  <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/smart_display.svg)" data-icon="videocam" aria-hidden="true"></span>
                 </button>
                 <button id="toggleMic" class="call-control" type="button" title="Toggle microphone" aria-label="Toggle microphone">
-                  <span class="material-symbols-outlined">mic</span>
+                  <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/mic.svg)" data-icon="mic" aria-hidden="true"></span>
                 </button>
                 <button id="hangup" class="call-control hangup" type="button" title="End call" aria-label="End call">
-                  <span class="material-symbols-outlined">call_end</span>
+                  <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/call.svg)" data-icon="call_end" aria-hidden="true"></span>
                 </button>
               </div>
             </div>
@@ -329,11 +330,11 @@
               <p id="incomingCallText">Incoming call</p>
               <div class="popup-buttons">
                 <button id="declineCallBtn" class="decline-btn" type="button">
-                  <span class="material-symbols-outlined">call_end</span>
+                  <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/call.svg)" data-icon="call_end" aria-hidden="true"></span>
                   <span>Decline</span>
                 </button>
                 <button id="acceptCallBtn" class="accept-btn" type="button">
-                  <span class="material-symbols-outlined">call</span>
+                  <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/call.svg)" data-icon="call" aria-hidden="true"></span>
                   <span>Accept</span>
                 </button>
               </div>
@@ -341,29 +342,29 @@
           </div>
 
           <button id="fab-new-group" class="fab" title="New group">
-            <span class="material-symbols-outlined">add</span>
+            <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/add.svg)" data-icon="add" aria-hidden="true"></span>
         </button>
         
           <nav id="BOTTOM-NAV">
             <button class="nav-item active" data-tab="chats">
-              <span class="material-symbols-outlined">chat</span>
+              <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/chat_bubble.svg)" data-icon="chat" aria-hidden="true"></span>
               <span class="nav-label">Chats</span>
               <span class="nav-badge hidden">3</span>
             </button>
           
             <button class="nav-item" data-tab="updates">
-              <span class="material-symbols-outlined">update</span>
+              <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/refresh.svg)" data-icon="update" aria-hidden="true"></span>
               <span class="nav-label">Updates</span>
             </button>
           
             <button class="nav-item" data-tab="communities">
-              <span class="material-symbols-outlined">group</span>
+              <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/groups.svg)" data-icon="group" aria-hidden="true"></span>
               <span class="nav-label">Groups</span>
               <span id="groups-unread-badge" class="nav-badge hidden">0</span>
             </button>
           
             <button class="nav-item" data-tab="calls">
-              <span class="material-symbols-outlined">call</span>
+              <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/call.svg)" data-icon="call" aria-hidden="true"></span>
               <span class="nav-label">Calls</span>
               <span id="calls-missed-badge" class="nav-badge missed-badge hidden">0</span>
             </button>
@@ -383,11 +384,11 @@
             <div class="form-builder-shell">
               <div class="form-builder-header">
                 <div class="form-builder-title-wrap">
-                  <span class="material-symbols-outlined">assignment</span>
+                  <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/folder_open.svg)" data-icon="assignment" aria-hidden="true"></span>
                   <h3 id="formBuilderHeading">Send Question Form</h3>
                 </div>
                 <button id="closeFormBuilderBtn" class="form-builder-close" type="button" aria-label="Close">
-                  <span class="material-symbols-outlined">close</span>
+                  <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/close.svg)" data-icon="close" aria-hidden="true"></span>
                 </button>
               </div>
               <div class="form-builder-meta">
@@ -415,19 +416,19 @@
               <div id="msgOptionsPreview" class="msg-options-preview"></div>
               <div id="msgOptionsButtons" class="msg-options-list">
                 <button id="msgOptReplyBtn" type="button" class="msg-opt-btn">
-                  <span class="material-symbols-outlined">reply</span>
+                  <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/reply.svg)" data-icon="reply" aria-hidden="true"></span>
                   <span>Reply</span>
                 </button>
                 <button id="msgOptCopyBtn" type="button" class="msg-opt-btn">
-                  <span class="material-symbols-outlined">content_copy</span>
+                  <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/content_copy.svg)" data-icon="content_copy" aria-hidden="true"></span>
                   <span>Copy text</span>
                 </button>
                 <button id="msgOptEditBtn" type="button" class="msg-opt-btn">
-                  <span class="material-symbols-outlined">edit</span>
+                  <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/edit.svg)" data-icon="edit" aria-hidden="true"></span>
                   <span>Edit</span>
                 </button>
                 <button id="msgOptDeleteBtn" type="button" class="msg-opt-btn danger">
-                  <span class="material-symbols-outlined">delete</span>
+                  <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/delete.svg)" data-icon="delete" aria-hidden="true"></span>
                   <span>Delete</span>
                 </button>
               </div>
@@ -454,10 +455,10 @@
                 </div>
                 <div class="status-viewer-head-actions">
                   <button id="status-viewer-delete-btn" type="button" class="status-viewer-icon-btn danger hidden" title="Delete status" aria-label="Delete status">
-                    <span class="material-symbols-outlined">delete</span>
+                    <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/delete.svg)" data-icon="delete" aria-hidden="true"></span>
                   </button>
                   <button id="status-viewer-close-btn" type="button" class="status-viewer-icon-btn" title="Close" aria-label="Close">
-                    <span class="material-symbols-outlined">close</span>
+                    <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/close.svg)" data-icon="close" aria-hidden="true"></span>
                   </button>
                 </div>
               </div>
@@ -471,11 +472,11 @@
 
               <div class="status-viewer-foot">
                 <div id="status-viewer-views-chip" class="status-viewer-views-chip hidden">
-                  <span class="material-symbols-outlined">visibility</span>
+                  <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/visibility.svg)" data-icon="visibility" aria-hidden="true"></span>
                   <span id="status-viewer-views-count">0 views</span>
                 </div>
                 <button id="status-viewer-reply-btn" type="button" class="chats-deck-cta-btn hidden">
-                  <span class="material-symbols-outlined">chat</span>
+                  <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/chat_bubble.svg)" data-icon="chat" aria-hidden="true"></span>
                   <span>Message</span>
                 </button>
               </div>

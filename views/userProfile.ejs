@@ -5,205 +5,189 @@
     <meta name="theme-color" content="rgb(37, 4, 43)" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <title>MMUN - <%= user.username || "Profile" %></title>
-    <link
-      rel="stylesheet"
-      href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined"
-    />
-    <link rel="stylesheet" href="/homepage.css"  />
-    <link rel="stylesheet" href="/foreignUser.css" />
-    <link rel="stylesheet" href="/userProfile.css" />
-    <link rel="stylesheet" href="/profileBlog.css?v=20261220c" />
-
-    <style>
-      #postsSection {
-        display: flex;
-      }
-    </style>
+    <link rel="stylesheet" href="/homepage.css?v=20261221d" />
+    <link rel="stylesheet" href="/foreignUser.css?v=20261221d" />
+    <link rel="stylesheet" href="/userProfile.css?v=20261221d" />
+    <link rel="stylesheet" href="/profileBlog.css?v=20261221g" />
+    <link rel="stylesheet" href="/topicReader.css?v=20261220h" />
+    <link rel="stylesheet" href="/navbuttonIcons.css?v=20261221d" />
+    <script src="/navbuttonIcons.js?v=20261221d" defer></script>
   </head>
 
-  <body>
+  <body class="pb-blog-page">
     <div class="app">
       <div class="pb-layout-grid">
-      <div class="pb-sidebar-col">
-      <main class="content">
+        <div class="pb-sidebar-col">
+          <main class="content">
+            <section class="profile-card">
+              <div id="cardContainer">
+                <h1 class="blogTitle"><marquee loop="1" onclick="blogChanger()" direction="left"><%= user.blogTitle || "UNCHANGED BLOG TITLE" %></marquee></h1>
+                <div class="info">
+                  <div class="editable-photo">
+                    <img
+                      class="profile-photo"
+                      src="<% if (user.profileLink) { %><%= user.profileLink %><% } else { %>/Assets/media/defaultProfile.png<% } %>"
+                      onerror="this.onerror=null;this.src='/Assets/media/defaultProfile.png';"
+                      alt="profile"
+                    />
+                    <input
+                      type="file"
+                      accept="image/*"
+                      class="photo-input"
+                      hidden=""
+                    />
+                  </div>
 
-        <section class="profile-card"><div id="cardContainer">
-          <h1 class="blogTitle <%= user.blogTitle? "" : "blogTitle"%>"><marquee loop="1" onclick="blogChanger()" direction = "left" ><%= user.blogTitle || "UNCHANGED BLOG TITLE"%></marquee></h1>
-          <div class="info">
-            <div class="editable-photo">
-              <img
-                class="profile-photo"
-                src="<% if (user.profileLink) {%><%= user.profileLink%><%} else{%>/mediafiles/roseFlower.jpg<%}%>"
-                alt="profile"
-              />
-              <input
-                type="file"
-                accept="image/*"
-                class="photo-input"
-                hidden=""
-              />
-            </div>
+                  <div id="infos">
+                    <div class="change" id="profName"><%= user.username %></div>
+                    <input
+                      disabled
+                      id="course"
+                      type="text"
+                      class="change"
+                      value="<%= user.course || 'unset Course' %>"
+                    />
+                    <input
+                      disabled
+                      id="year"
+                      type="text"
+                      class="change"
+                      value="<%= user.year || 'unset year' %>"
+                    />
+                  </div>
 
-            <div id="infos">
-              <div class="change" id="profName"><%=user.username%></div>
-              <input
-                disabled
-                id="course"
-                type="text"
-                class="change"
-                value="<%= user.course || "unset Course"%>"
-              />
-              <input
-                disabled
-                id="year"
-                type="text"
-                class="change"
-                value="<%=user.year || "unset year"%>"
-              />
-            </div>
+                  <div id="endItems">
+                    <div id="viewers">
+                      <span id="views">Visits<span id="viewersCount"><%= user.viewsCount || 0 %></span></span>
+                      <span id="followers">Disciples <span id="followersCount"><br>0</span></span>
+                    </div>
 
-            <div id="endItems">
-              <div id="viewers">
-                <span id="views"
-                  >Visits<span id="viewersCount"><%= user.viewsCount || 0 %></span></span
-                >
-                <span id="followers"
-                  >Disciples <span id="followersCount"><br>0</span
-                ></span>
-              </div>
-
-              <div id="insetB">
-                  <button class="log-out">
-                    <a>Log Out</a>
-                  </button>
-                  <button class="log-out">
-                    <a href="/editProfile">Edit</a>
-                  </button>
+                    <div id="insetB">
+                      <button type="button" class="log-out">
+                        <a>Log Out</a>
+                      </button>
+                      <button type="button" class="log-out">
+                        <a href="/editProfile">Edit</a>
+                      </button>
+                    </div>
+                  </div>
                 </div>
+              </div>
+            </section>
+
+            <div class="slogan">
+              <span
+                class="material-symbols-outlined mmun-svg-icon"
+                data-icon="arrow_back"
+                style="--mmun-icon:url(/Assets/navbutton-svgs/arrow_back.svg)"
+                aria-hidden="true"
+                onclick="window.location.href = '/home'"
+              ></span>
+              <span><%= user.slogan || "Personal slogan will appear here" %></span>
+              <a href="/interests"><span class="material-symbols-outlined"></span></a>
+            </div>
+
+            <audio id="click" src="/Assets/audio/click.MP3" preload="none"></audio>
+            <audio id="unClick" src="/Assets/audio/unclick.MP3" preload="none"></audio>
+
+            <section class="gallery">
+              <div class="item">
+                <img src="<% if (links[0]) { %><%= links[0] %><% } else { %>/Assets/media/darkgirl.jpg<% } %>" onerror="this.onerror=null;this.src='/Assets/media/chalk-4829602_1280.jpg';" alt="Gallery photo 1" />
+              </div>
+              <div class="item">
+                <img src="<% if (links[1]) { %><%= links[1] %><% } else { %>/Assets/media/africanGirl.jpg<% } %>" onerror="this.onerror=null;this.src='/Assets/media/chalk-4829602_1280.jpg';" alt="Gallery photo 2" />
+              </div>
+              <div class="item">
+                <img src="<% if (links[2]) { %><%= links[2] %><% } else { %>/Assets/media/darkishImagegirl.jpg<% } %>" onerror="this.onerror=null;this.src='/Assets/media/chalk-4829602_1280.jpg';" alt="Gallery photo 3" />
+              </div>
+            </section>
+          </main>
+
+          <div class="middles">
+            <p class="desc-title">About Me</p>
+            <div class="desc-box" id="aboutMe">
+              <% if (user.aboutMe) { %>
+                <%= user.aboutMe %>
+              <% } else { %>
+                Describe yourself in a way that lets someone truly understand who you are, what excites you, and what makes you uniquely you. Share your passions, quirks, and perspectives openly, painting a picture that feels authentic and inviting. Let your words convey energy, curiosity, and warmth, so that anyone reading feels a genuine connection and the irresistible urge to reach out and explore a conversation with you. Don’t hold back on length—every detail that reflects your true self only makes the connection stronger.
+              <% } %>
             </div>
           </div>
-        </div>
-        </section>
 
-        <div class="slogan">
-          <span
-            class="material-symbols-outlined"
-            onclick="window.location.href = '/home'"
-            >arrow_back</span
-          >
-          <%= user.slogan || "Personal slogan will appear here" %>
-          <a href="/interests"
-            ><span class="material-symbols-outlined"></span
-          ></a>
-        </div>
-
-        <section class="gallery">
-          <div class="item">
-            <img src='<% if(links[0]){%><%= links[0]%><% } else {%>/mediafiles/darkgirl.jpg<%}%>' />
+          <div class="Sociality">
+            <h3>MY SOCIAL STATUS</h3>
+            <div class="SocialData">
+              <% if (user?.Institution) { %>
+                <div class="socialItem" id="socialItemInst" onclick="window.location.href='/institution?name=<%= encodeURIComponent(user.Institution) %>'" style="cursor:pointer;"><h4>Institution</h4><h5 style="text-decoration: underline;"><%= user.Institution %> ↗</h5></div>
+              <% } %>
+              <% if (user?.tribe) { %>
+                <div class="socialItem" id="socialItem1"><h4>Tribe</h4><h5><%= user.tribe %></h5></div>
+              <% } %>
+              <% if (user?.relationship) { %>
+                <div class="socialItem" id="socialItem2"><h4>Relationship</h4><h5><%= user.relationship %></h5></div>
+              <% } %>
+              <% if (user?.locality) { %>
+                <div class="socialItem" id="socialItem3"><h4>Locality</h4><h5><%= user.locality %></h5></div>
+              <% } %>
+              <% if (user?.religion) { %>
+                <div class="socialItem" id="socialItem4"><h4>Religion</h4><h5><%= user.religion %></h5></div>
+              <% } %>
+            </div>
           </div>
-          <div class="item">
-            <img src='<% if(links[1]){%><%= links[1]%><% } else {%>/mediafiles/africanGirl.jpg<%}%>' alt="pic 2" />
+
+          <div class="middles">
+            <p class="desc-title">About You</p>
+            <div class="desc-box" id="aboutYou">
+              <% if (user.aboutYou) { %>
+                <%= user.aboutYou %>
+              <% } else { %>
+                Describe the qualities of the kind of person you can accept interests from. This will help them understand whether they share the traits and values you care about, so if they recognize these qualities in themselves, they’ll feel inspired and confident to send you an interest.
+              <% } %>
+            </div>
           </div>
-          <div class="item">
-            <img src='<% if(links[2]){%><%= links[2]%><% } else {%>/mediafiles/darkishImagegirl.jpg<%}%>' alt="pic 3" />
+
+          <div class="thisProfileLink">
+            <div id="socialMedia">
+              <div class="socials">
+                <span><%= user.instagramHandle || "|noHandle|" %></span>
+                <a <% if ((user.instagramLink || "") == "missing") { %>style="color: red;"<% } %> <% if (user.instagramLink && user.instagramLink.trim() != "missing") { %>href="<%= user.instagramLink %>"<% } else { %>onclick="showTonner('<%= (user.instagramLink || "").trim() === "missing" ? "no instagram profile link uploaded" : "instagram" %>')"<% } %>>Instagram</a>
+              </div>
+              <div class="socials">
+                <span><%= user.whatsappHandle || "|noHandle|" %></span>
+                <a <% if ((user.whatsappNumber || "") == "missing") { %>style="color: red;"<% } %>
+                  <% if (user.whatsappPublic && (user.whatsappNumber || "").trim() !== "missing") { %>
+                    href="https://wa.me/<%= (user.whatsappNumber || "").replace(/[^0-9]/g, "") %>?text=<%= encodeURIComponent(user.whatsappDefaultMsg || "Hello, am here from MMUN, after being thrilled by your modern blog") %>"
+                  <% } else { %>
+                    onclick="showTonner('<%= (user.whatsappNumber || "").trim() === "missing" ? "no whatsapp number uploaded" : "whatsapp" %>')"
+                  <% } %>
+                >WhatsApp</a>
+              </div>
+              <div class="socials">
+                <span><%= user.facebookHandle || "|noHandle|" %></span>
+                <a <% if ((user.facebookLink || "") == "missing") { %>style="color: red;"<% } %> <% if (user.facebookPublic && (user.facebookLink || "").trim() != "missing") { %>href="<%= user.facebookLink || "#" %>"<% } else { %>onclick="showTonner('<%= (user.facebookLink || "").trim() === "missing" ? "no facebook profile link uploaded." : "facebook" %>')"<% } %>>Facebook</a>
+              </div>
+            </div>
+
+            <span onclick="shareProfile('<%= user.username %>')">Share your modern blog</span>
           </div>
-        </section>
-      </main>
+        </div><!-- /.pb-sidebar-col -->
 
-      <div class="middles">
-        <p class="desc-title">About Me</p>
-        <div class="desc-box" id="aboutMe">
-          <% if (user.aboutMe) { %>
-            <%= user.aboutMe %>
-          <% } else { %>
-            Describe yourself in a way that lets someone truly understand who you are, what excites you, and what makes you uniquely you. Share your passions, quirks, and perspectives openly, painting a picture that feels authentic and inviting. Let your words convey energy, curiosity, and warmth, so that anyone reading feels a genuine connection and the irresistible urge to reach out and explore a conversation with you. Don’t hold back on length—every detail that reflects your true self only makes the connection stronger.
-          <% } %>
-        </div>
-      </div>
+        <div class="pb-main-col">
+          <section
+            id="profileHubSection"
+            class="pb-hub"
+            data-profile-username="<%= user.username %>"
+            data-is-owner="true"
+          ></section>
 
-      <div class="Sociality">
-        <h3>MY SOCIAL STATUS</h3>
-        <div class="SocialData">
-          <% if (user?.Institution) { %>
-            <div class="socialItem" id="socialItemInst" onclick="window.location.href='/institution?name=<%= encodeURIComponent(user.Institution) %>'" style="cursor:pointer;"><h4>Institution</h4><h5 style="text-decoration: underline;"><%= user.Institution %> ↗</h5></div>
-          <% } %>
-          <% if (user?.tribe) { %>
-            <div class="socialItem" id="socialItem1"><h4>Tribe</h4><h5><%= user.tribe %></h5></div>
-          <% } %>
-          <% if (user?.relationship) { %>
-            <div class="socialItem" id="socialItem2"><h4>Relationship</h4><h5><%= user.relationship %></h5></div>
-          <% } %>
-          <% if (user?.locality) { %>
-            <div class="socialItem" id="socialItem3"><h4>Locality</h4><h5><%= user.locality %></h5></div>
-          <% } %>
-          <% if (user?.religion) { %>
-            <div class="socialItem" id="socialItem4"><h4>Religion</h4><h5><%= user.religion %></h5></div>
-          <% } %>
-        </div>
-      </div>
-
-      <div class="middles">
-        <p class="desc-title">About You</p>
-        <div class="desc-box" id="aboutYou">
-          <% if (user.aboutYou) { %>
-            <%= user.aboutYou %>
-          <% } else { %>
-            Describe the qualities of the kind of person you can accept interests from. This will help them understand whether they share the traits and values you care about, so if they recognize these qualities in themselves, they’ll feel inspired and confident to send you an interest.
-          <% } %>
-        </div>
-      </div>
-<div class="thisProfileLink">
-  <div id="socialMedia">
-    <!-- Instagram -->
-    <div class="socials">
-      <span><%= user.instagramHandle || "|noHandle|" %>
-      </span>
-      <a <% if((user.instagramLink || "")=="missing"){%>style="color: red;"<%}%>  <% if(user.instagramLink && user.instagramLink.trim() != "missing"){%>href="<%= user.instagramLink%>"<%} else{%>onclick="showTonner(<% if(user.instagramLink.trim() == 'missing'){%>'no instagram profile link uploaded'<%} else {%>'instagram'<%} %>)"<%} %>>Instagram</a>
-    </div>
-    <!-- WhatsApp -->
-<div class="socials">
-  <span><%= user.whatsappHandle || '|noHandle|' %></span>
-
-  <a <% if((user.whatsappNumber || "")=="missing"){%>style="color: red;"<%}%>
-    <% if (user.whatsappPublic && (user.whatsappNumber || '').trim() !== "missing") { %> 
-      href="https://wa.me/<%= (user.whatsappNumber || '').replace(/[^0-9]/g, '') %>?text=<%= encodeURIComponent(user.whatsappDefaultMsg || 'Hello, am here from MMUN, after being thrilled by your modern blog') %>"
-    <% } else { %>
-      onclick="showTonner('<%= (user.whatsappNumber || '').trim() === 'missing' ? 'no whatsapp number uploaded' : 'whatsapp' %>')"
-    <% } %>
-  >WhatsApp</a>
-</div>
-
-    <!-- Facebook -->
-    <div class="socials">
-      <span
-          ><%=user.facebookHandle || '|noHandle|' %>
-      </span>
-      <a <% if((user.facebookLink || "")=="missing"){%>style="color: red;"<%}%> <% if (user.facebookPublic && user.facebookLink.trim() != "missing") {%>  href="<%= user.facebookLink || '#' %>" <% } else {%>onclick="showTonner(<% if(user.facebookLink.trim() == 'missing'){%>'no facebook profile link uploaded.'<%} else {%>'facebook'<%} %>)"<%}%>>Facebook</a>
-    </div>
-  </div>
-
-  <span onclick="shareProfile('<%= user.username%>')"> Share your modern blog</span>
-</div>
-      </div><!-- /.pb-sidebar-col -->
-
-      <div class="pb-main-col">
-        <section
-          id="profileHubSection"
-          class="pb-hub"
-          data-profile-username="<%= user.username %>"
-          data-is-owner="true"
-        ></section>
-
-        <section id="postsSection">
-          <h2 style="text-align: center; margin-top: 20px">
-            My Posts
-          </h2>
-          <div class="POSTS-CONTENT"></div>
-        </section>
-      </div><!-- /.pb-main-col -->
+          <section id="postsSection">
+            <h2>My Posts</h2>
+            <div class="POSTS-CONTENT"></div>
+          </section>
+        </div><!-- /.pb-main-col -->
       </div><!-- /.pb-layout-grid -->
 
-      <div><button id="exit" onclick="exit()"></button></div>
+      <div><button id="exit" onclick="exit()" aria-label="Go back"></button></div>
     </div>
 
     <!-- Comment Drawer -->
@@ -214,63 +198,56 @@
       </div>
       <div id="commentListP"></div>
       <div id="commentInputContainerP">
-        <input
-          type="text"
-          id="newCommentP"
-          placeholder="Write a comment..."
-        />
+        <input type="text" id="newCommentP" placeholder="Write a comment..." />
         <button id="sendCommentP">Send</button>
       </div>
     </div>
 
     <div id="overlay"></div>
-        <div id="showTonner">
+    <div id="showTonner">
       <h3>Private <span id="Handle"></span></h3>
     </div>
-  </body>
-  <script src="/dist/userProfile.js"></script>
-  <script>
-   function shareProfile(user) {
-  const profileUrl = `https://moispace.onrender.com/modern/${user}`;
-  const shareTitle = "Modern Minds Unifying Network";
-  const shareText = "This is a modern profile for a user on MMUN";
 
-  // 🚀 1. Priority: MMUN Android App Native Bridge
-  if (window.AndroidInterface && typeof window.AndroidInterface.shareContent === "function") {
-    try {
-      // We pass the URL as the text so it's clickable in messages
-      window.AndroidInterface.shareContent(shareTitle, profileUrl);
-      return;
-    } catch {}
-  }
-
-  // 🌐 2. Fallback: Browser Web Share API (Standard Browsers)
-  if (navigator.share) {
-    navigator.share({
-      title: shareTitle,
-      text: shareText,
-      url: profileUrl
-    }).catch((err) => {
-      if (err.name !== "AbortError") {
-        console.warn("Web Share failed:", err);
+    <script>
+      window.MMUN_PROFILE_CONFIG = {
+        mode: "owner",
+        username: <%- JSON.stringify(user.username || "") %>,
+      };
+      const blogTitleEl = document.querySelector(".blogTitle");
+      function blogChanger() {
+        if (!blogTitleEl) return;
+        const safeText = <%- JSON.stringify(user.blogTitle || "UNSET TITLE") %>;
+        const span = document.createElement("span");
+        span.className = "normalScroll";
+        span.textContent = safeText;
+        blogTitleEl.innerHTML = "";
+        blogTitleEl.appendChild(span);
       }
-    });
-  } 
-  // 📋 3. Final Fallback: Manual Copy (Optional)
-  else {
-    if (typeof fallbackCopyLink === 'function') {
-        fallbackCopyLink(profileUrl);
-    }
-  }
-}
-    function blogChanger (){
-  blogTitle.innerHTML = `<span class="normalScroll"><%= user.blogTitle || "UNSET TITLE" %></span>`;
-};
-const marquee = document.querySelector("marquee")
-setTimeout(() => {
-  blogChanger()
-}, marquee.scrollWidth * 14);
-  </script>
-  <script src="/dist/intersectionObserver.js"></script>
-  <script src="/dist/profileBlog.js?v=20261220c"></script>
+      const marqueeEl = document.querySelector("marquee");
+      if (marqueeEl) {
+        setTimeout(() => blogChanger(), Math.max(4000, marqueeEl.scrollWidth * 14));
+      }
+      function shareProfile(user) {
+        const profileUrl = `${window.location.origin}/modern/${encodeURIComponent(user)}`;
+        const shareTitle = "Modern Minds Unifying Network";
+        const shareText = "This is a modern profile for a user on MMUN";
+        if (window.AndroidInterface && typeof window.AndroidInterface.shareContent === "function") {
+          try {
+            window.AndroidInterface.shareContent(shareTitle, profileUrl);
+            return;
+          } catch {}
+        }
+        if (navigator.share) {
+          navigator.share({ title: shareTitle, text: shareText, url: profileUrl }).catch(() => {});
+        } else if (typeof fallbackCopyLink === "function") {
+          fallbackCopyLink(profileUrl);
+        }
+      }
+    </script>
+    <script src="/vendor/hls.min.js"></script>
+    <script src="/dist/intersectionObserver.js?v=20261221d"></script>
+    <script src="/dist/userProfile.js?v=20261221d"></script>
+    <script src="/dist/uploadWithProgress.js"></script>
+    <script src="/dist/profileBlog.js?v=20261221g"></script>
+  </body>
 </html>

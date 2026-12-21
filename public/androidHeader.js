@@ -1192,6 +1192,15 @@ function setAndroidHeaderColor(hexColor, timing = 800) {
             keywords: "reels video fyp for you short clips watch swipe unmute trending explore following",
         },
         {
+            title: "Topics & Campus Blogs",
+            url: "/modern-topic",
+            navPage: "topics",
+            color: "#0A0618",
+            icon: "/Assets/postsHomePage.svg",
+            desc: "Read and publish magazine-style campus topics, switch 4 color modes, like individual sections, and join nested discussions.",
+            keywords: "topics blog magazine write publish read stories line numbers discussion dark light theme preview share modern-topic",
+        },
+        {
             title: "Files & Notes Hub",
             url: "/files",
             navPage: "files",
@@ -1427,6 +1436,7 @@ function setAndroidHeaderColor(hexColor, timing = 800) {
         if (path.startsWith("/jobs") || path.startsWith("/mabs")) return "jobs";
         if (path.startsWith("/tmt")) return "tmt";
         if (path.startsWith("/files") || path.startsWith("/modern/file")) return "files";
+        if (path.startsWith("/modern-topic")) return "topics";
         return "";
     }
 

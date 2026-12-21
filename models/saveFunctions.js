@@ -28,7 +28,7 @@ const validate = async (username, password, phone, reqFile) => {
       });
     };
 
-    let profileLink = "/mediafiles/defaultProfile.png";
+    let profileLink = "/Assets/media/defaultProfile.png";
     if (reqFile) {
       profileLink = reqFile.path;
     }

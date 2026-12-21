@@ -1,49 +1,144 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-tr-theme="dark">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#080612" />
+    <meta name="theme-color" content="#080711" />
+    <meta name="robots" content="<%= topic.status === 'published' ? 'index, follow, max-image-preview:large' : 'noindex, nofollow' %>" />
     <title><%= seo.title %></title>
     <meta name="description" content="<%= seo.description %>" />
     <link rel="canonical" href="<%= seo.canonicalUrl %>" />
+    <link rel="sitemap" type="application/xml" title="Sitemap" href="/sitemap.xml" />
+    <link rel="alternate" type="application/rss+xml" title="MMUN Topics RSS" href="/modern-topic/feed.xml" />
+    <meta property="og:site_name" content="MMUN Topics" />
     <meta property="og:type" content="article" />
     <meta property="og:title" content="<%= seo.title %>" />
     <meta property="og:description" content="<%= seo.description %>" />
     <meta property="og:url" content="<%= seo.canonicalUrl %>" />
     <meta property="og:image" content="<%= seo.ogImage %>" />
+    <% if (seo.publishedIso) { %>
+      <meta property="article:published_time" content="<%= seo.publishedIso %>" />
+    <% } %>
+    <% if (seo.modifiedIso) { %>
+      <meta property="article:modified_time" content="<%= seo.modifiedIso %>" />
+    <% } %>
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="<%= seo.title %>" />
     <meta name="twitter:description" content="<%= seo.description %>" />
     <meta name="twitter:image" content="<%= seo.ogImage %>" />
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined" />
-    <link rel="stylesheet" href="/topicReader.css?v=20261220c" />
+    <script>
+      (function () {
+        try {
+          var allowed = ["light", "dark", "colorful-dark", "colorful-light"];
+          var saved = localStorage.getItem("mmun_topics_theme");
+          if (allowed.indexOf(saved) !== -1) {
+            document.documentElement.setAttribute("data-tr-theme", saved);
+          }
+        } catch (e) {}
+      })();
+    </script>
+<link rel="stylesheet" href="/topicReader.css?v=20261220h" />
     <script type="application/ld+json"><%- seo.jsonLd %></script>
-  </head>
-  <body>
+    <link rel="stylesheet" href="/navbuttonIcons.css?v=20261220h" />
+  <script src="/navbuttonIcons.js?v=20261220h" defer></script>
+</head>
+  <body class="tr-page">
+    <% const fallbackAvatar = typeof defaultAvatar !== 'undefined' ? defaultAvatar : '/Assets/media/chalk-4829602_1280.jpg'; %>
+
+    <!-- Reading Progress Bar -->
+    <div class="tr-reading-progress" aria-hidden="true">
+      <div class="tr-reading-progress-fill" id="trReadingProgressFill"></div>
+    </div>
+
     <header class="tr-topbar">
       <div class="tr-topbar-left">
-        <a class="tr-icon-btn" href="/modern/<%= encodeURIComponent(topic.authorUsername) %>" aria-label="Back to author blog">
-          <span class="material-symbols-outlined">arrow_back</span>
+        <a class="tr-icon-btn" href="/modern-topic" aria-label="Back to Topics">
+          <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/arrow_back.svg)" data-icon="arrow_back" aria-hidden="true"></span>
         </a>
-        <a class="tr-brand" href="/topics">
+        <a class="tr-brand" href="/modern-topic">
           <span class="tr-brand-dot"></span>
           <span>MMUN Topics</span>
         </a>
       </div>
       <div class="tr-topbar-actions">
-        <a class="tr-btn tr-hide-xs" href="/topics">
-          <span class="material-symbols-outlined">auto_stories</span>
-          <span>All Topics</span>
-        </a>
-        <% if (topic.status === 'published') { %>
-          <button type="button" class="tr-btn tr-btn-primary" data-open-contrib>
-            <span class="material-symbols-outlined">add_comment</span>
-            <span>Add to Topic</span>
+        <div class="tr-theme-wrap">
+          <button type="button" class="tr-theme-trigger" id="trThemeTrigger" aria-label="Change color mode" aria-expanded="false">
+            <span class="tr-theme-dot-swatch"></span>
+            <span class="tr-hide-xs" id="trThemeLabel">Mode</span>
           </button>
-        <% } %>
+          <div class="tr-theme-menu hidden" id="trThemeMenu" role="menu">
+            <button type="button" class="tr-theme-option" data-set-tr-theme="light" role="menuitem">
+              <span class="tr-swatch is-light"></span><span>Light</span>
+            </button>
+            <button type="button" class="tr-theme-option" data-set-tr-theme="dark" role="menuitem">
+              <span class="tr-swatch is-dark"></span><span>Dark</span>
+            </button>
+            <button type="button" class="tr-theme-option" data-set-tr-theme="colorful-dark" role="menuitem">
+              <span class="tr-swatch is-colorful-dark"></span><span>Colorful Dark</span>
+            </button>
+            <button type="button" class="tr-theme-option" data-set-tr-theme="colorful-light" role="menuitem">
+              <span class="tr-swatch is-colorful-light"></span><span>Colorful Light</span>
+            </button>
+          </div>
+        </div>
+        <button type="button" id="topicShareBtn" class="tr-icon-btn" aria-label="Share topic" title="Share">
+          <span class="material-symbols-outlined mmun-svg-icon" style="font-size:19px;--mmun-icon:url(/Assets/navbutton-svgs/share.svg)" data-icon="share" aria-hidden="true"></span>
+        </button>
       </div>
     </header>
+
+    <!-- Cleanly arranged MMUN nav header buttons -->
+    <nav id="HEADER-BTNS" class="tr-nav-strip" aria-label="Primary navigation">
+      <div class="tr-nav-inner">
+        <button type="button" onclick="return window.mmunNavGo ? window.mmunNavGo(this, '/home/posts', '#250045') : (window.location.href='/home/posts')" class="HEADER-BTNS" data-nav-page="home" title="Posts" aria-label="Posts">
+          <img class="imgSvg" src="/Assets/postsHomePage.svg" alt="" />
+        </button>
+        <button type="button" onclick="return window.mmunNavGo ? window.mmunNavGo(this, '/home/reels', '#0B0B14') : (window.location.href='/home/reels')" class="HEADER-BTNS" data-nav-page="reels" title="Reels" aria-label="Reels">
+          <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/smart_display.svg)" data-icon="smart_display" aria-hidden="true"></span>
+        </button>
+        <button type="button" onclick="return window.mmunNavGo ? window.mmunNavGo(this, '/chats', '#651E5E') : (window.location.href='/chats')" class="HEADER-BTNS" data-nav-page="chats" title="Messages" aria-label="Messages">
+          <img class="imgSvg" src="/Assets/chat_24dpGREEN.svg" alt="" />
+        </button>
+        <button type="button" onclick="return window.mmunNavGo ? window.mmunNavGo(this, '/interests', '#7D1404') : (window.location.href='/interests')" class="HEADER-BTNS" data-nav-page="interests" title="Interests" aria-label="Interests">
+          <img class="imgSvg" src="/Assets/heart_smile_24dp_75FB4C_FILL0_wght400_GRAD0_opsz24.svg" alt="" />
+        </button>
+        <button type="button" onclick="return window.mmunNavGo ? window.mmunNavGo(this, '/notics', '#5B2A90') : (window.location.href='/notics')" class="HEADER-BTNS" data-nav-page="notics" title="Notics" aria-label="Notics">
+          <img class="imgSvg" src="/Assets/notifications_24dp_75FB4C_FILL0_wght400_GRAD0_opsz24.svg" alt="" />
+        </button>
+        <button type="button" onclick="return window.mmunNavGo ? window.mmunNavGo(this, '/jobs', '#6B3A9B') : (window.location.href='/jobs')" class="HEADER-BTNS" data-nav-page="jobs" title="Jobs" aria-label="Jobs">
+          <img class="imgSvg" src="/Assets/business_center_24dp_75FB4C_FILL0_wght400_GRAD0_opsz24.svg" alt="" />
+        </button>
+        <button type="button" onclick="return window.mmunNavGo ? window.mmunNavGo(this, '/tmt', '#FF5722') : (window.location.href='/tmt')" class="HEADER-BTNS" data-nav-page="tmt" title="Take Me To" aria-label="Take Me To">
+          <img class="imgSvg" src="/Assets/emoji_people_24dp_75FB4C_FILL0_wght400_GRAD0_opsz24.svg" alt="" />
+        </button>
+        <button type="button" onclick="return window.mmunNavGo ? window.mmunNavGo(this, '/files', '#1D4ED8') : (window.location.href='/files')" class="HEADER-BTNS" data-nav-page="files" title="Files" aria-label="Files">
+          <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/folder_open.svg)" data-icon="folder_open" aria-hidden="true"></span>
+        </button>
+        <button type="button" onclick="return window.mmunNavGo ? window.mmunNavGo(this, '/modern-topic', '#0A0618') : (window.location.href='/modern-topic')" class="HEADER-BTNS is-current-page" data-nav-page="topics" aria-current="page" title="Topics" aria-label="Topics">
+          <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/auto_stories.svg)" data-icon="auto_stories" aria-hidden="true"></span>
+        </button>
+        <button type="button" onclick="return window.mmunToggleHelp ? window.mmunToggleHelp(this) : false" class="HEADER-BTNS mmun-help-nav-btn" data-mmun-help-btn="1" title="Help" aria-label="Help" aria-expanded="false">
+          <span class="mmun-help-letter">HELP</span>
+        </button>
+      </div>
+    </nav>
+
+    <!-- Thin horizontal Trending Topics strip -->
+    <% if (typeof trendingTopics !== 'undefined' && trendingTopics && trendingTopics.length) { %>
+      <aside class="tr-trending-strip" aria-label="Trending topics">
+        <span class="tr-trending-label">
+          <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/local_fire_department.svg)" data-icon="local_fire_department" aria-hidden="true"></span>
+          <span>Trending</span>
+        </span>
+        <% trendingTopics.forEach(function(tr, idx) { %>
+          <a class="tr-trend-chip" href="<%= tr.url %>" title="<%= tr.title %> by @<%= tr.authorUsername %>">
+            <span class="tr-trend-rank"><%= idx + 1 %></span>
+            <span class="tr-trend-title"><%= tr.title %></span>
+            <span class="tr-trend-stat"><%= tr.contributionsCount %>+</span>
+          </a>
+        <% }) %>
+      </aside>
+    <% } %>
 
     <main
       id="topicReaderApp"
@@ -52,23 +147,34 @@
       data-topic-url="<%= seo.canonicalUrl %>"
       data-topic-title="<%= topic.title %>"
       data-viewer="<%= viewerUsername || '' %>"
+      data-is-owner="<%= isOwner ? '1' : '0' %>"
+      data-default-avatar="<%= fallbackAvatar %>"
     >
       <% if (topic.status !== 'published') { %>
         <div class="tr-draft-banner">
           <span><strong>Draft Preview</strong> — Only you can see this topic until you publish it.</span>
-          <a class="tr-btn" href="/userProfile?editTopic=<%= topic._id %>">Edit Draft</a>
+          <div style="display:flex;gap:6px;">
+            <a class="tr-btn" href="/userProfile?editTopic=<%= topic._id %>">Edit Draft</a>
+            <% if (isOwner) { %>
+              <button type="button" class="tr-btn tr-btn-danger" data-delete-topic-btn>Delete</button>
+            <% } %>
+          </div>
         </div>
       <% } %>
 
       <article>
         <header class="tr-hero">
-          <div class="tr-kicker">
+          <!-- Single compact unboxed editorial meta line (no vertical waste or pill stack!) -->
+          <div class="tr-meta-line">
             <span>Campus Magazine</span>
-            <span>·</span>
+            <span aria-hidden="true">·</span>
             <span><%= topic.readingMinutes %> min read</span>
-            <% (topic.tags || []).forEach(function(tag) { %>
-              <span class="tr-tag">#<%= tag %></span>
-            <% }) %>
+            <% if (topic.tags && topic.tags.length) { %>
+              <% topic.tags.forEach(function(tag) { %>
+                <span aria-hidden="true">·</span>
+                <a class="tr-meta-tag" href="/modern-topic?tag=<%= encodeURIComponent(tag) %>">#<%= tag %></a>
+              <% }) %>
+            <% } %>
           </div>
 
           <h1 class="tr-title"><%= topic.title %></h1>
@@ -78,7 +184,12 @@
 
           <div class="tr-byline">
             <a class="tr-author" href="/modern/<%= encodeURIComponent(topic.authorUsername) %>">
-              <img src="<%= topic.authorAvatar || '/mediafiles/defaultProfile.png' %>" alt="<%= topic.authorUsername %>" />
+              <img
+                src="<%= topic.authorAvatar || fallbackAvatar %>"
+                alt="<%= topic.authorUsername %>"
+                referrerpolicy="no-referrer"
+                onerror="this.onerror=null;this.src='<%= fallbackAvatar %>';"
+              />
               <div>
                 <div class="tr-author-name">@<%= topic.authorUsername %></div>
                 <div class="tr-author-meta">
@@ -88,123 +199,191 @@
               </div>
             </a>
 
-            <div class="tr-stats">
-              <span><span class="material-symbols-outlined">visibility</span> <%= topic.viewsCount %></span>
-              <span><span class="material-symbols-outlined">forum</span> <%= topic.contributionsCount %></span>
+            <!-- Whole Topic views & compact owner/save actions -->
+            <div class="tr-hero-stats-group">
+              <div class="tr-stats" title="Total Topic views and additions">
+                <span><span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/visibility.svg)" data-icon="visibility" aria-hidden="true"></span> <span class="tr-tabular"><%= topic.viewsCount %></span></span>
+                <span><span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/forum.svg)" data-icon="forum" aria-hidden="true"></span> <span class="tr-tabular" id="heroContribCount"><%= topic.additionsCount %></span></span>
+              </div>
+              <% if (topic.status === 'published') { %>
+                <button type="button" id="topicBookmarkBtn" class="tr-mini-pill-btn" aria-pressed="false" title="Save topic">
+                  <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/bookmark.svg)" data-icon="bookmark" aria-hidden="true"></span>
+                  <span id="topicBookmarkLabel" class="tr-hide-xs">Save</span>
+                </button>
+              <% } %>
+              <% if (isOwner) { %>
+                <a class="tr-mini-pill-btn" href="/userProfile?editTopic=<%= topic._id %>" title="Edit topic">
+                  <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/edit.svg)" data-icon="edit" aria-hidden="true"></span>
+                </a>
+                <button type="button" class="tr-mini-pill-btn is-danger" data-delete-topic-btn title="Delete topic">
+                  <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/delete.svg)" data-icon="delete" aria-hidden="true"></span>
+                </button>
+              <% } %>
             </div>
           </div>
         </header>
 
         <% if (topic.coverImage) { %>
           <figure class="tr-cover">
-            <img src="<%= topic.coverImage %>" alt="<%= topic.title %>" />
+            <img src="<%= topic.coverImage %>" alt="<%= topic.title %>" referrerpolicy="no-referrer" />
           </figure>
         <% } %>
 
-        <section class="tr-article-body" aria-label="Topic content">
-          <% (topic.blocks || []).forEach(function(block) {
-               const lineNum = block.lineNumber;
-               const lineStr = String(lineNum).padStart(2, "0");
-               const lineContribs = contributionsByLine[String(lineNum)] || [];
+        <!-- Individual Numbered Section Items (headings & subheadings merged with their following paragraph!) -->
+        <section class="tr-article-body" aria-label="Topic sections">
+          <% const tocEntries = []; %>
+          <% (sections || []).forEach(function(sec) {
+               const secNum = sec.sectionNumber;
+               const secStr = String(secNum).padStart(2, "0");
+               const secId = sec.sectionId;
+               if (sec.primaryType === 'heading' || sec.primaryType === 'subheading') {
+                 tocEntries.push({ secNum, secStr, type: sec.primaryType, text: (sec.headingBlock || sec.primaryBlock).content });
+               }
           %>
-            <div class="tr-line-row" id="line-<%= lineNum %>">
-              <div class="tr-line-gutter">
-                <span class="tr-line-num" title="Line <%= lineStr %>"><%= lineStr %></span>
-                <% if (topic.status === 'published') { %>
-                  <button
-                    type="button"
-                    class="tr-line-add-btn"
-                    data-open-contrib
-                    data-line-number="<%= lineNum %>"
-                    title="Add view to line <%= lineStr %>"
-                    aria-label="Add view to line <%= lineStr %>"
-                  >
-                    <span class="material-symbols-outlined">add</span>
-                  </button>
-                <% } %>
-              </div>
-
-              <div class="tr-line-content">
-                <% if (block.type === 'heading') { %>
-                  <h2 class="tr-block-heading"><%= block.content %></h2>
-                <% } else if (block.type === 'subheading') { %>
-                  <h3 class="tr-block-subheading"><%= block.content %></h3>
-                <% } else if (block.type === 'quote') { %>
-                  <blockquote class="tr-block-quote">
-                    “<%= block.content %>”
-                    <% if (block.caption) { %><cite>— <%= block.caption %></cite><% } %>
-                  </blockquote>
-                <% } else if (block.type === 'image') { %>
-                  <figure class="tr-block-figure">
-                    <img src="<%= block.mediaUrl %>" alt="<%= block.caption || topic.title %>" loading="lazy" />
-                    <% if (block.caption) { %><figcaption><%= block.caption %></figcaption><% } %>
-                  </figure>
-                <% } else if (block.type === 'video') { %>
-                  <figure class="tr-block-figure">
-                    <video src="<%= block.mediaUrl %>" controls playsinline preload="metadata"></video>
-                    <% if (block.caption) { %><figcaption><%= block.caption %></figcaption><% } %>
-                  </figure>
-                <% } else if (block.type === 'divider') { %>
-                  <hr class="tr-block-divider" />
-                <% } else { %>
-                  <p class="tr-block-text"><%= block.content %></p>
-                <% } %>
-
-                <% if (lineContribs.length) { %>
-                  <div class="tr-inline-contribs">
-                    <div class="tr-inline-badge">
-                      <span class="material-symbols-outlined" style="font-size:14px;">forum</span>
-                      <%= lineContribs.length %> added view<%= lineContribs.length === 1 ? "" : "s" %> on line <%= lineStr %>
-                    </div>
-                    <% lineContribs.forEach(function(c) { %>
-                      <div class="tr-contrib-card" data-contrib-id="<%= c._id %>">
-                        <div class="tr-contrib-head">
-                          <a class="tr-contrib-author" href="/modern/<%= encodeURIComponent(c.authorUsername) %>">
-                            <img src="<%= c.authorAvatar || '/mediafiles/defaultProfile.png' %>" alt="<%= c.authorUsername %>" />
-                            <span>@<%= c.authorUsername %></span>
-                          </a>
-                          <% if (isOwner || (viewerUsername && viewerUsername.toLowerCase() === String(c.authorUsername).toLowerCase())) { %>
-                            <button type="button" class="tr-contrib-del" data-del-contrib="<%= c._id %>">Remove</button>
-                          <% } %>
-                        </div>
-                        <p class="tr-contrib-body"><%= c.body %></p>
-                        <% if (c.imageUrl) { %>
-                          <img class="tr-contrib-img" src="<%= c.imageUrl %>" alt="Attached view image" loading="lazy" />
-                        <% } %>
+            <div
+              class="tr-line-row"
+              id="line-<%= secNum %>"
+              data-section-id="<%= secId %>"
+              data-section-number="<%= secNum %>"
+            >
+              <div class="tr-line-inline">
+                <% if (sec.headingBlock && sec.bodyBlock) { %>
+                  <!-- Merged heading/subheading + immediately following paragraph under ONE number -->
+                  <% if (sec.headingBlock.type === 'heading') { %>
+                    <h2 class="tr-block-heading"><button type="button" class="tr-line-ref" data-line-ref="<%= secNum %>" title="Reference section <%= secStr %>" aria-label="Highlight and share section <%= secStr %>"><%= secStr %></button><%= sec.headingBlock.content %></h2>
+                  <% } else { %>
+                    <h3 class="tr-block-subheading"><button type="button" class="tr-line-ref" data-line-ref="<%= secNum %>" title="Reference section <%= secStr %>" aria-label="Highlight and share section <%= secStr %>"><%= secStr %></button><%= sec.headingBlock.content %></h3>
+                  <% } %>
+                  <p class="tr-block-text tr-merged-body"><%= sec.bodyBlock.content %></p>
+                <% } else {
+                     const block = sec.primaryBlock;
+                %>
+                  <% if (block.type === 'heading') { %>
+                    <h2 class="tr-block-heading"><button type="button" class="tr-line-ref" data-line-ref="<%= secNum %>" title="Reference section <%= secStr %>" aria-label="Highlight and share section <%= secStr %>"><%= secStr %></button><%= block.content %></h2>
+                  <% } else if (block.type === 'subheading') { %>
+                    <h3 class="tr-block-subheading"><button type="button" class="tr-line-ref" data-line-ref="<%= secNum %>" title="Reference section <%= secStr %>" aria-label="Highlight and share section <%= secStr %>"><%= secStr %></button><%= block.content %></h3>
+                  <% } else if (block.type === 'quote') { %>
+                    <blockquote class="tr-block-quote"><button type="button" class="tr-line-ref" data-line-ref="<%= secNum %>" title="Reference section <%= secStr %>" aria-label="Highlight and share section <%= secStr %>"><%= secStr %></button>“<%= block.content %>”<% if (block.caption) { %><cite>— <%= block.caption %></cite><% } %></blockquote>
+                  <% } else if (block.type === 'image') { %>
+                    <figure class="tr-block-figure">
+                      <div class="tr-block-figure-head">
+                        <button type="button" class="tr-line-ref" data-line-ref="<%= secNum %>" title="Reference section <%= secStr %>" aria-label="Highlight and share section <%= secStr %>"><%= secStr %></button>
+                        <span class="tr-author-meta">Image</span>
                       </div>
-                    <% }) %>
+                      <img src="<%= block.mediaUrl %>" alt="<%= block.caption || topic.title %>" loading="lazy" referrerpolicy="no-referrer" />
+                      <% if (block.caption) { %><figcaption><%= block.caption %></figcaption><% } %>
+                    </figure>
+                  <% } else if (block.type === 'video') { %>
+                    <figure class="tr-block-figure">
+                      <div class="tr-block-figure-head">
+                        <button type="button" class="tr-line-ref" data-line-ref="<%= secNum %>" title="Reference section <%= secStr %>" aria-label="Highlight and share section <%= secStr %>"><%= secStr %></button>
+                        <span class="tr-author-meta">Video</span>
+                      </div>
+                      <video src="<%= block.mediaUrl %>" controls playsinline preload="metadata"></video>
+                      <% if (block.caption) { %><figcaption><%= block.caption %></figcaption><% } %>
+                    </figure>
+                  <% } else if (block.type === 'divider') { %>
+                    <div class="tr-divider-wrap">
+                      <button type="button" class="tr-line-ref" data-line-ref="<%= secNum %>" title="Reference section <%= secStr %>" aria-label="Highlight and share section <%= secStr %>"><%= secStr %></button>
+                      <hr class="tr-block-divider" />
+                    </div>
+                  <% } else { %>
+                    <p class="tr-block-text"><button type="button" class="tr-line-ref" data-line-ref="<%= secNum %>" title="Reference section <%= secStr %>" aria-label="Highlight and share section <%= secStr %>"><%= secStr %></button><%= block.content %></p>
+                  <% } %>
+                <% } %>
+
+                <!-- Highlight Copy-Link popover -->
+                <div class="tr-line-actions hidden" data-line-actions="<%= secNum %>">
+                  <button type="button" class="tr-line-chip-btn is-primary" data-copy-line="<%= secNum %>">
+                    <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/link.svg)" data-icon="link" aria-hidden="true"></span>
+                    <span>Copy link</span>
+                  </button>
+                  <button type="button" class="tr-line-chip-btn" data-dismiss-line="<%= secNum %>" aria-label="Dismiss section actions">
+                    <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/close.svg)" data-icon="close" aria-hidden="true"></span>
+                  </button>
+                </div>
+
+                <!-- Per-Section Item Action Bar: Like (guests + users) | + Add | Count + Dropdown Chevron (hidden on divider lines) -->
+                <% if (topic.status === 'published' && sec.primaryType !== 'divider') { %>
+                  <div class="tr-sec-meta-bar">
+                    <button
+                      type="button"
+                      class="tr-sec-action-btn tr-sec-like-btn <%= sec.isLiked ? 'is-liked' : '' %>"
+                      data-like-section="<%= secId %>"
+                      aria-pressed="<%= sec.isLiked ? 'true' : 'false' %>"
+                      title="Like section <%= secStr %>"
+                    >
+                      <span class="mmun-heart-stack mmun-heart-stack--sm" aria-hidden="true">
+                        <img class="mmun-heart-img mmun-heart-img--unliked <%= sec.isLiked ? 'hidden' : '' %>" src="/Assets/MMUN-white-heart-svg.svg" alt="" />
+                        <img class="mmun-heart-img mmun-heart-img--liked <%= sec.isLiked ? '' : 'hidden' %>" src="/Assets/MMUN-red-heart-svg.svg" alt="" />
+                      </span>
+                      <span class="tr-tabular" data-section-like-count="<%= secId %>"><%= sec.likesCount %></span>
+                    </button>
+
+                    <button
+                      type="button"
+                      class="tr-sec-action-btn tr-sec-plus-btn"
+                      data-open-add
+                      data-section-id="<%= secId %>"
+                      data-section-number="<%= secNum %>"
+                      data-parent-id=""
+                      title="Add to section <%= secStr %>"
+                      aria-label="Add to section <%= secStr %>"
+                    >
+                      <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/add.svg)" data-icon="add" aria-hidden="true"></span>
+                    </button>
+
+                    <div
+                      class="tr-sec-contrib-pill <%= sec.additionsCount ? 'has-contribs' : '' %>"
+                      data-section-pill="<%= secId %>"
+                    >
+                      <span class="tr-sec-contrib-count tr-tabular" data-section-count="<%= secId %>"><%= sec.additionsCount %></span>
+                      <button
+                        type="button"
+                        class="tr-sec-fetch-btn"
+                        data-toggle-section-additions="<%= secId %>"
+                        data-section-number="<%= secNum %>"
+                        aria-expanded="false"
+                        aria-label="Show additions for section <%= secStr %>"
+                        title="Show additions for section <%= secStr %>"
+                      >
+                        <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/keyboard_arrow_down.svg)" data-icon="keyboard_arrow_down" aria-hidden="true"></span>
+                      </button>
+                    </div>
                   </div>
+                  <div class="tr-sec-drawer hidden" data-section-drawer="<%= secId %>"></div>
                 <% } %>
               </div>
             </div>
           <% }) %>
         </section>
 
+        <!-- Clean topic-level footer bar (NO generic bottom Campus Additions section!) -->
         <div class="tr-action-bar">
           <div class="tr-action-group">
             <% if (topic.status === 'published') { %>
               <button type="button" id="topicLikeBtn" class="tr-btn <%= isLiked ? 'is-liked' : '' %>">
-                <span class="material-symbols-outlined">favorite</span>
-                <span class="tr-like-count"><%= topic.likesCount %></span>
-              </button>
-              <button type="button" class="tr-btn tr-btn-primary" data-open-contrib>
-                <span class="material-symbols-outlined">add_comment</span>
-                <span>Add to Topic</span>
+                <span class="mmun-heart-stack mmun-heart-stack--md" aria-hidden="true">
+                  <img class="mmun-heart-img mmun-heart-img--unliked <%= isLiked ? 'hidden' : '' %>" src="/Assets/MMUN-white-heart-svg.svg" alt="" />
+                  <img class="mmun-heart-img mmun-heart-img--liked <%= isLiked ? '' : 'hidden' %>" src="/Assets/MMUN-red-heart-svg.svg" alt="" />
+                </span>
+                <span class="tr-like-count tr-tabular"><%= topic.likesCount %></span>
+                <span>Topic</span>
               </button>
             <% } %>
-            <button type="button" id="topicShareBtn" class="tr-btn">
-              <span class="material-symbols-outlined">share</span>
+            <button type="button" id="topicShareBottomBtn" class="tr-btn" data-share-topic>
+              <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/share.svg)" data-icon="share" aria-hidden="true"></span>
               <span>Share</span>
             </button>
           </div>
           <% if (isOwner) { %>
             <div class="tr-action-group">
               <a class="tr-btn" href="/userProfile?editTopic=<%= topic._id %>">
-                <span class="material-symbols-outlined">edit</span>
+                <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/edit.svg)" data-icon="edit" aria-hidden="true"></span>
                 <span>Edit</span>
               </a>
-              <button type="button" id="topicDeleteBtn" class="tr-btn tr-btn-danger">
-                <span class="material-symbols-outlined">delete</span>
+              <button type="button" class="tr-btn tr-btn-danger" data-delete-topic-btn>
+                <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/delete.svg)" data-icon="delete" aria-hidden="true"></span>
                 <span>Delete</span>
               </button>
             </div>
@@ -212,109 +391,78 @@
         </div>
       </article>
 
-      <section class="tr-section" id="contributionsSection">
-        <div class="tr-section-head">
-          <h2>Campus Additions (<span id="contribCountLabel"><%= topic.contributionsCount %></span>)</h2>
-          <% if (topic.status === 'published') { %>
-            <button type="button" class="tr-btn" data-open-contrib>
-              <span class="material-symbols-outlined">edit_note</span>
-              <span>Contribute</span>
-            </button>
-          <% } %>
-        </div>
-
-        <div class="tr-contrib-list" id="contribList">
-          <% if (!(topic.contributions || []).length) { %>
-            <div class="tr-empty">
-              No additions yet. Tap the <strong>+</strong> beside any line number or click <strong>Add to Topic</strong> to share your perspective!
-            </div>
-          <% } else { %>
-            <% [...(topic.contributions || [])].reverse().forEach(function(c) { %>
-              <article class="tr-contrib-card" data-contrib-id="<%= c._id %>">
-                <div class="tr-contrib-head">
-                  <div class="tr-contrib-author">
-                    <a class="tr-contrib-author" href="/modern/<%= encodeURIComponent(c.authorUsername) %>">
-                      <img src="<%= c.authorAvatar || '/mediafiles/defaultProfile.png' %>" alt="<%= c.authorUsername %>" />
-                      <span>@<%= c.authorUsername %></span>
-                    </a>
-                    <% if (c.refLineNumber) { %>
-                      <button type="button" class="tr-contrib-line-pill" data-jump-line="<%= c.refLineNumber %>">
-                        Line <%= String(c.refLineNumber).padStart(2, "0") %>
-                      </button>
-                    <% } else { %>
-                      <span class="tr-contrib-line-pill">General</span>
-                    <% } %>
-                  </div>
-                  <% if (isOwner || (viewerUsername && viewerUsername.toLowerCase() === String(c.authorUsername).toLowerCase())) { %>
-                    <button type="button" class="tr-contrib-del" data-del-contrib="<%= c._id %>">Remove</button>
-                  <% } %>
-                </div>
-                <p class="tr-contrib-body"><%= c.body %></p>
-                <% if (c.imageUrl) { %>
-                  <img class="tr-contrib-img" src="<%= c.imageUrl %>" alt="Attached view image" loading="lazy" />
-                <% } %>
-              </article>
-            <% }) %>
-          <% } %>
-        </div>
-      </section>
-
       <% if (relatedTopics && relatedTopics.length) { %>
         <section class="tr-section">
           <div class="tr-section-head">
             <h2>More Campus Topics</h2>
-            <a class="tr-btn" href="/topics">View All</a>
+            <a class="tr-btn" href="/modern-topic">View All</a>
           </div>
           <div class="tr-grid">
             <% relatedTopics.forEach(function(rt) { %>
-              <a class="tr-card" href="<%= rt.url %>">
-                <div class="tr-card-cover">
-                  <% if (rt.coverImage) { %>
-                    <img src="<%= rt.coverImage %>" alt="<%= rt.title %>" loading="lazy" />
-                  <% } %>
-                </div>
-                <div class="tr-card-body">
-                  <h3 class="tr-card-title"><%= rt.title %></h3>
-                  <p class="tr-card-excerpt"><%= rt.summary %></p>
-                  <div class="tr-card-meta">
-                    <span>@<%= rt.authorUsername %></span>
-                    <span><%= rt.readingMinutes %> min · <%= rt.contributionsCount %> added</span>
+              <% if (rt.coverImage) { %>
+                <a class="tr-card-banner" href="<%= rt.url %>">
+                  <img src="<%= rt.coverImage %>" alt="<%= rt.title %>" loading="lazy" referrerpolicy="no-referrer" />
+                  <div class="tr-card-banner-scrim">
+                    <h3 class="tr-card-title"><%= rt.title %></h3>
                   </div>
-                </div>
-              </a>
+                </a>
+              <% } else { %>
+                <a class="tr-card-minimal" href="<%= rt.url %>">
+                  <h3 class="tr-card-title"><%= rt.title %></h3>
+                  <span class="tr-card-author-line">@<%= rt.authorUsername %></span>
+                </a>
+              <% } %>
             <% }) %>
           </div>
         </section>
       <% } %>
     </main>
 
-    <!-- Add to Topic Modal -->
+    <!-- Floating Table of Contents Drawer -->
+    <% if (typeof tocEntries !== 'undefined' && tocEntries && tocEntries.length) { %>
+      <button type="button" class="tr-toc-btn" id="trTocBtn" aria-expanded="false" aria-label="Open section navigator">
+        <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/folder_open.svg)" data-icon="toc" aria-hidden="true"></span>
+        <span class="tr-toc-label">Sections</span>
+      </button>
+      <aside class="tr-toc-drawer hidden" id="trTocDrawer" aria-label="Topic sections">
+        <div class="tr-toc-head">
+          <span>Jump to Section</span>
+          <button type="button" class="tr-icon-btn" id="trTocCloseBtn" style="width:28px;height:28px;" aria-label="Close sections">
+            <span class="material-symbols-outlined mmun-svg-icon" style="font-size:17px;--mmun-icon:url(/Assets/navbutton-svgs/close.svg)" data-icon="close" aria-hidden="true"></span>
+          </button>
+        </div>
+        <% tocEntries.forEach(function(item) { %>
+          <button
+            type="button"
+            class="tr-toc-item <%= item.type === 'subheading' ? 'is-sub' : '' %>"
+            data-toc-jump="<%= item.secNum %>"
+          >
+            <span class="tr-toc-num"><%= item.secStr %></span>
+            <span><%= item.text %></span>
+          </button>
+        <% }) %>
+      </aside>
+    <% } %>
+
+    <!-- Targeted Section Addition / Reply Modal -->
     <div id="contribModalBackdrop" class="tr-modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="contribModalTitle">
       <div class="tr-modal">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;">
-          <h3 id="contribModalTitle">Add Your View to Topic</h3>
+          <h3 id="contribModalTitle">Add to Section</h3>
           <button type="button" class="tr-icon-btn" data-close-contrib aria-label="Close">
-            <span class="material-symbols-outlined">close</span>
+            <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/close.svg)" data-icon="close" aria-hidden="true"></span>
           </button>
         </div>
 
         <form id="contribForm" style="display:flex;flex-direction:column;gap:14px;">
-          <div class="tr-field">
-            <label for="contribLineSelect">Reference Line (optional)</label>
-            <select id="contribLineSelect" name="refLineNumber">
-              <option value="">General opinion on the whole topic</option>
-              <% (topic.blocks || []).forEach(function(b) {
-                   const sn = String(b.lineNumber).padStart(2, "0");
-                   const label = b.content ? b.content.slice(0, 52) : (b.type === 'image' ? 'Image block' : b.type === 'video' ? 'Video block' : 'Divider');
-              %>
-                <option value="<%= b.lineNumber %>">Line <%= sn %> — <%= label %></option>
-              <% }) %>
-            </select>
-          </div>
+          <input type="hidden" id="contribSectionIdInput" name="sectionId" value="" />
+          <input type="hidden" id="contribSectionNumInput" name="sectionNumber" value="" />
+          <input type="hidden" id="contribParentIdInput" name="parentAdditionId" value="" />
+          <div id="contribContextNote" class="tr-modal-context"></div>
 
           <div class="tr-field">
-            <label for="contribBodyInput">Your perspective or addition</label>
-            <textarea id="contribBodyInput" name="body" rows="5" maxlength="2000" placeholder="Add facts, campus experiences, counterpoints, or extra context..." required></textarea>
+            <label for="contribBodyInput">Your addition</label>
+            <textarea id="contribBodyInput" name="body" rows="4" maxlength="2000" placeholder="Share facts, perspectives, or a thoughtful reply..." required></textarea>
           </div>
 
           <div class="tr-field">
@@ -325,13 +473,15 @@
 
           <div style="display:flex;justify-content:flex-end;gap:10px;">
             <button type="button" class="tr-btn" data-close-contrib>Cancel</button>
-            <button type="submit" id="contribSubmitBtn" class="tr-btn tr-btn-primary">Add to Topic</button>
+            <button type="submit" id="contribSubmitBtn" class="tr-btn tr-btn-primary">Post Addition</button>
           </div>
         </form>
       </div>
     </div>
 
     <div id="trToast" class="tr-toast hidden" role="status" aria-live="polite"></div>
-    <script src="/dist/topicReader.js?v=20261220c"></script>
+    <script src="/dist/uploadWithProgress.js"></script>
+    <script src="/dist/androidHeader.js"></script>
+    <script src="/dist/topicReader.js?v=20261220h"></script>
   </body>
 </html>

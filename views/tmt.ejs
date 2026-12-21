@@ -15,8 +15,9 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Akronim&family=Crimson+Text:ital,wght@0,400;0,600;0,700;1,400;1,600;1,700&family=Kranky&family=Lora:ital,wght@0,400..700;1,400..700&family=Offside&family=Oleo+Script:wght@400;700&family=Rubik+Scribble&family=Rubik+Wet+Paint&family=Stack+Sans+Notch:wght@200..700&family=Trade+Winds&family=Work+Sans:ital,wght@0,100..900;1,100..900&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,400..600,0..1,0" />
-  <link rel="stylesheet" href="/tmt.css" />
+<link rel="stylesheet" href="/tmt.css" />
+  <link rel="stylesheet" href="/navbuttonIcons.css?v=20261220h" />
+  <script src="/navbuttonIcons.js?v=20261220h" defer></script>
 </head>
 <body>
   <div id="TMT-PAGE" data-current-user="<%= user.username %>">
@@ -118,7 +119,7 @@
             <% if (user.profileLink) { %>
               style="background-image: url('<%= user.profileLink %>');"
             <% } else { %>
-              style="background-image: url('/mediafiles/defaultProfile.png');"
+              style="background-image: url('/Assets/media/defaultProfile.png');"
             <% } %>
           ></div>
         </div>
@@ -130,24 +131,24 @@
       <section class="tmt-subbar" aria-label="TMT, TYT and SIT modes">
         <div class="tmt-mode-tabs" role="tablist" aria-label="TMT, TYT or SIT">
           <button type="button" id="tabTmtBtn" class="tmt-mode-tab is-active" data-mode="tmt" role="tab" aria-selected="true">
-            <span class="material-symbols-outlined tmt-tab-ico" aria-hidden="true">directions_walk</span>
+            <span class="material-symbols-outlined tmt-tab-ico mmun-svg-icon" aria-hidden="true" style="--mmun-icon:url(/Assets/navbutton-svgs/directions_walk.svg)" data-icon="directions_walk"></span>
             <span>TMT</span>
             <span class="tmt-tab-sub">Need Company</span>
           </button>
           <button type="button" id="tabTytBtn" class="tmt-mode-tab" data-mode="tyt" role="tab" aria-selected="false">
-            <span class="material-symbols-outlined tmt-tab-ico" aria-hidden="true">handshake</span>
+            <span class="material-symbols-outlined tmt-tab-ico mmun-svg-icon" aria-hidden="true" style="--mmun-icon:url(/Assets/navbutton-svgs/emoji_people.svg)" data-icon="handshake"></span>
             <span>TYT</span>
             <span class="tmt-tab-sub">Offering Walk</span>
           </button>
           <button type="button" id="tabSitBtn" class="tmt-mode-tab" data-mode="sit" role="tab" aria-selected="false">
-            <span class="material-symbols-outlined tmt-tab-ico" aria-hidden="true">event_seat</span>
+            <span class="material-symbols-outlined tmt-tab-ico mmun-svg-icon" aria-hidden="true" style="--mmun-icon:url(/Assets/navbutton-svgs/directions_walk.svg)" data-icon="event_seat"></span>
             <span>SIT</span>
             <span class="tmt-tab-sub">Sit Together</span>
           </button>
         </div>
 
         <button type="button" id="addTmtBtn" class="tmt-post-cta" title="New Trip" aria-label="New Trip">
-          <span class="material-symbols-outlined" aria-hidden="true">add</span>
+          <span class="material-symbols-outlined mmun-svg-icon" aria-hidden="true" style="--mmun-icon:url(/Assets/navbutton-svgs/add.svg)" data-icon="add"></span>
         </button>
       </section>
 
@@ -174,7 +175,7 @@
             <button type="button" class="tmt-template-btn hidden" data-quick-template="Gazebo" data-template-group="sit">Gazebo</button>
             <button type="button" class="tmt-template-btn hidden" data-quick-template="Lab" data-template-group="sit">Lab</button>
             <button type="button" id="tmtHistoryBtn" class="tmt-history-btn" aria-pressed="false" title="View old trips, sits &amp; who joined">
-              <span class="material-symbols-outlined" aria-hidden="true">history</span>
+              <span class="material-symbols-outlined mmun-svg-icon" aria-hidden="true" style="--mmun-icon:url(/Assets/navbutton-svgs/schedule.svg)" data-icon="history"></span>
               <span>Old Posts</span>
             </button>
           </div>
@@ -182,7 +183,7 @@
 
         <div class="tmt-controls-row">
           <div class="tmt-search-wrap">
-            <span class="material-symbols-outlined tmt-search-icon" aria-hidden="true">search</span>
+            <span class="material-symbols-outlined tmt-search-icon mmun-svg-icon" aria-hidden="true" style="--mmun-icon:url(/Assets/navbutton-svgs/search.svg)" data-icon="search"></span>
             <input type="text" id="TMT-SEARCH" placeholder="Search place, spot, or comrade..." autocomplete="off" />
             <button type="button" id="clearTmtSearch" class="tmt-clear-btn hidden" aria-label="Clear search">✕</button>
           </div>
@@ -217,7 +218,7 @@
             <button type="button" class="tmt-c-mode-btn" data-composer-mode="sit">SIT · Sit With Me</button>
           </div>
           <button type="button" id="closeComposerBtn" class="tmt-close-btn" aria-label="Close">
-            <span class="material-symbols-outlined">close</span>
+            <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/close.svg)" data-icon="close" aria-hidden="true"></span>
           </button>
         </div>
 

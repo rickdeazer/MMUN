@@ -15,8 +15,9 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Akronim&family=Crimson+Text:ital,wght@0,400;0,600;0,700;1,400;1,600;1,700&family=Kranky&family=Lora:ital,wght@0,400..700;1,400..700&family=Offside&family=Oleo+Script:wght@400;700&family=Rubik+Scribble&family=Rubik+Wet+Paint&family=Stack+Sans+Notch:wght@200..700&family=Trade+Winds&family=Work+Sans:ital,wght@0,100..900;1,100..900&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,400..600,0..1,0" />
-  <link rel="stylesheet" href="/jobs.css" />
+<link rel="stylesheet" href="/jobs.css" />
+  <link rel="stylesheet" href="/navbuttonIcons.css?v=20261220h" />
+  <script src="/navbuttonIcons.js?v=20261220h" defer></script>
 </head>
 <body>
   <div id="JOBS-PAGE" class="jobs-shell" data-current-user="<%= user.username %>">
@@ -119,7 +120,7 @@
               <% if (user.profileLink) { %>
                 style="background-image: url('<%= user.profileLink %>');"
               <% } else { %>
-                style="background-image: url('/mediafiles/defaultProfile.png');"
+                style="background-image: url('/Assets/media/defaultProfile.png');"
               <% } %>
             ></div>
           </a>
@@ -133,22 +134,22 @@
       <section class="jobs-topbar-strip" aria-label="Jobs and MABS navigation">
         <div class="jobs-nav-tabs" role="tablist" aria-label="Sections">
           <button type="button" id="tabJobsBtn" class="jobs-tab-btn is-active" data-main-tab="jobs" role="tab" aria-selected="true">
-            <span class="material-symbols-outlined jobs-tab-ico" aria-hidden="true">work_outline</span>
+            <span class="material-symbols-outlined jobs-tab-ico mmun-svg-icon" aria-hidden="true" style="--mmun-icon:url(/Assets/navbutton-svgs/business_center.svg)" data-icon="work_outline"></span>
             <span>Jobs</span>
           </button>
           <button type="button" id="tabMabsBtn" class="jobs-tab-btn" data-main-tab="marketplace" role="tab" aria-selected="false">
-            <span class="material-symbols-outlined jobs-tab-ico" aria-hidden="true">storefront</span>
+            <span class="material-symbols-outlined jobs-tab-ico mmun-svg-icon" aria-hidden="true" style="--mmun-icon:url(/Assets/navbutton-svgs/business_center.svg)" data-icon="storefront"></span>
             <span>MABS</span>
           </button>
           <button type="button" id="tabAppsBtn" class="jobs-tab-btn" data-main-tab="my-applications" role="tab" aria-selected="false">
-            <span class="material-symbols-outlined jobs-tab-ico" aria-hidden="true">dashboard</span>
+            <span class="material-symbols-outlined jobs-tab-ico mmun-svg-icon" aria-hidden="true" style="--mmun-icon:url(/Assets/navbutton-svgs/home.svg)" data-icon="dashboard"></span>
             <span>Workspace</span>
             <span id="appsTotalCounter" class="jobs-tab-count">0</span>
           </button>
         </div>
 
         <button type="button" id="fab" class="jobs-post-cta" aria-label="Create a job or MABS listing">
-          <span class="material-symbols-outlined jobs-cta-icon" aria-hidden="true">add</span>
+          <span class="material-symbols-outlined jobs-cta-icon mmun-svg-icon" aria-hidden="true" style="--mmun-icon:url(/Assets/navbutton-svgs/add.svg)" data-icon="add"></span>
           <span>Create</span>
         </button>
       </section>
@@ -163,13 +164,13 @@
               <p class="jobs-panel-sub">Choose whether you are hiring for a role or listing an item/service on MABS.</p>
             </div>
             <button type="button" class="jobs-icon-close" data-close-composer aria-label="Close">
-              <span class="material-symbols-outlined">close</span>
+              <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/close.svg)" data-icon="close" aria-hidden="true"></span>
             </button>
           </div>
 
           <div class="jobs-choice-grid">
             <button type="button" id="choosePostJobBtn" class="jobs-choice-card">
-              <span class="material-symbols-outlined jobs-choice-icon" aria-hidden="true">work</span>
+              <span class="material-symbols-outlined jobs-choice-icon mmun-svg-icon" aria-hidden="true" style="--mmun-icon:url(/Assets/navbutton-svgs/business_center.svg)" data-icon="work"></span>
               <div class="jobs-choice-copy">
                 <strong>Post a Job or Attachment</strong>
                 <span>Set clear criteria, stipend, deadline, and review applicants step by step.</span>
@@ -177,7 +178,7 @@
             </button>
 
             <button type="button" id="choosePostItemBtn" class="jobs-choice-card">
-              <span class="material-symbols-outlined jobs-choice-icon" aria-hidden="true">storefront</span>
+              <span class="material-symbols-outlined jobs-choice-icon mmun-svg-icon" aria-hidden="true" style="--mmun-icon:url(/Assets/navbutton-svgs/business_center.svg)" data-icon="storefront"></span>
               <div class="jobs-choice-copy">
                 <strong>Sell or Trade on MABS</strong>
                 <span>List electronics, books, hostel gear, or services and manage buyer offers &amp; meetups.</span>
@@ -196,7 +197,7 @@
             <div class="jobs-panel-head-actions">
               <button type="button" class="jobs-ghost-btn" data-switch-composer="choice">Switch Type</button>
               <button type="button" class="jobs-icon-close" data-close-composer aria-label="Close">
-                <span class="material-symbols-outlined">close</span>
+                <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/close.svg)" data-icon="close" aria-hidden="true"></span>
               </button>
             </div>
           </div>
@@ -324,19 +325,19 @@
                       <img src="/Assets/jobs/job_content_creator_1796402073898.jpg" alt="Media" />
                       <span>Creative Media</span>
                     </button>
-                    <button type="button" class="jobs-cover-pick" data-job-cover-preset="/Assets/jobs/job_network_lab.jpg">
-                      <img src="/Assets/jobs/job_network_lab.jpg" alt="ICT Lab" />
+                    <button type="button" class="jobs-cover-pick" data-job-cover-preset="/Assets/institutions/campus-innovation-hub.jpg">
+                      <img src="/Assets/institutions/campus-innovation-hub.jpg" alt="ICT Lab" />
                       <span>ICT &amp; Systems</span>
                     </button>
-                    <button type="button" class="jobs-cover-pick" data-job-cover-preset="/Assets/jobs/job_peer_tutor.jpg">
-                      <img src="/Assets/jobs/job_peer_tutor.jpg" alt="Tutoring" />
+                    <button type="button" class="jobs-cover-pick" data-job-cover-preset="/Assets/institutions/campus-library-hall.jpg">
+                      <img src="/Assets/institutions/campus-library-hall.jpg" alt="Tutoring" />
                       <span>Campus Tutor</span>
                     </button>
                   </div>
                   <div id="jobUploadBox" class="jobs-upload-box">
                     <input id="jobImageInput" type="file" accept="image/*" hidden />
                     <div id="jobUploadEmpty" class="jobs-upload-empty">
-                      <span class="material-symbols-outlined">add_photo_alternate</span>
+                      <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/add_photo_alternate.svg)" data-icon="add_photo_alternate" aria-hidden="true"></span>
                       <span>Tap to upload a custom image or pick a preset above</span>
                     </div>
                     <div id="jobUploadPreview" class="jobs-upload-preview hidden">
@@ -369,7 +370,7 @@
             <div class="jobs-panel-head-actions">
               <button type="button" class="jobs-ghost-btn" data-switch-composer="choice">Switch Type</button>
               <button type="button" class="jobs-icon-close" data-close-composer aria-label="Close">
-                <span class="material-symbols-outlined">close</span>
+                <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/close.svg)" data-icon="close" aria-hidden="true"></span>
               </button>
             </div>
           </div>
@@ -483,7 +484,7 @@
                   <div id="itemUploadBox" class="jobs-upload-box">
                     <input id="itemImageInput" type="file" accept="image/*" hidden />
                     <div id="itemUploadEmpty" class="jobs-upload-empty">
-                      <span class="material-symbols-outlined">add_photo_alternate</span>
+                      <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/add_photo_alternate.svg)" data-icon="add_photo_alternate" aria-hidden="true"></span>
                       <span>Tap to upload a clear photo</span>
                     </div>
                     <div id="itemUploadPreview" class="jobs-upload-preview hidden">
@@ -517,7 +518,7 @@
 
           <div class="jobs-hero-actions">
             <a href="/job-applications" class="jobs-team-link">
-              <span class="material-symbols-outlined" aria-hidden="true">badge</span>
+              <span class="material-symbols-outlined mmun-svg-icon" aria-hidden="true" style="--mmun-icon:url(/Assets/navbutton-svgs/person.svg)" data-icon="badge"></span>
               <span>Join MMUN Team</span>
             </a>
           </div>
@@ -525,7 +526,7 @@
 
         <div class="jobs-filter-bar">
           <div class="jobs-search-field">
-            <span class="material-symbols-outlined jobs-search-icon" aria-hidden="true">search</span>
+            <span class="material-symbols-outlined jobs-search-icon mmun-svg-icon" aria-hidden="true" style="--mmun-icon:url(/Assets/navbutton-svgs/search.svg)" data-icon="search"></span>
             <input type="text" id="jobSearchInput" class="jobs-search-input" placeholder="Search titles, skills, or posters..." />
             <button type="button" id="clearJobSearch" class="jobs-clear-btn hidden" aria-label="Clear search">✕</button>
           </div>
@@ -563,14 +564,14 @@
           </div>
 
           <div class="jobs-safety-note">
-            <span class="material-symbols-outlined" aria-hidden="true">verified_user</span>
+            <span class="material-symbols-outlined mmun-svg-icon" aria-hidden="true" style="--mmun-icon:url(/Assets/navbutton-svgs/check_circle.svg)" data-icon="verified_user"></span>
             <span>Meet in daylight campus spots &amp; inspect before paying.</span>
           </div>
         </div>
 
         <div class="jobs-filter-bar">
           <div class="jobs-search-field">
-            <span class="material-symbols-outlined jobs-search-icon" aria-hidden="true">search</span>
+            <span class="material-symbols-outlined jobs-search-icon mmun-svg-icon" aria-hidden="true" style="--mmun-icon:url(/Assets/navbutton-svgs/search.svg)" data-icon="search"></span>
             <input type="text" id="mabsSearchInput" class="jobs-search-input" placeholder="Search items, services, or meetup spots..." />
             <button type="button" id="clearMabsSearch" class="jobs-clear-btn hidden" aria-label="Clear search">✕</button>
           </div>

@@ -663,7 +663,7 @@
           <p class="jobs-panel-sub">${_esc(job.company)} · ${_esc(job.location)} (${_esc(job.workMode || "On-Site")}) · ${_esc(job.pay)}</p>
         </div>
         <button type="button" class="jobs-icon-close" data-close-apply-drawer aria-label="Close application drawer">
-          <span class="material-symbols-outlined">close</span>
+          <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/close.svg)" data-icon="close" aria-hidden="true"></span>
         </button>
       </div>
       ${
@@ -719,7 +719,7 @@
           <p class="jobs-panel-sub">Posted by <span class="mmun-profile-link" data-profile-user="${_esc(item.seller)}">@${_esc(item.seller)}</span> · Meetup: ${_esc(item.location)} · ${_formatKsh(item.price)}</p>
         </div>
         <button type="button" class="jobs-icon-close" data-close-deal-drawer aria-label="Close offer drawer">
-          <span class="material-symbols-outlined">close</span>
+          <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/close.svg)" data-icon="close" aria-hidden="true"></span>
         </button>
       </div>
       <form id="mabsOfferForm" class="jobs-form-grid" data-offer-item-id="${_esc(item.id)}">
@@ -796,7 +796,7 @@
         const dl = _formatDeadline(job.deadline);
         const skillsLine = (job.skills || []).join(", ");
         const posterUsername = job.owner || job.company;
-        const avatarSrc = _safeUrl(job.avatar, "/mediafiles/defaultProfile.png");
+        const avatarSrc = _safeUrl(job.avatar, "/Assets/media/defaultProfile.png");
         const cardKey = `job:${job.id}`;
         const isExpanded = state.expandedCardIds.has(cardKey);
 
@@ -810,7 +810,7 @@
                     data-profile-user="${_esc(posterUsername)}"
                     src="${_esc(avatarSrc)}"
                     alt="@${_esc(posterUsername)}"
-                    onerror="this.onerror=null;this.src='/mediafiles/defaultProfile.png';"
+                    onerror="this.onerror=null;this.src='/Assets/media/defaultProfile.png';"
                   />
                   <span class="opp-poster-name mmun-profile-link" data-profile-user="${_esc(posterUsername)}">@${_esc(posterUsername)}</span>
                 </div>
@@ -890,7 +890,7 @@
                   title="Share job link"
                   aria-label="Share job link"
                 >
-                  <span class="material-symbols-outlined" aria-hidden="true">ios_share</span>
+                  <span class="material-symbols-outlined mmun-svg-icon" aria-hidden="true" style="--mmun-icon:url(/Assets/navbutton-svgs/share.svg)" data-icon="ios_share"></span>
                 </button>
                 <button
                   type="button"
@@ -962,7 +962,7 @@
         const ctaLabel = isWanted ? "Offer Item" : isService ? "Book" : "Buy / Offer";
         const iconName = isWanted ? "search_check" : isService ? "build" : "shopping_bag";
         const existingOffer = state.offersLog[item.id] || item.myOffer;
-        const avatarSrc = _safeUrl(item.avatar, "/mediafiles/defaultProfile.png");
+        const avatarSrc = _safeUrl(item.avatar, "/Assets/media/defaultProfile.png");
         const cardKey = `mabs:${item.id}`;
         const isExpanded = state.expandedCardIds.has(cardKey);
 
@@ -976,7 +976,7 @@
                     data-profile-user="${_esc(item.seller)}"
                     src="${_esc(avatarSrc)}"
                     alt="@${_esc(item.seller)}"
-                    onerror="this.onerror=null;this.src='/mediafiles/defaultProfile.png';"
+                    onerror="this.onerror=null;this.src='/Assets/media/defaultProfile.png';"
                   />
                   <span class="opp-poster-name mmun-profile-link" data-profile-user="${_esc(item.seller)}">@${_esc(item.seller)}</span>
                 </div>
@@ -1038,7 +1038,7 @@
                   title="Share MABS listing"
                   aria-label="Share MABS listing"
                 >
-                  <span class="material-symbols-outlined" aria-hidden="true">ios_share</span>
+                  <span class="material-symbols-outlined mmun-svg-icon" aria-hidden="true" style="--mmun-icon:url(/Assets/navbutton-svgs/share.svg)" data-icon="ios_share"></span>
                 </button>
                 <button
                   type="button"
@@ -1092,12 +1092,12 @@
                 ? apps
                     .map((a) => {
                       const portfolioUrl = _safeUrl(a.portfolio, "");
-                      const avatarUrl = _safeUrl(a.applicantAvatar, "/mediafiles/defaultProfile.png");
+                      const avatarUrl = _safeUrl(a.applicantAvatar, "/Assets/media/defaultProfile.png");
                       return `
                         <div class="console-entry">
                           <div class="console-entry-top">
                             <div class="console-entry-user">
-                              <img src="${_esc(avatarUrl)}" alt="@${_esc(a.applicant)}" onerror="this.onerror=null;this.src='/mediafiles/defaultProfile.png';" />
+                              <img src="${_esc(avatarUrl)}" alt="@${_esc(a.applicant)}" onerror="this.onerror=null;this.src='/Assets/media/defaultProfile.png';" />
                               <div>
                                 <strong class="mmun-profile-link" data-profile-user="${_esc(a.applicant)}">@${_esc(a.applicant)}</strong>
                                 <div style="font-size:0.74rem;color:var(--j-muted);">Applied ${_esc(a.appliedAtLabel || "recently")}</div>
@@ -1147,13 +1147,13 @@
             const offersHtml = offers.length
               ? offers
                   .map((o) => {
-                    const buyerAvatar = _safeUrl(o.buyerAvatar, "/mediafiles/defaultProfile.png");
+                    const buyerAvatar = _safeUrl(o.buyerAvatar, "/Assets/media/defaultProfile.png");
                     const st = o.status || "Pending";
                     return `
                       <div class="console-entry">
                         <div class="console-entry-top">
                           <div class="console-entry-user">
-                            <img src="${_esc(buyerAvatar)}" alt="@${_esc(o.buyer)}" onerror="this.onerror=null;this.src='/mediafiles/defaultProfile.png';" />
+                            <img src="${_esc(buyerAvatar)}" alt="@${_esc(o.buyer)}" onerror="this.onerror=null;this.src='/Assets/media/defaultProfile.png';" />
                             <div>
                               <strong class="mmun-profile-link" data-profile-user="${_esc(o.buyer)}">@${_esc(o.buyer)}</strong>
                               <div style="font-size:0.74rem;color:var(--j-muted);">Offer ${_formatKsh(o.amount)} · ${_esc(o.createdLabel || "recently")}</div>
@@ -1209,7 +1209,7 @@
             if (!job) return "";
             const dl = _formatDeadline(job.deadline);
             const poster = job.owner || job.company;
-            const avatarSrc = _safeUrl(job.avatar, "/mediafiles/defaultProfile.png");
+            const avatarSrc = _safeUrl(job.avatar, "/Assets/media/defaultProfile.png");
             const cardKey = `app:${job.id}`;
             const isExpanded = state.expandedCardIds.has(cardKey);
             return `
@@ -1217,7 +1217,7 @@
                 <div class="opp-body">
                   <div class="opp-poster-row">
                     <div class="opp-poster-id">
-                      <img class="opp-poster-avatar mmun-profile-link" data-profile-user="${_esc(poster)}" src="${_esc(avatarSrc)}" alt="@${_esc(poster)}" onerror="this.onerror=null;this.src='/mediafiles/defaultProfile.png';" />
+                      <img class="opp-poster-avatar mmun-profile-link" data-profile-user="${_esc(poster)}" src="${_esc(avatarSrc)}" alt="@${_esc(poster)}" onerror="this.onerror=null;this.src='/Assets/media/defaultProfile.png';" />
                       <span class="opp-poster-name mmun-profile-link" data-profile-user="${_esc(poster)}">@${_esc(poster)}</span>
                     </div>
                     <span class="console-status-text ${_statusColorClass(app.status)}">${_esc(app.status)}</span>
@@ -1260,7 +1260,7 @@
           .map((item) => {
             const offer = state.offersLog[item.id] || item.myOffer;
             const st = offer?.status || (offer ? "Pending" : "Watching");
-            const avatarSrc = _safeUrl(item.avatar, "/mediafiles/defaultProfile.png");
+            const avatarSrc = _safeUrl(item.avatar, "/Assets/media/defaultProfile.png");
             const cardKey = `watch:${item.id}`;
             const isExpanded = state.expandedCardIds.has(cardKey);
             const reachedOffer = Boolean(offer);
@@ -1273,7 +1273,7 @@
               <div class="opp-body">
                 <div class="opp-poster-row">
                   <div class="opp-poster-id">
-                    <img class="opp-poster-avatar mmun-profile-link" data-profile-user="${_esc(item.seller)}" src="${_esc(avatarSrc)}" alt="@${_esc(item.seller)}" onerror="this.onerror=null;this.src='/mediafiles/defaultProfile.png';" />
+                    <img class="opp-poster-avatar mmun-profile-link" data-profile-user="${_esc(item.seller)}" src="${_esc(avatarSrc)}" alt="@${_esc(item.seller)}" onerror="this.onerror=null;this.src='/Assets/media/defaultProfile.png';" />
                     <span class="opp-poster-name mmun-profile-link" data-profile-user="${_esc(item.seller)}">@${_esc(item.seller)}</span>
                   </div>
                   <span class="console-status-text ${_statusColorClass(st)}">${_esc(st)}</span>
@@ -1328,7 +1328,7 @@
           .map((job) => {
             const isApplied = appliedIds.has(job.id);
             const poster = job.owner || job.company;
-            const avatarSrc = _safeUrl(job.avatar, "/mediafiles/defaultProfile.png");
+            const avatarSrc = _safeUrl(job.avatar, "/Assets/media/defaultProfile.png");
             const cardKey = `saved:${job.id}`;
             const isExpanded = state.expandedCardIds.has(cardKey);
             return `
@@ -1336,7 +1336,7 @@
                 <div class="opp-body">
                   <div class="opp-poster-row">
                     <div class="opp-poster-id">
-                      <img class="opp-poster-avatar mmun-profile-link" data-profile-user="${_esc(poster)}" src="${_esc(avatarSrc)}" alt="@${_esc(poster)}" onerror="this.onerror=null;this.src='/mediafiles/defaultProfile.png';" />
+                      <img class="opp-poster-avatar mmun-profile-link" data-profile-user="${_esc(poster)}" src="${_esc(avatarSrc)}" alt="@${_esc(poster)}" onerror="this.onerror=null;this.src='/Assets/media/defaultProfile.png';" />
                       <span class="opp-poster-name mmun-profile-link" data-profile-user="${_esc(poster)}">@${_esc(poster)}</span>
                     </div>
                   </div>
@@ -1453,7 +1453,7 @@
           description,
           image: state.jobDraftImg || "",
           owner: _getCurrentUser(),
-          avatar: "/mediafiles/defaultProfile.png",
+          avatar: "/Assets/media/defaultProfile.png",
           createdAt: Date.now(),
           isMine: true,
           closed: false,
@@ -1551,7 +1551,7 @@
           description,
           image: state.itemDraftImg || "",
           seller: _getCurrentUser(),
-          avatar: "/mediafiles/defaultProfile.png",
+          avatar: "/Assets/media/defaultProfile.png",
           tradesCount: 1,
           verified: true,
           status: intent === "Wanted" ? "Active Request" : intent === "Service" ? "Open Daily" : "Available",

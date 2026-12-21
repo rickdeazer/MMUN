@@ -545,7 +545,7 @@ export async function getShareTargetsHandler(req, res) {
       pushedLower.add(key);
       ordered.push({
         username: doc.username,
-        profileLink: doc.profileLink || "/mediafiles/defaultProfile.png",
+        profileLink: doc.profileLink || "/Assets/media/defaultProfile.png",
         institution: doc.Institution || "",
         course: doc.course || "",
         slogan: doc.slogan || "",
@@ -565,7 +565,7 @@ export async function getShareTargetsHandler(req, res) {
         pushedLower.add(key);
         ordered.push({
           username: doc.username,
-          profileLink: doc.profileLink || "/mediafiles/defaultProfile.png",
+          profileLink: doc.profileLink || "/Assets/media/defaultProfile.png",
           institution: doc.Institution || "",
           course: doc.course || "",
           slogan: doc.slogan || "",
@@ -669,7 +669,7 @@ export async function sendInAppShareHandler(req, res) {
       if (other) mutualSet.add(other.toLowerCase());
     }
 
-    const senderPic = senderDoc?.profileLink || "/mediafiles/defaultProfile.png";
+    const senderPic = senderDoc?.profileLink || "/Assets/media/defaultProfile.png";
     const now = new Date();
     const hhmm = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
     const chatMessageBody = [

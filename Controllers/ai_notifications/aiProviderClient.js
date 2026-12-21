@@ -16,9 +16,43 @@ import { getCategorySpec } from "./defaultTemplates.js";
 const DEFAULT_CF_MODEL = "@cf/meta/llama-3.1-8b-instruct";
 const DEFAULT_GROQ_MODEL = "llama-3.1-8b-instant";
 const REQUEST_TIMEOUT_MS = 18000;
-const TARGET_TEMPLATE_COUNT = 20;
+const DEFAULT_TARGET_TEMPLATE_COUNT = 20;
 const MAX_TITLE_LEN = 64;
 const MAX_BODY_LEN = 132;
+
+export const DEFAULT_AI_NOTIFICATION_SYSTEM_PROMPT =
+  "You write catchy, natural, human-sounding mobile push notification templates for university campus students. Return ONLY a valid JSON array of objects with exact keys \"title\" and \"body\". NO markdown, NO prose, NO code fences, NO explanations. Generate exactly {count} distinct templates. Allowed placeholder markers: {markers}. Do NOT invent any other bracketed markers. Keep every title <= 58 characters and every body <= 120 characters. Avoid clichés, spammy ALL-CAPS walls, or robotic tone. Keep each template varied and ready to send.";
+
+export function getTemplateCountTarget() {
+  const n = Number(process.env.AI_TEMPLATE_COUNT);
+  if (Number.isFinite(n) && n >= 5 && n <= 30) return Math.floor(n);
+  return DEFAULT_TARGET_TEMPLATE_COUNT;
+}
+
+export function getEffectiveNotificationSystemPrompt(
+  { count = getTemplateCountTarget(), markerList = "" } = {},
+) {
+  const envRaw = String(process.env.AI_NOTIFICATION_SYSTEM_PROMPT || "").trim();
+  const source = envRaw ? "env" : "default";
+  const baseTemplate = envRaw || DEFAULT_AI_NOTIFICATION_SYSTEM_PROMPT;
+
+  // Support literal \n sequences inside single-line .env values
+  let rendered = baseTemplate.replace(/\\n/g, "\n");
+  const hasCountToken = /\{count\}/i.test(rendered);
+  const hasMarkersToken = /\{markers\}/i.test(rendered);
+  rendered = rendered
+    .replace(/\{count\}/gi, String(count))
+    .replace(/\{markers\}/gi, markerList || "[USER]");
+
+  // If custom env prompt omitted count or marker placeholders, append them safely so JSON parsing stays reliable
+  if (envRaw && !hasCountToken) {
+    rendered += `\nGenerate exactly ${count} distinct templates.`;
+  }
+  if (envRaw && markerList && !hasMarkersToken) {
+    rendered += `\nAllowed placeholder markers: ${markerList}. Do NOT invent any other bracketed markers.`;
+  }
+  return { source, prompt: rendered.trim(), rawTemplate: baseTemplate };
+}
 
 function getCloudflareConfig() {
   const accountId = String(
@@ -48,6 +82,10 @@ function getGroqConfig() {
 export function getAiProvidersStatus() {
   const cf = getCloudflareConfig();
   const groq = getGroqConfig();
+  const sysInfo = getEffectiveNotificationSystemPrompt({
+    count: getTemplateCountTarget(),
+    markerList: "[USER], [TITLE], ...",
+  });
   return {
     cloudflare: {
       configured: cf.configured,
@@ -62,6 +100,9 @@ export function getAiProvidersStatus() {
       configured: true,
       model: "deterministic-built-in",
     },
+    systemPromptSource: sysInfo.source,
+    systemPromptPreview: sysInfo.rawTemplate.slice(0, 600),
+    templateCountTarget: getTemplateCountTarget(),
     requestTimeoutMs: REQUEST_TIMEOUT_MS,
   };
 }
@@ -75,17 +116,12 @@ function sanitizeErrorSummary(err) {
   return msg.slice(0, 220);
 }
 
-function buildPrompts(spec, count = TARGET_TEMPLATE_COUNT) {
+function buildPrompts(spec, count = getTemplateCountTarget()) {
   const markerList = spec.allowedMarkers.join(", ");
-  const systemPrompt = [
-    "You write catchy, natural, human-sounding mobile push notification templates for university campus students.",
-    "Return ONLY a valid JSON array of objects with exact keys \"title\" and \"body\".",
-    "NO markdown, NO prose, NO code fences, NO explanations.",
-    `Generate exactly ${count} distinct templates.`,
-    `Allowed placeholder markers: ${markerList}. Do NOT invent any other bracketed markers.`,
-    "Keep every title <= 58 characters and every body <= 120 characters.",
-    "Avoid clichés, spammy ALL-CAPS walls, or robotic tone. Keep each template varied and ready to send.",
-  ].join(" ");
+  const { prompt: systemPrompt } = getEffectiveNotificationSystemPrompt({
+    count,
+    markerList,
+  });
 
   const userPrompt = [
     `Category: ${spec.label} (${spec.key}).`,
@@ -160,7 +196,7 @@ export function parseAndSanitizeTemplates(rawText, spec) {
     seen.add(fingerprint);
 
     clean.push({ title, body });
-    if (clean.length >= TARGET_TEMPLATE_COUNT) break;
+    if (clean.length >= getTemplateCountTarget()) break;
   }
 
   return clean;
@@ -280,14 +316,15 @@ async function callGroqFallback(spec, count, groq, fetchImpl) {
  */
 export async function generateTemplatePoolForCategory(
   category,
-  { count = TARGET_TEMPLATE_COUNT, fetchImpl = globalThis.fetch } = {},
+  { count = getTemplateCountTarget(), fetchImpl = globalThis.fetch } = {},
 ) {
   const spec = getCategorySpec(category);
   if (!spec) {
     throw new Error(`Unknown template category: ${category}`);
   }
 
-  const targetCount = Math.max(5, Math.min(TARGET_TEMPLATE_COUNT, Number(count) || TARGET_TEMPLATE_COUNT));
+  const maxTarget = getTemplateCountTarget();
+  const targetCount = Math.max(5, Math.min(30, Number(count) || maxTarget));
   const cf = getCloudflareConfig();
   const groq = getGroqConfig();
   const errors = [];

@@ -73,7 +73,7 @@ function extractUserImages(userDoc) {
 
   const dedupedUploaded = [...new Set(uploaded)];
   const profileLink =
-    String(userDoc?.profileLink || "").trim() || "/mediafiles/defaultProfile.png";
+    String(userDoc?.profileLink || "").trim() || "/Assets/media/defaultProfile.png";
 
   if (dedupedUploaded.length > 0) {
     const allChoices =
@@ -173,9 +173,9 @@ function formatTmtDoc(doc, currentUsername = "", ratingMap = null) {
     meetupAt: obj.meetupAt ? new Date(obj.meetupAt).toISOString() : null,
     meetupAtMs: obj.meetupAt ? new Date(obj.meetupAt).getTime() : 0,
     note: obj.note || "",
-    postImage: obj.postImage || obj.ownerAvatar || "/mediafiles/defaultProfile.png",
+    postImage: obj.postImage || obj.ownerAvatar || "/Assets/media/defaultProfile.png",
     owner: obj.owner || "",
-    ownerAvatar: obj.ownerAvatar || "/mediafiles/defaultProfile.png",
+    ownerAvatar: obj.ownerAvatar || "/Assets/media/defaultProfile.png",
     ownerAvgRating: ownerRating.avgRating,
     ownerRatingCount: ownerRating.ratingCount,
     cancelled: Boolean(obj.cancelled),
@@ -202,7 +202,7 @@ function formatTmtDoc(doc, currentUsername = "", ratingMap = null) {
           return {
             id: String(r._id || ""),
             requester: r.requester,
-            requesterAvatar: r.requesterAvatar || "/mediafiles/defaultProfile.png",
+            requesterAvatar: r.requesterAvatar || "/Assets/media/defaultProfile.png",
             requesterAvgRating: reqRating.avgRating,
             requesterRatingCount: reqRating.ratingCount,
             message: r.message || "",
@@ -335,7 +335,7 @@ export async function getTmtHistory(req, res) {
         ? allReqs.map((r) => ({
             id: String(r._id || ""),
             requester: r.requester,
-            requesterAvatar: r.requesterAvatar || "/mediafiles/defaultProfile.png",
+            requesterAvatar: r.requesterAvatar || "/Assets/media/defaultProfile.png",
             message: r.message || "",
             exactDetails: r.status === "accepted" ? r.exactDetails || "" : "",
             status: r.status || "pending",
@@ -367,13 +367,13 @@ export async function getTmtHistory(req, res) {
         cancelled: Boolean(d.cancelled),
         isMine,
         owner: d.owner,
-        ownerAvatar: d.ownerAvatar || "/mediafiles/defaultProfile.png",
+        ownerAvatar: d.ownerAvatar || "/Assets/media/defaultProfile.png",
         ownerAvgRating: ratingMap.get(d.owner)?.avgRating || 0,
         requestsCount: allReqs.length,
         joinedCount: acceptedReqs.length,
         joinedCompanions: acceptedReqs.map((r) => ({
           username: r.requester,
-          avatar: r.requesterAvatar || "/mediafiles/defaultProfile.png",
+          avatar: r.requesterAvatar || "/Assets/media/defaultProfile.png",
           exactDetails:
             isMine || r.requester === username ? r.exactDetails || "" : "",
         })),
@@ -567,7 +567,7 @@ export async function requestTmtPost(req, res) {
     const avatar =
       userDoc?.profileLink ||
       req.user.profileLink ||
-      "/mediafiles/defaultProfile.png";
+      "/Assets/media/defaultProfile.png";
 
     post.requests.unshift({
       requester: username,
@@ -720,7 +720,7 @@ export async function cancelTmtPost(req, res) {
         kindLabel: "Meetup Cancelled",
         kindMod: "is-warn",
         actor: username,
-        actorAvatar: req.user?.profileLink || "/mediafiles/defaultProfile.png",
+        actorAvatar: req.user?.profileLink || "/Assets/media/defaultProfile.png",
         headline: `cancelled their ${dest} meetup`,
         body: `@${username} cancelled the ${dest} TMT plan you joined or requested.`,
         targetType: "tmt",
@@ -809,7 +809,7 @@ export async function getTmtUserTrustProfile(req, res) {
     const raterAvatarMap = new Map(
       raterUsers.map((u) => [
         u.username,
-        u.profileLink || "/mediafiles/defaultProfile.png",
+        u.profileLink || "/Assets/media/defaultProfile.png",
       ]),
     );
 
@@ -822,7 +822,7 @@ export async function getTmtUserTrustProfile(req, res) {
         mode: normalizeMode(r.mode),
         rater: r.rater,
         raterAvatar:
-          raterAvatarMap.get(r.rater) || "/mediafiles/defaultProfile.png",
+          raterAvatarMap.get(r.rater) || "/Assets/media/defaultProfile.png",
         stars: Number(r.stars || 5),
         comment: r.comment || "",
         timeLabel: formatRelativeTime(r.createdAt),
@@ -878,7 +878,7 @@ export async function getTmtUserTrustProfile(req, res) {
         joinedCount: acceptedCount,
         requestsCount: (p.requests || []).length,
         owner: p.owner,
-        ownerAvatar: p.ownerAvatar || "/mediafiles/defaultProfile.png",
+        ownerAvatar: p.ownerAvatar || "/Assets/media/defaultProfile.png",
       });
     }
 
@@ -917,7 +917,7 @@ export async function getTmtUserTrustProfile(req, res) {
           .length,
         requestsCount: (p.requests || []).length,
         owner: p.owner,
-        ownerAvatar: p.ownerAvatar || "/mediafiles/defaultProfile.png",
+        ownerAvatar: p.ownerAvatar || "/Assets/media/defaultProfile.png",
       });
     }
 
@@ -999,7 +999,7 @@ export async function getTmtUserTrustProfile(req, res) {
         avatar:
           targetUserDoc?.profileLink ||
           authoredPosts[0]?.ownerAvatar ||
-          "/mediafiles/defaultProfile.png",
+          "/Assets/media/defaultProfile.png",
         blogTitle: targetUserDoc?.blogTitle || "",
         slogan: targetUserDoc?.slogan || "",
         course: targetUserDoc?.course || "",

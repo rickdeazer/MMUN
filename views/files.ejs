@@ -18,8 +18,9 @@
     href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=JetBrains+Mono:wght@400;500;600;700&family=Lora:ital,wght@0,400..700;1,400..700&family=Offside&family=Oleo+Script:wght@400;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Trade+Winds&family=Work+Sans:ital,wght@0,400..700;1,400..700&display=swap"
     rel="stylesheet"
   />
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined" />
-  <link rel="stylesheet" href="/files.css" />
+<link rel="stylesheet" href="/files.css" />
+  <link rel="stylesheet" href="/navbuttonIcons.css?v=20261220h" />
+  <script src="/navbuttonIcons.js?v=20261220h" defer></script>
 </head>
 <body>
   <div
@@ -45,13 +46,13 @@
         </div>
 
         <div id="HEADER-BTNS">
-          <button type="button" onclick="return window.mmunNavGo ? window.mmunNavGo(this, '/home', '#1B5A1B') : (setAndroidHeaderColor('#1B5A1B'), window.location.href='/home')" id="CHATSH-BTN" class="HEADER-BTNS" data-nav-page="home" title="Home" aria-label="Home"><span class="material-symbols-outlined">home</span></button>
-          <button type="button" onclick="return window.mmunNavGo ? window.mmunNavGo(this, '/chats', '#651E5E') : (setAndroidHeaderColor('#651E5E'), window.location.href='/chats')" class="HEADER-BTNS" data-nav-page="chats" title="Chats" aria-label="Chats"><span class="material-symbols-outlined" id="chat_bubble">chat_bubble</span></button>
-          <button type="button" onclick="return window.mmunNavGo ? window.mmunNavGo(this, '/interests', '#7D1404') : (setAndroidHeaderColor('#7D1404'), window.location.href='/interests')" id="INTERESTSH-BTN" class="HEADER-BTNS" data-nav-page="interests" title="Interests" aria-label="Interests"><span class="material-symbols-outlined">heart_check</span></button>
-          <button type="button" onclick="return window.mmunNavGo ? window.mmunNavGo(this, '/notics', '#5B2A90') : (setAndroidHeaderColor('#5B2A90'), window.location.href='/notics')" class="HEADER-BTNS" data-nav-page="notics" title="Notics &amp; Arenas" aria-label="Notics"><span class="material-symbols-outlined">notifications</span></button>
-          <button type="button" onclick="return window.mmunNavGo ? window.mmunNavGo(this, '/jobs', '#6B3A9B') : (setAndroidHeaderColor('#6B3A9B'), window.location.href='/jobs')" class="HEADER-BTNS" data-nav-page="jobs" title="Jobs &amp; MABS" aria-label="Jobs"><span class="material-symbols-outlined">business_center</span></button>
-          <button type="button" onclick="return window.mmunNavGo ? window.mmunNavGo(this, '/tmt', '#FF5722') : (setAndroidHeaderColor('#FF5722'), window.location.href='/tmt')" class="HEADER-BTNS" data-nav-page="tmt" title="Take Me To" aria-label="Take Me To"><span class="material-symbols-outlined">emoji_people</span></button>
-          <button type="button" onclick="return window.mmunNavGo ? window.mmunNavGo(this, '/files', '#1D4ED8') : (setAndroidHeaderColor('#1D4ED8'), window.location.href='/files')" class="HEADER-BTNS is-current-nav" data-nav-page="files" aria-current="page" title="Files &amp; Notes" aria-label="Files and Notes"><span class="material-symbols-outlined">folder_open</span></button>
+          <button type="button" onclick="return window.mmunNavGo ? window.mmunNavGo(this, '/home', '#1B5A1B') : (setAndroidHeaderColor('#1B5A1B'), window.location.href='/home')" id="CHATSH-BTN" class="HEADER-BTNS" data-nav-page="home" title="Home" aria-label="Home"><span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/home.svg)" data-icon="home" aria-hidden="true"></span></button>
+          <button type="button" onclick="return window.mmunNavGo ? window.mmunNavGo(this, '/chats', '#651E5E') : (setAndroidHeaderColor('#651E5E'), window.location.href='/chats')" class="HEADER-BTNS" data-nav-page="chats" title="Chats" aria-label="Chats"><span class="material-symbols-outlined mmun-svg-icon" id="chat_bubble" style="--mmun-icon:url(/Assets/navbutton-svgs/chat_bubble.svg)" data-icon="chat_bubble" aria-hidden="true"></span></button>
+          <button type="button" onclick="return window.mmunNavGo ? window.mmunNavGo(this, '/interests', '#7D1404') : (setAndroidHeaderColor('#7D1404'), window.location.href='/interests')" id="INTERESTSH-BTN" class="HEADER-BTNS" data-nav-page="interests" title="Interests" aria-label="Interests"><span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/heart_check.svg)" data-icon="heart_check" aria-hidden="true"></span></button>
+          <button type="button" onclick="return window.mmunNavGo ? window.mmunNavGo(this, '/notics', '#5B2A90') : (setAndroidHeaderColor('#5B2A90'), window.location.href='/notics')" class="HEADER-BTNS" data-nav-page="notics" title="Notics &amp; Arenas" aria-label="Notics"><span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/notifications.svg)" data-icon="notifications" aria-hidden="true"></span></button>
+          <button type="button" onclick="return window.mmunNavGo ? window.mmunNavGo(this, '/jobs', '#6B3A9B') : (setAndroidHeaderColor('#6B3A9B'), window.location.href='/jobs')" class="HEADER-BTNS" data-nav-page="jobs" title="Jobs &amp; MABS" aria-label="Jobs"><span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/business_center.svg)" data-icon="business_center" aria-hidden="true"></span></button>
+          <button type="button" onclick="return window.mmunNavGo ? window.mmunNavGo(this, '/tmt', '#FF5722') : (setAndroidHeaderColor('#FF5722'), window.location.href='/tmt')" class="HEADER-BTNS" data-nav-page="tmt" title="Take Me To" aria-label="Take Me To"><span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/emoji_people.svg)" data-icon="emoji_people" aria-hidden="true"></span></button>
+          <button type="button" onclick="return window.mmunNavGo ? window.mmunNavGo(this, '/files', '#1D4ED8') : (setAndroidHeaderColor('#1D4ED8'), window.location.href='/files')" class="HEADER-BTNS is-current-nav" data-nav-page="files" aria-current="page" title="Files &amp; Notes" aria-label="Files and Notes"><span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/folder_open.svg)" data-icon="folder_open" aria-hidden="true"></span></button>
           <button type="button" onclick="return window.mmunToggleHelp ? window.mmunToggleHelp(this) : false" class="HEADER-BTNS mmun-help-nav-btn" data-mmun-help-btn="1" title="Help &amp; Quick Navigator" aria-label="Help and Page Guide" aria-expanded="false"><span class="mmun-help-letter">HELP</span></button>
         </div>
 
@@ -62,7 +63,7 @@
               <% if (user.profileLink) { %>
                 style="background-image: url('<%= user.profileLink %>'); background-size: cover; background-position: center;"
               <% } else { %>
-                style="background-image: url('/mediafiles/defaultProfile.png'); background-size: cover; background-position: center;"
+                style="background-image: url('/Assets/media/defaultProfile.png'); background-size: cover; background-position: center;"
               <% } %>
             ></div>
           </a>

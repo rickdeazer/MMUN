@@ -5,10 +5,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
     <meta name="theme-color" content="<%= group.uiTheme?.mode === 'light' ? '#f8fafc' : '#070e0e' %>" />
     <title><%= groupName %> — MMUN Group</title>
-    <link rel="icon" type="image/png" href="/Assets/fav1.png" />
+    <link rel="icon" type="image/png" href="/icons/mmun-32.png" />
     <link rel="manifest" href="/manifest.json" />
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined" />
-    <link rel="stylesheet" href="/groupChats.css?v=20261220b" />
+<link rel="stylesheet" href="/groupChats.css?v=20261220b" />
     <style>
       #CHAT-VIEW-PROFILEPIC.has-active-status {
         border-radius: 50% !important;
@@ -96,7 +95,9 @@
       .gc-sv-text { margin: 0; font-size: 1.15rem; line-height: 1.5; text-align: center; word-break: break-word; z-index: 1; }
       .gc-sv-foot { padding: 10px 16px; background: rgba(0,0,0,0.36); display: flex; align-items: center; justify-content: space-between; z-index: 3; font-size: 0.78rem; color: #67e8f9; }
     </style>
-  </head>
+    <link rel="stylesheet" href="/navbuttonIcons.css?v=20261220h" />
+  <script src="/navbuttonIcons.js?v=20261220h" defer></script>
+</head>
   <body
     data-current-user="<%= currentUsername %>"
     class="<%= group.uiTheme?.mode === 'light' ? 'light-mode' : 'dark-mode' %> theme-<%= group.uiTheme?.preset || 'midnight-aurora' %> bubble-<%= group.uiTheme?.bubbleStyle || 'asymmetric' %>"
@@ -113,7 +114,7 @@
             aria-label="Back to Groups"
             onclick="window.location.href='/chats?tab=communities'"
           >
-            <span class="material-symbols-outlined">arrow_back</span>
+            <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/arrow_back.svg)" data-icon="arrow_back" aria-hidden="true"></span>
           </button>
 
           <button id="CHAT-VIEW-IDENTITY" type="button" title="Group info & members">
@@ -132,13 +133,13 @@
 
           <div id="CHAT-VIEW-ACTIONS">
             <button id="VOICE-CALL" class="chat-icon-btn" type="button" title="Group voice call" aria-label="Group voice call">
-              <span class="material-symbols-outlined">call</span>
+              <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/call.svg)" data-icon="call" aria-hidden="true"></span>
             </button>
             <button id="VIDEO-CALL" class="chat-icon-btn" type="button" title="Group video call" aria-label="Group video call">
-              <span class="material-symbols-outlined">videocam</span>
+              <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/smart_display.svg)" data-icon="videocam" aria-hidden="true"></span>
             </button>
             <button id="gc-hub-toggle-btn" class="chat-icon-btn" type="button" title="Group menu, members & themes" aria-label="Group menu">
-              <span class="material-symbols-outlined">more_vert</span>
+              <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/more_horiz.svg)" data-icon="more_vert" aria-hidden="true"></span>
             </button>
           </div>
         </header>
@@ -154,13 +155,13 @@
           />
           <span id="gc-search-count" class="gc-search-count">0 / 0</span>
           <button id="gc-search-prev" class="chat-icon-btn gc-mini-btn" type="button" title="Previous match" aria-label="Previous match">
-            <span class="material-symbols-outlined">keyboard_arrow_up</span>
+            <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/keyboard_arrow_up.svg)" data-icon="keyboard_arrow_up" aria-hidden="true"></span>
           </button>
           <button id="gc-search-next" class="chat-icon-btn gc-mini-btn" type="button" title="Next match" aria-label="Next match">
-            <span class="material-symbols-outlined">keyboard_arrow_down</span>
+            <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/keyboard_arrow_down.svg)" data-icon="keyboard_arrow_down" aria-hidden="true"></span>
           </button>
           <button id="gc-search-close" class="chat-icon-btn gc-mini-btn" type="button" title="Close search" aria-label="Close search">
-            <span class="material-symbols-outlined">close</span>
+            <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/close.svg)" data-icon="close" aria-hidden="true"></span>
           </button>
         </div>
 
@@ -176,7 +177,7 @@
         <!-- Pinned Message Banner -->
         <div id="gc-pinned-strip" class="gc-pinned-strip <%= group.pinnedMessage ? '' : 'gc-hidden' %>">
           <button id="gc-pinned-jump-btn" class="gc-pinned-jump" type="button">
-            <span class="material-symbols-outlined gc-pinned-icon">push_pin</span>
+            <span class="material-symbols-outlined gc-pinned-icon mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/push_pin.svg)" data-icon="push_pin" aria-hidden="true"></span>
             <div class="gc-pinned-text-wrap">
               <div class="gc-pinned-label">Pinned Message</div>
               <div id="gc-pinned-preview" class="gc-pinned-preview">
@@ -185,7 +186,7 @@
             </div>
           </button>
           <button id="gc-unpin-btn" class="chat-icon-btn gc-mini-btn <%= group.isAdmin ? '' : 'gc-hidden' %>" type="button" title="Unpin message" aria-label="Unpin message">
-            <span class="material-symbols-outlined">close</span>
+            <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/close.svg)" data-icon="close" aria-hidden="true"></span>
           </button>
         </div>
 
@@ -201,7 +202,7 @@
         </div>
 
         <button id="gc-scroll-bottom-btn" class="gc-scroll-bottom-btn gc-hidden" type="button" title="Jump to latest" aria-label="Jump to latest">
-          <span class="material-symbols-outlined">keyboard_arrow_down</span>
+          <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/keyboard_arrow_down.svg)" data-icon="keyboard_arrow_down" aria-hidden="true"></span>
         </button>
 
         <!-- Live Typing Strip -->
@@ -215,7 +216,7 @@
             <span id="gc-composer-context-text" class="reply-preview-snippet"></span>
           </div>
           <button id="gc-composer-context-close" type="button" class="reply-preview-close" title="Cancel" aria-label="Cancel">
-            <span class="material-symbols-outlined">close</span>
+            <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/close.svg)" data-icon="close" aria-hidden="true"></span>
           </button>
         </div>
 
@@ -225,19 +226,19 @@
 
           <div id="mediaPopup" class="media-popup">
             <button class="media-btn" id="PIC-BTN" type="button">
-              <span class="material-symbols-outlined">image</span>
+              <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/image.svg)" data-icon="image" aria-hidden="true"></span>
               <span>Photo</span>
             </button>
             <button class="media-btn" id="gc-emoji-toggle-btn" type="button">
-              <span class="material-symbols-outlined">mood</span>
+              <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/emoji_people.svg)" data-icon="mood" aria-hidden="true"></span>
               <span>Emoji</span>
             </button>
             <button class="media-btn" id="gc-search-toggle-btn" type="button">
-              <span class="material-symbols-outlined">search</span>
+              <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/search.svg)" data-icon="search" aria-hidden="true"></span>
               <span>Search</span>
             </button>
             <button class="media-btn" id="gc-theme-shortcut-btn" type="button">
-              <span class="material-symbols-outlined">palette</span>
+              <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/palette.svg)" data-icon="palette" aria-hidden="true"></span>
               <span>Theme</span>
             </button>
           </div>
@@ -251,7 +252,7 @@
               placeholder="Send a message..."
             ></textarea>
             <button id="SEND-BTN" type="button" aria-label="Send message">
-              <span class="material-symbols-outlined">send</span>
+              <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/send.svg)" data-icon="send" aria-hidden="true"></span>
             </button>
           </div>
 
@@ -274,10 +275,10 @@
               <span class="material-symbols-outlined"><%= group.uiTheme?.mode === 'light' ? 'dark_mode' : 'light_mode' %></span>
             </button>
             <button id="gc-hub-search-btn" class="chat-icon-btn gc-mini-btn" type="button" title="Search messages" aria-label="Search messages">
-              <span class="material-symbols-outlined">search</span>
+              <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/search.svg)" data-icon="search" aria-hidden="true"></span>
             </button>
             <button id="gc-hub-close-btn" class="chat-icon-btn gc-mini-btn" type="button" aria-label="Close drawer">
-              <span class="material-symbols-outlined">close</span>
+              <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/close.svg)" data-icon="close" aria-hidden="true"></span>
             </button>
           </div>
         </div>
@@ -326,11 +327,11 @@
               <div class="gc-card-title">Appearance Mode</div>
               <div class="gc-mode-switch" id="gc-mode-switch">
                 <button type="button" class="gc-mode-btn" data-theme-mode="dark">
-                  <span class="material-symbols-outlined">dark_mode</span>
+                  <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/dark_mode.svg)" data-icon="dark_mode" aria-hidden="true"></span>
                   <span>Dark Mode</span>
                 </button>
                 <button type="button" class="gc-mode-btn" data-theme-mode="light">
-                  <span class="material-symbols-outlined">light_mode</span>
+                  <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/light_mode.svg)" data-icon="light_mode" aria-hidden="true"></span>
                   <span>Light Mode</span>
                 </button>
               </div>
@@ -526,10 +527,10 @@
           </div>
           <div style="display:flex;gap:6px;">
             <button id="gc-sv-delete-btn" class="chat-icon-btn gc-mini-btn gc-hidden" type="button" title="Delete status" aria-label="Delete status" style="color:#fda4af;">
-              <span class="material-symbols-outlined">delete</span>
+              <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/delete.svg)" data-icon="delete" aria-hidden="true"></span>
             </button>
             <button id="gc-sv-close-btn" class="chat-icon-btn gc-mini-btn" type="button" aria-label="Close">
-              <span class="material-symbols-outlined">close</span>
+              <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/close.svg)" data-icon="close" aria-hidden="true"></span>
             </button>
           </div>
         </div>
@@ -554,7 +555,7 @@
           <div id="gc-call-status" style="font-size: 12px; color: var(--gc-accent);">Connecting...</div>
         </div>
         <button id="gc-call-minimize-btn" class="chat-icon-btn gc-mini-btn" type="button" title="Minimize call" aria-label="Minimize call">
-          <span class="material-symbols-outlined">close_fullscreen</span>
+          <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/close.svg)" data-icon="close_fullscreen" aria-hidden="true"></span>
         </button>
       </div>
 
@@ -562,13 +563,13 @@
 
       <div class="gc-call-controls">
         <button id="gc-call-mic-btn" class="gc-call-ctrl-btn" type="button" title="Mute / Unmute">
-          <span class="material-symbols-rounded material-symbols-outlined">mic</span>
+          <span class="material-symbols-rounded material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/mic.svg)" data-icon="mic" aria-hidden="true"></span>
         </button>
         <button id="gc-call-cam-btn" class="gc-call-ctrl-btn" type="button" title="Camera On / Off">
-          <span class="material-symbols-outlined">videocam</span>
+          <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/smart_display.svg)" data-icon="videocam" aria-hidden="true"></span>
         </button>
         <button id="gc-call-end-btn" class="gc-call-ctrl-btn is-end" type="button" title="Leave Call">
-          <span class="material-symbols-outlined">call_end</span>
+          <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/call.svg)" data-icon="call_end" aria-hidden="true"></span>
         </button>
       </div>
     </div>

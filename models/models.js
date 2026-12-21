@@ -286,7 +286,7 @@ const noticsSchema = new mongoose.Schema(
     kindLabel: { type: String, trim: true, default: "Update" },
     kindMod: { type: String, enum: ["", "is-arena", "is-admin"], default: "" },
     actor: { type: String, required: true, trim: true },
-    actorAvatar: { type: String, default: "/mediafiles/defaultProfile.png" },
+    actorAvatar: { type: String, default: "/Assets/media/defaultProfile.png" },
     headline: { type: String, required: true, trim: true },
     body: { type: String, default: "" },
     mediaImage: { type: String, default: "" },
@@ -393,7 +393,7 @@ const announcerSchema = new mongoose.Schema(
     announcerId: { type: String, required: true, trim: true, unique: true, index: true },
     role: { type: String, trim: true, maxlength: 80, default: "Class / Community Announcer" },
     dept: { type: String, trim: true, maxlength: 80, default: "MMUN Campus Channel" },
-    avatar: { type: String, default: "/mediafiles/defaultProfile.png" },
+    avatar: { type: String, default: "/Assets/media/defaultProfile.png" },
     subscribers: { type: [String], default: [] },
     subscribersCount: { type: Number, default: 0, min: 0 },
     verifiedBadge: { type: Boolean, default: false },
@@ -429,7 +429,7 @@ const announcementSchema = new mongoose.Schema(
     image: { type: String, default: "" },
     author: { type: mongoose.Schema.Types.ObjectId, ref: "Users", default: null },
     authorUsername: { type: String, required: true, trim: true, index: true },
-    authorAvatar: { type: String, default: "/mediafiles/defaultProfile.png" },
+    authorAvatar: { type: String, default: "/Assets/media/defaultProfile.png" },
     announcerId: { type: String, required: true, trim: true, index: true },
     categoryTag: { type: String, trim: true, default: "" },
     meta: { type: mongoose.Schema.Types.Mixed, default: {} },
@@ -519,7 +519,7 @@ const announcementCommentSchema = new mongoose.Schema(
       index: true,
     },
     authorUsername: { type: String, required: true, trim: true },
-    authorAvatar: { type: String, default: "/mediafiles/defaultProfile.png" },
+    authorAvatar: { type: String, default: "/Assets/media/defaultProfile.png" },
     body: { type: String, required: true, trim: true, maxlength: 1000 },
     likedBy: { type: [String], default: [] },
     likesCount: { type: Number, default: 0, min: 0 },
@@ -540,7 +540,7 @@ const timetableSchema = new mongoose.Schema(
     runsTill: { type: Date, default: null },
     author: { type: mongoose.Schema.Types.ObjectId, ref: "Users", default: null },
     authorUsername: { type: String, trim: true, default: "" },
-    authorAvatar: { type: String, default: "/mediafiles/defaultProfile.png" },
+    authorAvatar: { type: String, default: "/Assets/media/defaultProfile.png" },
     announcerId: { type: String, trim: true, default: "" },
     savedBy: { type: [String], default: [] },
     keptBy: { type: [String], default: [] },
@@ -599,6 +599,7 @@ let settingsL = new mongoose.Schema({
   totalOnline: { type: Number, default: 0 },
   appState: { type: Boolean, default: true },
   notificationUnitsSeededAt: { type: Date, default: null },
+  topicsUnitSeededAt: { type: Date, default: null },
 });
 
 let settings = mongoose.model("criticalSettings", settingsL);
@@ -736,7 +737,7 @@ const groupSchema = new mongoose.Schema({
       default: "dark",
     },
     preset: { type: String, default: "midnight-aurora" },
-    wallpaper: { type: String, default: "/mediafiles/berries-8577873_1920.jpg" },
+    wallpaper: { type: String, default: "/Assets/media/berries-8577873_1920.jpg" },
     wallpaperOpacity: { type: Number, default: 0.35, min: 0.05, max: 0.85 },
     bubbleStyle: {
       type: String,
@@ -919,7 +920,7 @@ const CallHistory = mongoose.model("CallHistory", callHistorySchema);
 const jobApplicationSubSchema = new mongoose.Schema(
   {
     applicant: { type: String, required: true, trim: true },
-    applicantAvatar: { type: String, default: "/mediafiles/defaultProfile.png" },
+    applicantAvatar: { type: String, default: "/Assets/media/defaultProfile.png" },
     contact: { type: String, required: true, trim: true, maxlength: 140 },
     portfolio: { type: String, trim: true, maxlength: 300, default: "" },
     note: { type: String, required: true, trim: true, maxlength: 1200 },
@@ -956,7 +957,7 @@ const jobListingSchema = new mongoose.Schema(
     description: { type: String, required: true, trim: true, maxlength: 3000 },
     image: { type: String, default: "" },
     owner: { type: String, required: true, trim: true, index: true },
-    avatar: { type: String, default: "/mediafiles/defaultProfile.png" },
+    avatar: { type: String, default: "/Assets/media/defaultProfile.png" },
     closed: { type: Boolean, default: false, index: true },
     savedBy: { type: [String], default: [] },
     applicantsCount: { type: Number, default: 0, min: 0 },
@@ -971,7 +972,7 @@ const JobListing = mongoose.model("JobListing", jobListingSchema);
 const mabsOfferSubSchema = new mongoose.Schema(
   {
     buyer: { type: String, required: true, trim: true },
-    buyerAvatar: { type: String, default: "/mediafiles/defaultProfile.png" },
+    buyerAvatar: { type: String, default: "/Assets/media/defaultProfile.png" },
     amount: { type: Number, default: 0, min: 0 },
     meetupSpot: { type: String, trim: true, maxlength: 140, default: "" },
     meetupTime: { type: String, trim: true, maxlength: 80, default: "" },
@@ -1004,7 +1005,7 @@ const mabsListingSchema = new mongoose.Schema(
     description: { type: String, required: true, trim: true, maxlength: 3000 },
     image: { type: String, default: "" },
     seller: { type: String, required: true, trim: true, index: true },
-    avatar: { type: String, default: "/mediafiles/defaultProfile.png" },
+    avatar: { type: String, default: "/Assets/media/defaultProfile.png" },
     tradesCount: { type: Number, default: 1, min: 0 },
     verified: { type: Boolean, default: true },
     status: { type: String, trim: true, default: "Available", maxlength: 40 },
@@ -1020,7 +1021,7 @@ const MabsListing = mongoose.model("MabsListing", mabsListingSchema);
 const tmtRequestSubSchema = new mongoose.Schema(
   {
     requester: { type: String, required: true, trim: true },
-    requesterAvatar: { type: String, default: "/mediafiles/defaultProfile.png" },
+    requesterAvatar: { type: String, default: "/Assets/media/defaultProfile.png" },
     message: { type: String, trim: true, maxlength: 400, default: "" },
     exactDetails: { type: String, trim: true, maxlength: 300, default: "" },
     status: {
@@ -1098,7 +1099,7 @@ const tmtPostSchema = new mongoose.Schema(
     },
     postImage: {
       type: String,
-      default: "/mediafiles/defaultProfile.png",
+      default: "/Assets/media/defaultProfile.png",
     },
     owner: {
       type: String,
@@ -1108,7 +1109,7 @@ const tmtPostSchema = new mongoose.Schema(
     },
     ownerAvatar: {
       type: String,
-      default: "/mediafiles/defaultProfile.png",
+      default: "/Assets/media/defaultProfile.png",
     },
     cancelled: {
       type: Boolean,
@@ -1145,7 +1146,7 @@ const TmtRating = mongoose.model("TmtRating", tmtRatingSchema);
 const userStatusSchema = new mongoose.Schema(
   {
     username: { type: String, required: true, trim: true, index: true },
-    authorAvatar: { type: String, default: "/mediafiles/defaultProfile.png" },
+    authorAvatar: { type: String, default: "/Assets/media/defaultProfile.png" },
     targetType: {
       type: String,
       enum: ["user", "group"],
@@ -1204,7 +1205,7 @@ const studyFileSchema = new mongoose.Schema(
     fileUrl: { type: String, required: true, trim: true, maxlength: 1000 },
     imagekitFileId: { type: String, default: "", trim: true, maxlength: 160 },
     owner: { type: String, required: true, trim: true, index: true },
-    ownerAvatar: { type: String, default: "/mediafiles/defaultProfile.png", trim: true },
+    ownerAvatar: { type: String, default: "/Assets/media/defaultProfile.png", trim: true },
     ownerRole: { type: String, default: "Student", trim: true, maxlength: 40 },
     sourceType: {
       type: String,
@@ -1264,7 +1265,7 @@ const studyFileCommentSchema = new mongoose.Schema(
     parentId: { type: mongoose.Schema.Types.ObjectId, ref: "StudyFileComment", default: null, index: true },
     replyToAuthor: { type: String, default: "", trim: true, maxlength: 80 },
     author: { type: String, required: true, trim: true, index: true },
-    authorAvatar: { type: String, default: "/mediafiles/defaultProfile.png", trim: true },
+    authorAvatar: { type: String, default: "/Assets/media/defaultProfile.png", trim: true },
     sourceType: {
       type: String,
       enum: ["lecturer", "official", "class_rep", "student"],
@@ -1687,13 +1688,13 @@ const notificationUnitSchema = new mongoose.Schema(
     description: { type: String, default: "", trim: true, maxlength: 260 },
     unitKey: {
       type: String,
-      enum: ["tmt", "sit", "arenas", "posts", "reels", "files", "jobs", "mabs", "chats", "custom"],
+      enum: ["tmt", "sit", "arenas", "posts", "reels", "files", "jobs", "mabs", "chats", "topics", "custom"],
       default: "custom",
       index: true,
     },
     contextType: {
       type: String,
-      enum: ["none", "tmt_dinner", "tmt_sit", "arena_spotlight", "posts_or_reels", "study_files", "jobs_mabs"],
+      enum: ["none", "tmt_dinner", "tmt_sit", "arena_spotlight", "posts_or_reels", "study_files", "jobs_mabs", "topics_prompt"],
       default: "none",
     },
     enabled: { type: Boolean, default: true, index: true },
@@ -1701,7 +1702,7 @@ const notificationUnitSchema = new mongoose.Schema(
     // Banner image ("image burner") + target path
     bannerImage: {
       type: String,
-      default: "/mediafiles/MMUNlogo_production.png",
+      default: "/Assets/media/MMUNlogo_production.png",
       trim: true,
       maxlength: 1000,
     },
@@ -1872,7 +1873,7 @@ const topicBlockSubSchema = new mongoose.Schema(
 const topicContributionSubSchema = new mongoose.Schema(
   {
     authorUsername: { type: String, required: true, trim: true, maxlength: 80 },
-    authorAvatar: { type: String, default: "/mediafiles/defaultProfile.png", trim: true },
+    authorAvatar: { type: String, default: "/Assets/media/defaultProfile.png", trim: true },
     refLineNumber: { type: Number, default: null, min: 1 },
     body: { type: String, required: true, trim: true, maxlength: 2000 },
     imageUrl: { type: String, default: "", trim: true, maxlength: 1000 },
@@ -1881,11 +1882,19 @@ const topicContributionSubSchema = new mongoose.Schema(
   { _id: true },
 );
 
+const topicSectionLikeSubSchema = new mongoose.Schema(
+  {
+    count: { type: Number, default: 0, min: 0 },
+    likedBy: { type: [String], default: [] },
+  },
+  { _id: false },
+);
+
 const topicSchema = new mongoose.Schema(
   {
     authorId: { type: mongoose.Schema.Types.ObjectId, ref: "Users", default: null, index: true },
     authorUsername: { type: String, required: true, trim: true, index: true },
-    authorAvatar: { type: String, default: "/mediafiles/defaultProfile.png", trim: true },
+    authorAvatar: { type: String, default: "/Assets/media/chalk-4829602_1280.jpg", trim: true },
     authorCourse: { type: String, default: "", trim: true, maxlength: 120 },
     authorInstitution: { type: String, default: "", trim: true, maxlength: 140 },
     title: { type: String, required: true, trim: true, maxlength: 180 },
@@ -1904,6 +1913,9 @@ const topicSchema = new mongoose.Schema(
     likesCount: { type: Number, default: 0, min: 0 },
     likedBy: { type: [String], default: [] },
     blocks: { type: [topicBlockSubSchema], default: [] },
+    sectionLikes: { type: Map, of: topicSectionLikeSubSchema, default: {} },
+    additionsCount: { type: Number, default: 0, min: 0 },
+    // Legacy embedded contributions kept temporarily for automatic one-time migration into TopicAddition docs
     contributions: { type: [topicContributionSubSchema], default: [] },
   },
   { timestamps: true, strict: true, strictQuery: true },
@@ -1911,6 +1923,46 @@ const topicSchema = new mongoose.Schema(
 topicSchema.index({ authorUsername: 1, status: 1, updatedAt: -1 }, { name: "topic_author_status_updated" });
 topicSchema.index({ status: 1, publishedAt: -1 }, { name: "topic_published_feed" });
 const Topic = mongoose.model("Topic", topicSchema);
+
+// Standalone document model for Topic additions & nested reply chains (up to 3 levels: depth 0, 1, 2)
+const topicAdditionSchema = new mongoose.Schema(
+  {
+    topicId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Topic",
+      required: true,
+      index: true,
+    },
+    sectionId: { type: String, required: true, trim: true, maxlength: 64, index: true },
+    sectionNumber: { type: Number, default: null, min: 1, index: true },
+    parentAdditionId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "TopicAddition",
+      default: null,
+      index: true,
+    },
+    depth: { type: Number, default: 0, min: 0, max: 2 },
+    authorId: { type: mongoose.Schema.Types.ObjectId, ref: "Users", default: null },
+    authorUsername: { type: String, required: true, trim: true, maxlength: 80, index: true },
+    authorAvatar: { type: String, default: "/Assets/media/chalk-4829602_1280.jpg", trim: true },
+    body: { type: String, required: true, trim: true, maxlength: 2000 },
+    imageUrl: { type: String, default: "", trim: true, maxlength: 1000 },
+    likesCount: { type: Number, default: 0, min: 0 },
+    likedBy: { type: [String], default: [] },
+    repliesCount: { type: Number, default: 0, min: 0 },
+    legacyContribId: { type: String, default: "", trim: true, index: true },
+  },
+  { timestamps: true, strict: true, strictQuery: true },
+);
+topicAdditionSchema.index(
+  { topicId: 1, sectionId: 1, parentAdditionId: 1, createdAt: -1 },
+  { name: "topic_addition_section_chain" },
+);
+topicAdditionSchema.index(
+  { parentAdditionId: 1, createdAt: 1 },
+  { name: "topic_addition_replies" },
+);
+const TopicAddition = mongoose.model("TopicAddition", topicAdditionSchema);
 
 export {
   userModel,
@@ -1952,4 +2004,5 @@ export {
   AiNotificationTemplatePool,
   ReminderDispatchLog,
   Topic,
+  TopicAddition,
 };

@@ -190,7 +190,7 @@ export function formatNoticDoc(doc) {
     body: obj.body || "",
     timeLabel: formatRelativeTime(obj.createdAt),
     createdAt: obj.createdAt ? new Date(obj.createdAt).getTime() : Date.now(),
-    avatar: obj.actorAvatar || "/mediafiles/defaultProfile.png",
+    avatar: obj.actorAvatar || "/Assets/media/defaultProfile.png",
     mediaImage: obj.mediaImage || "",
     targetType: obj.targetType || "notics",
     targetId: obj.targetId || "",
@@ -483,7 +483,7 @@ export async function dispatchNotic({
   kindLabel = "Update",
   kindMod = "",
   actor = "MMUN",
-  actorAvatar = "/mediafiles/defaultProfile.png",
+  actorAvatar = "/Assets/media/defaultProfile.png",
   headline,
   body = "",
   mediaImage = "",
@@ -579,7 +579,7 @@ export async function dispatchNotic({
     kindLabel,
     kindMod,
     actor: cleanActor,
-    actorAvatar: actorAvatar || "/mediafiles/defaultProfile.png",
+    actorAvatar: actorAvatar || "/Assets/media/defaultProfile.png",
     headline,
     body,
     mediaImage: mediaImage || "",
@@ -865,7 +865,7 @@ export async function notifyAnnouncementSubscribers(announcementDoc, announcerDo
       kindLabel: copy.kindLabel,
       kindMod: copy.kindMod,
       actor: authorUsername,
-      actorAvatar: announcementDoc.authorAvatar || "/mediafiles/defaultProfile.png",
+      actorAvatar: announcementDoc.authorAvatar || "/Assets/media/defaultProfile.png",
       headline: copy.headline,
       body: copy.inAppBody,
       mediaImage: announcementDoc.image || "",
@@ -925,7 +925,7 @@ export async function notifyArenaCreated(arenaDoc) {
       kindLabel: "New Arena 🎉",
       kindMod: "is-arena",
       actor: host,
-      actorAvatar: arenaDoc.hostPic || "/mediafiles/defaultProfile.png",
+      actorAvatar: arenaDoc.hostPic || "/Assets/media/defaultProfile.png",
       headline: "dropped a brand-new Arena!",
       body: `🎉 ${arenaDoc.title}${metaStr ? ` (${metaStr})` : ""} — pull up with your squad!`,
       mediaImage: img,
@@ -961,7 +961,7 @@ export async function notifyArenaApplicant({ arena, applicantUsername, applicant
     let avatar = applicantAvatar;
     if (!avatar) {
       const u = await userModel.findOne({ username: applicant }, { profileLink: 1 }).lean();
-      avatar = u?.profileLink || "/mediafiles/defaultProfile.png";
+      avatar = u?.profileLink || "/Assets/media/defaultProfile.png";
     }
     const arenaId = String(arena._id || arena.id || "");
     const attendeesCount = Array.isArray(arena.attendees) ? arena.attendees.length : Number(arena.joinedCount || 1);
@@ -1010,7 +1010,7 @@ export async function notifyArenaInspired({ arena, actorUsername, actorAvatar = 
     let avatar = actorAvatar;
     if (!avatar) {
       const u = await userModel.findOne({ username: actor }, { profileLink: 1 }).lean();
-      avatar = u?.profileLink || "/mediafiles/defaultProfile.png";
+      avatar = u?.profileLink || "/Assets/media/defaultProfile.png";
     }
     const arenaId = String(arena._id || arena.id || "");
     const title = truncateText(arena.title || "your Arena", 60);
@@ -1049,7 +1049,7 @@ export async function notifyArenaJoinRequest({ arena, applicantUsername, applica
     let avatar = applicantAvatar;
     if (!avatar) {
       const u = await userModel.findOne({ username: applicant }, { profileLink: 1 }).lean();
-      avatar = u?.profileLink || "/mediafiles/defaultProfile.png";
+      avatar = u?.profileLink || "/Assets/media/defaultProfile.png";
     }
     const arenaId = String(arena._id || arena.id || "");
     const title = truncateText(arena.title || "your Arena", 60);
@@ -1105,7 +1105,7 @@ export async function notifyArenaJoinDecision({ arena, targetUsername, approved 
       kindLabel: approved ? "Request Approved" : "Request Update",
       kindMod: "is-arena",
       actor: host,
-      actorAvatar: arena.hostPic || "/mediafiles/defaultProfile.png",
+      actorAvatar: arena.hostPic || "/Assets/media/defaultProfile.png",
       headline: approved
         ? `approved your request to join "${title}"!`
         : `declined your join request for "${title}"`,
@@ -1183,7 +1183,7 @@ export async function notifyArenaUpdated({
       kindLabel,
       kindMod: "is-arena",
       actor: host,
-      actorAvatar: arena.hostPic || "/mediafiles/defaultProfile.png",
+      actorAvatar: arena.hostPic || "/Assets/media/defaultProfile.png",
       headline,
       body,
       mediaImage: (Array.isArray(arena.images) && arena.images[0]) || arena.image || "",
@@ -1258,7 +1258,7 @@ export async function notifyArenaReminder({ arena, stage = "24h" }) {
       kindLabel: isDayOf ? "Happening Today 🔔" : "Upcoming Arena ⏰",
       kindMod: "is-arena",
       actor: host || "MMUN_Arenas",
-      actorAvatar: arena.hostPic || "/mediafiles/defaultProfile.png",
+      actorAvatar: arena.hostPic || "/Assets/media/defaultProfile.png",
       headline: isDayOf
         ? `"${title}" is happening today!`
         : `"${title}" is coming up soon!`,
@@ -1307,7 +1307,7 @@ export async function notifyNounceComment({
       kindLabel: "Nounces Comment 💬",
       kindMod: "is-admin",
       actor,
-      actorAvatar: actorAvatar || "/mediafiles/defaultProfile.png",
+      actorAvatar: actorAvatar || "/Assets/media/defaultProfile.png",
       headline: `commented on "${title}"`,
       body: `💬 "${truncateText(comment.body, 110)}"`,
       targetType: "nounce",
@@ -1347,7 +1347,7 @@ export async function notifyNounceCommentReply({
       kindLabel: "Nounces Reply ↩️",
       kindMod: "is-admin",
       actor,
-      actorAvatar: actorAvatar || "/mediafiles/defaultProfile.png",
+      actorAvatar: actorAvatar || "/Assets/media/defaultProfile.png",
       headline: `replied to your comment on Nounces`,
       body: `↩️ "${truncateText(reply.body, 110)}"`,
       targetType: "nounce",
@@ -1386,7 +1386,7 @@ export async function notifyNounceCommentLike({
       kindLabel: "Comment Like ❤️",
       kindMod: "is-admin",
       actor,
-      actorAvatar: actorAvatar || "/mediafiles/defaultProfile.png",
+      actorAvatar: actorAvatar || "/Assets/media/defaultProfile.png",
       headline: `liked your Nounces comment`,
       body: `❤️ "${truncateText(comment.body, 90)}"`,
       targetType: "nounce",
@@ -1480,7 +1480,7 @@ export async function notifyTmtPostCreated(tmtDoc) {
     kindLabel: labelMap[mode],
     kindMod: "is-arena",
     actor: owner,
-    actorAvatar: tmtDoc.ownerAvatar || "/mediafiles/defaultProfile.png",
+    actorAvatar: tmtDoc.ownerAvatar || "/Assets/media/defaultProfile.png",
     headline: copy.headline,
     body: `${copy.pushBody}${tmtDoc.note ? ` "${truncateText(tmtDoc.note, 80)}"` : ""}`,
     mediaImage:
@@ -1541,7 +1541,7 @@ export async function notifyTmtRequest({
     kindLabel: mode === "sit" ? "SIT Request 🪑" : "TMT Applicant ✨",
     kindMod: "is-arena",
     actor: requesterUsername,
-    actorAvatar: requesterAvatar || "/mediafiles/defaultProfile.png",
+    actorAvatar: requesterAvatar || "/Assets/media/defaultProfile.png",
     headline,
     body,
     targetType: "tmt",
@@ -1611,7 +1611,7 @@ export async function notifyTmtResponse({
       : `${mode.toUpperCase()} Update`,
     kindMod: "is-arena",
     actor: responderUsername,
-    actorAvatar: responderAvatar || "/mediafiles/defaultProfile.png",
+    actorAvatar: responderAvatar || "/Assets/media/defaultProfile.png",
     headline,
     body,
     targetType: "tmt",
@@ -1665,7 +1665,7 @@ export async function notifyTmtRated({
     kindLabel: `Trust Rating ${starStr}`,
     kindMod: "is-arena",
     actor: raterUsername,
-    actorAvatar: raterAvatar || "/mediafiles/defaultProfile.png",
+    actorAvatar: raterAvatar || "/Assets/media/defaultProfile.png",
     headline: `rated your ${String(post?.mode || "tmt").toUpperCase()} meetup at ${destLabel} (${stars}/5)`,
     body: cleanComment
       ? `"${truncateText(cleanComment, 120)}"`
@@ -1723,7 +1723,7 @@ export function notifyJobsOrMabsEvent({
   async = true,
   limit = 250,
   actor = "MMUN",
-  actorAvatar = "/mediafiles/defaultProfile.png",
+  actorAvatar = "/Assets/media/defaultProfile.png",
   catchyTag = "JOBS/MABS:",
   kindLabel = "Jobs / MABS",
   kindMod = "",
@@ -1817,7 +1817,7 @@ export async function notifySpecialistApplicationStatus(appDoc) {
       kindLabel: "Application Update",
       kindMod: "is-admin",
       actor: "MMUN_Team",
-      actorAvatar: "/mediafiles/MMUNlogo_production.png",
+      actorAvatar: "/Assets/media/MMUNlogo_production.png",
       headline: `marked your ${roleName} application as ${status}`,
       body: `Your MMUN specialist application status is now "${status}".`,
       targetType: "application",
@@ -1842,7 +1842,7 @@ export async function notifyNewDisciple(fromUsername, toUsername, fromAvatar = "
           .findOne({ username: fromUsername }, { profileLink: 1, course: 1, year: 1 })
           .lean()
       : null;
-    const avatar = fromAvatar || sender?.profileLink || "/mediafiles/defaultProfile.png";
+    const avatar = fromAvatar || sender?.profileLink || "/Assets/media/defaultProfile.png";
 
     await createNoticAnnouncement({
       recipients: [toUsername],
@@ -1893,7 +1893,7 @@ export async function notifyNewSubscriber(
       kindLabel: "New Subscriber",
       kindMod: "is-admin",
       actor: subscriberUsername,
-      actorAvatar: subAvatar || "/mediafiles/defaultProfile.png",
+      actorAvatar: subAvatar || "/Assets/media/defaultProfile.png",
       headline: `subscribed to your channel (${announcerId})!`,
       body: `📡 @${subscriberUsername} tuned into ${announcerId} and will get instant pop alerts when you announce.`,
       targetType: "profile",
@@ -1934,7 +1934,7 @@ export async function notifyPostLike(actorUsername, targetUsername, postDoc, act
       kindLabel: "Post Love 🔥",
       kindMod: "",
       actor: actorUsername,
-      actorAvatar: actorAvatar || "/mediafiles/defaultProfile.png",
+      actorAvatar: actorAvatar || "/Assets/media/defaultProfile.png",
       headline,
       body: `🔥 "${snippet}" is getting love on the MMUN timeline!`,
       mediaImage: img,
@@ -1981,7 +1981,7 @@ export async function notifyPostComment(
       kindLabel: "Post Comment 💬",
       kindMod: "",
       actor: actorUsername,
-      actorAvatar: actorAvatar || "/mediafiles/defaultProfile.png",
+      actorAvatar: actorAvatar || "/Assets/media/defaultProfile.png",
       headline: "commented on your post",
       body: `💬 "${cleanComment}"`,
       mediaImage: img,
@@ -2027,7 +2027,7 @@ export async function notifyDirectMessageNotic(
       kindLabel: "New Message 📩",
       kindMod: "",
       actor: fromUsername,
-      actorAvatar: fromAvatar || "/mediafiles/defaultProfile.png",
+      actorAvatar: fromAvatar || "/Assets/media/defaultProfile.png",
       headline: "slid into your messages",
       body: snippet,
       mediaImage: msgType === "image" && text ? String(text).trim().replace(/^image-/, "") : "",
@@ -2058,7 +2058,7 @@ export async function notifyInterestSent(fromUsername, toUsername, fromAvatar = 
       kindLabel: "Circle / Interest 💫",
       kindMod: "",
       actor: fromUsername,
-      actorAvatar: fromAvatar || "/mediafiles/defaultProfile.png",
+      actorAvatar: fromAvatar || "/Assets/media/defaultProfile.png",
       headline: "sent you an interest spark!",
       body: `💫 @${fromUsername} wants to connect with you on MMUN. Accept or decline right here.`,
       targetType: "interest",
@@ -2089,7 +2089,7 @@ export async function notifyProfileLiked(fromUsername, toUsername, fromAvatar = 
       kindLabel: "Profile Like",
       kindMod: "",
       actor: fromUsername,
-      actorAvatar: fromAvatar || "/mediafiles/defaultProfile.png",
+      actorAvatar: fromAvatar || "/Assets/media/defaultProfile.png",
       headline: "liked your profile.",
       body: `@${fromUsername} liked your profile on MMUN.`,
       targetType: "profile",
@@ -2133,7 +2133,7 @@ export async function notifyStudyFileUploaded(fileDoc) {
     const yearNorm = String(fileDoc.yearNormalized || normalizeYear(fileDoc.year || "")).trim();
     const institution = String(fileDoc.institution || "").trim();
     const targetUrl = buildStudyFileTargetUrl(fileDoc);
-    const actorAvatar = fileDoc.ownerAvatar || "/mediafiles/defaultProfile.png";
+    const actorAvatar = fileDoc.ownerAvatar || "/Assets/media/defaultProfile.png";
 
     const rolePrefix =
       sourceType === "lecturer"
@@ -2234,7 +2234,7 @@ export async function notifyStudyFileComment({
     const title = shortStudyPreview(fileDoc.title || "your notes", 52);
     const snippet = shortStudyPreview(commentText, 110);
     const targetUrl = buildStudyFileTargetUrl(fileDoc);
-    const avatar = commentAuthorAvatar || "/mediafiles/defaultProfile.png";
+    const avatar = commentAuthorAvatar || "/Assets/media/defaultProfile.png";
 
     if (isReply && replyTarget && replyTarget !== commentAuthor) {
       await createNoticAnnouncement({
@@ -2294,7 +2294,7 @@ export async function notifyStudyFileThanked({ fileDoc, actorUsername, actorAvat
       catchyTag: "THANKS:",
       kindLabel: "Notes Thanks",
       actor: actorUsername,
-      actorAvatar: actorAvatar || "/mediafiles/defaultProfile.png",
+      actorAvatar: actorAvatar || "/Assets/media/defaultProfile.png",
       headline: `thanked you for "${title}"`,
       body: `@${actorUsername} found your shared notes helpful.`,
       targetType: "study_file",
@@ -2344,7 +2344,7 @@ export async function notifyFeedbackThankYou({
       kindLabel: "MMUN Team",
       kindMod: "is-admin",
       actor: "MMUN",
-      actorAvatar: "/mediafiles/MMUNlogo_production.png",
+      actorAvatar: "/Assets/media/MMUNlogo_production.png",
       headline,
       body,
       targetType: "notics",
@@ -2398,7 +2398,7 @@ export async function sendAdminDirectNotification({
     kindLabel: "MMUN Team",
     kindMod: "is-admin",
     actor: "MMUN Team",
-    actorAvatar: "/mediafiles/MMUNlogo_production.png",
+    actorAvatar: "/Assets/media/MMUNlogo_production.png",
     headline: cleanTitle,
     body: cleanMessage,
     targetType: "notics",
@@ -2539,27 +2539,27 @@ export async function sendPreferenceTestPush(username, requestedSample = null) {
     s.nounces && {
       title: "CAT: 🚨 COM 312 CAT II Room Locked",
       body: "📍 Science Complex Hall B · Bring Student ID — tap to check seating!",
-      avatar: "/mediafiles/MMUNlogo_production.png",
+      avatar: "/Assets/media/MMUNlogo_production.png",
     },
     s.nounces && {
       title: "Assignment_Classrep: 📚 Lab 4 Due 5:00 PM",
       body: "⏰ Push final ZIP before portal locks — zero late submissions!",
-      avatar: "/mediafiles/MMUNlogo_production.png",
+      avatar: "/Assets/media/MMUNlogo_production.png",
     },
     s.arenas && {
       title: "ARENA: 🎉 Neon Rooftop Birthday Bash",
       body: "Hosted by Birthday_Parties · Friday 8 PM — tap Visit or Join!",
-      avatar: "/mediafiles/boynguitar.png",
+      avatar: "/Assets/media/boynguitar.png",
     },
     s.posts && {
       title: "Post Love 🔥",
       body: "RickDeazer & 14 others liked your Systems revision post!",
-      avatar: "/mediafiles/boynguitar.png",
+      avatar: "/Assets/media/boynguitar.png",
     },
     s.notics && {
       title: "New Disciple ✨",
       body: "Sarah_K just started following your MMUN drops!",
-      avatar: "/mediafiles/profileOfagirl.jpg",
+      avatar: "/Assets/media/profileOfagirl.jpg",
     },
   ].filter(Boolean);
 
@@ -2594,7 +2594,7 @@ export async function sendPreferenceTestPush(username, requestedSample = null) {
     preview: {
       title: chosen.title,
       body: bodyOut,
-      avatar: chosen.avatar || "/mediafiles/MMUNlogo_production.png",
+      avatar: chosen.avatar || "/Assets/media/MMUNlogo_production.png",
     },
   };
 }
@@ -2871,7 +2871,7 @@ export async function handleNoticAction(req, res) {
           catchyTag: "FIRE_BACK:",
           kindLabel: "Fire Back 🔥",
           actor: username,
-          actorAvatar: me?.profileLink || "/mediafiles/defaultProfile.png",
+          actorAvatar: me?.profileLink || "/Assets/media/defaultProfile.png",
           headline: "sent fire back on your reaction! 🔥",
           body: `🔥 @${username} appreciated your love on their post!`,
           targetType: "profile",
@@ -2895,7 +2895,7 @@ export async function handleNoticAction(req, res) {
           catchyTag: "THANKS:",
           kindLabel: "Appreciation 🙌",
           actor: username,
-          actorAvatar: me?.profileLink || "/mediafiles/defaultProfile.png",
+          actorAvatar: me?.profileLink || "/Assets/media/defaultProfile.png",
           headline: "thanked you for your insight! 🙌",
           body: `🙌 @${username} appreciated your comment.`,
           targetType: "profile",

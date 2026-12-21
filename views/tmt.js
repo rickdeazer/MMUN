@@ -25,7 +25,7 @@ const TMT = (() => {
         feed.innerHTML = posts.map(post => `
             <div class="tmt-card">
                 <div class="tmt-card-header">
-                    <div class="tmt-user-pic" style="background-image: url('${post.host.profileLink || '/mediafiles/defaultProfile.png'}')"></div>
+                    <div class="tmt-user-pic" style="background-image: url('${post.host.profileLink || '/Assets/media/defaultProfile.png'}')"></div>
                     <div class="tmt-info">
                         <h4>${post.host.username}</h4>
                         <p>${post.category}</p>

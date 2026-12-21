@@ -221,7 +221,7 @@ body {
   flex-direction: column;
   width: 100%;
   position: fixed;
-  background: url("/mediafiles/signupBackground1.jpg");
+  background: url("/Assets/media/signupBackground1.jpg");
   background-size: cover;
   background-color: rgba(0, 0, 0, 0.912);
   background-blend-mode: darken;
@@ -254,7 +254,7 @@ body {
   width: fit-content;
 }
 #HEADER-LOGO {
-  background: url("/mediafiles/HeaderLogo.png");
+  background: url("/Assets/media/HeaderLogo.png");
   min-width: 39px;
   border-radius: 30%;
   padding-right: 0px;
@@ -379,7 +379,7 @@ body {
   justify-self: center;
   transition: 3s ease;
   border: 1px solid rgb(207, 208, 203);
-  background: url("/mediafiles/chalk-4829602_1280.jpg");
+  background: url("/Assets/media/chalk-4829602_1280.jpg");
   background-size: cover;
 }
 #HEADER-BOTTOM-DIV {

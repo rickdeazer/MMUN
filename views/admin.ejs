@@ -13,7 +13,7 @@
     href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
     rel="stylesheet"
   />
-  <link rel="stylesheet" href="/admin.css" />
+  <link rel="stylesheet" href="/admin.css?v=20261221a" />
 </head>
 <body
   class="console-body"
@@ -706,6 +706,100 @@
           </div>
         </div>
 
+        <div class="group-push-card" id="groupPushCard">
+          <div class="group-push-head">
+            <div>
+              <h3 class="group-push-title">Send Targeted Push (Group or User)</h3>
+              <p class="group-push-sub">Target by user type, year, course, institution, gender, or specific username(s). Leave a filter empty to match all within that filter.</p>
+            </div>
+            <div class="group-push-reach" id="gpReachReadout">Select filters &amp; preview reach</div>
+          </div>
+
+          <form id="groupPushForm" class="group-push-form">
+            <div class="group-push-row">
+              <div class="group-push-field">
+                <span class="group-push-label">User Types / Roles</span>
+                <div class="gp-chip-group">
+                  <label class="gp-chip"><input type="checkbox" name="gpRole" value="Student" /><span>Student</span></label>
+                  <label class="gp-chip"><input type="checkbox" name="gpRole" value="Class Rep" /><span>Class Rep</span></label>
+                  <label class="gp-chip"><input type="checkbox" name="gpRole" value="Lecturer" /><span>Lecturer</span></label>
+                  <label class="gp-chip"><input type="checkbox" name="gpRole" value="Official" /><span>Official</span></label>
+                  <label class="gp-chip"><input type="checkbox" name="gpRole" value="President" /><span>President</span></label>
+                  <label class="gp-chip"><input type="checkbox" name="gpRole" value="Admin" /><span>Admin</span></label>
+                  <label class="gp-chip"><input type="checkbox" name="gpRole" value="Founder" /><span>Founder</span></label>
+                </div>
+              </div>
+
+              <div class="group-push-field">
+                <span class="group-push-label">Year of Study</span>
+                <div class="gp-chip-group">
+                  <label class="gp-chip"><input type="checkbox" name="gpYear" value="1st Year" /><span>1st</span></label>
+                  <label class="gp-chip"><input type="checkbox" name="gpYear" value="2nd Year" /><span>2nd</span></label>
+                  <label class="gp-chip"><input type="checkbox" name="gpYear" value="3rd Year" /><span>3rd</span></label>
+                  <label class="gp-chip"><input type="checkbox" name="gpYear" value="4th Year" /><span>4th</span></label>
+                  <label class="gp-chip"><input type="checkbox" name="gpYear" value="5th Year" /><span>5th</span></label>
+                  <label class="gp-chip"><input type="checkbox" name="gpYear" value="6th Year" /><span>6th</span></label>
+                </div>
+              </div>
+            </div>
+
+            <div class="group-push-grid">
+              <label class="group-push-field">
+                <span class="group-push-label">Course(s) <small>comma-separated</small></span>
+                <input id="gpCourses" type="text" class="control-input" placeholder="e.g. Computer Science, BBIT" maxlength="300" />
+              </label>
+              <label class="group-push-field">
+                <span class="group-push-label">Institution(s) <small>comma-separated</small></span>
+                <input id="gpInstitutions" type="text" class="control-input" placeholder="e.g. Moi University" maxlength="300" />
+              </label>
+              <label class="group-push-field">
+                <span class="group-push-label">Gender</span>
+                <select id="gpGender" class="control-select">
+                  <option value="">All genders</option>
+                  <option value="Female">Female</option>
+                  <option value="Male">Male</option>
+                </select>
+              </label>
+              <label class="group-push-field">
+                <span class="group-push-label">Specific Username(s) <small>single or comma-separated</small></span>
+                <input id="gpUsernames" type="text" class="control-input" placeholder="e.g. alice, bob_23" maxlength="500" />
+              </label>
+            </div>
+
+            <div class="group-push-grid">
+              <label class="group-push-field">
+                <span class="group-push-label">Notification Title</span>
+                <input id="gpTitle" type="text" class="control-input" maxlength="120" required value="Update from MMUN Team" />
+              </label>
+              <label class="group-push-field">
+                <span class="group-push-label">Open Path (internal URL)</span>
+                <input id="gpRedirectUrl" type="text" class="control-input" maxlength="200" value="/notics" placeholder="/notics or /modern-topic" />
+              </label>
+              <label class="group-push-field gp-span-2">
+                <span class="group-push-label">Message</span>
+                <textarea id="gpMessage" class="control-input gp-textarea" maxlength="400" required placeholder="Write the push notification message…"></textarea>
+              </label>
+              <label class="group-push-field gp-span-2">
+                <span class="group-push-label">Banner Image URL <small>(optional)</small></span>
+                <input id="gpBannerImage" type="text" class="control-input" maxlength="500" placeholder="/Assets/media/MMUNlogo_production.png or https://…" />
+              </label>
+            </div>
+
+            <div class="group-push-footer">
+              <div class="gp-toggles">
+                <label class="check-row"><input id="gpHeadsUp" type="checkbox" checked /><span>Heads-up popup</span></label>
+                <label class="check-row"><input id="gpSaveNotic" type="checkbox" checked /><span>Also save in-app Notic</span></label>
+              </div>
+              <div class="gp-actions">
+                <button id="gpClearBtn" type="button" class="btn-secondary">Clear</button>
+                <button id="gpPreviewBtn" type="button" class="btn-secondary">Preview Reach</button>
+                <button id="gpSendBtn" type="submit" class="btn-primary">Send Targeted Push</button>
+              </div>
+            </div>
+            <div id="gpStatusLine" class="group-push-status" hidden></div>
+          </form>
+        </div>
+
         <div class="chart-frame chart-full">
           <div class="chart-head">
             <span class="chart-title">Android &amp; Web Deliveries Over Time</span>
@@ -828,6 +922,61 @@
             </thead>
             <tbody>
               <tr><td colspan="6" class="empty-cell">Loading notification unit profiles…</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="section-bar ai-pools-section-bar">
+          <div>
+            <h2 id="aiPoolsHeading" class="section-heading">Saved AI Notification Templates (Next Cycle)</h2>
+            <div id="aiPoolsMeta" class="cell-sub mono-meta">Loading saved template pools &amp; env schedule…</div>
+          </div>
+          <div class="bar-controls wrap-controls">
+            <button id="aiPoolsReloadBtn" type="button" class="btn-secondary">Reload</button>
+            <button id="aiPoolsDryScanBtn" type="button" class="btn-secondary">Dry-Run Scan</button>
+            <button id="aiPoolsLiveScanBtn" type="button" class="btn-secondary">Run Batch Now</button>
+            <button id="aiPoolsRefreshAllBtn" type="button" class="btn-primary">Compile / Refresh All AI</button>
+          </div>
+        </div>
+
+        <div id="aiPoolsSummaryBar" class="units-summary-bar">
+          <div class="unit-stat-cell">
+            <span class="unit-stat-label">AI Providers</span>
+            <span id="aiPoolsProvidersStat" class="unit-stat-value mono-meta">—</span>
+          </div>
+          <div class="unit-stat-cell">
+            <span class="unit-stat-label">System Prompt Source</span>
+            <span id="aiPoolsPromptSourceStat" class="unit-stat-value mono-meta">—</span>
+          </div>
+          <div class="unit-stat-cell">
+            <span class="unit-stat-label">Template Cycle (TTL)</span>
+            <span id="aiPoolsTtlStat" class="unit-stat-value mono-meta">—</span>
+          </div>
+          <div class="unit-stat-cell">
+            <span class="unit-stat-label">Startup Auto-Run</span>
+            <span id="aiPoolsStartupStat" class="unit-stat-value mono-meta">—</span>
+          </div>
+        </div>
+
+        <div id="aiPoolsPromptPreview" class="ai-pool-prompt-box" hidden>
+          <span class="unit-stat-label">Active System Prompt (<code>AI_NOTIFICATION_SYSTEM_PROMPT</code>)</span>
+          <pre id="aiPoolsPromptText" class="ai-tester-pre"></pre>
+        </div>
+
+        <div class="table-frame">
+          <table id="aiTemplatePoolsTable" class="data-table">
+            <thead>
+              <tr>
+                <th>Category &amp; Markers</th>
+                <th>Provider &amp; Model</th>
+                <th>Saved Count</th>
+                <th>Next Refresh Cycle</th>
+                <th>Status</th>
+                <th class="num">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><td colspan="6" class="empty-cell">Loading saved AI template pools…</td></tr>
             </tbody>
           </table>
         </div>
@@ -1461,6 +1610,6 @@
   </aside>
 
   <script src="<%= basePath %>/vendor/chart.js" defer></script>
-  <script src="/dist/admin.js" defer></script>
+  <script src="/dist/admin.js?v=20261221a" defer></script>
 </body>
 </html>

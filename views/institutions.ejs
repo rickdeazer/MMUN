@@ -12,9 +12,10 @@
     href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&family=Trade+Winds&display=swap"
     rel="stylesheet"
   />
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined" />
-  <link rel="stylesheet" href="/institution.css" />
+<link rel="stylesheet" href="/institution.css" />
   <link rel="stylesheet" href="/institutionsConsole.css" />
+  <link rel="stylesheet" href="/navbuttonIcons.css?v=20261220h" />
+  <script src="/navbuttonIcons.js?v=20261220h" defer></script>
 </head>
 <body class="inst-console-page" data-current-user="<%= user?.username || '' %>">
   <section id="HEADER">
@@ -24,17 +25,17 @@
         <div id="HEADER-APPNAME"><h2>MMUN</h2></div>
       </div>
       <div id="HEADER-BTNS">
-        <button type="button" onclick="window.location.href='/home'" class="HEADER-BTNS" data-nav-page="home" title="Home"><span class="material-symbols-outlined">home</span></button>
-        <button type="button" onclick="window.location.href='/chats'" class="HEADER-BTNS" data-nav-page="chats" title="Chats"><span class="material-symbols-outlined">chat_bubble</span></button>
-        <button type="button" onclick="window.location.href='/interests'" class="HEADER-BTNS" data-nav-page="interests" title="Interests"><span class="material-symbols-outlined">heart_check</span></button>
-        <button type="button" onclick="window.location.href='/notics'" class="HEADER-BTNS" data-nav-page="notics" title="Notics"><span class="material-symbols-outlined">notifications</span></button>
-        <button type="button" onclick="window.location.href='/jobs'" class="HEADER-BTNS" data-nav-page="jobs" title="Jobs"><span class="material-symbols-outlined">business_center</span></button>
-        <button type="button" onclick="window.location.href='/tmt'" class="HEADER-BTNS" data-nav-page="tmt" title="Take Me To"><span class="material-symbols-outlined">emoji_people</span></button>
-        <button type="button" onclick="window.location.href='/files'" class="HEADER-BTNS" data-nav-page="files" title="Files &amp; Notes"><span class="material-symbols-outlined">folder_open</span></button>
+        <button type="button" onclick="window.location.href='/home'" class="HEADER-BTNS" data-nav-page="home" title="Home"><span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/home.svg)" data-icon="home" aria-hidden="true"></span></button>
+        <button type="button" onclick="window.location.href='/chats'" class="HEADER-BTNS" data-nav-page="chats" title="Chats"><span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/chat_bubble.svg)" data-icon="chat_bubble" aria-hidden="true"></span></button>
+        <button type="button" onclick="window.location.href='/interests'" class="HEADER-BTNS" data-nav-page="interests" title="Interests"><span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/heart_check.svg)" data-icon="heart_check" aria-hidden="true"></span></button>
+        <button type="button" onclick="window.location.href='/notics'" class="HEADER-BTNS" data-nav-page="notics" title="Notics"><span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/notifications.svg)" data-icon="notifications" aria-hidden="true"></span></button>
+        <button type="button" onclick="window.location.href='/jobs'" class="HEADER-BTNS" data-nav-page="jobs" title="Jobs"><span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/business_center.svg)" data-icon="business_center" aria-hidden="true"></span></button>
+        <button type="button" onclick="window.location.href='/tmt'" class="HEADER-BTNS" data-nav-page="tmt" title="Take Me To"><span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/emoji_people.svg)" data-icon="emoji_people" aria-hidden="true"></span></button>
+        <button type="button" onclick="window.location.href='/files'" class="HEADER-BTNS" data-nav-page="files" title="Files &amp; Notes"><span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/folder_open.svg)" data-icon="folder_open" aria-hidden="true"></span></button>
         <button type="button" onclick="return window.mmunToggleHelp ? window.mmunToggleHelp(this) : false" class="HEADER-BTNS mmun-help-nav-btn" data-mmun-help-btn="1" title="Help"><span class="mmun-help-letter">HELP</span></button>
       </div>
       <div id="USER-DETAILS" onclick="window.location.href='/userProfile'">
-        <div id="HEADER-PROFILEPIC" style="background-image: url('<%= user?.profileLink || "/mediafiles/defaultProfile.png" %>');"></div>
+        <div id="HEADER-PROFILEPIC" style="background-image: url('<%= user?.profileLink || "/Assets/media/defaultProfile.png" %>');"></div>
       </div>
     </div>
   </section>
@@ -86,27 +87,27 @@
         <div class="ic-quick-grid">
           <button type="button" class="ic-quick-card ic-quick-card--teal" data-quick-mode="grouped">
             <span class="ic-quick-icon" aria-hidden="true">
-              <span class="material-symbols-outlined">account_balance</span>
+              <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/groups.svg)" data-icon="account_balance" aria-hidden="true"></span>
             </span>
             <div class="ic-quick-footer">
               <div>
                 <h2 class="ic-quick-title">Browse Categories</h2>
                 <p class="ic-quick-sub">Explore campuses grouped by type</p>
               </div>
-              <span class="material-symbols-outlined ic-quick-arrow" aria-hidden="true">chevron_right</span>
+              <span class="material-symbols-outlined ic-quick-arrow mmun-svg-icon" aria-hidden="true" style="--mmun-icon:url(/Assets/navbutton-svgs/chevron_right.svg)" data-icon="chevron_right"></span>
             </div>
           </button>
 
           <button type="button" class="ic-quick-card ic-quick-card--amber" data-quick-mode="table">
             <span class="ic-quick-icon" aria-hidden="true">
-              <span class="material-symbols-outlined">menu_book</span>
+              <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/auto_stories.svg)" data-icon="menu_book" aria-hidden="true"></span>
             </span>
             <div class="ic-quick-footer">
               <div>
                 <h2 class="ic-quick-title">Campus Ledger</h2>
                 <p class="ic-quick-sub">Compare members, students &amp; staff</p>
               </div>
-              <span class="material-symbols-outlined ic-quick-arrow" aria-hidden="true">chevron_right</span>
+              <span class="material-symbols-outlined ic-quick-arrow mmun-svg-icon" aria-hidden="true" style="--mmun-icon:url(/Assets/navbutton-svgs/chevron_right.svg)" data-icon="chevron_right"></span>
             </div>
           </button>
 
@@ -116,14 +117,14 @@
             <% if (!viewerInstitutionSlug) { %>data-quick-mode="grid"<% } %>
           >
             <span class="ic-quick-icon" aria-hidden="true">
-              <span class="material-symbols-outlined">groups</span>
+              <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/groups.svg)" data-icon="groups" aria-hidden="true"></span>
             </span>
             <div class="ic-quick-footer">
               <div>
                 <h2 class="ic-quick-title"><%= viewerInstitutionSlug ? 'My Campus Team' : 'Visual Directory' %></h2>
                 <p class="ic-quick-sub"><%= viewerInstitutionSlug ? 'View leadership, notes & arenas' : 'Browse campus covers & crests' %></p>
               </div>
-              <span class="material-symbols-outlined ic-quick-arrow" aria-hidden="true">chevron_right</span>
+              <span class="material-symbols-outlined ic-quick-arrow mmun-svg-icon" aria-hidden="true" style="--mmun-icon:url(/Assets/navbutton-svgs/chevron_right.svg)" data-icon="chevron_right"></span>
             </div>
           </a>
         </div>
@@ -134,13 +135,13 @@
         <div class="ic-section-bar">
           <h2 class="ic-section-heading">
             <span>The Campuses</span>
-            <span class="material-symbols-outlined" aria-hidden="true">chevron_right</span>
+            <span class="material-symbols-outlined mmun-svg-icon" aria-hidden="true" style="--mmun-icon:url(/Assets/navbutton-svgs/chevron_right.svg)" data-icon="chevron_right"></span>
           </h2>
 
           <div class="ic-toolbar">
             <form method="GET" action="/institutions" class="ic-search-form">
               <div class="ic-search-wrap">
-                <span class="material-symbols-outlined" aria-hidden="true">search</span>
+                <span class="material-symbols-outlined mmun-svg-icon" aria-hidden="true" style="--mmun-icon:url(/Assets/navbutton-svgs/search.svg)" data-icon="search"></span>
                 <input
                   type="search"
                   id="dirLiveSearch"
@@ -166,7 +167,7 @@
         <div class="ic-banner">
           <div class="ic-banner-left">
             <span class="ic-banner-icon" aria-hidden="true">
-              <span class="material-symbols-outlined">school</span>
+              <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/auto_stories.svg)" data-icon="school" aria-hidden="true"></span>
             </span>
             <div>
               <p class="ic-banner-title">
@@ -179,7 +180,7 @@
           </div>
           <button type="button" class="ic-banner-action" data-quick-mode="grid">
             <span>Explore Gallery</span>
-            <span class="material-symbols-outlined" aria-hidden="true">chevron_right</span>
+            <span class="material-symbols-outlined mmun-svg-icon" aria-hidden="true" style="--mmun-icon:url(/Assets/navbutton-svgs/chevron_right.svg)" data-icon="chevron_right"></span>
           </button>
         </div>
 
@@ -204,7 +205,7 @@
                         src="<%= inst.crestUrl %>"
                         alt="<%= inst.name %> crest"
                         referrerpolicy="no-referrer"
-                        onerror="this.onerror=null;this.src='/mediafiles/MMUNlogo_production.png';"
+                        onerror="this.onerror=null;this.src='/Assets/media/MMUNlogo_production.png';"
                       />
                       <div class="ic-model-info">
                         <span class="ic-model-name"><%= inst.name %></span>
@@ -235,7 +236,7 @@
                   src="<%= inst.crestUrl %>"
                   alt="<%= inst.name %> crest"
                   referrerpolicy="no-referrer"
-                  onerror="this.onerror=null;this.src='/mediafiles/MMUNlogo_production.png';"
+                  onerror="this.onerror=null;this.src='/Assets/media/MMUNlogo_production.png';"
                 />
               </div>
               <div class="dir-body">

@@ -59,7 +59,7 @@ body::-webkit-scrollbar,
         align-items: center;
     }
     #HEADER-LOGO{
-        background: url("/mediafiles/MMUNlogo_production.png");
+        background: url("/Assets/media/MMUNlogo_production.png");
         margin-left: 5px;
         border-radius: 10px;
         min-width: 30px;
@@ -720,7 +720,7 @@ body::-webkit-scrollbar,
     }
 
     .CONTACTS-PROFILEPIC{
-        background: url("/mediafiles/users/p5.jpg");
+        background: url("/Assets/media/default-contact-avatar.jpg");
         background-size: cover;
         width: 60px;
         height: 55px;

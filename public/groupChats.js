@@ -14,7 +14,7 @@
   const currentUserId = bootstrap.currentUserId || "";
   const currentUsername = bootstrap.currentUsername || "";
   const currentUserAvatar =
-    bootstrap.currentUserAvatar || "/mediafiles/defaultProfile.png";
+    bootstrap.currentUserAvatar || "/Assets/media/defaultProfile.png";
   const WALLPAPERS = Array.isArray(bootstrap.wallpapers) ? bootstrap.wallpapers : [];
   const THEME_PRESETS = Array.isArray(bootstrap.themePresets)
     ? bootstrap.themePresets
@@ -307,7 +307,7 @@
     const mode = t.mode === "light" ? "light" : "dark";
     const preset = t.preset || "midnight-aurora";
     const bubbleStyle = t.bubbleStyle || "asymmetric";
-    const wallpaper = t.wallpaper || "/mediafiles/berries-8577873_1920.jpg";
+    const wallpaper = t.wallpaper || "/Assets/media/berries-8577873_1920.jpg";
     const brightness = Number.isFinite(Number(t.wallpaperOpacity))
       ? Math.min(0.85, Math.max(0.05, Number(t.wallpaperOpacity)))
       : 0.35;
@@ -331,7 +331,7 @@
         els.messagesScroll.style.backgroundImage = "none";
         document.documentElement.style.setProperty("--gc-wallpaper-url", "none");
       } else {
-        const validBg = safeUrl(wallpaper, "/mediafiles/berries-8577873_1920.jpg");
+        const validBg = safeUrl(wallpaper, "/Assets/media/berries-8577873_1920.jpg");
         els.messagesScroll.classList.remove("is-no-wallpaper");
         els.messagesScroll.style.backgroundImage = `url("${validBg}")`;
         document.documentElement.style.setProperty("--gc-wallpaper-url", `url("${validBg}")`);
@@ -649,7 +649,7 @@
         m.role !== "owner" &&
         (g.isOwner || m.role === "member");
 
-      const avatarSrc = safeUrl(m.profileLink, "/mediafiles/defaultProfile.png");
+      const avatarSrc = safeUrl(m.profileLink, "/Assets/media/defaultProfile.png");
       const statusText = m.slogan || (onlineSet.has(m.username) ? "Online now" : "Campus Member");
       const roleBadge =
         m.role === "owner"
@@ -665,7 +665,7 @@
         : "";
       const isMutual = !isSelf && Boolean(m.isInterested);
       const msgChip = isMutual
-        ? '<span class="gc-member-msg-chip"><span class="material-symbols-outlined" style="font-size:11px;">chat</span>Message</span>'
+        ? '<span class="gc-member-msg-chip"><span class="material-symbols-outlined mmun-svg-icon" style="font-size:11px;--mmun-icon:url(/Assets/navbutton-svgs/chat_bubble.svg)" data-icon="chat" aria-hidden="true"></span>Message</span>'
         : "";
 
       card.innerHTML = `
@@ -684,14 +684,14 @@
 
       const memberAvatarEl = card.querySelector(".CONTACTS-PROFILEPIC");
       if (memberAvatarEl && window.MMUNChatCache) {
-        window.MMUNChatCache.hydrateImageEl(memberAvatarEl, avatarSrc, "/mediafiles/defaultProfile.png");
+        window.MMUNChatCache.hydrateImageEl(memberAvatarEl, avatarSrc, "/Assets/media/defaultProfile.png");
       }
 
       const actionBtn = document.createElement("button");
       actionBtn.type = "button";
       actionBtn.className = "chat-icon-btn gc-mini-btn";
       actionBtn.setAttribute("aria-label", `Options for ${m.username}`);
-      actionBtn.innerHTML = '<span class="material-symbols-outlined">more_horiz</span>';
+      actionBtn.innerHTML = '<span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/more_horiz.svg)" data-icon="more_horiz" aria-hidden="true"></span>';
       actionBtn.addEventListener("click", (e) => {
         e.stopPropagation();
         openMemberActionPopover(m, canModerateTarget, actionBtn);
@@ -877,10 +877,10 @@
         if (!isGrouped) {
           const av = document.createElement("img");
           av.className = "gc-msg-avatar";
-          const senderAvUrl = safeUrl(msg.senderAvatar, "/mediafiles/defaultProfile.png");
+          const senderAvUrl = safeUrl(msg.senderAvatar, "/Assets/media/defaultProfile.png");
           av.src = window.MMUNChatCache ? window.MMUNChatCache.getImageSrc(senderAvUrl) : senderAvUrl;
           av.alt = msg.username;
-          if (window.MMUNChatCache) window.MMUNChatCache.hydrateImageEl(av, senderAvUrl, "/mediafiles/defaultProfile.png");
+          if (window.MMUNChatCache) window.MMUNChatCache.hydrateImageEl(av, senderAvUrl, "/Assets/media/defaultProfile.png");
           av.addEventListener("click", () => openProfile(msg.username));
           row.appendChild(av);
         } else {
@@ -1000,7 +1000,7 @@
         moreBtn.type = "button";
         moreBtn.className = "gc-msg-more-btn";
         moreBtn.setAttribute("aria-label", "Message options");
-        moreBtn.innerHTML = '<span class="material-symbols-outlined" style="font-size:18px;">more_horiz</span>';
+        moreBtn.innerHTML = '<span class="material-symbols-outlined mmun-svg-icon" style="font-size:18px;--mmun-icon:url(/Assets/navbutton-svgs/more_horiz.svg)" data-icon="more_horiz" aria-hidden="true"></span>';
         moreBtn.addEventListener("click", (e) => {
           e.stopPropagation();
           openMessageActionPopover(msg, moreBtn);
@@ -1481,7 +1481,7 @@
     peerEntry = {
       socketId: remoteSocketId,
       username: remoteMeta.username || "Member",
-      avatar: remoteMeta.avatar || "/mediafiles/defaultProfile.png",
+      avatar: remoteMeta.avatar || "/Assets/media/defaultProfile.png",
       micMuted: Boolean(remoteMeta.micMuted),
       camOff: Boolean(remoteMeta.camOff),
       stream: new MediaStream(),
@@ -1624,7 +1624,7 @@
       } else {
         const img = document.createElement("img");
         img.className = "gc-call-tile-avatar";
-        img.src = safeUrl(avatar, "/mediafiles/defaultProfile.png");
+        img.src = safeUrl(avatar, "/Assets/media/defaultProfile.png");
         img.alt = name;
         tile.appendChild(img);
 
@@ -1638,7 +1638,7 @@
 
       const label = document.createElement("div");
       label.className = "gc-call-tile-label";
-      label.innerHTML = `${escapeHtml(isSelf ? `${name} (You)` : name)}${micMuted ? ' <span class="material-symbols-outlined" style="font-size:15px;color:#fb7185;">mic_off</span>' : ""}`;
+      label.innerHTML = `${escapeHtml(isSelf ? `${name} (You)` : name)}${micMuted ? ' <span class="material-symbols-outlined mmun-svg-icon" style="font-size:15px;color:#fb7185;--mmun-icon:url(/Assets/navbutton-svgs/mic.svg)" data-icon="mic_off" aria-hidden="true"></span>' : ""}`;
       tile.appendChild(label);
       return tile;
     };
@@ -2461,7 +2461,7 @@
         card.className = "CONTACTS";
         card.innerHTML = `
           <div class="CONTACTS-AVATAR-WRAP">
-            <img class="CONTACTS-PROFILEPIC" src="${escapeHtml(safeUrl(u.profileLink, "/mediafiles/defaultProfile.png"))}" alt="${escapeHtml(u.username)}" />
+            <img class="CONTACTS-PROFILEPIC" src="${escapeHtml(safeUrl(u.profileLink, "/Assets/media/defaultProfile.png"))}" alt="${escapeHtml(u.username)}" />
           </div>
           <div class="CONTACTS-INFO">
             <div class="CONTACTS-TEXTS">

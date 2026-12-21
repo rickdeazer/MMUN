@@ -152,6 +152,7 @@
       url,
       method = "POST",
       body,
+      headers = null,
       label = "Uploading to MMUN...",
       processingLabel = "Processing...",
       timeout = 120000,
@@ -180,7 +181,15 @@
       };
 
       xhr.open(method, url, true);
+      xhr.withCredentials = true;
       xhr.timeout = timeout;
+      if (headers && typeof headers === "object") {
+        Object.keys(headers).forEach((k) => {
+          if (headers[k] !== undefined && headers[k] !== null) {
+            xhr.setRequestHeader(k, String(headers[k]));
+          }
+        });
+      }
 
       xhr.upload.onprogress = (event) => {
         if (!event.lengthComputable) return;

@@ -275,6 +275,36 @@ export const NOTIFICATION_TEMPLATE_CATEGORIES = {
       { title: "Campus bulletin", body: "[USER], @[AUTHOR] posted: [TITLE]. [BODY]" },
     ],
   },
+
+  topic_prompt: {
+    key: "topic_prompt",
+    label: "Topics & Campus Stories",
+    allowedMarkers: ["[USER]", "[TOPIC]", "[AUTHOR]"],
+    promptContext:
+      "Inviting, thoughtful campus notifications encouraging university students to write, read, and discuss magazine-style Topics with numbered sections and nested comment threads.",
+    templates: [
+      { title: "Got a campus story, [USER]?", body: "Turn it into a Topic with images, quotes, and numbered sections readers can discuss." },
+      { title: "Write your first Topic today", body: "Hey [USER], share guides, takes, or hostel stories in MMUN Topics—every section gets its own link." },
+      { title: "Fresh reads on MMUN Topics", body: "Explore magazine-style campus posts and jump into nested discussions under any paragraph." },
+      { title: "Your voice matters on campus", body: "Post a Topic on [TOPIC] and let fellow comrades like sections and add their perspectives." },
+      { title: "More than a quick feed post", body: "[USER], organize your big ideas cleanly on MMUN Topics so they stay easy to discover." },
+      { title: "Check trending Topics now", body: "See what @[AUTHOR] and others are breaking down inside MMUN Topics today." },
+      { title: "Start a real campus debate", body: "Publish a Topic, share a specific section link, and watch the discussion chain grow." },
+      { title: "Got revision tips or hacks?", body: "Hey [USER], drop a Topic guide your classmates can bookmark, like, and build on." },
+      { title: "Read & respond section by section", body: "Unlike fast-scrolling feeds, MMUN Topics let you add replies to any single paragraph." },
+      { title: "Spotlight idea: [TOPIC]", body: "Someone is waiting to read your take, [USER]. Publish a Topic right from your profile." },
+      { title: "Share what you wish you knew", body: "First-year survival guide? Career lesson? Turn it into a Topic for the whole campus." },
+      { title: "New stories dropping on Topics", body: "Tap to browse MMUN Topics and tap + on any section to add your own note." },
+      { title: "Build a lasting portfolio", body: "[USER], every Topic you publish lives cleanly on your profile for peers to revisit." },
+      { title: "Skip the long group chat rant", body: "Put it in a crisp Topic with headings, photos, and clean shareable sections." },
+      { title: "Curious minds are reading", body: "See what @[AUTHOR] wrote recently—tap in to like sections or leave an addition." },
+      { title: "Have 5 minutes to share?", body: "Write a short Topic today, [USER]. Preview how it looks before hitting Publish." },
+      { title: "From campus news to poetry", body: "MMUN Topics supports stories, guides, debates, and photo essays in every theme." },
+      { title: "Add your perspective today", body: "Read [TOPIC] and reply straight to the exact paragraph that caught your eye." },
+      { title: "Be the author on your feed", body: "Open your profile → Topics → Write Your First Topic to publish in under a minute." },
+      { title: "Campus magazine, written by you", body: "Hey [USER], discover trending Topics or kick off a new thread worth talking about." },
+    ],
+  },
 };
 
 export const VALID_TEMPLATE_CATEGORIES = Object.keys(NOTIFICATION_TEMPLATE_CATEGORIES);

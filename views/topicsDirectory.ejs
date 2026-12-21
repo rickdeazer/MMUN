@@ -1,12 +1,16 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-tr-theme="dark">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#080612" />
+    <meta name="theme-color" content="#080711" />
+    <meta name="robots" content="index, follow, max-image-preview:large" />
     <title><%= seo.title %></title>
     <meta name="description" content="<%= seo.description %>" />
     <link rel="canonical" href="<%= seo.canonicalUrl %>" />
+    <link rel="sitemap" type="application/xml" title="Sitemap" href="/sitemap.xml" />
+    <link rel="alternate" type="application/rss+xml" title="MMUN Topics RSS" href="/modern-topic/feed.xml" />
+    <meta property="og:site_name" content="MMUN Topics" />
     <meta property="og:type" content="website" />
     <meta property="og:title" content="<%= seo.title %>" />
     <meta property="og:description" content="<%= seo.description %>" />
@@ -15,74 +19,244 @@
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="<%= seo.title %>" />
     <meta name="twitter:description" content="<%= seo.description %>" />
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined" />
-    <link rel="stylesheet" href="/topicReader.css?v=20261220c" />
-  </head>
-  <body>
+    <meta name="twitter:image" content="<%= seo.ogImage %>" />
+    <script>
+      (function () {
+        try {
+          var allowed = ["light", "dark", "colorful-dark", "colorful-light"];
+          var saved = localStorage.getItem("mmun_topics_theme");
+          if (allowed.indexOf(saved) !== -1) {
+            document.documentElement.setAttribute("data-tr-theme", saved);
+          }
+        } catch (e) {}
+      })();
+    </script>
+<link rel="stylesheet" href="/topicReader.css?v=20261220f" />
+    <% if (seo.jsonLd) { %>
+      <script type="application/ld+json"><%- seo.jsonLd %></script>
+    <% } %>
+    <link rel="stylesheet" href="/navbuttonIcons.css?v=20261220h" />
+  <script src="/navbuttonIcons.js?v=20261220h" defer></script>
+</head>
+  <body class="tr-page">
     <header class="tr-topbar">
       <div class="tr-topbar-left">
         <a class="tr-icon-btn" href="/home" aria-label="Back to home">
-          <span class="material-symbols-outlined">arrow_back</span>
+          <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/arrow_back.svg)" data-icon="arrow_back" aria-hidden="true"></span>
         </a>
-        <a class="tr-brand" href="/topics">
+        <a class="tr-brand" href="/modern-topic">
           <span class="tr-brand-dot"></span>
           <span>MMUN Topics</span>
         </a>
       </div>
       <div class="tr-topbar-actions">
+        <div class="tr-theme-wrap">
+          <button type="button" class="tr-theme-trigger" id="trThemeTrigger" aria-label="Change color mode" aria-expanded="false">
+            <span class="tr-theme-dot-swatch"></span>
+            <span class="tr-hide-xs" id="trThemeLabel">Mode</span>
+          </button>
+          <div class="tr-theme-menu hidden" id="trThemeMenu" role="menu">
+            <button type="button" class="tr-theme-option" data-set-tr-theme="light" role="menuitem">
+              <span class="tr-swatch is-light"></span><span>Light</span>
+            </button>
+            <button type="button" class="tr-theme-option" data-set-tr-theme="dark" role="menuitem">
+              <span class="tr-swatch is-dark"></span><span>Dark</span>
+            </button>
+            <button type="button" class="tr-theme-option" data-set-tr-theme="colorful-dark" role="menuitem">
+              <span class="tr-swatch is-colorful-dark"></span><span>Colorful Dark</span>
+            </button>
+            <button type="button" class="tr-theme-option" data-set-tr-theme="colorful-light" role="menuitem">
+              <span class="tr-swatch is-colorful-light"></span><span>Colorful Light</span>
+            </button>
+          </div>
+        </div>
         <a class="tr-btn tr-btn-primary" href="/userProfile?newTopic=1">
-          <span class="material-symbols-outlined">edit_square</span>
-          <span>Write Topic</span>
+          <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/edit.svg)" data-icon="edit_square" aria-hidden="true"></span>
+          <span class="tr-hide-xs">Write</span>
         </a>
       </div>
     </header>
 
-    <main class="tr-shell">
+    <!-- Cleanly arranged MMUN nav header buttons -->
+    <nav id="HEADER-BTNS" class="tr-nav-strip" aria-label="Primary navigation">
+      <div class="tr-nav-inner">
+        <button type="button" onclick="return window.mmunNavGo ? window.mmunNavGo(this, '/home/posts', '#250045') : (window.location.href='/home/posts')" class="HEADER-BTNS" data-nav-page="home" title="Posts" aria-label="Posts">
+          <img class="imgSvg" src="/Assets/postsHomePage.svg" alt="" />
+        </button>
+        <button type="button" onclick="return window.mmunNavGo ? window.mmunNavGo(this, '/home/reels', '#0B0B14') : (window.location.href='/home/reels')" class="HEADER-BTNS" data-nav-page="reels" title="Reels" aria-label="Reels">
+          <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/smart_display.svg)" data-icon="smart_display" aria-hidden="true"></span>
+        </button>
+        <button type="button" onclick="return window.mmunNavGo ? window.mmunNavGo(this, '/chats', '#651E5E') : (window.location.href='/chats')" class="HEADER-BTNS" data-nav-page="chats" title="Messages" aria-label="Messages">
+          <img class="imgSvg" src="/Assets/chat_24dpGREEN.svg" alt="" />
+        </button>
+        <button type="button" onclick="return window.mmunNavGo ? window.mmunNavGo(this, '/interests', '#7D1404') : (window.location.href='/interests')" class="HEADER-BTNS" data-nav-page="interests" title="Interests" aria-label="Interests">
+          <img class="imgSvg" src="/Assets/heart_smile_24dp_75FB4C_FILL0_wght400_GRAD0_opsz24.svg" alt="" />
+        </button>
+        <button type="button" onclick="return window.mmunNavGo ? window.mmunNavGo(this, '/notics', '#5B2A90') : (window.location.href='/notics')" class="HEADER-BTNS" data-nav-page="notics" title="Notics" aria-label="Notics">
+          <img class="imgSvg" src="/Assets/notifications_24dp_75FB4C_FILL0_wght400_GRAD0_opsz24.svg" alt="" />
+        </button>
+        <button type="button" onclick="return window.mmunNavGo ? window.mmunNavGo(this, '/jobs', '#6B3A9B') : (window.location.href='/jobs')" class="HEADER-BTNS" data-nav-page="jobs" title="Jobs" aria-label="Jobs">
+          <img class="imgSvg" src="/Assets/business_center_24dp_75FB4C_FILL0_wght400_GRAD0_opsz24.svg" alt="" />
+        </button>
+        <button type="button" onclick="return window.mmunNavGo ? window.mmunNavGo(this, '/tmt', '#FF5722') : (window.location.href='/tmt')" class="HEADER-BTNS" data-nav-page="tmt" title="Take Me To" aria-label="Take Me To">
+          <img class="imgSvg" src="/Assets/emoji_people_24dp_75FB4C_FILL0_wght400_GRAD0_opsz24.svg" alt="" />
+        </button>
+        <button type="button" onclick="return window.mmunNavGo ? window.mmunNavGo(this, '/files', '#1D4ED8') : (window.location.href='/files')" class="HEADER-BTNS" data-nav-page="files" title="Files" aria-label="Files">
+          <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/folder_open.svg)" data-icon="folder_open" aria-hidden="true"></span>
+        </button>
+        <button type="button" onclick="return window.mmunNavGo ? window.mmunNavGo(this, '/modern-topic', '#0A0618') : (window.location.href='/modern-topic')" class="HEADER-BTNS is-current-page" data-nav-page="topics" aria-current="page" title="Topics" aria-label="Topics">
+          <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/auto_stories.svg)" data-icon="auto_stories" aria-hidden="true"></span>
+        </button>
+        <button type="button" onclick="return window.mmunToggleHelp ? window.mmunToggleHelp(this) : false" class="HEADER-BTNS mmun-help-nav-btn" data-mmun-help-btn="1" title="Help" aria-label="Help" aria-expanded="false">
+          <span class="mmun-help-letter">HELP</span>
+        </button>
+      </div>
+    </nav>
+
+    <!-- Thin horizontal Trending Topics strip -->
+    <% if (typeof trendingTopics !== 'undefined' && trendingTopics && trendingTopics.length) { %>
+      <aside class="tr-trending-strip" aria-label="Trending topics">
+        <span class="tr-trending-label">
+          <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/local_fire_department.svg)" data-icon="local_fire_department" aria-hidden="true"></span>
+          <span>Trending</span>
+        </span>
+        <% trendingTopics.forEach(function(tr, idx) { %>
+          <a class="tr-trend-chip" href="<%= tr.url %>" title="<%= tr.title %> by @<%= tr.authorUsername %>">
+            <span class="tr-trend-rank"><%= idx + 1 %></span>
+            <span class="tr-trend-title"><%= tr.title %></span>
+            <span class="tr-trend-stat"><%= tr.contributionsCount %>+</span>
+          </a>
+        <% }) %>
+      </aside>
+    <% } %>
+
+    <!-- Fixed top search button (scrolls to & focuses the always-visible search bar) -->
+    <button type="button" class="tr-fixed-search-btn" id="trFixedSearchBtn" aria-label="Focus topic search">
+      <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/search.svg)" data-icon="search" aria-hidden="true"></span>
+      <span class="tr-search-btn-label">Search</span>
+    </button>
+
+    <main class="tr-shell" id="topicsDirectoryApp">
       <section class="tr-dir-hero">
-        <div class="tr-kicker"><span>Campus Student Blogs</span></div>
-        <h1>Voices, Ideas &amp; Magazine Stories</h1>
-        <p class="tr-subtitle">
-          Long-form discussions written by students. Read downwards like a magazine and add your perspective to any numbered line.
-        </p>
-        <form class="tr-dir-search" method="GET" action="/topics">
-          <input type="search" name="q" value="<%= query || '' %>" placeholder="Search topics, tags, or writers..." />
-          <button type="submit" class="tr-btn tr-btn-primary">Search</button>
+        <div class="tr-dir-hero-top">
+          <div class="tr-dir-title-row">
+            <h1>MMUN Topics</h1>
+            <span class="tr-dir-sub-inline">Campus Magazine</span>
+          </div>
+          <% if (query || activeTag) { %>
+            <div class="tr-dir-active-q">
+              <span>
+                <% if (query) { %>"<strong><%= query %></strong>"<% } %>
+                <% if (activeTag) { %>#<strong><%= activeTag %></strong><% } %>
+              </span>
+              <a href="/modern-topic">Clear</a>
+            </div>
+          <% } %>
+        </div>
+
+        <!-- Always-visible sleek borderless search bar -->
+        <form class="tr-dir-searchbar" id="trDirSearchForm" method="GET" action="/modern-topic" role="search">
+          <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/search.svg)" data-icon="search" aria-hidden="true"></span>
+          <input
+            type="search"
+            id="trSearchInput"
+            name="q"
+            value="<%= query || '' %>"
+            placeholder="Search campus topics, tags, or writers..."
+            autocomplete="off"
+          />
+          <button
+            type="button"
+            class="tr-dir-search-clear <%= query ? '' : 'hidden' %>"
+            id="trSearchClearBtn"
+            aria-label="Clear search"
+          >
+            <span class="material-symbols-outlined mmun-svg-icon" style="font-size:17px;--mmun-icon:url(/Assets/navbutton-svgs/close.svg)" data-icon="close" aria-hidden="true"></span>
+          </button>
+          <button type="submit" class="tr-btn tr-btn-primary" style="min-height:34px;padding:0 14px;">Search</button>
         </form>
+
+        <!-- Sort, Saved & Popular Tag filters -->
+        <div class="tr-filter-row" role="navigation" aria-label="Topic filters">
+          <% const curSort = typeof activeSort !== 'undefined' ? activeSort : 'latest'; %>
+          <% const curTag = typeof activeTag !== 'undefined' ? activeTag : ''; %>
+          <a
+            class="tr-pill-btn <%= curSort === 'latest' && !curTag ? 'is-active' : '' %>"
+            href="/modern-topic?sort=latest<%= query ? '&q=' + encodeURIComponent(query) : '' %>"
+          >
+            <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/schedule.svg)" data-icon="schedule" aria-hidden="true"></span><span>Latest</span>
+          </a>
+          <a
+            class="tr-pill-btn <%= curSort === 'trending' ? 'is-active' : '' %>"
+            href="/modern-topic?sort=trending<%= query ? '&q=' + encodeURIComponent(query) : '' %>"
+          >
+            <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/local_fire_department.svg)" data-icon="trending_up" aria-hidden="true"></span><span>Trending</span>
+          </a>
+          <a
+            class="tr-pill-btn <%= curSort === 'discussed' ? 'is-active' : '' %>"
+            href="/modern-topic?sort=discussed<%= query ? '&q=' + encodeURIComponent(query) : '' %>"
+          >
+            <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/forum.svg)" data-icon="forum" aria-hidden="true"></span><span>Discussed</span>
+          </a>
+          <button type="button" class="tr-pill-btn" id="trSavedFilterBtn" aria-pressed="false">
+            <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/bookmark.svg)" data-icon="bookmark" aria-hidden="true"></span><span>Saved</span>
+          </button>
+          <% if (typeof popularTags !== 'undefined' && popularTags && popularTags.length) { %>
+            <% popularTags.forEach(function(tg) { %>
+              <a
+                class="tr-pill-btn <%= curTag.toLowerCase() === tg.toLowerCase() ? 'is-active' : '' %>"
+                href="/modern-topic?tag=<%= encodeURIComponent(tg) %>"
+              >#<%= tg %></a>
+            <% }) %>
+          <% } %>
+        </div>
       </section>
 
       <% if (!topics.length) { %>
         <div class="tr-empty">
-          <% if (query) { %>
-            No topics matched "<strong><%= query %></strong>". Try a different keyword.
+          <% if (query || activeTag) { %>
+            No topics matched your filter. <a href="/modern-topic" style="color:var(--tr-accent);font-weight:700;">Browse all topics</a>.
           <% } else { %>
-            No published topics yet. Be the first student to publish a campus magazine Topic from your profile!
+            No published topics yet. Be the first student to publish a campus Topic from your profile!
           <% } %>
         </div>
       <% } else { %>
-        <div class="tr-grid">
+        <div class="tr-feed-list" id="trTopicsFeedList">
           <% topics.forEach(function(t) { %>
-            <a class="tr-card" href="<%= t.url %>">
-              <div class="tr-card-cover">
-                <% if (t.coverImage) { %>
-                  <img src="<%= t.coverImage %>" alt="<%= t.title %>" loading="lazy" />
-                <% } %>
-              </div>
-              <div class="tr-card-body">
-                <div class="tr-kicker" style="margin-bottom:4px;font-size:0.68rem;">
-                  <span><%= t.readingMinutes %> min read</span>
-                  <% if (t.hasVideo) { %><span>· Video</span><% } %>
+            <% if (t.coverImage) { %>
+              <a
+                class="tr-card-banner"
+                href="<%= t.url %>"
+                data-topic-id="<%= t._id %>"
+                data-topic-search="<%= (t.title + ' ' + t.authorUsername + ' ' + (t.tags || []).join(' ')).toLowerCase() %>"
+                aria-label="<%= t.title %>"
+              >
+                <img src="<%= t.coverImage %>" alt="<%= t.title %>" loading="lazy" referrerpolicy="no-referrer" />
+                <div class="tr-card-banner-scrim">
+                  <h2 class="tr-card-title"><%= t.title %></h2>
                 </div>
+              </a>
+            <% } else { %>
+              <a
+                class="tr-card-minimal"
+                href="<%= t.url %>"
+                data-topic-id="<%= t._id %>"
+                data-topic-search="<%= (t.title + ' ' + t.authorUsername + ' ' + (t.tags || []).join(' ')).toLowerCase() %>"
+              >
                 <h2 class="tr-card-title"><%= t.title %></h2>
-                <p class="tr-card-excerpt"><%= t.summary %></p>
-                <div class="tr-card-meta">
-                  <span>@<%= t.authorUsername %></span>
-                  <span><%= t.contributionsCount %> added · <%= t.viewsCount %> reads</span>
-                </div>
-              </div>
-            </a>
+                <span class="tr-card-author-line">@<%= t.authorUsername %></span>
+              </a>
+            <% } %>
           <% }) %>
+        </div>
+        <div class="tr-empty hidden" id="trFilterEmpty">
+          No matching topics on this page. Press <strong>Search</strong> to query all published topics.
         </div>
       <% } %>
     </main>
+
+    <div id="trToast" class="tr-toast hidden" role="status" aria-live="polite"></div>
+    <script src="/dist/androidHeader.js"></script>
+    <script src="/dist/topicReader.js?v=20261220f"></script>
   </body>
 </html>

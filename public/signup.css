@@ -28,7 +28,7 @@ body {
   left: 0;
   width: 100vw;
   height: 100vh;
-  background: url("/mediafiles/susan-lu4esm-rain-16599.gif");
+  background: url("/Assets/media/susan-lu4esm-rain-16599.gif");
   background-size: cover;        /* never crushes, always fills */
   background-repeat: no-repeat;
   background-position: 0% 50%;
@@ -156,7 +156,7 @@ body {
   display: flex;
   justify-content: center;
   align-items: center;
-  background: url("/mediafiles/WhatsApp\ Image\ 2026-06-02\ at\ 13.42.16.jpeg");
+  background: url("/Assets/media/signup-bg.jpeg");
   background-size: 100% 100%;
   background-repeat: no-repeat;
   box-shadow: inset 0 25px 5px rgba(23, 19, 46, 0.562), 0 25px 5px  rgba(11, 8, 21, 0.39);

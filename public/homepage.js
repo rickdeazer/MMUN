@@ -439,7 +439,7 @@ function renderHomepage(arr) {
     let profileImg =
       u.profileLink && u.profileLink !== ""
         ? u.profileLink
-        : "/mediafiles/defaultProfile3.png";
+        : "/Assets/media/defaultProfile3.png";
 
     let userDiv = document.createElement("div");
     userDiv.className = "MAIN-USERS";
@@ -448,7 +448,7 @@ function renderHomepage(arr) {
     let imgDiv = document.createElement("div");
     imgDiv.className = "MAIN-USERS-IMG";
     const cardIdx = mainUsersCardCounter++;
-    attachMainUserPhoto(userDiv, imgDiv, profileImg, u.username, cardIdx, "/mediafiles/defaultProfile3.png");
+    attachMainUserPhoto(userDiv, imgDiv, profileImg, u.username, cardIdx, "/Assets/media/defaultProfile3.png");
     let majorDiv = document.createElement("div");
     majorDiv.className = "slogan_seen"
 
@@ -634,7 +634,7 @@ function addHomepage(arr) {
     let profileImg =
       u.profileLink && u.profileLink !== ""
         ? u.profileLink
-        : "/mediafiles/defaultProfile2.png";
+        : "/Assets/media/defaultProfile2.png";
     let userDiv = document.createElement("div");
     userDiv.className = "MAIN-USERS";
     userDiv.style.position = "relative";
@@ -683,7 +683,7 @@ function addHomepage(arr) {
     };
     imgDiv.className = "MAIN-USERS-IMG";
     const cardIdx = mainUsersCardCounter++;
-    attachMainUserPhoto(userDiv, imgDiv, profileImg, u.username, cardIdx, "/mediafiles/defaultProfile2.png");
+    attachMainUserPhoto(userDiv, imgDiv, profileImg, u.username, cardIdx, "/Assets/media/defaultProfile2.png");
 
     let commentBtn = document.createElement("div");
     commentBtn.classList.add("openComment");
@@ -1249,7 +1249,7 @@ function atTopsets (){
     logo.style.borderRadius = "35%"
     logo.style.border = "solid 1px rgba(190, 190, 190, 1)";
     header.style.background =
-      'url("/mediafiles/signupBackground1.jpg")';
+      'url("/Assets/media/signupBackground1.jpg")';
     headerAppname.style.borderRadius = "15px";
     headerAppname.style.borderBottomLeftRadius = "40%";
     headerAppname.style.borderBottomRightRadius = "20%";
@@ -1310,7 +1310,7 @@ const postsSection = document.getElementById("postsSection");
 //     logo.style.backgroundColor = "";
 //     logo.style.border = "solid 1px rgba(218, 218, 218, 0.67)";
 //     header.style.background =
-//       'url("/mediafiles/signupBackground1.jpg"';
+//       'url("/Assets/media/signupBackground1.jpg"';
 //     header.style.backgroundSize = "cover";
 //   }
 //   header.style.animation = "header";
@@ -1428,16 +1428,16 @@ champsBtn.addEventListener("click", () => {
 const postsExamples = [
   {
     fromName: "Amani",
-    fromPic: "/mediafiles/autumn-7517221_1920.jpg",
-    imageorVid: "/mediafiles/darkgirl.jpg",
+    fromPic: "/Assets/media/autumn-7517221_1920.jpg",
+    imageorVid: "/Assets/media/darkgirl.jpg",
     description:
       "Hey everyone! Check out this awesome view I captured during my trip.",
     date: "3d ago",
   },
   {
     fromName: "Sara",
-    fromPic: "/mediafiles/autumn-7517221_1920.jpg",
-    imageorVid: "/mediafiles/roseFlower.jpg",
+    fromPic: "/Assets/media/autumn-7517221_1920.jpg",
+    imageorVid: "/Assets/media/defaultProfile.png",
     description:
       "Just finished reading this amazing book, totally recommend it to everyone!",
     date: "1d ago",
@@ -1503,7 +1503,11 @@ function syncPostLikeUI(postId, liked, likesCount, animate = false) {
   document.querySelectorAll(`.reel-slide[data-post-id="${id}"] .reel-like-btn`).forEach((reelBtn) => {
     reelBtn.classList.toggle("liked", liked);
     reelBtn.dataset.liked = String(liked);
-    if (animate) playHeartLikeAnim(reelBtn.querySelector(".material-symbols-outlined"), liked);
+    const unlikedHeart = reelBtn.querySelector(".mmun-heart-img--unliked");
+    const likedHeart = reelBtn.querySelector(".mmun-heart-img--liked");
+    if (unlikedHeart) unlikedHeart.classList.toggle("hidden", !!liked);
+    if (likedHeart) likedHeart.classList.toggle("hidden", !liked);
+    if (animate) playHeartLikeAnim(liked ? likedHeart : unlikedHeart, liked);
     const cEl = reelBtn.querySelector(".reel-like-count");
     if (cEl && likesCount !== undefined) cEl.textContent = likesCount;
   });
@@ -2292,7 +2296,7 @@ function createPostElement(postData, eagerImages = false, postIndex = 99) {
                             <span class="material-symbols-outlined">${soundOn ? "volume_up" : "volume_off"}</span>
                           </button>
                           <button type="button" class="feed-video-ctrl-btn feed-video-open-reels-btn" aria-label="Watch in Reels" title="Watch in Reels">
-                            <span class="material-symbols-outlined">open_in_full</span>
+                            <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/visibility.svg)" data-icon="open_in_full" aria-hidden="true"></span>
                           </button>
                         </div>
                         <div class="mmun-timeline-wrap">
@@ -2391,34 +2395,34 @@ function createPostElement(postData, eagerImages = false, postIndex = 99) {
             <span class="save-label">${isSaved ? "Saved" : "Save post"}</span>
           </button>
           <button type="button" class="more-menu-item menu-share-btn">
-            <span class="material-symbols-outlined">share</span>
+            <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/share.svg)" data-icon="share" aria-hidden="true"></span>
             <span>Share post</span>
           </button>
           <button type="button" class="more-menu-item copy-link-btn">
-            <span class="material-symbols-outlined">link</span>
+            <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/link.svg)" data-icon="link" aria-hidden="true"></span>
             <span>Copy link</span>
           </button>
           <button type="button" class="more-menu-item view-author-btn">
-            <span class="material-symbols-outlined">person</span>
+            <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/person.svg)" data-icon="person" aria-hidden="true"></span>
             <span>View ${authorLabel}</span>
           </button>
           <div class="more-menu-divider"></div>
           ${
             isOwner
               ? `<button type="button" class="more-menu-item edit-post-btn">
-                  <span class="material-symbols-outlined">edit</span>
+                  <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/edit.svg)" data-icon="edit" aria-hidden="true"></span>
                   <span>Edit caption</span>
                 </button>
                 <button type="button" class="more-menu-item delete-post-btn is-danger">
-                  <span class="material-symbols-outlined">delete</span>
+                  <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/delete.svg)" data-icon="delete" aria-hidden="true"></span>
                   <span class="delete-label">Delete post</span>
                 </button>`
               : `<button type="button" class="more-menu-item hide-post-btn">
-                  <span class="material-symbols-outlined">visibility_off</span>
+                  <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/visibility.svg)" data-icon="visibility_off" aria-hidden="true"></span>
                   <span>Hide post</span>
                 </button>
                 <button type="button" class="more-menu-item report-post-btn is-danger">
-                  <span class="material-symbols-outlined">flag</span>
+                  <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/flag.svg)" data-icon="flag" aria-hidden="true"></span>
                   <span>Report post</span>
                 </button>
                 <div class="more-menu-report-reasons hidden">
@@ -2451,6 +2455,106 @@ function warmUpcomingPostImages(fromIndex = 3, count = 4) {
   }
 }
 
+function clampMediaAspectRatio(w, h, minRatio = 0.5625, maxRatio = 1.778) {
+  const nw = Number(w || 0);
+  const nh = Number(h || 0);
+  if (!nw || !nh || !Number.isFinite(nw / nh)) return null;
+  const clamped = Math.max(minRatio, Math.min(maxRatio, nw / nh));
+  return `${clamped.toFixed(4)} / 1`;
+}
+
+function hydratePostMediaState(postEl) {
+  if (!postEl) return;
+
+  // Clean avatar fallback so broken profile pictures never overlap alt text
+  postEl.querySelectorAll(".POST-HEADER .profileImg").forEach((avatar) => {
+    if (avatar.dataset.mmunAvatarBound === "1") return;
+    avatar.dataset.mmunAvatarBound = "1";
+    avatar.addEventListener("error", () => {
+      if (avatar.dataset.fallbackTried !== "1") {
+        avatar.dataset.fallbackTried = "1";
+        avatar.src = "/Assets/media/defaultProfile.png";
+      }
+    });
+  });
+
+  // Images: show gray shimmer until loaded, then adapt aspect ratio cleanly (single media only)
+  postEl.querySelectorAll(".media-box img:not(.fb-media-bg)").forEach((img) => {
+    const box = img.closest(".media-box");
+    if (!box || img.dataset.mmunHydrated === "1") return;
+    img.dataset.mmunHydrated = "1";
+    const isSingle = Boolean(box.closest(".media-1"));
+
+    const markLoaded = () => {
+      box.classList.remove("is-media-error");
+      box.classList.add("is-media-loaded");
+      if (isSingle && img.naturalWidth > 0 && img.naturalHeight > 0) {
+        const ar = clampMediaAspectRatio(img.naturalWidth, img.naturalHeight, 0.72, 1.9);
+        if (ar) box.style.setProperty("--mmun-media-ar", ar);
+      }
+    };
+    const markError = () => {
+      box.classList.remove("is-media-loaded");
+      box.classList.add("is-media-error");
+    };
+
+    if (img.complete) {
+      if (img.naturalWidth > 0) markLoaded();
+      else markError();
+    } else {
+      img.addEventListener("load", markLoaded, { once: true });
+      img.addEventListener("error", markError, { once: true });
+    }
+  });
+
+  // Videos: default safe 16:9 until poster or video metadata reveals true dimensions (16:9 stays 16:9, 9:16 expands smoothly)
+  postEl.querySelectorAll(".media-box video").forEach((vid) => {
+    const box = vid.closest(".media-box");
+    const stage = vid.closest(".feed-video-stage");
+    if (!box || vid.dataset.mmunHydrated === "1") return;
+    vid.dataset.mmunHydrated = "1";
+    const isSingle = Boolean(box.closest(".media-1"));
+
+    const applyRatio = (w, h) => {
+      if (!isSingle) return;
+      const ar = clampMediaAspectRatio(w, h, 0.5625, 1.778);
+      if (ar) {
+        box.style.setProperty("--mmun-media-ar", ar);
+        if (stage) stage.style.setProperty("--mmun-media-ar", ar);
+      }
+    };
+    const markLoaded = () => {
+      box.classList.add("is-media-loaded");
+      if (stage) stage.classList.add("is-media-loaded");
+    };
+
+    const posterSrc = String(vid.getAttribute("poster") || "").trim();
+    if (posterSrc && isSingle) {
+      const probe = new Image();
+      probe.decoding = "async";
+      probe.onload = () => {
+        if (probe.naturalWidth > 0 && probe.naturalHeight > 0 && !vid.videoWidth) {
+          applyRatio(probe.naturalWidth, probe.naturalHeight);
+        }
+        markLoaded();
+      };
+      probe.src = posterSrc;
+    }
+
+    const onMeta = () => {
+      if (vid.videoWidth > 0 && vid.videoHeight > 0) {
+        applyRatio(vid.videoWidth, vid.videoHeight);
+      }
+      markLoaded();
+    };
+    if (vid.readyState >= 1) onMeta();
+    vid.addEventListener("loadedmetadata", onMeta, { once: true });
+    vid.addEventListener("loadeddata", markLoaded, { once: true });
+    vid.addEventListener("canplay", markLoaded, { once: true });
+    vid.addEventListener("playing", markLoaded, { once: true });
+  });
+}
+
 function appendPostsBatch(posts, eagerImages = false) {
   const anchor =
     document.getElementById("postsScrollSentinel") ||
@@ -2479,6 +2583,7 @@ function appendPostsBatch(posts, eagerImages = false) {
   const topVisibleImgs = [];
   for (const { el, postIdx } of createdEls) {
     observeThis(el);
+    hydratePostMediaState(el);
     observePostVisibility(el);
     attachLikeListeners(el);
     attachShareListeners(el);
@@ -2638,18 +2743,18 @@ async function renderPosts() {
 
   postsContainer.innerHTML = `<div id="postsBanner" class="nothing">
           <div class="addItem" id="1"><a href="#">
-            <img src="/uploads/gallery/users.png" alt=""></a>
+            <img src="/Assets/banners/users.png" alt=""></a>
           </div>
           <div class="addItem" id="2">
-           <a href="#"><img src="/uploads/gallery/messages.png" alt=""></a>
+           <a href="#"><img src="/Assets/banners/messages.png" alt=""></a>
           </div>
-          <div class="addItem" id="3"><a href="#"><Img src="/uploads/gallery/interests.png"></Img></a>
+          <div class="addItem" id="3"><a href="#"><Img src="/Assets/banners/interests.png"></Img></a>
           </div>
           <div class="addItem" id="4">
-           <a href="#"><img src="/uploads/gallery/notics.png" alt=""></a>
+           <a href="#"><img src="/Assets/banners/notics.png" alt=""></a>
           </div>
           <div class="addItem" id="5">
-           <a href="#"><img src="/uploads/gallery/jobs.png" alt=""></a>
+           <a href="#"><img src="/Assets/banners/jobs.png" alt=""></a>
           </div>
         </div>
         <div id="postsScrollSentinel" style="width:100%;height:1px;pointer-events:none;"></div>
@@ -2940,7 +3045,7 @@ function buildCommentItemNode(c, postId, isReply, threadParentId) {
 
   const pinnedHtml =
     !isReply && c.isPinned
-      ? `<div class="cmt-pinned-tag"><span class="material-symbols-outlined">push_pin</span><span>Pinned by creator</span></div>`
+      ? `<div class="cmt-pinned-tag"><span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/push_pin.svg)" data-icon="push_pin" aria-hidden="true"></span><span>Pinned by creator</span></div>`
       : "";
 
   const creatorLabelHtml = c.isCreator
@@ -2949,37 +3054,37 @@ function buildCommentItemNode(c, postId, isReply, threadParentId) {
 
   const replyTargetHtml =
     isReply && c.replyToAuthor
-      ? `<span class="cmt-reply-to-tag mmun-profile-link" data-profile-user="${escapePostHtml(c.replyToAuthor)}" style="cursor:pointer;"><span class="material-symbols-outlined">arrow_right</span>@${escapePostHtml(c.replyToAuthor)}</span>`
+      ? `<span class="cmt-reply-to-tag mmun-profile-link" data-profile-user="${escapePostHtml(c.replyToAuthor)}" style="cursor:pointer;"><span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/chevron_right.svg)" data-icon="arrow_right" aria-hidden="true"></span>@${escapePostHtml(c.replyToAuthor)}</span>`
       : "";
 
   const editedHtml = c.isEdited ? `<span class="cmt-time">· Edited</span>` : "";
   const creatorLikedHtml = c.creatorLiked
-    ? `<span class="cmt-creator-liked"><span class="material-symbols-outlined">favorite</span><span>Creator liked</span></span>`
+    ? `<span class="cmt-creator-liked"><img class="mmun-heart-img" src="/Assets/MMUN-red-heart-svg.svg" alt="" style="width:13px;height:13px;object-fit:contain;" /><span>Creator liked</span></span>`
     : "";
 
   const menuButtons = [
-    `<button type="button" class="cmt-pop-btn" data-cmt-action="copy"><span class="material-symbols-outlined">content_copy</span><span>Copy comment</span></button>`,
+    `<button type="button" class="cmt-pop-btn" data-cmt-action="copy"><span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/content_copy.svg)" data-icon="content_copy" aria-hidden="true"></span><span>Copy comment</span></button>`,
   ];
   if (c.canPin) {
     menuButtons.push(
-      `<button type="button" class="cmt-pop-btn" data-cmt-action="pin"><span class="material-symbols-outlined">push_pin</span><span>${
+      `<button type="button" class="cmt-pop-btn" data-cmt-action="pin"><span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/push_pin.svg)" data-icon="push_pin" aria-hidden="true"></span><span>${
         c.isPinned ? "Unpin comment" : "Pin comment"
       }</span></button>`,
     );
   }
   if (c.canEdit) {
     menuButtons.push(
-      `<button type="button" class="cmt-pop-btn" data-cmt-action="edit"><span class="material-symbols-outlined">edit</span><span>Edit comment</span></button>`,
+      `<button type="button" class="cmt-pop-btn" data-cmt-action="edit"><span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/edit.svg)" data-icon="edit" aria-hidden="true"></span><span>Edit comment</span></button>`,
     );
   }
   if (c.canDelete) {
     menuButtons.push(
-      `<button type="button" class="cmt-pop-btn is-danger" data-cmt-action="delete"><span class="material-symbols-outlined">delete</span><span class="cmt-del-label">Delete</span></button>`,
+      `<button type="button" class="cmt-pop-btn is-danger" data-cmt-action="delete"><span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/delete.svg)" data-icon="delete" aria-hidden="true"></span><span class="cmt-del-label">Delete</span></button>`,
     );
   }
   if (!c.isMine) {
     menuButtons.push(
-      `<button type="button" class="cmt-pop-btn is-danger" data-cmt-action="report"><span class="material-symbols-outlined">flag</span><span>Report</span></button>`,
+      `<button type="button" class="cmt-pop-btn is-danger" data-cmt-action="report"><span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/flag.svg)" data-icon="flag" aria-hidden="true"></span><span>Report</span></button>`,
     );
   }
 
@@ -3000,7 +3105,7 @@ function buildCommentItemNode(c, postId, isReply, threadParentId) {
         ${creatorLikedHtml}
         <div class="cmt-more-wrap">
           <button type="button" class="cmt-more-btn" aria-label="More comment actions">
-            <span class="material-symbols-outlined">more_horiz</span>
+            <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/more_horiz.svg)" data-icon="more_horiz" aria-hidden="true"></span>
           </button>
           <div class="cmt-actions-popover">${menuButtons.join("")}</div>
         </div>
@@ -3008,7 +3113,10 @@ function buildCommentItemNode(c, postId, isReply, threadParentId) {
     </div>
     <div class="cmt-like-col">
       <button type="button" class="like-comment-btn ${c.hasLiked ? "liked" : ""}" aria-label="Like comment">
-        <span class="material-symbols-outlined">favorite</span>
+        <span class="mmun-heart-stack mmun-heart-stack--sm" aria-hidden="true">
+          <img class="mmun-heart-img mmun-heart-img--unliked${c.hasLiked ? " hidden" : ""}" src="/Assets/MMUN-white-heart-svg.svg" alt="" />
+          <img class="mmun-heart-img mmun-heart-img--liked${c.hasLiked ? "" : " hidden"}" src="/Assets/MMUN-red-heart-svg.svg" alt="" />
+        </span>
         <span class="like-count">${Number(c.likesCount || 0)}</span>
       </button>
     </div>
@@ -3045,6 +3153,7 @@ function buildCommentItemNode(c, postId, isReply, threadParentId) {
     const optimistic = Math.max(0, prevCount + (nextLiked ? 1 : -1));
 
     likeBtn.classList.toggle("liked", nextLiked);
+    if (typeof window.mmunSyncHeart === "function") window.mmunSyncHeart(likeBtn, nextLiked);
     if (countEl) countEl.textContent = String(optimistic);
     if (nextLiked && typeof audioClick !== "undefined") audioClick.play?.();
     else if (!nextLiked && typeof audioUnClick !== "undefined") audioUnClick.play?.();
@@ -3057,13 +3166,14 @@ function buildCommentItemNode(c, postId, isReply, threadParentId) {
       const data = await res.json();
       if (!res.ok || !data.success) throw new Error(data.error || "Like failed");
       likeBtn.classList.toggle("liked", Boolean(data.liked));
+      if (typeof window.mmunSyncHeart === "function") window.mmunSyncHeart(likeBtn, Boolean(data.liked));
       if (countEl) countEl.textContent = String(data.likesCount ?? optimistic);
       const metaRow = node.querySelector(".cmt-meta-row");
       const existingCreatorBadge = metaRow?.querySelector(".cmt-creator-liked");
       if (data.creatorLiked && !existingCreatorBadge && metaRow) {
         const span = document.createElement("span");
         span.className = "cmt-creator-liked";
-        span.innerHTML = `<span class="material-symbols-outlined">favorite</span><span>Creator liked</span>`;
+        span.innerHTML = `<img class="mmun-heart-img" src="/Assets/MMUN-red-heart-svg.svg" alt="" style="width:13px;height:13px;object-fit:contain;" /><span>Creator liked</span>`;
         const moreWrap = metaRow.querySelector(".cmt-more-wrap");
         metaRow.insertBefore(span, moreWrap || null);
       } else if (!data.creatorLiked && existingCreatorBadge) {
@@ -3071,6 +3181,7 @@ function buildCommentItemNode(c, postId, isReply, threadParentId) {
       }
     } catch {
       likeBtn.classList.toggle("liked", wasLiked);
+      if (typeof window.mmunSyncHeart === "function") window.mmunSyncHeart(likeBtn, wasLiked);
       if (countEl) countEl.textContent = String(prevCount);
     }
   });
@@ -3260,7 +3371,7 @@ async function renderComments(postOrId) {
     if (!threads.length) {
       commentListP.innerHTML = `
         <div class="cmt-state-box">
-          <span class="material-symbols-outlined">forum</span>
+          <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/forum.svg)" data-icon="forum" aria-hidden="true"></span>
           <strong>No comments yet</strong>
           <p>Start the conversation or react below.</p>
         </div>
@@ -3298,8 +3409,8 @@ async function renderComments(postOrId) {
           toggleBtn.className = "cmt-toggle-replies-btn";
           const syncToggleText = (isOpen) => {
             toggleBtn.innerHTML = isOpen
-              ? `<span class="cmt-dash-line"></span><span>Hide replies</span><span class="material-symbols-outlined">expand_less</span>`
-              : `<span class="cmt-dash-line"></span><span>View ${replies.length} replies</span><span class="material-symbols-outlined">expand_more</span>`;
+              ? `<span class="cmt-dash-line"></span><span>Hide replies</span><span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/keyboard_arrow_up.svg)" data-icon="expand_less" aria-hidden="true"></span>`
+              : `<span class="cmt-dash-line"></span><span>View ${replies.length} replies</span><span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/keyboard_arrow_down.svg)" data-icon="expand_more" aria-hidden="true"></span>`;
           };
           syncToggleText(shouldExpand);
           toggleBtn.addEventListener("click", () => {
@@ -3336,7 +3447,7 @@ async function renderComments(postOrId) {
   } catch (err) {
     commentListP.innerHTML = `
       <div class="cmt-state-box">
-        <span class="material-symbols-outlined">error_outline</span>
+        <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/error.svg)" data-icon="error_outline" aria-hidden="true"></span>
         <strong>Couldn't load comments</strong>
         <p>${escapePostHtml(err.message || "Please try again.")}</p>
       </div>
@@ -4682,7 +4793,13 @@ if (!window.__mmunFcmRequested && window.AndroidInterface && typeof window.Andro
     const badge = slide?.querySelector(".reel-play-state");
     if (!badge) return;
     const icon = badge.querySelector(".material-symbols-outlined");
-    if (icon) icon.textContent = iconName;
+    if (icon) {
+      if (typeof window.mmunSetIcon === "function") window.mmunSetIcon(icon, iconName);
+      else {
+        icon.setAttribute("data-icon", iconName);
+        icon.style.setProperty("--mmun-icon", `url(/Assets/navbutton-svgs/${iconName}.svg)`);
+      }
+    }
     badge.classList.add("is-visible");
     clearTimeout(badge._flashTimer);
     badge._flashTimer = setTimeout(() => {
@@ -4699,7 +4816,7 @@ if (!window.__mmunFcmRequested && window.AndroidInterface && typeof window.Andro
     burst.className = "reel-heart-burst";
     burst.style.left = `${x}px`;
     burst.style.top = `${y}px`;
-    burst.innerHTML = `<span class="material-symbols-outlined">favorite</span>`;
+    burst.innerHTML = `<img class="mmun-heart-burst-img" src="/Assets/MMUN-red-heart-svg.svg" alt="" />`;
     stage.appendChild(burst);
     setTimeout(() => burst.remove(), 750);
   }
@@ -5090,24 +5207,27 @@ if (!window.__mmunFcmRequested && window.AndroidInterface && typeof window.Andro
         </div>
 
         <div class="reel-speed-badge hidden" aria-hidden="true">
-          <span class="material-symbols-outlined">fast_forward</span>
+          <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/play_arrow.svg)" data-icon="fast_forward" aria-hidden="true"></span>
           <span>2x Speed</span>
         </div>
 
         <div class="reel-play-state" aria-hidden="true">
-          <span class="material-symbols-outlined">play_arrow</span>
+          <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/play_arrow.svg)" data-icon="play_arrow" aria-hidden="true"></span>
         </div>
 
         <div class="reel-scrim"></div>
 
         <div class="reel-actions">
           <button type="button" class="reel-action-btn reel-like-btn ${isLiked ? "liked" : ""}" data-post-id="${escapeHtmlAttr(postId)}" data-liked="${isLiked}" aria-label="Like video">
-            <span class="material-symbols-outlined">favorite</span>
+            <span class="mmun-heart-stack mmun-heart-stack--lg" aria-hidden="true">
+              <img class="mmun-heart-img mmun-heart-img--unliked${isLiked ? " hidden" : ""}" src="/Assets/MMUN-white-heart-svg.svg" alt="" />
+              <img class="mmun-heart-img mmun-heart-img--liked${isLiked ? "" : " hidden"}" src="/Assets/MMUN-red-heart-svg.svg" alt="" />
+            </span>
             <span class="reel-action-count reel-like-count">${likesCount}</span>
           </button>
 
           <button type="button" class="reel-action-btn reel-comment-btn" data-post-id="${escapeHtmlAttr(postId)}" aria-label="Comments">
-            <span class="material-symbols-outlined">chat_bubble</span>
+            <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/chat_bubble.svg)" data-icon="chat_bubble" aria-hidden="true"></span>
             <span class="reel-action-count reel-comment-count">${commentCount}</span>
           </button>
 
@@ -5117,43 +5237,43 @@ if (!window.__mmunFcmRequested && window.AndroidInterface && typeof window.Andro
           </button>
 
           <button type="button" class="reel-action-btn reel-share-btn" data-post-id="${escapeHtmlAttr(postId)}" aria-label="Share video">
-            <span class="material-symbols-outlined">share</span>
+            <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/share.svg)" data-icon="share" aria-hidden="true"></span>
             <span class="reel-action-count">Share</span>
           </button>
 
           <button type="button" class="reel-action-btn reel-more-btn" aria-label="More options">
-            <span class="material-symbols-outlined">more_horiz</span>
+            <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/more_horiz.svg)" data-icon="more_horiz" aria-hidden="true"></span>
           </button>
 
           <div class="reel-more-popover" role="menu">
             <button type="button" class="cmt-pop-btn reel-pop-create">
-              <span class="material-symbols-outlined">add_box</span>
+              <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/add.svg)" data-icon="add_box" aria-hidden="true"></span>
               <span>Post a reel</span>
             </button>
             <button type="button" class="cmt-pop-btn reel-pop-autonext">
-              <span class="material-symbols-outlined">autoplay</span>
+              <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/play_arrow.svg)" data-icon="autoplay" aria-hidden="true"></span>
               <span>${autoAdvance ? "Disable auto-scroll" : "Auto-scroll next"}</span>
             </button>
             <button type="button" class="cmt-pop-btn reel-pop-clean">
-              <span class="material-symbols-outlined">visibility_off</span>
+              <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/visibility.svg)" data-icon="visibility_off" aria-hidden="true"></span>
               <span>Clean view</span>
             </button>
             <button type="button" class="cmt-pop-btn reel-pop-copy">
-              <span class="material-symbols-outlined">link</span>
+              <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/link.svg)" data-icon="link" aria-hidden="true"></span>
               <span>Copy link</span>
             </button>
             ${
               isSelf
                 ? `<button type="button" class="cmt-pop-btn reel-pop-edit">
-                    <span class="material-symbols-outlined">edit</span>
+                    <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/edit.svg)" data-icon="edit" aria-hidden="true"></span>
                     <span>Edit description</span>
                   </button>
                   <button type="button" class="cmt-pop-btn is-danger reel-pop-delete">
-                    <span class="material-symbols-outlined">delete</span>
+                    <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/delete.svg)" data-icon="delete" aria-hidden="true"></span>
                     <span>Delete reel</span>
                   </button>`
                 : `<button type="button" class="cmt-pop-btn is-danger reel-pop-report">
-                    <span class="material-symbols-outlined">flag</span>
+                    <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/flag.svg)" data-icon="flag" aria-hidden="true"></span>
                     <span>Report reel</span>
                   </button>`
             }
@@ -5460,7 +5580,7 @@ if (!window.__mmunFcmRequested && window.AndroidInterface && typeof window.Andro
         <div class="reel-owner-modal-head">
           <h3>Edit Reel Description</h3>
           <button type="button" class="reel-owner-modal-close" aria-label="Close">
-            <span class="material-symbols-outlined">close</span>
+            <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/close.svg)" data-icon="close" aria-hidden="true"></span>
           </button>
         </div>
         <textarea class="reel-owner-modal-textarea" maxlength="2500" rows="5" placeholder="Describe your reel..."></textarea>
@@ -5547,7 +5667,7 @@ if (!window.__mmunFcmRequested && window.AndroidInterface && typeof window.Andro
         <div class="reel-owner-modal-head">
           <h3>Delete Reel?</h3>
           <button type="button" class="reel-owner-modal-close" aria-label="Close">
-            <span class="material-symbols-outlined">close</span>
+            <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/close.svg)" data-icon="close" aria-hidden="true"></span>
           </button>
         </div>
         <p class="reel-owner-modal-text">This will permanently remove your reel and its comments from campus feeds and your profile.</p>
@@ -5640,7 +5760,7 @@ if (!window.__mmunFcmRequested && window.AndroidInterface && typeof window.Andro
     if (activeFeedTab === "following") {
       reelsTrack.innerHTML = `
         <div class="reels-empty-state">
-          <span class="material-symbols-outlined" style="font-size:44px;color:#38bdf8;">group</span>
+          <span class="material-symbols-outlined mmun-svg-icon" style="font-size:44px;color:#38bdf8;--mmun-icon:url(/Assets/navbutton-svgs/groups.svg)" data-icon="group" aria-hidden="true"></span>
           <h3>No Following Reels yet</h3>
           <p>Tap Follow on any creator in Reels to see their clips here.</p>
           <button type="button" class="reels-empty-back-btn">Switch to Explore</button>
@@ -5652,7 +5772,7 @@ if (!window.__mmunFcmRequested && window.AndroidInterface && typeof window.Andro
     } else {
       reelsTrack.innerHTML = `
         <div class="reels-empty-state">
-          <span class="material-symbols-outlined" style="font-size:44px;color:#38bdf8;">smart_display</span>
+          <span class="material-symbols-outlined mmun-svg-icon" style="font-size:44px;color:#38bdf8;--mmun-icon:url(/Assets/navbutton-svgs/smart_display.svg)" data-icon="smart_display" aria-hidden="true"></span>
           <h3>No Reels yet</h3>
           <p>Video posts shared on the campus feed appear here automatically.</p>
           <button type="button" class="reels-empty-back-btn">Back to Feed</button>

@@ -27,7 +27,7 @@
   --gc-card-info-bg: linear-gradient(120deg, rgb(51, 9, 33), black);
   --gc-card-username-bg: linear-gradient(45deg, rgb(3, 33, 10), rgb(4, 1, 58));
   --gc-card-username-color: rgb(227, 207, 217);
-  --gc-wallpaper-url: url("/mediafiles/berries-8577873_1920.jpg");
+  --gc-wallpaper-url: url("/Assets/media/berries-8577873_1920.jpg");
   --gc-wallpaper-dim: 0.42;
   --gc-tint-rgb: 7, 14, 14;
   --gc-danger: #f43f5e;
@@ -958,7 +958,7 @@ body.light-mode .SENDER-TEXT .gc-read-icon {
 }
 
 body.dark-mode #MESSAGE-INPUT:focus {
-  background: url("/mediafiles/autumn-7517221_1920.jpg");
+  background: url("/Assets/media/autumn-7517221_1920.jpg");
   background-size: cover;
   background-color: rgb(8, 108, 10);
   background-blend-mode: color-burn;

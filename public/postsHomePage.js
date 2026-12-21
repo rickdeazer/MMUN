@@ -596,15 +596,15 @@
 // const postsExamples = [
 //   {
 //     fromName: "Amani",
-//     fromPic: "/mediafiles/autumn-7517221_1920.jpg",
-//     imageorVid: "/mediafiles/darkgirl.jpg",
+//     fromPic: "/Assets/media/autumn-7517221_1920.jpg",
+//     imageorVid: "/Assets/media/darkgirl.jpg",
 //     description:
 //       "Hey everyone! Check out this awesome view I captured during my trip.",
 //     date: "3d ago",
 //   },
 //   {
 //     fromName: "Sara",
-//     fromPic: "/mediafiles/autumn-7517221_1920.jpg",
+//     fromPic: "/Assets/media/autumn-7517221_1920.jpg",
 //     imageorVid: "/mediafiles/roseFlower.jpg",
 //     description:
 //       "Just finished reading this amazing book, totally recommend it to everyone!",

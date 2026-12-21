@@ -47,7 +47,7 @@
     profileSelectedPostId: "",
     user: {
       username: "",
-      profileLink: "/mediafiles/defaultProfile.png",
+      profileLink: "/Assets/media/defaultProfile.png",
       hasUploadedImages: false,
       uploadedImages: [],
     },
@@ -111,7 +111,7 @@
       .replace(/'/g, "&#39;");
   }
 
-  function safeImgUrl(raw, fallback = "/mediafiles/defaultProfile.png") {
+  function safeImgUrl(raw, fallback = "/Assets/media/defaultProfile.png") {
     const val = String(raw || "").trim();
     if (!val) return fallback;
     if (val.startsWith("/") && !val.startsWith("//")) return val;
@@ -745,7 +745,7 @@
     const isExpanded = state.expandedDetailIds.has(p.id);
     const ownerAvatar = safeImgUrl(
       p.ownerAvatar,
-      "/mediafiles/defaultProfile.png"
+      "/Assets/media/defaultProfile.png"
     );
     const safeBgAvatar = ownerAvatar.replace(/["'()\\]/g, "");
     const customPhoto =
@@ -765,7 +765,7 @@
                 const isAcceptOpen = state.pendingAcceptKey === pairKey;
                 const reqAvatar = safeImgUrl(
                   r.requesterAvatar,
-                  "/mediafiles/defaultProfile.png"
+                  "/Assets/media/defaultProfile.png"
                 );
                 return `
               <div class="tmt-owner-req-item">
@@ -775,7 +775,7 @@
                     data-tmt-user="${esc(r.requester)}"
                     src="${esc(reqAvatar)}"
                     alt="@${esc(r.requester)}"
-                    onerror="this.onerror=null;this.src='/mediafiles/defaultProfile.png';"
+                    onerror="this.onerror=null;this.src='/Assets/media/defaultProfile.png';"
                   />
                   <div style="min-width:0;flex:1;">
                     <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
@@ -875,7 +875,7 @@
                 data-tmt-user="${esc(p.owner)}"
                 src="${esc(ownerAvatar)}"
                 alt="@${esc(p.owner)}"
-                onerror="this.onerror=null;this.src='/mediafiles/defaultProfile.png';"
+                onerror="this.onerror=null;this.src='/Assets/media/defaultProfile.png';"
               />
               <span class="tmt-username tmt-user-trigger" data-tmt-user="${esc(p.owner)}">@${esc(p.owner)}</span>
               ${renderRatingBadge(p.ownerAvgRating, p.ownerRatingCount)}
@@ -1040,7 +1040,7 @@
                       const isRatingOpen = state.historyRateKey === pairKey;
                       const rAvatar = safeImgUrl(
                         r.requesterAvatar,
-                        "/mediafiles/defaultProfile.png"
+                        "/Assets/media/defaultProfile.png"
                       );
                       const ratedBadge = r.myRatingForUser
                         ? `<span class="tmt-stars-display" title="Your rating">${"★".repeat(r.myRatingForUser.stars)}</span>`
@@ -1051,7 +1051,7 @@
                       return `
                         <div class="tmt-companion-chip">
                           <div class="tmt-companion-id">
-                            <img class="tmt-req-mini-avatar tmt-user-trigger" data-tmt-user="${esc(r.requester)}" src="${esc(rAvatar)}" alt="@${esc(r.requester)}" onerror="this.onerror=null;this.src='/mediafiles/defaultProfile.png';" />
+                            <img class="tmt-req-mini-avatar tmt-user-trigger" data-tmt-user="${esc(r.requester)}" src="${esc(rAvatar)}" alt="@${esc(r.requester)}" onerror="this.onerror=null;this.src='/Assets/media/defaultProfile.png';" />
                             <div>
                               <strong class="tmt-user-trigger" data-tmt-user="${esc(r.requester)}">@${esc(r.requester)}</strong>
                               <div style="font-size:0.74rem;color:var(--t-muted);">${r.status === "accepted" ? "Joined" : esc(r.status)}${r.exactDetails ? ` · Spot: ${esc(r.exactDetails)}` : ""}</div>
@@ -1081,7 +1081,7 @@
             const isRatingOpen = state.historyRateKey === pairKey;
             const hostAvatar = safeImgUrl(
               item.ownerAvatar,
-              "/mediafiles/defaultProfile.png"
+              "/Assets/media/defaultProfile.png"
             );
             const myStatus = item.myRequest?.status || "pending";
             const canRateHost = myStatus === "accepted";
@@ -1089,7 +1089,7 @@
             peopleSection = `
               <div class="tmt-companion-chip">
                 <div class="tmt-companion-id">
-                  <img class="tmt-req-mini-avatar tmt-user-trigger" data-tmt-user="${esc(item.owner)}" src="${esc(hostAvatar)}" alt="@${esc(item.owner)}" onerror="this.onerror=null;this.src='/mediafiles/defaultProfile.png';" />
+                  <img class="tmt-req-mini-avatar tmt-user-trigger" data-tmt-user="${esc(item.owner)}" src="${esc(hostAvatar)}" alt="@${esc(item.owner)}" onerror="this.onerror=null;this.src='/Assets/media/defaultProfile.png';" />
                   <div>
                     <span>Hosted by <strong class="tmt-user-trigger" data-tmt-user="${esc(item.owner)}">@${esc(item.owner)}</strong></span>
                     <div style="font-size:0.74rem;color:var(--t-muted);">Your request: ${esc(myStatus)}${item.myRequest?.exactDetails ? ` · Spot: ${esc(item.myRequest.exactDetails)}` : ""}</div>
@@ -1228,7 +1228,7 @@
       return;
     }
 
-    const avatar = safeImgUrl(p.avatar, "/mediafiles/defaultProfile.png");
+    const avatar = safeImgUrl(p.avatar, "/Assets/media/defaultProfile.png");
     const blogHref = p.isSelf
       ? "/userProfile"
       : safeInternalPath(p.blogUrl, `/modern/${encodeURIComponent(p.username)}`);
@@ -1297,13 +1297,13 @@
             .map((r) => {
               const rAvatar = safeImgUrl(
                 r.raterAvatar,
-                "/mediafiles/defaultProfile.png"
+                "/Assets/media/defaultProfile.png"
               );
               return `
                 <article class="tmt-rating-card">
                   <div class="tmt-history-top">
                     <div class="tmt-companion-id">
-                      <img class="tmt-req-mini-avatar tmt-user-trigger" data-tmt-user="${esc(r.rater)}" src="${esc(rAvatar)}" alt="@${esc(r.rater)}" onerror="this.onerror=null;this.src='/mediafiles/defaultProfile.png';" />
+                      <img class="tmt-req-mini-avatar tmt-user-trigger" data-tmt-user="${esc(r.rater)}" src="${esc(rAvatar)}" alt="@${esc(r.rater)}" onerror="this.onerror=null;this.src='/Assets/media/defaultProfile.png';" />
                       <strong class="tmt-user-trigger" data-tmt-user="${esc(r.rater)}">@${esc(r.rater)}</strong>
                       ${renderModeChip(r.mode)}
                     </div>
@@ -1370,7 +1370,7 @@
 
       <div class="tmt-trust-hero">
         <div class="tmt-trust-identity">
-          <img class="tmt-trust-avatar" src="${esc(avatar)}" alt="@${esc(p.username)}" onerror="this.onerror=null;this.src='/mediafiles/defaultProfile.png';" />
+          <img class="tmt-trust-avatar" src="${esc(avatar)}" alt="@${esc(p.username)}" onerror="this.onerror=null;this.src='/Assets/media/defaultProfile.png';" />
           <div style="min-width:0;">
             <h3 class="tmt-trust-name">@${esc(p.username)}</h3>
             ${bioBits ? `<p class="tmt-trust-bio">${esc(bioBits)}</p>` : ""}
