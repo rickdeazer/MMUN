@@ -210,13 +210,16 @@ export async function saveAndNotifyFormMessage(payload) {
     }
     const receiverTokens = getUserPushTokens(receiver);
     if (receiverTokens.length) {
-      const appUrl = process.env.PRODUCTION_URL;
+      const baseUrl = getPublicBaseUrl();
+      const redirectUrl = baseUrl
+        ? `${baseUrl}/chats?user=${encodeURIComponent(from)}`
+        : `/chats?user=${encodeURIComponent(from)}`;
       await sendPushNotification(
         "msg",
         receiverTokens,
         "New Form Message",
         `${from}: ${summaryText}`,
-        `https://${appUrl}/chats?user=${from}`,
+        redirectUrl,
         true,
         sender?.profileLink ? [sender.profileLink] : [],
       );

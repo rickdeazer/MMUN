@@ -1,22 +1,128 @@
+import "dotenv/config";
 import admin from 'firebase-admin';
 import { PushDeliveryLog, userModel } from '../models/models.js';
 
 let firebaseReady = false;
-try {
-    if (process.env.FIREBASE_SERVICE_ACCOUNT) {
-        const serviceAccount = JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT);
+let firebaseInitError = "";
+let firebaseProjectId = "";
+let firebaseInitializedFromRaw = "";
+
+function parseServiceAccountValue(rawValue) {
+    let trimmed = String(rawValue || "").trim();
+    if (!trimmed) {
+        return { parsed: null, reason: "FIREBASE_SERVICE_ACCOUNT is empty or not set" };
+    }
+
+    // Strip matching outer single/double quotes added by some .env editors
+    if (
+        (trimmed.startsWith("'") && trimmed.endsWith("'")) ||
+        (trimmed.startsWith('"') && trimmed.endsWith('"'))
+    ) {
+        trimmed = trimmed.slice(1, -1).trim();
+    }
+
+    let parsed = null;
+    try {
+        parsed = JSON.parse(trimmed);
+    } catch {
+        // Fallback: allow base64-encoded service account JSON
+        if (!trimmed.startsWith("{")) {
+            try {
+                const decoded = Buffer.from(trimmed, "base64").toString("utf8").trim();
+                parsed = JSON.parse(decoded);
+            } catch {
+                return {
+                    parsed: null,
+                    reason: "FIREBASE_SERVICE_ACCOUNT is not valid JSON (and not valid base64 JSON)",
+                };
+            }
+        } else {
+            return {
+                parsed: null,
+                reason: "FIREBASE_SERVICE_ACCOUNT JSON parse failed — check quotes/commas/newlines",
+            };
+        }
+    }
+
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+        return { parsed: null, reason: "FIREBASE_SERVICE_ACCOUNT must be a JSON object" };
+    }
+
+    // Normalize escaped \n sequences inside PEM private_key
+    if (typeof parsed.private_key === "string") {
+        parsed.private_key = parsed.private_key.replace(/\\n/g, "\n");
+    }
+
+    const missingFields = ["project_id", "client_email", "private_key"].filter(
+        (field) => typeof parsed[field] !== "string" || !parsed[field].trim()
+    );
+    if (missingFields.length) {
+        return {
+            parsed: null,
+            reason: `FIREBASE_SERVICE_ACCOUNT missing required field(s): ${missingFields.join(", ")}`,
+        };
+    }
+
+    if (!parsed.private_key.includes("BEGIN PRIVATE KEY")) {
+        return {
+            parsed: null,
+            reason: "FIREBASE_SERVICE_ACCOUNT private_key does not look like a valid PEM private key",
+        };
+    }
+
+    return { parsed, reason: "" };
+}
+
+function ensureFirebaseReady() {
+    const raw = String(process.env.FIREBASE_SERVICE_ACCOUNT || "");
+    if (firebaseReady && raw === firebaseInitializedFromRaw) {
+        return true;
+    }
+
+    if (!raw.trim()) {
+        firebaseReady = false;
+        firebaseProjectId = "";
+        firebaseInitError = "FIREBASE_SERVICE_ACCOUNT is not set";
+        return false;
+    }
+
+    // Avoid retrying identically broken value repeatedly on every message
+    if (!firebaseReady && firebaseInitError && raw === firebaseInitializedFromRaw) {
+        return false;
+    }
+
+    firebaseInitializedFromRaw = raw;
+    const { parsed, reason } = parseServiceAccountValue(raw);
+    if (!parsed) {
+        firebaseReady = false;
+        firebaseProjectId = "";
+        firebaseInitError = reason;
+        console.warn(`[PUSH] Disabled — ${reason}`);
+        return false;
+    }
+
+    try {
         if (!admin.apps.length) {
             admin.initializeApp({
-                credential: admin.credential.cert(serviceAccount)
+                credential: admin.credential.cert(parsed),
             });
         }
         firebaseReady = true;
-    } else {
-        console.warn("FIREBASE_SERVICE_ACCOUNT not set — push notifications disabled");
+        firebaseProjectId = parsed.project_id;
+        firebaseInitError = "";
+        console.log(`[PUSH] Firebase Admin ready (project_id=${firebaseProjectId})`);
+        return true;
+    } catch (err) {
+        firebaseReady = false;
+        firebaseProjectId = "";
+        firebaseInitError = `Firebase Admin init failed: ${err.message}`;
+        console.warn(`[PUSH] Disabled — ${firebaseInitError}`);
+        return false;
     }
-} catch (err) {
-    console.warn("Invalid FIREBASE_SERVICE_ACCOUNT — push notifications disabled:", err.message);
 }
+
+// Attempt eager initialization once at boot (and lazily retry if env loads later)
+ensureFirebaseReady();
 
 const FCM_MULTICAST_LIMIT = 500;
 const STALE_TOKEN_CODES = new Set([
@@ -25,7 +131,17 @@ const STALE_TOKEN_CODES = new Set([
 ]);
 
 function isFirebasePushReady() {
-    return Boolean(firebaseReady);
+    return ensureFirebaseReady();
+}
+
+function getFirebasePushStatus() {
+    const ready = ensureFirebaseReady();
+    return {
+        ready,
+        projectId: firebaseProjectId || null,
+        error: ready ? null : (firebaseInitError || "FIREBASE_SERVICE_ACCOUNT is not set"),
+        productionUrlSet: Boolean(String(process.env.PRODUCTION_URL || "").trim()),
+    };
 }
 
 /**
@@ -206,9 +322,36 @@ function getUserPushTokens(userDoc) {
 let lastUnconfiguredWarnAt = 0;
 function warnIfPushUnavailable(context) {
     const now = Date.now();
-    if (now - lastUnconfiguredWarnAt < 60000) return;
+    if (now - lastUnconfiguredWarnAt < 15000) return;
     lastUnconfiguredWarnAt = now;
-    console.warn(`[pushNotificationService] ${context} skipped — FIREBASE_SERVICE_ACCOUNT is not configured or invalid.`);
+    const reason = firebaseInitError || "FIREBASE_SERVICE_ACCOUNT is not set";
+    console.warn(`[PUSH] ${context} skipped — ${reason}`);
+}
+
+function normalizeBaseUrl(rawUrl) {
+    const cleaned = String(rawUrl || "")
+        .trim()
+        .replace(/^(?:https?:\/\/)+/i, "")
+        .replace(/\/+$/, "");
+    if (!cleaned || cleaned === "undefined" || cleaned === "null") {
+        return "";
+    }
+    return `https://${cleaned}`;
+}
+
+function isValidHttpsUrl(urlStr) {
+    if (typeof urlStr !== "string" || !/^https:\/\//i.test(urlStr)) return false;
+    try {
+        const parsed = new URL(urlStr);
+        return (
+            parsed.protocol === "https:" &&
+            Boolean(parsed.hostname) &&
+            parsed.hostname !== "undefined" &&
+            parsed.hostname !== "null"
+        );
+    } catch {
+        return false;
+    }
 }
 
 function buildNotificationMessage(
@@ -223,16 +366,22 @@ function buildNotificationMessage(
 ) {
     const normalizedType = String(type || "msg").trim().toLowerCase() === "call" ? "call" : "msg";
     const imageList = normalizeImages(images);
-    const baseUrl = process.env.PRODUCTION_URL
-        ? `https://${String(process.env.PRODUCTION_URL).replace(/^https?:\/\//, "").replace(/\/$/, "")}`
-        : "";
+    const baseUrl = normalizeBaseUrl(process.env.PRODUCTION_URL);
 
     const resolveUrl = (urlStr, fallback = "/notics") => {
-        if (!urlStr) return baseUrl ? `${baseUrl}${fallback}` : fallback;
-        if (/^https?:\/\//i.test(String(urlStr))) return String(urlStr);
+        const raw = String(urlStr || "")
+            .trim()
+            .replace(/^(https?:\/\/)+/i, (m) => (m.toLowerCase().startsWith("https") ? "https://" : "http://"));
+        if (!raw || /^https?:\/\/(undefined|null)(\/|$)/i.test(raw)) {
+            const pathPart = raw.replace(/^https?:\/\/(undefined|null)/i, "") || fallback;
+            return baseUrl
+                ? `${baseUrl}${pathPart.startsWith("/") ? "" : "/"}${pathPart}`
+                : pathPart;
+        }
+        if (/^https?:\/\//i.test(raw)) return raw;
         return baseUrl
-            ? `${baseUrl}${String(urlStr).startsWith("/") ? "" : "/"}${String(urlStr)}`
-            : String(urlStr);
+            ? `${baseUrl}${raw.startsWith("/") ? "" : "/"}${raw}`
+            : raw;
     };
 
     const resolvedLink = resolveUrl(redirectUrl, "/notics");
@@ -270,7 +419,7 @@ function buildNotificationMessage(
                 Urgency: isUrgent ? "high" : "normal",
                 TTL: normalizedType === "call" ? "30" : "86400",
             },
-            ...(/^https:\/\//i.test(resolvedLink) ? { fcmOptions: { link: resolvedLink } } : {}),
+            ...(isValidHttpsUrl(resolvedLink) ? { fcmOptions: { link: resolvedLink } } : {}),
         },
     };
 }
@@ -323,11 +472,12 @@ async function sendPushNotification(
     declineUrl = "",
     messageUrl = ""
 ) {
-    if (!firebaseReady) {
-        warnIfPushUnavailable("sendPushNotification");
+    if (!ensureFirebaseReady()) {
+        warnIfPushUnavailable(`sendPushNotification(title="${String(title || "").slice(0, 40)}")`);
         return false;
     }
     if (!title || !message) {
+        console.warn("[PUSH] Skipped — missing title or message");
         return false;
     }
 
@@ -338,6 +488,7 @@ async function sendPushNotification(
             : []);
 
     if (!tokenList.length) {
+        console.warn(`[PUSH] Skipped — no valid FCM token (title="${String(title).slice(0, 40)}")`);
         return false;
     }
 
@@ -370,8 +521,13 @@ async function sendPushNotification(
     const payload = { token, ...basePayload };
 
     try {
+        console.log(
+            `[PUSH] Sending push notification (type=${basePayload.data.type}, title="${String(title).slice(0, 60)}", target=${basePayload.data.targetUrl}, headsUp=${basePayload.data.priority})`
+        );
         const response = await admin.messaging().send(payload);
-        console.log(`✅ [${String(type).toUpperCase()}] Data-Notification Sent! ID:`, response);
+        console.log(
+            `[PUSH] Push notification sent (type=${basePayload.data.type}, title="${String(title).slice(0, 60)}", id=${response})`
+        );
         recordPushDelivery({
             type,
             title,
@@ -396,7 +552,9 @@ async function sendPushNotification(
             staleCount: isStale ? 1 : 0,
             errorSummary: error?.code || error?.message || "send-failed",
         });
-        console.error("FCM error: ❌ Failed to send:", error.message);
+        console.error(
+            `[PUSH] Failed to send push notification (type=${basePayload.data.type}, code=${error?.code || "unknown"}, error=${error.message})`
+        );
         return false;
     }
 }
@@ -416,11 +574,12 @@ async function sendBatchPushNotification({
     declineUrl = "",
     messageUrl = "",
 }) {
-    if (!firebaseReady) {
-        warnIfPushUnavailable("sendBatchPushNotification");
+    if (!ensureFirebaseReady()) {
+        warnIfPushUnavailable(`sendBatchPushNotification(title="${String(title || "").slice(0, 40)}")`);
         return { sentCount: 0, failureCount: 0, totalTokens: 0, staleCount: 0, deliveredTokens: [] };
     }
     if (!title || !message) {
+        console.warn("[PUSH] Batch skipped — missing title or message");
         return { sentCount: 0, failureCount: 0, totalTokens: 0, staleCount: 0, deliveredTokens: [] };
     }
 
@@ -436,6 +595,7 @@ async function sendBatchPushNotification({
     }
 
     if (!uniqueTokens.length) {
+        console.warn(`[PUSH] Batch skipped — no valid FCM tokens (title="${String(title).slice(0, 40)}")`);
         return { sentCount: 0, failureCount: 0, totalTokens: 0, staleCount: 0, deliveredTokens: [] };
     }
 
@@ -455,6 +615,10 @@ async function sendBatchPushNotification({
     let firstError = "";
     let sentCount = 0;
     let failureCount = 0;
+
+    console.log(
+        `[PUSH] Sending push notification batch (type=${basePayload.data.type}, title="${String(title).slice(0, 60)}", tokens=${uniqueTokens.length}, target=${basePayload.data.targetUrl}, headsUp=${basePayload.data.priority})`
+    );
 
     for (let i = 0; i < uniqueTokens.length; i += FCM_MULTICAST_LIMIT) {
         const chunk = uniqueTokens.slice(i, i + FCM_MULTICAST_LIMIT);
@@ -483,8 +647,18 @@ async function sendBatchPushNotification({
             failureCount += chunk.length;
             failedTokens.push(...chunk);
             if (!firstError) firstError = err.message || "batch-error";
-            console.error("FCM multicast batch error:", err.message);
+            console.error("[PUSH] Multicast batch error:", err.message);
         }
+    }
+
+    if (sentCount > 0) {
+        console.log(
+            `[PUSH] Push notification sent (sent=${sentCount}/${uniqueTokens.length}, failed=${failureCount}, stale=${staleTokens.length}, type=${basePayload.data.type}, title="${String(title).slice(0, 60)}")`
+        );
+    } else {
+        console.error(
+            `[PUSH] Failed to send push notification batch (sent=0/${uniqueTokens.length}, failed=${failureCount}, stale=${staleTokens.length}, error=${firstError || "unknown"})`
+        );
     }
 
     if (staleTokens.length) {
@@ -519,6 +693,7 @@ export {
     getUserPushTokens,
     getFirebasePublicConfig,
     isFirebasePushReady,
+    getFirebasePushStatus,
 };
 
 /*

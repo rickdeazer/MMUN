@@ -582,15 +582,21 @@ io.on("connection", async (socket) => {
                 : [];
           const msgBody =
             msgType === "image" ? `${from} sent you a photo` : `${from}: ${text}`;
+          const msgBase = getPublicBaseUrl();
+          const msgRedirectUrl = msgBase
+            ? `${msgBase}/chats?user=${encodeURIComponent(from)}`
+            : `/chats?user=${encodeURIComponent(from)}`;
           await sendPushNotification(
             "msg",
             receiverTokens,
             "New Message",
             msgBody,
-            `https://${APP_URL}/chats?user=${from}`,
+            msgRedirectUrl,
             true,
             msgImages,
           );
+        } else {
+          console.warn(`[PUSH] No FCM tokens saved for @${cleanTo} — skipping DM push`);
         }
       } catch (notifErr) {
         console.warn("Failed to send message notification:", notifErr.message);
@@ -2701,6 +2707,7 @@ app.post("/fcmTokenUpdater", authenticate, async (req, res) => {
           $set: { fcmToken: rawToken, lastSeen: now },
         }
       );
+      console.log(`[PUSH] Saved android-app fcmToken for @${username} (len=${rawToken.length})`);
       return res.json({ success: true, platform: "android-app" });
     }
 
