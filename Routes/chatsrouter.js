@@ -4,7 +4,7 @@ import {
   authenticate,
   authenticateOptional,
 } from "../middlewares/validations.js";
-import { globalLimiter, writeLimiter } from "../middlewares/rateLimiter.js";
+import { chatsPollLimiter, globalLimiter, writeLimiter } from "../middlewares/rateLimiter.js";
 import {
   acceptCall,
   declineCall,
@@ -60,7 +60,7 @@ chatsRouter.get(
   renderChatsPage,
 );
 chatsRouter.get("/chatspage", authenticate, renderChatspage);
-chatsRouter.get("/chats/contacts", authenticate, getChatContacts);
+chatsRouter.get("/chats/contacts", authenticate, chatsPollLimiter, getChatContacts);
 chatsRouter.get("/chats/main", authenticate, getMainChatUser);
 chatsRouter.post("/markAsRead", writeLimiter, authenticate, markMessagesAsRead);
 chatsRouter.post("/chat/path4", authenticate, getChatHistory);

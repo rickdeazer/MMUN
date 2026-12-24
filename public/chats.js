@@ -1081,11 +1081,33 @@ function renderHistoryStatusChip(text = "") {
   chip.textContent = text;
 }
 
-async function loadContacts() {
+let isLoadingContacts = false;
+let contactsBackoffUntil = 0;
+
+async function loadContacts(force = false) {
+  if (isLoadingContacts) return;
+  if (!force && document.hidden) return;
+  if (!force && Date.now() < contactsBackoffUntil) return;
+  isLoadingContacts = true;
   try {
-    const res = await fetch("/chats/contacts");
+    const res = await fetch("/chats/contacts", { credentials: "same-origin" });
+    if (res.status === 429) {
+      const retryAfterSec = Number(res.headers.get("Retry-After")) || 15;
+      contactsBackoffUntil = Date.now() + Math.min(60, Math.max(5, retryAfterSec)) * 1000;
+      console.warn(`[chats] contacts rate-limited; backing off ${retryAfterSec}s`);
+      return;
+    }
+    if (!res.ok) {
+      console.warn(`[chats] contacts fetch skipped (HTTP ${res.status})`);
+      return;
+    }
     const payload = await res.json();
-    contacts = Array.isArray(payload) ? payload : [];
+    if (!Array.isArray(payload)) {
+      console.warn("[chats] unexpected non-array contacts response; preserving existing list");
+      return;
+    }
+    contactsBackoffUntil = 0;
+    contacts = payload;
     if (window.MMUNChatCache && currentUser) {
       window.MMUNChatCache.saveMeta(`contacts:${currentUser.toLowerCase()}`, contacts);
       window.MMUNChatCache.cacheImages(
@@ -1132,6 +1154,8 @@ async function loadContacts() {
     }
   } catch (err) {
     console.error(err);
+  } finally {
+    isLoadingContacts = false;
   }
 }
 
@@ -1149,7 +1173,8 @@ function paintContacts() {
 
   if (!list.length) {
     els.contactsBody.innerHTML = "";
-    document.querySelector(".noticBanner")?.classList.remove("hidden");
+    const banner = document.querySelector(".noticBanner");
+    if (banner) banner.classList.toggle("hidden", Boolean(query) || contacts.length > 0);
     return;
   }
   document.querySelector(".noticBanner")?.classList.add("hidden");
@@ -4324,5 +4349,8 @@ document.addEventListener("DOMContentLoaded", () => {
   fetchStatusesSnapshot(false);
 });
 
-loadContacts();
-poller = setInterval(loadContacts, 2000);
+loadContacts(true);
+poller = setInterval(() => loadContacts(false), 15000);
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) loadContacts(false);
+});

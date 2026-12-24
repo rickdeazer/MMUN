@@ -18,10 +18,7 @@
    Scoped to body.pb-blog-page so all original colors, gradients, borders, and
    fonts stay intact while layout behaves natively on mobile, tablet & desktop. */
 
-@keyframes mmunMediaShimmer {
-  0% { background-position: 200% 0; }
-  100% { background-position: -200% 0; }
-}
+/* Clean static placeholder surface (no infinite shimmer loops) */
 
 html:has(body.pb-blog-page) {
   display: block;
@@ -279,9 +276,7 @@ body.pb-blog-page .gallery .item {
   min-height: 0 !important;
   height: 100% !important;
   border-radius: 14px;
-  background: linear-gradient(110deg, #1f232b 25%, #2d323d 50%, #1f232b 75%);
-  background-size: 200% 100%;
-  animation: mmunMediaShimmer 1.6s linear infinite;
+  background: #232730;
 }
 
 body.pb-blog-page .gallery .item.is-loaded,
@@ -433,7 +428,8 @@ body.pb-blog-page #exit {
   bottom: max(16px, env(safe-area-inset-bottom, 0px));
   right: 16px;
   left: auto;
-  z-index: 45;
+  z-index: 60 !important;
+  pointer-events: auto !important;
 }
 
 /* Notice popups properly centered */
@@ -803,9 +799,9 @@ body.pb-blog-page .gallery.is-peeking .item {
 .pb-tabs-wrap {
   position: sticky;
   top: 0;
-  z-index: 40;
+  z-index: 50;
   width: 100%;
-  background: rgba(12, 8, 22, 0.94);
+  background: rgba(12, 8, 22, 0.96);
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
   border-top: 1px solid var(--pb-border);
@@ -1056,9 +1052,7 @@ body.pb-blog-page .gallery.is-peeking .item {
 .pb-topic-cover {
   position: relative;
   aspect-ratio: 16 / 9;
-  background: linear-gradient(110deg, #232730 22%, #323744 48%, #232730 76%);
-  background-size: 200% 100%;
-  animation: mmunMediaShimmer 1.6s linear infinite;
+  background: #232730;
   overflow: hidden;
   display: flex;
   align-items: center;
@@ -1179,9 +1173,7 @@ body.pb-blog-page .gallery.is-peeking .item {
   border-radius: 10px;
   overflow: hidden;
   border: 1px solid var(--pb-border);
-  background: linear-gradient(110deg, #232730 22%, #323744 48%, #232730 76%);
-  background-size: 200% 100%;
-  animation: mmunMediaShimmer 1.6s linear infinite;
+  background: #232730;
   cursor: pointer;
   padding: 0;
 }
@@ -1232,9 +1224,7 @@ body.pb-blog-page .gallery.is-peeking .item {
   border-radius: 14px;
   overflow: hidden;
   border: 1px solid var(--pb-border);
-  background: linear-gradient(110deg, #20242d 22%, #2f3440 48%, #20242d 76%);
-  background-size: 200% 100%;
-  animation: mmunMediaShimmer 1.6s linear infinite;
+  background: #20242d;
   cursor: pointer;
   padding: 0;
   text-align: left;
@@ -1543,10 +1533,7 @@ body.pb-blog-page .gallery.is-peeking .item {
 
 /* Fullscreen Media Lightbox / Reel Carousel Viewer
    Zero blocking overlays on media — top counter/close bar + horizontal snap track + floating orbital bottom dock */
-@keyframes pbAuraSpin {
-  0% { transform: rotate(0deg); }
-  100% { transform: rotate(360deg); }
-}
+/* Static accented border aura (zero infinite spinning) */
 
 .pb-modal-backdrop {
   overscroll-behavior: contain;
@@ -1759,10 +1746,9 @@ body.pb-blog-page .gallery.is-peeking .item {
     transparent 62%,
     #38bdf8
   );
-  animation: pbAuraSpin 3.4s linear infinite;
   z-index: -2;
   opacity: 0.72;
-  transition: opacity 0.25s ease;
+  transition: opacity 0.25s ease, transform 0.35s ease;
 }
 .pb-orb-btn::after {
   content: "";
@@ -1778,7 +1764,7 @@ body.pb-blog-page .gallery.is-peeking .item {
 }
 .pb-orb-btn:hover::before {
   opacity: 1;
-  animation-duration: 1.8s;
+  transform: rotate(35deg);
 }
 .pb-orb-btn:active {
   transform: scale(0.95);
@@ -1905,7 +1891,7 @@ body.pb-blog-page .gallery.is-peeking .item {
   border-bottom: 2px double rgb(17, 255, 0);
   border-top: 2px double rgb(17, 255, 0);
   background: radial-gradient(#007bff, rgba(0, 0, 0, 0), rgba(0, 0, 0, 0));
-  animation: pbLoadSpin 1.5s ease infinite;
+  animation: pbLoadSpin 1.5s ease 6;
   margin: 0 auto;
 }
 

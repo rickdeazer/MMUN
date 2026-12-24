@@ -85,8 +85,6 @@
     videocam: "smart_display",
     videocam_off: "smart_display",
     visibility_off: "visibility",
-    volume_off: "notifications",
-    volume_up: "notifications",
     warning: "error",
     work: "business_center",
     work_outline: "business_center",

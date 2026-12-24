@@ -105,33 +105,45 @@
     `;
   }
 
+  let tabsWrapEl = null;
+
   function renderHubShell() {
-    hub.innerHTML = `
-      <div class="pb-tabs-wrap">
-        <div class="pb-tabs" role="tablist" aria-label="Profile sections">
-          ${TABS.map(
-            (t) => `
-            <button
-              type="button"
-              class="pb-tab ${t.key === activeTab ? "is-active" : ""}"
-              role="tab"
-              aria-selected="${t.key === activeTab}"
-              data-pb-tab="${t.key}"
-            >
-              <span class="material-symbols-outlined mmun-svg-icon" data-icon="${t.icon}" style="--mmun-icon:url(/Assets/navbutton-svgs/${t.icon}.svg)" aria-hidden="true"></span>
-              <span>${t.label}</span>
-              <span class="pb-tab-count" data-pb-count="${t.key}">—</span>
-            </button>`,
-          ).join("")}
-        </div>
+    const existingWrap = document.querySelector(".pb-tabs-wrap");
+    if (existingWrap) existingWrap.remove();
+
+    const wrap = document.createElement("div");
+    wrap.className = "pb-tabs-wrap";
+    wrap.innerHTML = `
+      <div class="pb-tabs" role="tablist" aria-label="Profile sections">
+        ${TABS.map(
+          (t) => `
+          <button
+            type="button"
+            class="pb-tab ${t.key === activeTab ? "is-active" : ""}"
+            role="tab"
+            aria-selected="${t.key === activeTab}"
+            data-pb-tab="${t.key}"
+          >
+            <span class="material-symbols-outlined mmun-svg-icon" data-icon="${t.icon}" style="--mmun-icon:url(/Assets/navbutton-svgs/${t.icon}.svg)" aria-hidden="true"></span>
+            <span>${t.label}</span>
+            <span class="pb-tab-count" data-pb-count="${t.key}">—</span>
+          </button>`,
+        ).join("")}
       </div>
+    `;
+    // Place .pb-tabs-wrap as a direct sibling before #profileHubSection inside .pb-main-col
+    // so position:sticky stays pinned through BOTH hub sections and #postsSection
+    hub.insertAdjacentElement("beforebegin", wrap);
+    tabsWrapEl = wrap;
+
+    hub.innerHTML = `
       <div class="pb-panel-bar" id="pbPanelBar"></div>
       <div class="pb-panel-body" id="pbPanelBody">
         ${renderLoadingState(activeTab)}
       </div>
     `;
 
-    hub.querySelectorAll("[data-pb-tab]").forEach((btn) => {
+    wrap.querySelectorAll("[data-pb-tab]").forEach((btn) => {
       btn.addEventListener("click", () => {
         const next = btn.dataset.pbTab;
         if (!next) return;
@@ -144,8 +156,9 @@
 
   function applyCounts(counts) {
     if (!counts || typeof counts !== "object") return;
+    const root = tabsWrapEl || hub;
     Object.entries(counts).forEach(([k, v]) => {
-      const badge = hub.querySelector(`[data-pb-count="${k}"]`);
+      const badge = root.querySelector(`[data-pb-count="${k}"]`);
       if (badge) badge.textContent = String(v ?? 0);
     });
   }
@@ -250,7 +263,8 @@
 
   async function selectTab(tabKey, forceRefresh = false, { includeCounts = false } = {}) {
     activeTab = tabKey;
-    hub.querySelectorAll("[data-pb-tab]").forEach((b) => {
+    const tabsRoot = tabsWrapEl || hub;
+    tabsRoot.querySelectorAll("[data-pb-tab]").forEach((b) => {
       const active = b.dataset.pbTab === tabKey;
       b.classList.toggle("is-active", active);
       b.setAttribute("aria-selected", String(active));
@@ -278,7 +292,7 @@
       if (data.counts) applyCounts(data.counts);
       const items = Array.isArray(data.items) ? data.items : [];
       cache.set(tabKey, items);
-      const countEl = hub.querySelector(`[data-pb-count="${tabKey}"]`);
+      const countEl = (tabsWrapEl || hub).querySelector(`[data-pb-count="${tabKey}"]`);
       if (countEl && !data.counts) countEl.textContent = String(items.length);
       if (activeTab !== tabKey) return;
       renderTabItems(tabKey, items);
@@ -687,11 +701,17 @@
 
   /* ───── Global Overlay Scroll Lock (prevents background scroll leak) ───── */
   function syncBodyScrollLock() {
-    const viewerOpen = !document.getElementById("pbViewerBackdrop")?.classList.contains("hidden");
-    const composerOpen = !document.getElementById("pbComposerBackdrop")?.classList.contains("hidden");
-    const previewOpen = !document.getElementById("pbPreviewOverlay")?.classList.contains("hidden");
+    const isModalOpen = (id) => {
+      const el = document.getElementById(id);
+      return Boolean(el && !el.classList.contains("hidden"));
+    };
     const avatarZoomed = Boolean(document.querySelector(".clickedPhoto"));
-    const locked = Boolean(viewerOpen || composerOpen || previewOpen || avatarZoomed);
+    const locked = Boolean(
+      isModalOpen("pbViewerBackdrop") ||
+        isModalOpen("pbComposerBackdrop") ||
+        isModalOpen("pbPreviewOverlay") ||
+        avatarZoomed,
+    );
     document.documentElement.classList.toggle("pb-scroll-locked", locked);
     document.body.classList.toggle("pb-scroll-locked", locked);
   }

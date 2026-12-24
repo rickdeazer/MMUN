@@ -870,31 +870,52 @@
     }
   });
 
-  if (typeof window.exit !== "function") {
-    window.exit = function exit() {
-      const editBeacon = localStorage.getItem("editAuthBeacon") || null;
-      if (editBeacon) {
-        localStorage.removeItem("editAuthBeacon");
-        if (
-          window.parent &&
-          window.parent !== window &&
-          typeof window.parent.closeForeignUserOverlay === "function"
-        ) {
-          window.parent.closeForeignUserOverlay();
-        } else {
-          window.location.href = "/home";
-        }
-      } else if (
+  window.exit = function exit() {
+    const editBeacon = localStorage.getItem("editAuthBeacon") || null;
+    if (editBeacon) {
+      localStorage.removeItem("editAuthBeacon");
+      if (
         window.parent &&
         window.parent !== window &&
         typeof window.parent.closeForeignUserOverlay === "function"
       ) {
         window.parent.closeForeignUserOverlay();
       } else {
-        window.history.back();
+        window.location.href = "/home";
       }
-    };
-  }
+      return;
+    }
+    if (
+      window.parent &&
+      window.parent !== window &&
+      typeof window.parent.closeForeignUserOverlay === "function"
+    ) {
+      window.parent.closeForeignUserOverlay();
+      return;
+    }
+    let sameOriginRef = false;
+    try {
+      if (document.referrer) {
+        sameOriginRef = new URL(document.referrer).origin === window.location.origin;
+      }
+    } catch {}
+    if (sameOriginRef && window.history.length > 1) {
+      let left = false;
+      const markLeft = () => {
+        left = true;
+      };
+      window.addEventListener("pagehide", markLeft, { once: true });
+      window.addEventListener("beforeunload", markLeft, { once: true });
+      window.history.back();
+      setTimeout(() => {
+        if (!left) window.location.href = "/home";
+      }, 400);
+    } else if (window.history.length > 1) {
+      window.history.back();
+    } else {
+      window.location.href = "/home";
+    }
+  };
 
   if (isOwnerMode) {
     const logOut = document.querySelector(".log-out");

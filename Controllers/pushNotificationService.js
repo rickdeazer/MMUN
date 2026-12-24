@@ -203,6 +203,14 @@ function getUserPushTokens(userDoc) {
     return out;
 }
 
+let lastUnconfiguredWarnAt = 0;
+function warnIfPushUnavailable(context) {
+    const now = Date.now();
+    if (now - lastUnconfiguredWarnAt < 60000) return;
+    lastUnconfiguredWarnAt = now;
+    console.warn(`[pushNotificationService] ${context} skipped — FIREBASE_SERVICE_ACCOUNT is not configured or invalid.`);
+}
+
 function buildNotificationMessage(
     type,
     title,
@@ -213,6 +221,7 @@ function buildNotificationMessage(
     declineUrl = "",
     messageUrl = ""
 ) {
+    const normalizedType = String(type || "msg").trim().toLowerCase() === "call" ? "call" : "msg";
     const imageList = normalizeImages(images);
     const baseUrl = process.env.PRODUCTION_URL
         ? `https://${String(process.env.PRODUCTION_URL).replace(/^https?:\/\//, "").replace(/\/$/, "")}`
@@ -227,33 +236,42 @@ function buildNotificationMessage(
     };
 
     const resolvedLink = resolveUrl(redirectUrl, "/notics");
-    const resolvedDeclineUrl = resolveUrl(declineUrl, "/notics");
-    const resolvedMessageUrl = resolveUrl(messageUrl, resolvedDeclineUrl);
-    const isUrgent = Boolean(isHeadsUp || type === "call");
+    const isUrgent = Boolean(isHeadsUp || normalizedType === "call");
+
+    // Exact 6 legacy string keys expected by the original MyFirebaseMessagingService.java
+    // plus `images` JSON array for newer multi-image Android clients.
+    const data = {
+        type: normalizedType,                              // "call" or "msg"
+        title: String(title || "MMUN"),                    // Heading / Caller Name
+        message: String(message || ""),                    // Body text
+        targetUrl: String(resolvedLink),                   // Single redirect / Accept URL
+        imageUrl: imageList.length > 0 ? imageList[0] : "",// Single image string URL fallback
+        priority: isUrgent ? "true" : "false",             // "true" or "false"
+        images: JSON.stringify(imageList),                 // JSON array for multi-photo clients
+    };
+
+    // Only include call-action URLs when sending a call or explicitly provided
+    if (normalizedType === "call" || declineUrl) {
+        data.declineUrl = String(resolveUrl(declineUrl, "/notics"));
+    }
+    if (normalizedType === "call" || messageUrl) {
+        data.messageUrl = String(resolveUrl(messageUrl, data.declineUrl || resolvedLink));
+    }
 
     return {
-        data: {
-            type: String(type),                     // "call" or "msg"
-            title: String(title),                   // Title / Caller Name
-            message: String(message),               // Body text
-            targetUrl: String(resolvedLink),        // Accept / Answer URL
-            declineUrl: String(resolvedDeclineUrl), // Decline / Reject URL
-            messageUrl: String(resolvedMessageUrl), // Quick Reply / Message URL
-            priority: String(isUrgent),
-            imageUrl: imageList.length > 0 ? imageList[0] : "",
-            images: JSON.stringify(imageList)
-        },
+        data,
+        // Always use high priority on Android so Doze mode delivers onMessageReceived()
         android: {
-            priority: isUrgent ? "high" : "normal",
-            ttl: type === "call" ? 30000 : 86400000
+            priority: "high",
+            ttl: normalizedType === "call" ? 30000 : 86400000,
         },
         webpush: {
             headers: {
                 Urgency: isUrgent ? "high" : "normal",
-                TTL: type === "call" ? "30" : "86400"
+                TTL: normalizedType === "call" ? "30" : "86400",
             },
-            ...(/^https:\/\//i.test(resolvedLink) ? { fcmOptions: { link: resolvedLink } } : {})
-        }
+            ...(/^https:\/\//i.test(resolvedLink) ? { fcmOptions: { link: resolvedLink } } : {}),
+        },
     };
 }
 
@@ -305,7 +323,11 @@ async function sendPushNotification(
     declineUrl = "",
     messageUrl = ""
 ) {
-    if (!firebaseReady || !title || !message) {
+    if (!firebaseReady) {
+        warnIfPushUnavailable("sendPushNotification");
+        return false;
+    }
+    if (!title || !message) {
         return false;
     }
 
@@ -394,7 +416,11 @@ async function sendBatchPushNotification({
     declineUrl = "",
     messageUrl = "",
 }) {
-    if (!firebaseReady || !title || !message) {
+    if (!firebaseReady) {
+        warnIfPushUnavailable("sendBatchPushNotification");
+        return { sentCount: 0, failureCount: 0, totalTokens: 0, staleCount: 0, deliveredTokens: [] };
+    }
+    if (!title || !message) {
         return { sentCount: 0, failureCount: 0, totalTokens: 0, staleCount: 0, deliveredTokens: [] };
     }
 

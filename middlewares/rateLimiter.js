@@ -211,8 +211,19 @@ export const globalLimiter = createRateLimiter({
   capacity: 240,
   refillTokens: 120,
   refillIntervalMs: 60000,
-  skip: isStaticAssetRequest,
+  skip: (req) =>
+    isStaticAssetRequest(req) ||
+    (req.method === "GET" && (req.path === "/chats/contacts" || req.path === "/chats/main")),
   message: "Too many requests. Please slow down and try again shortly.",
+});
+
+export const chatsPollLimiter = createRateLimiter({
+  name: "chatsPoll",
+  capacity: 120,
+  refillTokens: 60,
+  refillIntervalMs: 60000,
+  keyGenerator: (req) => req.user?.username || getClientIp(req),
+  message: "Too many chat sync requests. Please wait a moment.",
 });
 
 export const loginLimiter = createRateLimiter({
