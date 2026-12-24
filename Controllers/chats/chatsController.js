@@ -30,6 +30,55 @@ import {
 
 export const activeCalls = new Map();
 export const CALL_SESSION_TTL_MS = 3 * 60 * 1000;
+export const CALL_ACTION_TOKEN_TTL_MS = 15 * 60 * 1000;
+
+const ephemeralCallSecret = crypto.randomBytes(32).toString("hex");
+function getCallActionSecret() {
+  const base = String(process.env.JWT_SECRET || "").trim();
+  if (base) {
+    return crypto.createHash("sha256").update(`mmun-call-action:${base}`).digest("hex");
+  }
+  return ephemeralCallSecret;
+}
+
+export function findActiveCall(room = "") {
+  const target = String(room || "").trim();
+  if (!target) return null;
+  const direct = activeCalls.get(target);
+  if (direct) return direct;
+  const lower = target.toLowerCase();
+  for (const [key, call] of activeCalls.entries()) {
+    if (String(key).toLowerCase() === lower) return call;
+  }
+  return null;
+}
+
+export function createCallActionToken(room = "") {
+  const normalizedRoom = String(room || "").trim().toLowerCase();
+  const exp = Date.now() + CALL_ACTION_TOKEN_TTL_MS;
+  const nonce = crypto.randomBytes(8).toString("hex");
+  const sig = crypto
+    .createHmac("sha256", getCallActionSecret())
+    .update(`${normalizedRoom}|${exp}|${nonce}`)
+    .digest("hex");
+  return `${nonce}.${exp}.${sig}`;
+}
+
+export function verifyCallActionToken(token = "", room = "") {
+  const raw = String(token || "").trim();
+  const normalizedRoom = String(room || "").trim().toLowerCase();
+  if (!raw || !normalizedRoom) return false;
+  const parts = raw.split(".");
+  if (parts.length !== 3) return false;
+  const [nonce, expStr, providedSig] = parts;
+  const exp = Number(expStr);
+  if (!nonce || !Number.isFinite(exp) || Date.now() > exp || !providedSig) return false;
+  const expectedSig = crypto
+    .createHmac("sha256", getCallActionSecret())
+    .update(`${normalizedRoom}|${exp}|${nonce}`)
+    .digest("hex");
+  return safeTimingEqual(providedSig, expectedSig);
+}
 
 setInterval(() => {
   const now = Date.now();
@@ -208,22 +257,6 @@ export async function saveAndNotifyFormMessage(payload) {
         senderAvatar: sender?.profileLink || "",
       });
     }
-    const receiverTokens = getUserPushTokens(receiver);
-    if (receiverTokens.length) {
-      const baseUrl = getPublicBaseUrl();
-      const redirectUrl = baseUrl
-        ? `${baseUrl}/chats?user=${encodeURIComponent(from)}`
-        : `/chats?user=${encodeURIComponent(from)}`;
-      await sendPushNotification(
-        "msg",
-        receiverTokens,
-        "New Form Message",
-        `${from}: ${summaryText}`,
-        redirectUrl,
-        true,
-        sender?.profileLink ? [sender.profileLink] : [],
-      );
-    }
   } catch (notifErr) {
     console.warn("Failed to send form notification:", notifErr.message);
   }
@@ -379,22 +412,6 @@ export async function sendQuickReplyMessage(req, res) {
           });
         }
         notifyDirectMessageNotic(from, to, "text", text, sender?.profileLink);
-        const receiverTokens = getUserPushTokens(receiver);
-        if (receiverTokens.length) {
-          const baseUrl = getPublicBaseUrl();
-          const redirectUrl = baseUrl
-            ? `${baseUrl}/chats?user=${encodeURIComponent(from)}`
-            : `/chats?user=${encodeURIComponent(from)}`;
-          await sendPushNotification(
-            "msg",
-            receiverTokens,
-            "New Message",
-            `${from}: ${text}`,
-            redirectUrl,
-            true,
-            sender?.profileLink ? [sender.profileLink] : [],
-          );
-        }
       } catch (notifErr) {
         console.warn("[chatsController] quick-reply notify error:", notifErr.message);
       }
@@ -697,7 +714,7 @@ export async function acceptCall(req, res) {
   const queryMedia = req.query.mediaType === "video" ? "video" : "audio";
   const currentUsername = normalizeUsername(req.user?.username || "");
 
-  const call = activeCalls.get(normalizedRoom);
+  const call = findActiveCall(normalizedRoom);
   let caller = call?.caller || queryUser;
   let mediaType = call?.mediaType || queryMedia;
 
@@ -707,6 +724,11 @@ export async function acceptCall(req, res) {
       parts.find((p) => p.toLowerCase() !== currentUsername.toLowerCase()) ||
       parts[0] ||
       "";
+  }
+
+  const targetAcceptPath = `/chats?user=${encodeURIComponent(caller)}&room=${encodeURIComponent(normalizedRoom)}&mediaType=${encodeURIComponent(mediaType)}&action=accept`;
+  if (!req.user) {
+    return res.redirect(`/login?next=${encodeURIComponent(targetAcceptPath)}`);
   }
 
   if (
@@ -743,9 +765,7 @@ export async function acceptCall(req, res) {
     }
   }
 
-  return res.redirect(
-    `/chats?user=${encodeURIComponent(caller)}&room=${encodeURIComponent(normalizedRoom)}&mediaType=${encodeURIComponent(mediaType)}&action=accept`,
-  );
+  return res.redirect(targetAcceptPath);
 }
 
 function escapeHtml(raw = "") {
@@ -771,7 +791,7 @@ function safeTimingEqual(a, b) {
 export async function declineCall(req, res) {
   const normalizedRoom = String(req.params.room || "").trim();
   const tokenParam = String(req.query.t || req.body?.t || "").trim();
-  const call = activeCalls.get(normalizedRoom);
+  const call = findActiveCall(normalizedRoom);
   const currentUsername = normalizeUsername(req.user?.username || "").toLowerCase();
 
   const isParticipantBySession = Boolean(
@@ -782,7 +802,9 @@ export async function declineCall(req, res) {
         normalizedRoom.toLowerCase().split("--").includes(currentUsername)),
   );
   const isAuthorizedByToken = Boolean(
-    tokenParam && call?.actionToken && safeTimingEqual(tokenParam, call.actionToken),
+    tokenParam &&
+      ((call?.actionToken && safeTimingEqual(tokenParam, call.actionToken)) ||
+        verifyCallActionToken(tokenParam, normalizedRoom)),
   );
 
   if (!isParticipantBySession && !isAuthorizedByToken) {
@@ -840,7 +862,7 @@ export async function messageFromCall(req, res) {
   const tokenParam = String(req.query.t || req.body?.t || "").trim();
   const queryUser = normalizeUsername(req.query.user || req.body?.user || "");
   const replyText = String(req.query.text ?? req.body?.text ?? "").trim().slice(0, 2000);
-  const call = activeCalls.get(normalizedRoom);
+  const call = findActiveCall(normalizedRoom);
   const currentUsername = normalizeUsername(req.user?.username || "");
   const currentLower = currentUsername.toLowerCase();
   const wantsJson = Boolean(req.headers.accept?.includes("application/json") || req.method === "POST");
@@ -853,7 +875,9 @@ export async function messageFromCall(req, res) {
         normalizedRoom.toLowerCase().split("--").includes(currentLower)),
   );
   const isAuthorizedByToken = Boolean(
-    tokenParam && call?.actionToken && safeTimingEqual(tokenParam, call.actionToken),
+    tokenParam &&
+      ((call?.actionToken && safeTimingEqual(tokenParam, call.actionToken)) ||
+        verifyCallActionToken(tokenParam, normalizedRoom)),
   );
 
   if (!isParticipantBySession && !isAuthorizedByToken) {
@@ -986,22 +1010,6 @@ export async function messageFromCall(req, res) {
           });
         }
         notifyDirectMessageNotic(sender, recipient, "text", replyText, senderDoc?.profileLink);
-        const receiverTokens = getUserPushTokens(receiverDoc);
-        if (receiverTokens.length) {
-          const baseUrl = getPublicBaseUrl();
-          const redirectUrl = baseUrl
-            ? `${baseUrl}/chats?user=${encodeURIComponent(sender)}`
-            : `/chats?user=${encodeURIComponent(sender)}`;
-          await sendPushNotification(
-            "msg",
-            receiverTokens,
-            "New Message",
-            `${sender}: ${replyText}`,
-            redirectUrl,
-            true,
-            senderDoc?.profileLink ? [senderDoc.profileLink] : [],
-          );
-        }
       } catch (notifErr) {
         console.warn("[chatsController] call-reply notify error:", notifErr.message);
       }

@@ -736,20 +736,6 @@ export async function sendInAppShareHandler(req, res) {
         }
 
         notifyDirectMessageNotic(me, targetName, "text", chatMessageBody, senderPic);
-
-        const receiverTokens = getUserPushTokens(targetDoc);
-        if (receiverTokens.length) {
-          const base = origin || `https://${process.env.PRODUCTION_URL || ""}`;
-          sendPushNotification(
-            "msg",
-            receiverTokens,
-            `${me} shared with you`,
-            note || linkInfo.title,
-            `${base}/chats?user=${encodeURIComponent(me)}`,
-            true,
-            senderPic ? [senderPic] : [],
-          ).catch(() => {});
-        }
       } else {
         await dispatchNotic({
           recipients: [targetName],

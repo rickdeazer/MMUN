@@ -57,6 +57,7 @@ import {
   activeCalls,
   areUsersInterested,
   CALL_SESSION_TTL_MS,
+  createCallActionToken,
   getCallHistoryDurationSeconds,
   getPrivateRoom,
   getPublicBaseUrl,
@@ -568,36 +569,6 @@ io.on("connection", async (socket) => {
           senderAvatar: sender?.profileLink || "",
         });
         notifyDirectMessageNotic(cleanFrom, cleanTo, msgType, text, sender?.profileLink);
-        const receiverTokens = getUserPushTokens(receiver);
-        if (receiverTokens.length) {
-          const cleanImageUrl =
-            msgType === "image" && text
-              ? String(text).trim().replace(/^image-/, "")
-              : "";
-          const msgImages =
-            cleanImageUrl
-              ? [cleanImageUrl]
-              : sender?.profileLink
-                ? [sender.profileLink]
-                : [];
-          const msgBody =
-            msgType === "image" ? `${from} sent you a photo` : `${from}: ${text}`;
-          const msgBase = getPublicBaseUrl();
-          const msgRedirectUrl = msgBase
-            ? `${msgBase}/chats?user=${encodeURIComponent(from)}`
-            : `/chats?user=${encodeURIComponent(from)}`;
-          await sendPushNotification(
-            "msg",
-            receiverTokens,
-            "New Message",
-            msgBody,
-            msgRedirectUrl,
-            true,
-            msgImages,
-          );
-        } else {
-          console.warn(`[PUSH] No FCM tokens saved for @${cleanTo} — skipping DM push`);
-        }
       } catch (notifErr) {
         console.warn("Failed to send message notification:", notifErr.message);
       }
@@ -1385,7 +1356,7 @@ socket.on("video-offer", async ({ room, offer, to, from, mediaType, isRenegotiat
     console.warn("Failed to look up call participants:", lookupErr.message);
   }
 
-  const actionToken = crypto.randomBytes(16).toString("hex");
+  const actionToken = createCallActionToken(normalizedRoom);
   const callerAvatar = caller?.profileLink || "";
 
   activeCalls.set(normalizedRoom, {
@@ -1549,6 +1520,12 @@ socket.on("video-offer", async ({ room, offer, to, from, mediaType, isRenegotiat
         mediaType: mediaType || call?.mediaType || "audio",
         candidates: call?.calleeCandidates || [],
       });
+
+    if (call?.callee) {
+      io.to(getUserRoom(call.callee))
+        .except(socket.id)
+        .emit("call-answered-elsewhere", { room: normalizedRoom });
+    }
   });
 
   socket.on("ice-candidate", ({ room, candidate }) => {

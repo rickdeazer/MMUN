@@ -362,7 +362,8 @@
     }
     try {
       return await fetchAndSyncToken();
-    } catch {
+    } catch (err) {
+      console.warn("[MMUN WebPush] Token sync warning:", err && err.message ? err.message : err);
       return { ok: false };
     }
   }

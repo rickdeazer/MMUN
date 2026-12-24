@@ -1987,6 +1987,30 @@ function setAndroidHeaderColor(hexColor, timing = 800) {
             ".BADGE.mmun-qr-unread-badge{position:absolute;top:2px;right:0;min-width:15px;height:15px;padding:0 4px;border-radius:999px;background:#ef4444;color:#fff;font-size:10px;font-weight:700;line-height:1;display:inline-flex;align-items:center;justify-content:center;pointer-events:none;z-index:5;box-shadow:0 2px 6px rgba(0,0,0,0.45);box-sizing:border-box;}",
             "@keyframes mmunQrBadgePop{0%{transform:scale(1);}40%{transform:scale(1.4);}100%{transform:scale(1);}}",
             ".is-mmun-badge-pop{animation:mmunQrBadgePop .36s cubic-bezier(.22,1,.36,1);}",
+            ".mmun-call-popup{position:fixed;top:12px;left:50%;transform:translate(-50%,-18px) scale(.96);opacity:0;z-index:2147483300;width:min(94vw,410px);border-radius:18px;background:rgba(8,14,20,0.96);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);border:1.5px solid rgba(16,185,129,0.78);box-shadow:0 20px 48px rgba(0,0,0,0.68),0 0 0 1px rgba(255,255,255,0.06) inset;color:#f8fafc;font-family:'Work Sans',system-ui,-apple-system,sans-serif;overflow:hidden;transition:transform .24s cubic-bezier(.22,1,.36,1),opacity .22s ease;box-sizing:border-box;}",
+            ".mmun-call-popup.is-open{transform:translate(-50%,0) scale(1);opacity:1;}",
+            ".mmun-call-popup.is-active{border-color:rgba(34,211,238,0.65);}",
+            ".mmun-call-body{padding:12px 13px;display:flex;flex-direction:column;gap:10px;}",
+            ".mmun-call-top{display:flex;align-items:center;gap:10px;}",
+            ".mmun-call-avatar{width:44px;height:44px;border-radius:50%;object-fit:cover;object-position:center;border:2px solid #10b981;background:linear-gradient(135deg,#0f766e,#0e7490);color:#ecfdf5;font-weight:700;font-size:17px;display:flex;align-items:center;justify-content:center;flex-shrink:0;}",
+            ".mmun-call-meta{min-width:0;flex:1;}",
+            ".mmun-call-name{font-size:14px;font-weight:700;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}",
+            ".mmun-call-sub{font-size:11.5px;font-weight:600;color:#6ee7b7;margin-top:2px;}",
+            ".mmun-call-sub.is-err{color:#fca5a5;}",
+            ".mmun-call-actions{display:flex;align-items:center;justify-content:flex-end;gap:7px;flex-shrink:0;}",
+            ".mmun-call-btn{width:38px;height:38px;border-radius:50%;border:none;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;color:#fff;transition:transform .12s ease,opacity .15s ease;flex-shrink:0;}",
+            ".mmun-call-btn:active{transform:scale(0.92);}",
+            ".mmun-call-btn:disabled{opacity:0.5;cursor:not-allowed;}",
+            ".mmun-call-btn.is-accept{background:#10b981;}",
+            ".mmun-call-btn.is-decline{background:#ef4444;}",
+            ".mmun-call-btn.is-util{background:rgba(255,255,255,0.12);color:#e2e8f0;}",
+            ".mmun-call-btn.is-util.is-off{background:rgba(239,68,68,0.22);color:#fca5a5;}",
+            ".mmun-call-video-stage{position:relative;width:100%;height:190px;border-radius:12px;overflow:hidden;background:#020617;display:none;}",
+            ".mmun-call-video-stage.is-visible{display:block;}",
+            ".mmun-call-remote-video{width:100%;height:100%;object-fit:cover;background:#020617;}",
+            ".mmun-call-local-video{position:absolute;right:8px;bottom:8px;width:82px;height:108px;border-radius:10px;object-fit:cover;border:1.5px solid rgba(255,255,255,0.4);background:#0f172a;transform:scaleX(-1);}",
+            ".mmun-call-reply-form{display:none;align-items:center;gap:7px;padding-top:2px;}",
+            ".mmun-call-reply-form.is-visible{display:flex;}",
         ].join("\n");
         document.head.appendChild(style);
     }
@@ -2313,11 +2337,506 @@ function setAndroidHeaderColor(hexColor, timing = 800) {
         });
     }
 
+    const MMUN_CALL_ICE_CONFIG = {
+        iceServers: [
+            { urls: "stun:stun.relay.metered.ca:80" },
+            {
+                urls: "turn:global.relay.metered.ca:80",
+                username: "ed8ade22a5f3311aa8b5224c",
+                credential: "ryeeze5nrrlbGFt0",
+            },
+            {
+                urls: "turn:global.relay.metered.ca:80?transport=tcp",
+                username: "ed8ade22a5f3311aa8b5224c",
+                credential: "ryeeze5nrrlbGFt0",
+            },
+            {
+                urls: "turn:global.relay.metered.ca:443",
+                username: "ed8ade22a5f3311aa8b5224c",
+                credential: "ryeeze5nrrlbGFt0",
+            },
+            {
+                urls: "turns:global.relay.metered.ca:443?transport=tcp",
+                username: "ed8ade22a5f3311aa8b5224c",
+                credential: "ryeeze5nrrlbGFt0",
+            },
+        ],
+    };
+
+    const CALL_ICONS = {
+        phone: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.12.89.33 1.76.62 2.6a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.48-1.19a2 2 0 0 1 2.11-.45c.84.29 1.71.5 2.6.62A2 2 0 0 1 22 16.92z"/></svg>',
+        hangup: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.68 13.31a16 16 0 0 0 3.41 2.6l1.27-1.27a2 2 0 0 1 2.11-.45c.84.29 1.71.5 2.6.62a2 2 0 0 1 1.72 2v3a2 2 0 0 1-2.18 2A19.79 19.79 0 0 1 3 5.18 2 2 0 0 1 5 3h3a2 2 0 0 1 2 1.72c.12.89.33 1.76.62 2.6a2 2 0 0 1-.45 2.11z"/><line x1="23" y1="1" x2="1" y2="23"/></svg>',
+        msg: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>',
+        mic: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/></svg>',
+        micOff: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="1" y1="1" x2="23" y2="23"/><path d="M9 9v3a3 3 0 0 0 5.12 2.12"/><path d="M15 9.34V4a3 3 0 0 0-5.94-.6"/><path d="M17 16.95A7 7 0 0 1 5 12v-2"/><line x1="12" y1="19" x2="12" y2="23"/></svg>',
+        cam: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2" ry="2"/></svg>',
+        camOff: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="1" y1="1" x2="23" y2="23"/><path d="M16 16v1a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h2m5.66 0H14a2 2 0 0 1 2 2v3.34l1 1L23 7v10"/></svg>',
+        expand: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg>',
+    };
+
+    let callState = null;
+
+    function isDedicatedCallPage() {
+        const p = String(window.location.pathname || "").toLowerCase();
+        return (
+            Boolean(window.__mmunCallsHandledByPage) ||
+            p === "/chats" ||
+            p.startsWith("/chats/") ||
+            p === "/chatspage" ||
+            p.startsWith("/chatspage/") ||
+            p === "/groupchats" ||
+            p.startsWith("/groupchats/")
+        );
+    }
+
+    function formatCallDuration(sec) {
+        const m = Math.floor(sec / 60);
+        const s = sec % 60;
+        return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+    }
+
+    function teardownCallPopup(emitLeave = false, reasonText = "") {
+        const st = callState;
+        if (!st) return;
+        callState = null;
+
+        if (st.timerId) {
+            clearInterval(st.timerId);
+            st.timerId = null;
+        }
+        if (emitLeave && st.socket && st.room) {
+            try {
+                st.socket.emit("user-left", { room: st.room });
+            } catch {}
+        }
+        if (st.localStream) {
+            st.localStream.getTracks().forEach((t) => {
+                try { t.stop(); } catch {}
+            });
+        }
+        if (st.pc) {
+            try { st.pc.close(); } catch {}
+        }
+        if (st.audioEl && st.audioEl.parentNode) {
+            try { st.audioEl.srcObject = null; } catch {}
+            st.audioEl.remove();
+        }
+        if (st.el) {
+            if (reasonText && st.subEl) {
+                st.subEl.textContent = reasonText;
+                st.subEl.classList.remove("is-err");
+                setTimeout(() => {
+                    st.el.classList.remove("is-open");
+                    setTimeout(() => st.el.remove(), 240);
+                }, 700);
+            } else {
+                st.el.classList.remove("is-open");
+                setTimeout(() => {
+                    if (st.el.parentNode) st.el.remove();
+                }, 240);
+            }
+        }
+    }
+
+    function showIncomingCallPopup(sock, payload) {
+        if (isDedicatedCallPage()) return;
+        const from = String(payload?.from || "").trim();
+        const incomingRoom = String(payload?.room || "").trim();
+        const offer = payload?.offer;
+        if (!from || !incomingRoom || !offer) return;
+        if (from.toLowerCase() === selfUser.toLowerCase()) return;
+        if (payload?.isRenegotiation) return;
+
+        // If already on this call, ignore duplicate offer
+        if (callState && callState.room === incomingRoom) {
+            if (Array.isArray(payload.candidates)) {
+                payload.candidates.forEach((c) => {
+                    if (callState.pc && callState.remoteDescSet) {
+                        callState.pc.addIceCandidate(new RTCIceCandidate(c)).catch(() => {});
+                    } else {
+                        callState.pendingCandidates.push(c);
+                    }
+                });
+            }
+            return;
+        }
+        // If another call is active, don't clobber it
+        if (callState && callState.phase === "active") return;
+
+        teardownCallPopup(false);
+        injectStylesOnce();
+
+        const mediaType = payload?.mediaType === "video" ? "video" : "audio";
+        const safeAvatar = sanitizeAvatar(payload?.callerAvatar);
+        const st = {
+            socket: sock,
+            room: incomingRoom,
+            caller: from,
+            mediaType,
+            offer,
+            phase: "ringing",
+            pc: null,
+            localStream: null,
+            remoteStream: null,
+            remoteDescSet: false,
+            pendingCandidates: Array.isArray(payload?.candidates) ? [...payload.candidates] : [],
+            muted: false,
+            camOff: false,
+            seconds: 0,
+            timerId: null,
+            audioEl: null,
+            el: null,
+            subEl: null,
+        };
+        callState = st;
+
+        try {
+            sock.emit("call-ringing", { room: incomingRoom });
+        } catch {}
+
+        const el = document.createElement("div");
+        el.className = "mmun-call-popup";
+        el.setAttribute("role", "dialog");
+        el.setAttribute("aria-label", `Incoming ${mediaType} call from ${from}`);
+
+        const body = document.createElement("div");
+        body.className = "mmun-call-body";
+
+        const videoStage = document.createElement("div");
+        videoStage.className = "mmun-call-video-stage";
+        const remoteVideo = document.createElement("video");
+        remoteVideo.className = "mmun-call-remote-video";
+        remoteVideo.autoplay = true;
+        remoteVideo.playsInline = true;
+        const localVideo = document.createElement("video");
+        localVideo.className = "mmun-call-local-video";
+        localVideo.autoplay = true;
+        localVideo.muted = true;
+        localVideo.playsInline = true;
+        videoStage.appendChild(remoteVideo);
+        videoStage.appendChild(localVideo);
+
+        const top = document.createElement("div");
+        top.className = "mmun-call-top";
+
+        let avatarNode;
+        if (safeAvatar) {
+            avatarNode = document.createElement("img");
+            avatarNode.className = "mmun-call-avatar";
+            avatarNode.src = safeAvatar;
+            avatarNode.alt = from;
+            avatarNode.onerror = () => {
+                const fallback = document.createElement("div");
+                fallback.className = "mmun-call-avatar";
+                fallback.textContent = from.charAt(0).toUpperCase() || "?";
+                avatarNode.replaceWith(fallback);
+            };
+        } else {
+            avatarNode = document.createElement("div");
+            avatarNode.className = "mmun-call-avatar";
+            avatarNode.textContent = from.charAt(0).toUpperCase() || "?";
+        }
+
+        const meta = document.createElement("div");
+        meta.className = "mmun-call-meta";
+        const nameEl = document.createElement("div");
+        nameEl.className = "mmun-call-name";
+        nameEl.textContent = from;
+        const subEl = document.createElement("div");
+        subEl.className = "mmun-call-sub";
+        subEl.textContent = `Incoming ${mediaType === "video" ? "video" : "voice"} call`;
+        meta.appendChild(nameEl);
+        meta.appendChild(subEl);
+
+        const actions = document.createElement("div");
+        actions.className = "mmun-call-actions";
+
+        const replyForm = document.createElement("form");
+        replyForm.className = "mmun-call-reply-form";
+        const replyInput = document.createElement("input");
+        replyInput.type = "text";
+        replyInput.className = "mmun-qr-input";
+        replyInput.maxLength = 500;
+        replyInput.placeholder = `Reply & decline ${from}...`;
+        const replySendBtn = document.createElement("button");
+        replySendBtn.type = "submit";
+        replySendBtn.className = "mmun-qr-send";
+        replySendBtn.textContent = "Send";
+        replyForm.appendChild(replyInput);
+        replyForm.appendChild(replySendBtn);
+
+        const declineCurrentCall = () => {
+            try { sock.emit("call-declined", { room: incomingRoom }); } catch {}
+            fetch(`/call/decline/${encodeURIComponent(incomingRoom)}`, {
+                method: "POST",
+                credentials: "same-origin",
+                headers: { Accept: "application/json" },
+            }).catch(() => {});
+        };
+
+        const renderActiveControls = () => {
+            actions.innerHTML = "";
+            const micBtn = document.createElement("button");
+            micBtn.type = "button";
+            micBtn.className = "mmun-call-btn is-util";
+            micBtn.title = "Mute microphone";
+            micBtn.innerHTML = CALL_ICONS.mic;
+            micBtn.addEventListener("click", () => {
+                if (!callState || !callState.localStream) return;
+                callState.muted = !callState.muted;
+                callState.localStream.getAudioTracks().forEach((t) => { t.enabled = !callState.muted; });
+                micBtn.classList.toggle("is-off", callState.muted);
+                micBtn.innerHTML = callState.muted ? CALL_ICONS.micOff : CALL_ICONS.mic;
+            });
+            actions.appendChild(micBtn);
+
+            if (mediaType === "video") {
+                const camBtn = document.createElement("button");
+                camBtn.type = "button";
+                camBtn.className = "mmun-call-btn is-util";
+                camBtn.title = "Toggle camera";
+                camBtn.innerHTML = CALL_ICONS.cam;
+                camBtn.addEventListener("click", () => {
+                    if (!callState || !callState.localStream) return;
+                    callState.camOff = !callState.camOff;
+                    callState.localStream.getVideoTracks().forEach((t) => { t.enabled = !callState.camOff; });
+                    camBtn.classList.toggle("is-off", callState.camOff);
+                    camBtn.innerHTML = callState.camOff ? CALL_ICONS.camOff : CALL_ICONS.cam;
+                });
+                actions.appendChild(camBtn);
+            }
+
+            const openChatBtn = document.createElement("button");
+            openChatBtn.type = "button";
+            openChatBtn.className = "mmun-call-btn is-util";
+            openChatBtn.title = "Open chat";
+            openChatBtn.innerHTML = CALL_ICONS.expand;
+            openChatBtn.addEventListener("click", () => {
+                window.location.href = `/chats?user=${encodeURIComponent(from)}`;
+            });
+            actions.appendChild(openChatBtn);
+
+            const hangupBtn = document.createElement("button");
+            hangupBtn.type = "button";
+            hangupBtn.className = "mmun-call-btn is-decline";
+            hangupBtn.title = "End call";
+            hangupBtn.innerHTML = CALL_ICONS.hangup;
+            hangupBtn.addEventListener("click", () => teardownCallPopup(true, "Call ended"));
+            actions.appendChild(hangupBtn);
+        };
+
+        const msgBtn = document.createElement("button");
+        msgBtn.type = "button";
+        msgBtn.className = "mmun-call-btn is-util";
+        msgBtn.title = "Decline with quick message";
+        msgBtn.innerHTML = CALL_ICONS.msg;
+        msgBtn.addEventListener("click", () => {
+            replyForm.classList.toggle("is-visible");
+            if (replyForm.classList.contains("is-visible")) {
+                replyInput.focus();
+            }
+        });
+
+        const declineBtn = document.createElement("button");
+        declineBtn.type = "button";
+        declineBtn.className = "mmun-call-btn is-decline";
+        declineBtn.title = "Decline call";
+        declineBtn.innerHTML = CALL_ICONS.hangup;
+        declineBtn.addEventListener("click", () => {
+            declineCurrentCall();
+            teardownCallPopup(false, "Call declined");
+        });
+
+        const acceptBtn = document.createElement("button");
+        acceptBtn.type = "button";
+        acceptBtn.className = "mmun-call-btn is-accept";
+        acceptBtn.title = "Answer call";
+        acceptBtn.innerHTML = CALL_ICONS.phone;
+        acceptBtn.addEventListener("click", async () => {
+            if (!callState || callState.room !== incomingRoom || callState.phase !== "ringing") return;
+            callState.phase = "connecting";
+            acceptBtn.disabled = true;
+            declineBtn.disabled = true;
+            msgBtn.disabled = true;
+            replyForm.classList.remove("is-visible");
+            subEl.classList.remove("is-err");
+            subEl.textContent = "Connecting...";
+
+            try {
+                if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+                    throw new Error("Microphone unavailable on this browser");
+                }
+                const stream = await navigator.mediaDevices.getUserMedia({
+                    audio: true,
+                    video: mediaType === "video",
+                });
+                if (!callState || callState.room !== incomingRoom) {
+                    stream.getTracks().forEach((t) => t.stop());
+                    return;
+                }
+                callState.localStream = stream;
+
+                const peer = new RTCPeerConnection(MMUN_CALL_ICE_CONFIG);
+                callState.pc = peer;
+
+                const remoteStream = new MediaStream();
+                callState.remoteStream = remoteStream;
+
+                if (mediaType === "video") {
+                    videoStage.classList.add("is-visible");
+                    localVideo.srcObject = stream;
+                    remoteVideo.srcObject = remoteStream;
+                } else {
+                    const audioEl = document.createElement("audio");
+                    audioEl.autoplay = true;
+                    audioEl.playsInline = true;
+                    audioEl.srcObject = remoteStream;
+                    document.body.appendChild(audioEl);
+                    callState.audioEl = audioEl;
+                }
+
+                stream.getTracks().forEach((track) => peer.addTrack(track, stream));
+
+                peer.ontrack = (ev) => {
+                    if (ev.streams && ev.streams[0]) {
+                        ev.streams[0].getTracks().forEach((t) => remoteStream.addTrack(t));
+                    } else if (ev.track) {
+                        remoteStream.addTrack(ev.track);
+                    }
+                    if (mediaType === "video") {
+                        remoteVideo.play().catch(() => {});
+                    } else if (callState?.audioEl) {
+                        callState.audioEl.play().catch(() => {});
+                    }
+                };
+
+                peer.onicecandidate = (ev) => {
+                    if (ev.candidate && callState && callState.room === incomingRoom) {
+                        sock.emit("ice-candidate", { room: incomingRoom, candidate: ev.candidate });
+                    }
+                };
+
+                peer.onconnectionstatechange = () => {
+                    if (!callState || callState.room !== incomingRoom) return;
+                    const s = peer.connectionState;
+                    if (s === "connected") {
+                        if (!callState.timerId) {
+                            subEl.textContent = formatCallDuration(callState.seconds);
+                            callState.timerId = setInterval(() => {
+                                if (!callState || callState.room !== incomingRoom) return;
+                                callState.seconds += 1;
+                                subEl.textContent = formatCallDuration(callState.seconds);
+                            }, 1000);
+                        }
+                    } else if (s === "failed" || s === "disconnected" || s === "closed") {
+                        teardownCallPopup(false, "Call ended");
+                    }
+                };
+
+                await peer.setRemoteDescription(new RTCSessionDescription(offer));
+                callState.remoteDescSet = true;
+                while (callState.pendingCandidates.length) {
+                    const cand = callState.pendingCandidates.shift();
+                    peer.addIceCandidate(new RTCIceCandidate(cand)).catch(() => {});
+                }
+
+                const answer = await peer.createAnswer();
+                await peer.setLocalDescription(answer);
+                sock.emit("video-answer", { room: incomingRoom, answer, mediaType });
+
+                callState.phase = "active";
+                el.classList.add("is-active");
+                subEl.textContent = "Connected · 00:00";
+                renderActiveControls();
+            } catch (err) {
+                subEl.classList.add("is-err");
+                subEl.textContent = err && err.message ? err.message : "Could not connect call";
+                acceptBtn.disabled = false;
+                declineBtn.disabled = false;
+                msgBtn.disabled = false;
+                if (callState && callState.room === incomingRoom) {
+                    callState.phase = "ringing";
+                }
+            }
+        });
+
+        replyForm.addEventListener("submit", async (e) => {
+            e.preventDefault();
+            const text = replyInput.value.trim();
+            if (!text || replySendBtn.disabled) return;
+            replySendBtn.disabled = true;
+            declineCurrentCall();
+            try {
+                await fetch("/api/messages/quick-reply", {
+                    method: "POST",
+                    credentials: "same-origin",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ to: from, text }),
+                });
+                teardownCallPopup(false, "Reply sent");
+            } catch {
+                replySendBtn.disabled = false;
+                subEl.classList.add("is-err");
+                subEl.textContent = "Could not send reply";
+            }
+        });
+
+        actions.appendChild(msgBtn);
+        actions.appendChild(declineBtn);
+        actions.appendChild(acceptBtn);
+
+        top.appendChild(avatarNode);
+        top.appendChild(meta);
+        top.appendChild(actions);
+
+        body.appendChild(videoStage);
+        body.appendChild(top);
+        body.appendChild(replyForm);
+        el.appendChild(body);
+        document.body.appendChild(el);
+
+        st.el = el;
+        st.subEl = subEl;
+        requestAnimationFrame(() => el.classList.add("is-open"));
+    }
+
     function attachToSocket(sock) {
         if (!sock || attachedSockets.has(sock)) return;
         attachedSockets.add(sock);
         sock.on("message-alert", (payload) => {
             showQuickReplyPopup(payload);
+        });
+        sock.on("video-offer", (payload) => {
+            showIncomingCallPopup(sock, payload);
+        });
+        sock.on("ice-candidate", ({ candidate, room: candRoom } = {}) => {
+            if (!callState || !candidate) return;
+            if (candRoom && callState.room !== String(candRoom).trim()) return;
+            if (callState.pc && callState.remoteDescSet) {
+                callState.pc.addIceCandidate(new RTCIceCandidate(candidate)).catch(() => {});
+            } else {
+                callState.pendingCandidates.push(candidate);
+            }
+        });
+        sock.on("call-declined", ({ room: r } = {}) => {
+            if (callState && (!r || callState.room === String(r).trim())) {
+                teardownCallPopup(false, "Call declined");
+            }
+        });
+        sock.on("call-cancelled", ({ room: r } = {}) => {
+            if (callState && (!r || callState.room === String(r).trim())) {
+                teardownCallPopup(false, "Caller hung up");
+            }
+        });
+        sock.on("call-answered-elsewhere", ({ room: r } = {}) => {
+            if (callState && (!r || callState.room === String(r).trim()) && callState.phase === "ringing") {
+                teardownCallPopup(false, "Answered on another device");
+            }
+        });
+        sock.on("user-left", ({ room: r } = {}) => {
+            if (callState && (!r || callState.room === String(r).trim())) {
+                teardownCallPopup(false, "Call ended");
+            }
         });
     }
 
@@ -2394,6 +2913,7 @@ function setAndroidHeaderColor(hexColor, timing = 800) {
         }
     });
     window.addEventListener("pagehide", () => {
+        teardownCallPopup(true);
         if (ownSocket && ownSocket.connected) ownSocket.disconnect();
     });
 

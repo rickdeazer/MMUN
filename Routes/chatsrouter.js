@@ -91,7 +91,7 @@ chatsRouter.delete("/api/statuses/:id", writeLimiter, authenticate, deleteStatus
 
 /* ── Calls ────────────────────────────────────────────────────── */
 chatsRouter.get("/api/call-history", authenticate, getCallHistory);
-chatsRouter.get("/call/accept/:room", authenticate, acceptCall);
+chatsRouter.get("/call/accept/:room", authenticateOptional, acceptCall);
 chatsRouter.get("/call/decline/:room", authenticateOptional, declineCall);
 chatsRouter.post(
   "/call/decline/:room",

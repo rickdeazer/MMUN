@@ -136,11 +136,20 @@ function isFirebasePushReady() {
 
 function getFirebasePushStatus() {
     const ready = ensureFirebaseReady();
+    const webCfg = getFirebasePublicConfig();
+    const missingWebKeys = [];
+    if (!webCfg.firebaseConfig.apiKey) missingWebKeys.push("FIREBASE_API_KEY");
+    if (!webCfg.firebaseConfig.projectId) missingWebKeys.push("FIREBASE_PROJECT_ID");
+    if (!webCfg.firebaseConfig.messagingSenderId) missingWebKeys.push("FIREBASE_MESSAGING_SENDER_ID");
+    if (!webCfg.firebaseConfig.appId) missingWebKeys.push("FIREBASE_APP_ID");
+    if (!webCfg.vapidKey) missingWebKeys.push("FIREBASE_VAPID_KEY");
     return {
         ready,
         projectId: firebaseProjectId || null,
         error: ready ? null : (firebaseInitError || "FIREBASE_SERVICE_ACCOUNT is not set"),
         productionUrlSet: Boolean(String(process.env.PRODUCTION_URL || "").trim()),
+        webPushConfigured: webCfg.configured,
+        webPushMissingKeys: missingWebKeys,
     };
 }
 
@@ -265,12 +274,8 @@ function normalizeImages(images, appUrl = process.env.PRODUCTION_URL) {
 function getFirebasePublicConfig() {
     let projectId = String(process.env.FIREBASE_PROJECT_ID || "").trim();
     if (!projectId && process.env.FIREBASE_SERVICE_ACCOUNT) {
-        try {
-            const parsed = JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT);
-            projectId = String(parsed?.project_id || "").trim();
-        } catch {
-            // ignore invalid service account json here
-        }
+        const { parsed } = parseServiceAccountValue(process.env.FIREBASE_SERVICE_ACCOUNT);
+        projectId = String(parsed?.project_id || "").trim();
     }
 
     const firebaseConfig = {
@@ -652,8 +657,9 @@ async function sendBatchPushNotification({
     }
 
     if (sentCount > 0) {
+        const errNote = failureCount > 0 && firstError ? `, firstError=${firstError}` : "";
         console.log(
-            `[PUSH] Push notification sent (sent=${sentCount}/${uniqueTokens.length}, failed=${failureCount}, stale=${staleTokens.length}, type=${basePayload.data.type}, title="${String(title).slice(0, 60)}")`
+            `[PUSH] Push notification sent (sent=${sentCount}/${uniqueTokens.length}, failed=${failureCount}, stale=${staleTokens.length}${errNote}, type=${basePayload.data.type}, title="${String(title).slice(0, 60)}")`
         );
     } else {
         console.error(
