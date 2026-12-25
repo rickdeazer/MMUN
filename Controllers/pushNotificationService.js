@@ -580,12 +580,29 @@ async function sendBatchPushNotification({
     messageUrl = "",
 }) {
     if (!ensureFirebaseReady()) {
+        const reason = firebaseInitError || "FIREBASE_SERVICE_ACCOUNT is not set";
         warnIfPushUnavailable(`sendBatchPushNotification(title="${String(title || "").slice(0, 40)}")`);
-        return { sentCount: 0, failureCount: 0, totalTokens: 0, staleCount: 0, deliveredTokens: [] };
+        return {
+            sentCount: 0,
+            failureCount: 0,
+            totalTokens: 0,
+            staleCount: 0,
+            deliveredTokens: [],
+            error: reason,
+            errorCodes: ["firebase-not-configured"],
+        };
     }
     if (!title || !message) {
         console.warn("[PUSH] Batch skipped — missing title or message");
-        return { sentCount: 0, failureCount: 0, totalTokens: 0, staleCount: 0, deliveredTokens: [] };
+        return {
+            sentCount: 0,
+            failureCount: 0,
+            totalTokens: 0,
+            staleCount: 0,
+            deliveredTokens: [],
+            error: "Missing push title or message",
+            errorCodes: ["missing-content"],
+        };
     }
 
     const uniqueTokens = [];
@@ -601,7 +618,15 @@ async function sendBatchPushNotification({
 
     if (!uniqueTokens.length) {
         console.warn(`[PUSH] Batch skipped — no valid FCM tokens (title="${String(title).slice(0, 40)}")`);
-        return { sentCount: 0, failureCount: 0, totalTokens: 0, staleCount: 0, deliveredTokens: [] };
+        return {
+            sentCount: 0,
+            failureCount: 0,
+            totalTokens: 0,
+            staleCount: 0,
+            deliveredTokens: [],
+            error: "No valid registered FCM tokens",
+            errorCodes: ["no-valid-tokens"],
+        };
     }
 
     const basePayload = buildNotificationMessage(
@@ -617,6 +642,7 @@ async function sendBatchPushNotification({
     const staleTokens = [];
     const deliveredTokens = [];
     const failedTokens = [];
+    const errorCodesSet = new Set();
     let firstError = "";
     let sentCount = 0;
     let failureCount = 0;
@@ -640,10 +666,15 @@ async function sendBatchPushNotification({
                     deliveredTokens.push(chunk[idx]);
                 } else {
                     failedTokens.push(chunk[idx]);
-                    if (!firstError && (resp.error?.code || resp.error?.message)) {
-                        firstError = resp.error.code || resp.error.message;
+                    const errCode = resp.error?.code || "";
+                    const errMsg = resp.error?.message || "";
+                    if (errCode) errorCodesSet.add(errCode);
+                    if (!firstError && (errCode || errMsg)) {
+                        firstError = errCode && errMsg && errMsg !== errCode
+                            ? `${errCode}: ${errMsg}`
+                            : (errCode || errMsg);
                     }
-                    if (STALE_TOKEN_CODES.has(resp.error?.code)) {
+                    if (STALE_TOKEN_CODES.has(errCode)) {
                         staleTokens.push(chunk[idx]);
                     }
                 }
@@ -651,7 +682,9 @@ async function sendBatchPushNotification({
         } catch (err) {
             failureCount += chunk.length;
             failedTokens.push(...chunk);
-            if (!firstError) firstError = err.message || "batch-error";
+            const errCode = err?.code || "batch-error";
+            errorCodesSet.add(errCode);
+            if (!firstError) firstError = err.message || errCode;
             console.error("[PUSH] Multicast batch error:", err.message);
         }
     }
@@ -689,6 +722,8 @@ async function sendBatchPushNotification({
         totalTokens: uniqueTokens.length,
         staleCount: staleTokens.length,
         deliveredTokens,
+        error: firstError || "",
+        errorCodes: [...errorCodesSet].slice(0, 5),
     };
 }
 

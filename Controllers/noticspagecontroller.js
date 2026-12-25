@@ -605,21 +605,40 @@ export async function dispatchNotic({
   }
 
   let pushed = 0;
+  let totalTokens = 0;
+  let failureCount = 0;
+  let staleCount = 0;
+  let pushError = "";
+  let pushSkippedReason = "";
   if (sendPush) {
     const quietNow = isInsideQuietHours();
     const fullPreviewTokens = [];
     const redactedTokens = [];
+    let hasAnyUserTokens = false;
 
     for (const uname of finalRecipients) {
       const userTokens = tokenMap.get(uname);
       if (!userTokens || !userTokens.length) continue;
+      hasAnyUserTokens = true;
 
       const pref = prefMap.get(uname) || DEFAULT_NOTIC_SETTINGS;
       if (!bypassPreferences) {
-        if (!pref.master) continue;
-        if (pref.deviceChannels?.[channel] === false || pref[channel] === false) continue;
-        if (pref.style === "in-app-only") continue;
-        if (pref.quiet && quietNow && !isHeadsUp) continue;
+        if (!pref.master) {
+          if (!pushSkippedReason) pushSkippedReason = "Recipient has phone pop alerts turned off.";
+          continue;
+        }
+        if (pref.deviceChannels?.[channel] === false || pref[channel] === false) {
+          if (!pushSkippedReason) pushSkippedReason = `Recipient muted "${channel}" push alerts.`;
+          continue;
+        }
+        if (pref.style === "in-app-only") {
+          if (!pushSkippedReason) pushSkippedReason = "Recipient set alerts to in-app only.";
+          continue;
+        }
+        if (pref.quiet && quietNow && !isHeadsUp) {
+          if (!pushSkippedReason) pushSkippedReason = "Suppressed by recipient quiet hours.";
+          continue;
+        }
       }
 
       if (!bypassPreferences && pref.preview === false) {
@@ -647,6 +666,10 @@ export async function dispatchNotic({
         images: pushImages,
       });
       pushed += res.sentCount;
+      totalTokens += Number(res.totalTokens || 0);
+      failureCount += Number(res.failureCount || 0);
+      staleCount += Number(res.staleCount || 0);
+      if (!pushError && res.error) pushError = res.error;
     }
 
     if (redactedTokens.length) {
@@ -660,10 +683,39 @@ export async function dispatchNotic({
         images: [],
       });
       pushed += res.sentCount;
+      totalTokens += Number(res.totalTokens || 0);
+      failureCount += Number(res.failureCount || 0);
+      staleCount += Number(res.staleCount || 0);
+      if (!pushError && res.error) pushError = res.error;
+    }
+
+    if (pushed === 0 && !pushError && !hasAnyUserTokens) {
+      pushSkippedReason = "Recipient has no registered Android or Web push token.";
     }
   }
 
-  return { created: inserted.length, pushed };
+  let reason = "";
+  if (sendPush && pushed === 0) {
+    if (pushError) {
+      reason = staleCount > 0
+        ? `Push failed: ${pushError} (${staleCount} stale token(s) pruned).`
+        : `Push failed: ${pushError}`;
+    } else if (pushSkippedReason) {
+      reason = pushSkippedReason;
+    }
+  } else if (sendPush && failureCount > 0 && pushError) {
+    reason = `${failureCount} device(s) failed: ${pushError}${staleCount > 0 ? ` (${staleCount} stale pruned)` : ""}`;
+  }
+
+  return {
+    created: inserted.length,
+    pushed,
+    totalTokens,
+    failureCount,
+    staleCount,
+    pushError,
+    reason,
+  };
 }
 
 /**
@@ -2412,7 +2464,7 @@ export async function sendAdminDirectNotification({
   });
 
   let reason = stats?.reason || "";
-  if (!reason && !hasAndroid && webTokenCount === 0) {
+  if (!reason && Number(stats?.pushed || 0) === 0 && !hasAndroid && webTokenCount === 0) {
     reason = "Saved in-app only — user has no registered Android or Web push token.";
   }
 
@@ -2420,6 +2472,10 @@ export async function sendAdminDirectNotification({
     recipient: canonicalUsername,
     created: Number(stats?.created || 0),
     pushed: Number(stats?.pushed || 0),
+    totalTokens: Number(stats?.totalTokens || 0),
+    failureCount: Number(stats?.failureCount || 0),
+    staleCount: Number(stats?.staleCount || 0),
+    pushError: stats?.pushError || "",
     hasAndroid,
     webTokenCount,
     reason,
@@ -2575,22 +2631,49 @@ export async function sendPreferenceTestPush(username, requestedSample = null) {
   const bodyOut = s.preview ? chosen.body : "New alert waiting inside MMUN Notics.";
 
   let fcmDelivered = false;
+  let sentCount = 0;
+  let failureCount = 0;
+  let totalTokens = 0;
+  let staleCount = 0;
+  let pushError = "";
+  let reason = "";
   const userTokens = getUserPushTokens(user);
   if (userTokens.length) {
-    fcmDelivered = await sendPushNotification(
-      "msg",
-      userTokens,
-      chosen.title,
-      bodyOut,
-      buildTargetUrl("/notics"),
-      true,
-      [],
-    );
+    const batchRes = await sendBatchPushNotification({
+      type: "msg",
+      tokens: userTokens,
+      title: chosen.title,
+      message: bodyOut,
+      redirectUrl: buildTargetUrl("/notics"),
+      isHeadsUp: true,
+      images: [],
+    });
+    sentCount = Number(batchRes?.sentCount || 0);
+    failureCount = Number(batchRes?.failureCount || 0);
+    totalTokens = Number(batchRes?.totalTokens || userTokens.length);
+    staleCount = Number(batchRes?.staleCount || 0);
+    pushError = batchRes?.error || "";
+    fcmDelivered = sentCount > 0;
+    if (!fcmDelivered) {
+      reason = pushError
+        ? `Push failed: ${pushError}${staleCount > 0 ? ` (${staleCount} stale token(s) pruned)` : ""}`
+        : "Push could not be delivered to any registered device.";
+    } else if (failureCount > 0 && pushError) {
+      reason = `${sentCount}/${totalTokens} delivered · ${failureCount} failed: ${pushError}`;
+    }
+  } else {
+    reason = "User has no registered Android or Web push token.";
   }
 
   return {
     sent: true,
     fcmDelivered,
+    sentCount,
+    failureCount,
+    totalTokens,
+    staleCount,
+    pushError,
+    reason,
     preview: {
       title: chosen.title,
       body: bodyOut,

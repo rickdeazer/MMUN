@@ -1433,10 +1433,11 @@
         });
         closeDrawer();
         const d = res.delivery || {};
+        const counts = `${fmtNum(d.created)} in-app, ${fmtNum(d.pushed)} push delivered`;
         const note = d.reason
-          ? d.reason
-          : `Sent to @${res.target}: ${fmtNum(d.created)} in-app, ${fmtNum(d.pushed)} push delivered.`;
-        showToast(note, d.pushed > 0 ? "ok" : "info");
+          ? `@${res.target}: ${counts} — ${d.reason}`
+          : `Sent to @${res.target}: ${counts}.`;
+        showToast(note, d.pushed > 0 ? "ok" : (d.pushError ? "err" : "info"));
         if (activeSection === "push") loadPushLogs();
       } catch (err) {
         showToast(err.message, "err");
@@ -1931,11 +1932,12 @@
         });
         const r = res.result || {};
         closeDrawer();
+        const unitReason = r.pushReason || r.pushError || "";
         showToast(
           r.skipped
             ? `Skipped: ${r.reason}`
-            : `Sent "${unit.name}" (#${(r.variantIndex ?? 0) + 1}): ${fmtNum(r.totalSent)}/${fmtNum(r.totalEligible)} push · ${fmtNum(r.created)} in-app`,
-          r.skipped ? "err" : "ok",
+            : `Sent "${unit.name}" (#${(r.variantIndex ?? 0) + 1}): ${fmtNum(r.totalSent)}/${fmtNum(r.totalEligible)} push · ${fmtNum(r.created)} in-app${unitReason ? ` — ${unitReason}` : ""}`,
+          r.skipped || (r.totalSent === 0 && r.pushError) ? "err" : (r.totalSent > 0 ? "ok" : "info"),
         );
         loadUnits();
         loadedSections.delete("push");
@@ -2722,10 +2724,11 @@
         });
         closeDrawer();
         const d = res.delivery || {};
+        const counts = `${fmtNum(d.created)} in-app, ${fmtNum(d.pushed)} push delivered`;
         const note = d.reason
-          ? `@${res.recipient}: ${d.reason}`
-          : `Reply sent to @${res.recipient}: ${fmtNum(d.created)} in-app, ${fmtNum(d.pushed)} push delivered.`;
-        showToast(note, d.pushed > 0 ? "ok" : "info");
+          ? `@${res.recipient}: ${counts} — ${d.reason}`
+          : `Reply sent to @${res.recipient}: ${counts}.`;
+        showToast(note, d.pushed > 0 ? "ok" : (d.pushError ? "err" : "info"));
         loadFeedback();
       } catch (err) {
         showToast(err.message, "err");
@@ -3711,9 +3714,16 @@
           alsoSaveInAppNotic,
         },
       });
-      const summary = `Sent to ${fmtNum(res.matchedUsers)} matched user(s) · ${fmtNum(res.inAppCreated)} in-app · ${fmtNum(res.sentCount)} push delivered${res.failureCount ? ` · ${fmtNum(res.failureCount)} failed` : ""}`;
-      setGroupPushStatus(summary, res.sentCount > 0 || res.inAppCreated > 0 ? "ok" : "info");
-      showToast(summary, res.sentCount > 0 ? "ok" : "info");
+      const reasonNote = res.pushReason || res.pushError || "";
+      const summary = `Sent to ${fmtNum(res.matchedUsers)} matched user(s) · ${fmtNum(res.inAppCreated)} in-app · ${fmtNum(res.sentCount)} push delivered${res.failureCount ? ` · ${fmtNum(res.failureCount)} failed` : ""}${reasonNote ? ` — ${reasonNote}` : ""}`;
+      const statusTone =
+        res.sentCount > 0 && !res.failureCount
+          ? "ok"
+          : (res.pushError || (!res.pushReady && res.totalTokens > 0) || (res.failureCount > 0 && res.sentCount === 0))
+            ? "err"
+            : "info";
+      setGroupPushStatus(summary, statusTone);
+      showToast(summary, statusTone);
       const msgEl = document.getElementById("gpMessage");
       if (msgEl) msgEl.value = "";
       if (activeSection === "push") loadPushLogs();
@@ -3855,12 +3865,14 @@
       });
       closePushPopover();
       if (input) input.value = "";
-      showToast(
-        data.result?.sent
-          ? `Test push triggered for @${data.target} (FCM delivered: ${data.result?.fcmDelivered ? "yes" : "no token"}).`
-          : data.result?.reason || `Test push skipped for @${data.target}.`,
-        data.result?.sent ? "ok" : "err",
-      );
+      const r = data.result || {};
+      const testTone = r.fcmDelivered ? "ok" : "err";
+      const testMsg = r.sent
+        ? (r.fcmDelivered
+            ? `Test push sent to @${data.target}: ${fmtNum(r.sentCount || 1)}/${fmtNum(r.totalTokens || 1)} device(s)${r.reason ? ` — ${r.reason}` : "."}`
+            : `In-app test triggered for @${data.target}, but push failed — ${r.reason || "No device accepted the push."}`)
+        : (r.reason || `Test push skipped for @${data.target}.`);
+      showToast(testMsg, testTone);
       loadPushLogs();
     } catch (err) {
       showToast(err.message, "err");

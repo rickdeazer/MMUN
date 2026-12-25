@@ -700,6 +700,7 @@ export async function dispatchNotificationUnit(
   let totalSent = 0;
   let totalFailed = 0;
   let totalStale = 0;
+  let lastPushError = "";
   let batchUsers = [];
 
   const flushUsersBatch = async (usersBatch) => {
@@ -833,6 +834,7 @@ export async function dispatchNotificationUnit(
         totalSent += res.sentCount;
         totalFailed += res.failureCount;
         totalStale += res.staleCount;
+        if (!lastPushError && res.error) lastPushError = res.error;
         if (res.deliveredTokens?.length) deliveredAll.push(...res.deliveredTokens);
       }
       if (deliveredAll.length && !isSingleTest) {
@@ -881,6 +883,7 @@ export async function dispatchNotificationUnit(
       totalSent += res.sentCount;
       totalFailed += res.failureCount;
       totalStale += res.staleCount;
+      if (!lastPushError && res.error) lastPushError = res.error;
       if (res.deliveredTokens?.length) deliveredTokens.push(...res.deliveredTokens);
     }
 
@@ -898,6 +901,7 @@ export async function dispatchNotificationUnit(
       totalSent += res.sentCount;
       totalFailed += res.failureCount;
       totalStale += res.staleCount;
+      if (!lastPushError && res.error) lastPushError = res.error;
       if (res.deliveredTokens?.length) deliveredTokens.push(...res.deliveredTokens);
     }
 
@@ -928,9 +932,18 @@ export async function dispatchNotificationUnit(
     await flushUsersBatch(batchUsers);
   }
 
+  let pushReason = "";
+  if (totalSent === 0 && lastPushError) {
+    pushReason = `Push failed: ${lastPushError}${totalStale > 0 ? ` (${totalStale} stale pruned)` : ""}`;
+  } else if (totalSent === 0 && totalEligible === 0 && totalMatched > 0) {
+    pushReason = "No matched users have active push tokens enabled for this channel.";
+  } else if (totalFailed > 0 && lastPushError) {
+    pushReason = `${totalFailed} failed: ${lastPushError}`;
+  }
+
   if (!isSingleTest && unit._id) {
     const nextRunAt = computeNextRunAt(unit, now);
-    const statusLabel = `${totalSent}/${totalEligible} push · ${totalCreated} in-app (variant #${chosenIdx + 1})`;
+    const statusLabel = `${totalSent}/${totalEligible} push · ${totalCreated} in-app (variant #${chosenIdx + 1})${pushReason ? ` · ${pushReason}` : ""}`;
     await NotificationUnit.updateOne(
       { _id: unit._id },
       {
@@ -963,6 +976,8 @@ export async function dispatchNotificationUnit(
     totalSent,
     totalFailed,
     staleCount: totalStale,
+    pushError: lastPushError,
+    pushReason,
   };
 }
 

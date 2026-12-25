@@ -31,6 +31,7 @@ import {
 } from "../../models/models.js";
 import { imagekit } from "../../multer.js";
 import {
+  getFirebasePushStatus,
   getUserPushTokens,
   isFirebasePushReady,
   sendBatchPushNotification,
@@ -1731,8 +1732,8 @@ export async function triggerDirectPush(req, res) {
       event: "push_send_direct",
       actor: req.admin.username,
       ip: getClientIp(req),
-      status: "ok",
-      detail: `target=${user.username} created=${delivery.created} pushed=${delivery.pushed}`,
+      status: delivery.pushed > 0 ? "ok" : "warn",
+      detail: `target=${user.username} created=${delivery.created} pushed=${delivery.pushed}${delivery.reason ? ` reason=${delivery.reason}` : ""}`,
     });
     return res.json({ ok: true, target: user.username, delivery });
   } catch (err) {
@@ -1816,6 +1817,8 @@ export async function triggerGroupTargetedPush(req, res) {
     let totalSent = 0;
     let totalFailed = 0;
     let totalStale = 0;
+    let pushError = "";
+    const pushErrorCodes = new Set();
 
     for (let i = 0; i < matchedUsers.length; i += BATCH_SIZE) {
       const batch = matchedUsers.slice(i, i + BATCH_SIZE);
@@ -1893,15 +1896,33 @@ export async function triggerGroupTargetedPush(req, res) {
         totalSent += Number(pushRes?.sentCount || 0);
         totalFailed += Number(pushRes?.failureCount || 0);
         totalStale += Number(pushRes?.staleCount || 0);
+        if (!pushError && pushRes?.error) pushError = pushRes.error;
+        if (Array.isArray(pushRes?.errorCodes)) {
+          pushRes.errorCodes.forEach((c) => pushErrorCodes.add(c));
+        }
       }
+    }
+
+    const pushStatus = getFirebasePushStatus();
+    let pushReason = "";
+    if (totalSent === 0) {
+      if (!pushStatus.ready) {
+        pushReason = `Push SDK not ready: ${pushStatus.error || "FIREBASE_SERVICE_ACCOUNT is not configured."}`;
+      } else if (pushError) {
+        pushReason = `Push failed: ${pushError}${totalStale > 0 ? ` (${totalStale} stale token(s) pruned)` : ""}`;
+      } else if (totalTokens === 0) {
+        pushReason = "No matched users have a registered Android or Web push token.";
+      }
+    } else if (totalFailed > 0 && pushError) {
+      pushReason = `${totalFailed} device(s) failed: ${pushError}${totalStale > 0 ? ` (${totalStale} stale pruned)` : ""}`;
     }
 
     writeAuditLog({
       event: "push_send_group",
       actor: req.admin.username,
       ip: getClientIp(req),
-      status: "ok",
-      detail: `${targetSummary} matched=${matchedUsers.length} notics=${totalCreated} sent=${totalSent} fail=${totalFailed}`,
+      status: totalSent > 0 || totalTokens === 0 ? "ok" : "warn",
+      detail: `${targetSummary} matched=${matchedUsers.length} notics=${totalCreated} sent=${totalSent} fail=${totalFailed}${pushReason ? ` reason=${pushReason}` : ""}`,
     });
 
     return res.json({
@@ -1913,7 +1934,10 @@ export async function triggerGroupTargetedPush(req, res) {
       sentCount: totalSent,
       failureCount: totalFailed,
       staleCount: totalStale,
-      pushReady: isFirebasePushReady(),
+      pushReady: pushStatus.ready,
+      pushError: pushError || (!pushStatus.ready ? (pushStatus.error || "") : ""),
+      pushErrorCodes: [...pushErrorCodes],
+      pushReason,
     });
   } catch (err) {
     console.error("Admin group push error:", err.message);
@@ -2336,8 +2360,8 @@ export async function replyToFeedback(req, res) {
       event: "feedback_reply_push",
       actor: req.admin.username,
       ip: getClientIp(req),
-      status: "ok",
-      detail: `to=${recipient} page=${doc.page} created=${delivery.created} pushed=${delivery.pushed}`,
+      status: delivery.pushed > 0 ? "ok" : "warn",
+      detail: `to=${recipient} page=${doc.page} created=${delivery.created} pushed=${delivery.pushed}${delivery.reason ? ` reason=${delivery.reason}` : ""}`,
     });
 
     return res.json({
