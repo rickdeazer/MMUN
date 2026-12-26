@@ -7,6 +7,22 @@ import { userModel } from "./models.js";
 import fs from "fs";
 import { imagekit } from "../multer.js";
 import { consumeSignupVerificationToken } from "../Controllers/emails/emailVerificationController.js";
+import {
+  buildUserJwtRoleClaims,
+  ensureRoleCacheFresh,
+  getSignupRoles,
+  isAllowedSignupRole,
+  serializeRoleJsonSafe,
+} from "../Controllers/roles/rolePermissionsHelper.js";
+
+async function renderSignupWithErrors(res, errorList) {
+  const signupRoles = await getSignupRoles().catch(() => []);
+  return res.render("index", {
+    errors: errorList,
+    signupRoles,
+    signupRolesJson: serializeRoleJsonSafe(signupRoles),
+  });
+}
 
 let errors = [];
 const validateUser = async (req, res) => {
@@ -35,15 +51,29 @@ const validateUser = async (req, res) => {
   let courseName = "";
   let yearPrecise = "";
 
-  if (Role == "Department Worker") {
+  const allowedRoleDoc = await isAllowedSignupRole(Role);
+  const resolvedRoleName = allowedRoleDoc ? allowedRoleDoc.name : "";
+  const profileMode = allowedRoleDoc?.signupProfileMode || "simple";
+
+  if (!allowedRoleDoc) {
+    errors.push("Please select a valid account role.");
+  }
+
+  if (profileMode === "department") {
     courseName = Array.isArray(course) ? course[0] : course;
-    yearPrecise = Year;
-  } else if (Role == "Lecturer") {
+    yearPrecise = Array.isArray(Year) ? Year[Year.length - 1] : Year;
+  } else if (profileMode === "lecturer") {
     courseName = Array.isArray(course) ? course[1] : course;
-    yearPrecise = Year;
-  } else {
+    yearPrecise = Array.isArray(Year) ? Year[Year.length - 1] : Year;
+  } else if (profileMode === "student") {
     courseName = Array.isArray(course) ? course[0] : course;
     yearPrecise = Array.isArray(Year) ? Year[0] : Year;
+  } else {
+    // Simple or experience-based roles (Advertiser, Announcer, Employer, Travel Operator, custom)
+    const rawCourse = Array.isArray(course) ? course.find((v) => v && String(v).trim()) : course;
+    courseName = String(rawCourse || resolvedRoleName || "General").trim();
+    const rawYear = Array.isArray(Year) ? Year.find((v) => v && String(v).trim()) : Year;
+    yearPrecise = String(rawYear || "N/A").trim();
   }
 
   const saltRounds = Number(process.env.saltRounds) || 10;
@@ -81,7 +111,7 @@ const validateUser = async (req, res) => {
     if (reqFile?.path) {
       await fs.promises.unlink(reqFile.path).catch(() => {});
     }
-    return res.render("index", { errors });
+    return renderSignupWithErrors(res, errors);
   }
 
   let profileLink = "/Assets/media/defaultProfile.png";
@@ -99,7 +129,7 @@ const validateUser = async (req, res) => {
         existingUser.email === email
           ? "An account with this email already exists"
           : "Username already taken 😌";
-      return res.render("index", { errors: [dupMsg] });
+      return renderSignupWithErrors(res, [dupMsg]);
     }
     if (reqFile) {
       let fileStream = null;
@@ -113,7 +143,7 @@ const validateUser = async (req, res) => {
 
         profileLink = uploadRes.url;
       } catch (uploadErr) {
-        return res.render("index", { errors: ["Profile photo upload failed. Please try again."] });
+        return renderSignupWithErrors(res, ["Profile photo upload failed. Please try again."]);
       } finally {
         fileStream?.destroy();
         if (reqFile.path) {
@@ -135,7 +165,7 @@ const validateUser = async (req, res) => {
       birthYear,
       updatesIndexes: ['0', '0', '0', '1'],
       Institution,
-      Role,
+      Role: resolvedRoleName,
       gender,
     });
 
@@ -149,7 +179,7 @@ const validateUser = async (req, res) => {
     } else {
       errors = ["Something went wrong. Please Try again"];
     }
-    res.render("index", { errors });
+    return renderSignupWithErrors(res, errors);
   }
 };
 
@@ -177,15 +207,26 @@ const validateLogin = async (userData) => {
   } else {
     const findResults = await findUser(username, password, fcmData?.token);
     if (findResults.status === "success") {
+      await ensureRoleCacheFresh();
+      const roleClaims = buildUserJwtRoleClaims(
+        findResults.Role || "Student",
+        findResults.isTestAccount,
+      );
       let user = findResults.user;
       user.takeBack = takeBack;
+      user.Role = roleClaims.Role;
+      user.roleKey = roleClaims.roleKey;
+      user.permissions = roleClaims.permissions;
       const token = jwt.sign(
         {
-          userId: user._id,
+          userId: user.id || user._id,
           username: user.username,
           profileLink: user.profileLink,
           fcmToken: findResults.fcmToken || null,
-          Role: findResults.Role
+          Role: roleClaims.Role,
+          roleKey: roleClaims.roleKey,
+          permissions: roleClaims.permissions,
+          isTestAccount: roleClaims.isTestAccount,
         },
         process.env.JWT_SECRET,
         { expiresIn: "300m" },

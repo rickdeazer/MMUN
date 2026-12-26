@@ -20,14 +20,33 @@ function formatTimelineSeconds(rawSeconds) {
   return `${mins}:${secStr}`;
 }
 
+function applyMuteIconEl(icon, iconName) {
+  if (!icon) return;
+  if (typeof window.mmunSetIcon === "function") {
+    window.mmunSetIcon(icon, iconName);
+  } else {
+    icon.setAttribute("data-icon", iconName);
+    icon.textContent = iconName;
+  }
+  const btn = icon.closest("button");
+  if (btn) {
+    btn.setAttribute("aria-pressed", soundEnabled ? "true" : "false");
+    btn.setAttribute("title", soundEnabled ? "Mute video" : "Unmute video");
+    btn.setAttribute("aria-label", soundEnabled ? "Mute video sound" : "Unmute video sound");
+  }
+}
+
 function syncAllMuteIcons() {
   const iconName = soundEnabled ? "volume_up" : "volume_off";
   document.querySelectorAll(".feed-video-mute-btn .material-symbols-outlined").forEach((icon) => {
-    icon.textContent = iconName;
+    applyMuteIconEl(icon, iconName);
   });
   const reelsSoundIcon = document.getElementById("reelsSoundIcon");
   if (reelsSoundIcon) {
-    reelsSoundIcon.textContent = iconName;
+    applyMuteIconEl(reelsSoundIcon, iconName);
+  }
+  if (typeof window.MMUNIconEngine?.syncAllMuteButtons === "function") {
+    window.MMUNIconEngine.syncAllMuteButtons(!soundEnabled, true);
   }
   document.querySelectorAll(".feed-video-stage video").forEach((v) => {
     v.muted = v === currentlyPlayingVideo ? !soundEnabled : true;
@@ -565,7 +584,7 @@ function observeThis(post) {
     if (muteBtn && muteBtn.dataset.bound !== "1") {
       muteBtn.dataset.bound = "1";
       const muteIcon = muteBtn.querySelector(".material-symbols-outlined");
-      if (muteIcon) muteIcon.textContent = soundEnabled ? "volume_up" : "volume_off";
+      if (muteIcon) applyMuteIconEl(muteIcon, soundEnabled ? "volume_up" : "volume_off");
       muteBtn.addEventListener("click", (e) => {
         e.stopPropagation();
         window.MMUNVideoSound.toggle();

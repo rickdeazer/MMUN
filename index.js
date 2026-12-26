@@ -54,6 +54,10 @@ import {
   notifyPostLike,
 } from "./Controllers/announcements/catchyNotifier.js";
 import {
+  applyWeightedLikeUpdate,
+  serializeWeightedLikeState,
+} from "./utils/weightedLikeHelper.js";
+import {
   activeCalls,
   areUsersInterested,
   CALL_SESSION_TTL_MS,
@@ -2397,19 +2401,34 @@ app.post("/posts", upload.array("media[]"), authenticate, async (req, res) => {
   }
 });
 
-const renderPosts = async (username, res) => {
+const renderPosts = async (username, res, viewerUsername = "") => {
   try {
     const allPosts = await Posts.find({ fromName: username }).sort({
       createdAt: -1,
     });
 
     const normalizedPosts = allPosts.map((post) => {
+      const obj = post.toObject();
+      const { likeVotes, ...cleanObj } = obj;
+      const likeState = serializeWeightedLikeState({
+        likeScores: obj.likeScores,
+        likeVotes,
+        legacyLikedBy: obj.likedBy,
+        legacyCount: obj.likes,
+        viewerUsername,
+      });
       return {
-        ...post.toObject(),
-        mediaLink: Array.isArray(post.mediaLink)
-          ? post.mediaLink
-          : post.mediaLink
-            ? [post.mediaLink]
+        ...cleanObj,
+        likes: likeState.likesCount,
+        likesCount: likeState.likesCount,
+        likeScores: likeState.likeScores,
+        userLikeScore: likeState.userLikeScore,
+        dominantLikeScore: likeState.dominantLikeScore,
+        dominantColor: likeState.dominantColor,
+        mediaLink: Array.isArray(obj.mediaLink)
+          ? obj.mediaLink
+          : obj.mediaLink
+            ? [obj.mediaLink]
             : [],
       };
     });
@@ -2423,17 +2442,33 @@ const renderPosts = async (username, res) => {
 
 app.get("/posts/data/:username", authenticate, async (req, res) => {
   let username = req.params.username;
+  const viewerUsername = req.user?.username?.trim() || "";
   if (username === "false") {
     try {
       const allPosts = await Posts.find({}).sort({ createdAt: -1 });
 
       const normalizedPosts = allPosts.map((post) => {
+        const obj = post.toObject();
+        const { likeVotes, ...cleanObj } = obj;
+        const likeState = serializeWeightedLikeState({
+          likeScores: obj.likeScores,
+          likeVotes,
+          legacyLikedBy: obj.likedBy,
+          legacyCount: obj.likes,
+          viewerUsername,
+        });
         return {
-          ...post.toObject(),
-          mediaLink: Array.isArray(post.mediaLink)
-            ? post.mediaLink
-            : post.mediaLink
-              ? [post.mediaLink]
+          ...cleanObj,
+          likes: likeState.likesCount,
+          likesCount: likeState.likesCount,
+          likeScores: likeState.likeScores,
+          userLikeScore: likeState.userLikeScore,
+          dominantLikeScore: likeState.dominantLikeScore,
+          dominantColor: likeState.dominantColor,
+          mediaLink: Array.isArray(obj.mediaLink)
+            ? obj.mediaLink
+            : obj.mediaLink
+              ? [obj.mediaLink]
               : [],
         };
       });
@@ -2445,9 +2480,9 @@ app.get("/posts/data/:username", authenticate, async (req, res) => {
     }
   } else if (username === "vidualPosts") {
     username = req.user.username;
-    renderPosts(username, res);
+    renderPosts(username, res, viewerUsername);
   } else {
-    renderPosts(username, res);
+    renderPosts(username, res, viewerUsername);
   }
 });
 
@@ -2533,25 +2568,34 @@ app.post("/posts/:postId/like", authenticate, async (req, res) => {
       return res.status(404).json({ error: "Post not found" });
     }
 
-    const alreadyLiked = post.likedBy.includes(username);
+    const result = applyWeightedLikeUpdate({
+      likeScores: post.likeScores,
+      likeVotes: post.likeVotes,
+      legacyLikedBy: post.likedBy,
+      legacyCount: post.likes,
+      username,
+      action: req.body?.action,
+      score: req.body?.score,
+    });
 
-    if (alreadyLiked) {
-      post.likedBy = post.likedBy.filter((u) => u !== username);
-    } else {
-      post.likedBy.push(username);
-    }
-
-    post.likes = post.likedBy.length;
+    post.likeScores = result.likeScores;
+    post.likeVotes = result.likeVotes;
+    post.likedBy = result.likedBy;
+    post.likes = result.likesCount;
 
     await post.save();
 
-    if (!alreadyLiked && post.fromName && post.fromName !== username) {
+    if (result.isFreshLike && post.fromName && post.fromName !== username) {
       notifyPostLike(username, post.fromName, post, req.user.profileLink);
     }
 
     res.json({
-      liked: !alreadyLiked,
-      likesCount: post.likes,
+      liked: result.liked,
+      userLikeScore: result.userLikeScore,
+      likeScores: result.likeScores,
+      likesCount: result.likesCount,
+      dominantLikeScore: result.dominantLikeScore,
+      dominantColor: result.dominantColor,
     });
   } catch (err) {
     console.error("Like toggle error:", err);
@@ -2559,13 +2603,25 @@ app.post("/posts/:postId/like", authenticate, async (req, res) => {
   }
 });
 
-app.get("/posts/:postId/likes",authenticate, async (req, res) => {
-  const post = await Posts.findById(req.params.postId).select("likes likedBy");
+app.get("/posts/:postId/likes", authenticate, async (req, res) => {
+  const post = await Posts.findById(req.params.postId).select("likes likedBy likeScores likeVotes");
   if (!post) return res.status(404).json({});
-  let username = req.user?.username.trim();
+  const username = req.user?.username?.trim() || "";
+  const state = serializeWeightedLikeState({
+    likeScores: post.likeScores,
+    likeVotes: post.likeVotes,
+    legacyLikedBy: post.likedBy,
+    legacyCount: post.likes,
+    viewerUsername: username,
+  });
   res.json({
-    likes: post.likes || 0,
-    hasLiked: post.likedBy?.includes(username || "") || false,
+    likes: state.likesCount,
+    likesCount: state.likesCount,
+    hasLiked: state.liked,
+    userLikeScore: state.userLikeScore,
+    likeScores: state.likeScores,
+    dominantLikeScore: state.dominantLikeScore,
+    dominantColor: state.dominantColor,
   });
 });
 

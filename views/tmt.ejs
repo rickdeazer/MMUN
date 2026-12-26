@@ -20,7 +20,13 @@
   <script src="/navbuttonIcons.js?v=20261220h" defer></script>
 </head>
 <body>
-  <div id="TMT-PAGE" data-current-user="<%= user.username %>">
+  <div
+    id="TMT-PAGE"
+    data-current-user="<%= user.username %>"
+    data-user-role="<%= user.Role || 'Student' %>"
+    data-can-post-vehicles="<%= typeof canPostVehicles !== 'undefined' && canPostVehicles ? '1' : '0' %>"
+    data-can-verify-payments="<%= typeof canVerifyVehiclePayments !== 'undefined' && canVerifyVehiclePayments ? '1' : '0' %>"
+  >
     <!-- TOP HEADER -->
     <header id="HEADER">
       <div id="HEADER-TOP-DIV">
@@ -88,7 +94,7 @@
             title="Take Me To"
             onclick="return window.mmunNavGo ? window.mmunNavGo(this, '/tmt', '#FF5722') : (setAndroidHeaderColor('#FF5722'), window.location.href='/tmt')"
           >
-            <img class="imgSvg" src="/Assets/emoji_people_24dp_75FB4C_FILL0_wght400_GRAD0_opsz24.svg" alt="Take Me To" />
+            <img class="imgSvg" src="/Assets/directions_walk_24dp_75FB4C.svg" alt="Take Me To" />
           </button>
           <button
             type="button"
@@ -136,14 +142,19 @@
             <span class="tmt-tab-sub">Need Company</span>
           </button>
           <button type="button" id="tabTytBtn" class="tmt-mode-tab" data-mode="tyt" role="tab" aria-selected="false">
-            <span class="material-symbols-outlined tmt-tab-ico mmun-svg-icon" aria-hidden="true" style="--mmun-icon:url(/Assets/navbutton-svgs/emoji_people.svg)" data-icon="handshake"></span>
+            <span class="material-symbols-outlined tmt-tab-ico mmun-svg-icon" aria-hidden="true" style="--mmun-icon:url(/Assets/navbutton-svgs/handshake.svg)" data-icon="handshake"></span>
             <span>TYT</span>
             <span class="tmt-tab-sub">Offering Walk</span>
           </button>
           <button type="button" id="tabSitBtn" class="tmt-mode-tab" data-mode="sit" role="tab" aria-selected="false">
-            <span class="material-symbols-outlined tmt-tab-ico mmun-svg-icon" aria-hidden="true" style="--mmun-icon:url(/Assets/navbutton-svgs/directions_walk.svg)" data-icon="event_seat"></span>
+            <span class="material-symbols-outlined tmt-tab-ico mmun-svg-icon" aria-hidden="true" style="--mmun-icon:url(/Assets/navbutton-svgs/event_seat.svg)" data-icon="event_seat"></span>
             <span>SIT</span>
             <span class="tmt-tab-sub">Sit Together</span>
+          </button>
+          <button type="button" id="tabTravelBtn" class="tmt-mode-tab" data-mode="travel" role="tab" aria-selected="false">
+            <span class="material-symbols-outlined tmt-tab-ico mmun-svg-icon" aria-hidden="true" style="--mmun-icon:url(/Assets/navbutton-svgs/directions_bus.svg)" data-icon="directions_bus"></span>
+            <span>Travel</span>
+            <span class="tmt-tab-sub">Matatus</span>
           </button>
         </div>
 
@@ -159,21 +170,25 @@
             <h1 id="tmtHeroTitle" class="tmt-hero-title">Take Me To · Campus Walks</h1>
             <p id="tmtHeroDesc" class="tmt-hero-desc">Find someone walking to Dinner, Class, CATs, or Mabs right now—or launch a 1-tap request in 30 mins.</p>
           </div>
+          <%
+            const _opts = (typeof tmtQuickOptions === 'object' && tmtQuickOptions) ? tmtQuickOptions : { tmt: [], tyt: [], sit: [], walk: [], all: [], filterPlaces: ['Other'] };
+            const _allTpl = Array.isArray(_opts.all) ? _opts.all : [];
+            const _filterPlaces = Array.isArray(_opts.filterPlaces) && _opts.filterPlaces.length ? _opts.filterPlaces : ['Other'];
+          %>
+          <p id="tmtQuickLead" class="tmt-quick-lead">Post to ask someone to take you somewhere</p>
           <div class="tmt-templates-strip" id="tmtTemplatesStrip" aria-label="Instant 1-tap post">
             <span id="tmtTemplatesLabel" class="tmt-templates-label">Instant Post:</span>
-            <button type="button" class="tmt-template-btn" data-quick-template="Dinner" data-template-group="walk">Dinner</button>
-            <button type="button" class="tmt-template-btn" data-quick-template="Lunch" data-template-group="walk">Lunch</button>
-            <button type="button" class="tmt-template-btn" data-quick-template="Breakfast" data-template-group="walk">Breakfast</button>
-            <button type="button" class="tmt-template-btn" data-quick-template="Mabs" data-template-group="walk">Mabs</button>
-            <button type="button" class="tmt-template-btn" data-quick-template="Class" data-template-group="walk">Class</button>
-            <button type="button" class="tmt-template-btn" data-quick-template="CAT" data-template-group="walk">CAT</button>
-            <button type="button" class="tmt-template-btn" data-quick-template="EXAM" data-template-group="walk">EXAM</button>
-            <button type="button" class="tmt-template-btn hidden" data-quick-template="Library" data-template-group="sit">Library</button>
-            <button type="button" class="tmt-template-btn hidden" data-quick-template="Student Centre" data-template-group="sit">Student Centre</button>
-            <button type="button" class="tmt-template-btn hidden" data-quick-template="Cafeteria" data-template-group="sit">Cafeteria</button>
-            <button type="button" class="tmt-template-btn hidden" data-quick-template="Lecture Hall" data-template-group="sit">Lecture Hall</button>
-            <button type="button" class="tmt-template-btn hidden" data-quick-template="Gazebo" data-template-group="sit">Gazebo</button>
-            <button type="button" class="tmt-template-btn hidden" data-quick-template="Lab" data-template-group="sit">Lab</button>
+            <% _allTpl.forEach(function (opt) {
+              const grp = String(opt.modeGroup || 'walk');
+              const showOnTmt = grp === 'walk' || grp === 'tmt' || grp === 'both';
+            %>
+              <button
+                type="button"
+                class="tmt-template-btn<%= showOnTmt ? '' : ' hidden' %>"
+                data-quick-template="<%= opt.label %>"
+                data-template-group="<%= grp %>"
+              ><%= opt.label %></button>
+            <% }); %>
             <button type="button" id="tmtHistoryBtn" class="tmt-history-btn" aria-pressed="false" title="View old trips, sits &amp; who joined">
               <span class="material-symbols-outlined mmun-svg-icon" aria-hidden="true" style="--mmun-icon:url(/Assets/navbutton-svgs/schedule.svg)" data-icon="history"></span>
               <span>Old Posts</span>
@@ -181,7 +196,7 @@
           </div>
         </div>
 
-        <div class="tmt-controls-row">
+        <div id="tmtControlsRow" class="tmt-controls-row">
           <div class="tmt-search-wrap">
             <span class="material-symbols-outlined tmt-search-icon mmun-svg-icon" aria-hidden="true" style="--mmun-icon:url(/Assets/navbutton-svgs/search.svg)" data-icon="search"></span>
             <input type="text" id="TMT-SEARCH" placeholder="Search place, spot, or comrade..." autocomplete="off" />
@@ -190,21 +205,9 @@
 
           <select id="tmtDestFilterSelect" class="tmt-filter-select" aria-label="Filter by place">
             <option value="all">All Places</option>
-            <option value="Dinner">Dinner</option>
-            <option value="Lunch">Lunch</option>
-            <option value="Breakfast">Breakfast</option>
-            <option value="Mabs">Mabs</option>
-            <option value="Class">Class</option>
-            <option value="CAT">CAT</option>
-            <option value="EXAM">EXAM</option>
-            <option value="Library">Library</option>
-            <option value="Student Centre">Student Centre</option>
-            <option value="Cafeteria">Cafeteria</option>
-            <option value="Lecture Hall">Lecture Hall</option>
-            <option value="Gazebo">Gazebo</option>
-            <option value="Lab">Lab</option>
-            <option value="Hostel">Hostel</option>
-            <option value="Other">Other</option>
+            <% _filterPlaces.forEach(function (place) { %>
+              <option value="<%= place %>"><%= place %></option>
+            <% }); %>
           </select>
         </div>
       </section>
@@ -227,22 +230,17 @@
           <div id="tmtStep1Kicker" class="tmt-step-kicker">Step 1 of 2 · Destination &amp; Time</div>
           <h3 id="tmtStep1Prompt" class="tmt-step-title">Where do you want to be taken to?</h3>
           <div class="tmt-dest-grid" id="tmtDestGrid">
-            <!-- Walk presets -->
-            <button type="button" class="tmt-dest-btn" data-dest="Dinner" data-dest-group="walk">Dinner</button>
-            <button type="button" class="tmt-dest-btn" data-dest="Lunch" data-dest-group="walk">Lunch</button>
-            <button type="button" class="tmt-dest-btn" data-dest="Breakfast" data-dest-group="walk">Breakfast</button>
-            <button type="button" class="tmt-dest-btn" data-dest="Mabs" data-dest-group="walk">Mabs</button>
-            <button type="button" class="tmt-dest-btn" data-dest="Class" data-dest-group="walk">Class</button>
-            <button type="button" class="tmt-dest-btn" data-dest="CAT" data-dest-group="walk">CAT</button>
-            <button type="button" class="tmt-dest-btn" data-dest="EXAM" data-dest-group="walk">EXAM</button>
-            <!-- SIT presets -->
-            <button type="button" class="tmt-dest-btn hidden" data-dest="Library" data-dest-group="sit">Library</button>
-            <button type="button" class="tmt-dest-btn hidden" data-dest="Student Centre" data-dest-group="sit">Student Centre</button>
-            <button type="button" class="tmt-dest-btn hidden" data-dest="Cafeteria" data-dest-group="sit">Cafeteria</button>
-            <button type="button" class="tmt-dest-btn hidden" data-dest="Lecture Hall" data-dest-group="sit">Lecture Hall</button>
-            <button type="button" class="tmt-dest-btn hidden" data-dest="Gazebo" data-dest-group="sit">Gazebo</button>
-            <button type="button" class="tmt-dest-btn hidden" data-dest="Lab" data-dest-group="sit">Lab</button>
-            <button type="button" class="tmt-dest-btn hidden" data-dest="Hostel" data-dest-group="sit">Hostel</button>
+            <% _allTpl.forEach(function (opt) {
+              const grp = String(opt.modeGroup || 'walk');
+              const showOnTmt = grp === 'walk' || grp === 'tmt' || grp === 'both';
+            %>
+              <button
+                type="button"
+                class="tmt-dest-btn<%= showOnTmt ? '' : ' hidden' %>"
+                data-dest="<%= opt.label %>"
+                data-dest-group="<%= grp %>"
+              ><%= opt.label %></button>
+            <% }); %>
             <button type="button" class="tmt-dest-btn" data-dest="Other" data-dest-group="both">Other</button>
           </div>
 
@@ -311,13 +309,18 @@
       <!-- Old Posts / Past Trips & Sits History View -->
       <section id="tmtHistorySection" class="tmt-history-panel hidden" aria-live="polite"></section>
 
-      <!-- Active Feed -->
+      <!-- Travel Vehicles (Matatus & Shuttles) View -->
+      <section id="tmtTravelSection" class="tmt-travel-panel hidden" aria-live="polite"></section>
+
+      <!-- Active Feed Lead Copy & Grid -->
+      <p id="tmtFeedLead" class="tmt-feed-lead hidden">People below need someone to walk with them</p>
       <section id="tmt-feed" class="tmt-feed-grid" aria-live="polite"></section>
     </main>
 
     <button type="button" id="themeToggleBtn" aria-label="Switch theme" title="Switch theme">🌙</button>
   </div>
 
+  <script type="application/json" id="tmtOptionsData"><%- typeof tmtQuickOptionsJson === 'string' ? tmtQuickOptionsJson : '{}' %></script>
   <script src="/socket.io/socket.io.js"></script>
   <script src="/dist/scrollDateTime.js"></script>
   <script src="/dist/searchSuggestions.js"></script>

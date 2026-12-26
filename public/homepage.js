@@ -507,45 +507,7 @@ function renderHomepage(arr) {
     let vlabel = "";
     let usernameDiv = document.createElement("div");
     usernameDiv.className = "MAIN-USERS-USERNAME";
-    let userLikeHeartBox = document.createElement("div");
-    userLikeHeartBox.className = "userLikeHeartBox";
-    let currentLikes = u.likesCount || "";
-    let liked = u.liked;
-    userLikeHeartBox.innerHTML = liked? `<img class="Jumper-${u.username}" src="/Assets/MMUN-red-heart-svg.svg" alt="Like"> <span>${currentLikes}</span>`:`<img class="Jumper-${u.username}" src="/Assets/MMUN-white-heart-svg.svg" alt="Like"> <span>${currentLikes}</span>`;
-    userLikeHeartBox.addEventListener("click",(event)=>{
-      event.stopPropagation();
-      let heart = userLikeHeartBox.querySelector("img");
-      async function callLike(likeMode){
-         await fetch("/likeUserProfile", {
-            method: 'POST',
-            headers: {'Content-Type': 'application/json'},
-            body: JSON.stringify({viewedUser: u.username, likeMode: likeMode})
-        })
-      }
-      if(liked){
-        currentLikes --;
-        currentLikes == 0? currentLikes = '': currentLikes = currentLikes;
-        setTimeout(() => {
-           userLikeHeartBox.innerHTML=`<img class="Jumper-${u.username}" src="/Assets/MMUN-white-heart-svg.svg" alt="Like"> <span>${currentLikes}</span>`;
-        }, 200);
-        if (heart) {
-          heart.classList.remove("jumper");
-          heart.classList.add("sweeper");
-        }
-        callLike(false)
-      } else {
-        if (heart) {
-          heart.classList.remove("sweeper");
-          heart.classList.add("jumper");
-        }
-        setTimeout(() => {
-        currentLikes ++;
-        userLikeHeartBox.innerHTML=`<img class="Jumper-${u.username}" src="/Assets/MMUN-red-heart-svg.svg" alt="Like"> <span>${currentLikes}</span>`;
-        }, 500);
-        callLike(true);
-      }
-      liked = liked == true? false: true;
-    })
+    let userLikeHeartBox = createUserLikeHeartBox(u);
     if(u.viewsCount && typeof(u.viewsCount)=="number"){
     if (u.viewsCount < 2) {
       vlabel = "Vit";
@@ -695,46 +657,7 @@ function addHomepage(arr) {
 
     let usernameDiv = document.createElement("div");
     usernameDiv.className = "MAIN-USERS-USERNAME";
-        let userLikeHeartBox = document.createElement("div");
-    userLikeHeartBox.className = "userLikeHeartBox";
-    let currentLikes = u.likesCount || "";
-    console.log(u)
-    let liked = u.liked;
-    userLikeHeartBox.innerHTML = liked? `<img class="Jumper-${u.username}" src="/Assets/MMUN-red-heart-svg.svg" alt="Like"> <span>${currentLikes}</span>`:`<img class="Jumper-${u.username}" src="/Assets/MMUN-white-heart-svg.svg" alt="Like"> <span>${currentLikes}</span>`;
-    userLikeHeartBox.addEventListener("click",(event)=>{
-      event.stopPropagation();
-      async function callLike(likeMode){
-         await fetch("/likeUserProfile", {
-            method: 'POST',
-            headers: {'Content-Type': 'application/json'},
-            body: JSON.stringify({viewedUser: u.username, likeMode: likeMode})
-        })
-      };
-      let heart = userLikeHeartBox.querySelector("img");
-      if(liked){
-        currentLikes --;
-        currentLikes == 0? currentLikes = '': currentLikes = currentLikes;
-        setTimeout(() => {
-           userLikeHeartBox.innerHTML=`<img class="Jumper-${u.username}" src="/Assets/MMUN-white-heart-svg.svg" alt="Like"> <span>${currentLikes}</span>`;
-        }, 200);
-        if (heart) {
-          heart.classList.remove("jumper");
-          heart.classList.add("sweeper");
-        }
-        callLike(false)
-      } else {
-        if (heart) {
-          heart.classList.remove("sweeper");
-          heart.classList.add("jumper");
-        }
-        setTimeout(() => {
-        currentLikes ++;
-        userLikeHeartBox.innerHTML=`<img class="Jumper-${u.username}" src="/Assets/MMUN-red-heart-svg.svg" alt="Like"> <span>${currentLikes}</span>`;
-        }, 500);
-        callLike(true);
-      }
-      liked = liked == true? false: true;
-    })
+    let userLikeHeartBox = createUserLikeHeartBox(u);
     let vlabel = "";
     if (u.viewsCount < 2) {
       vlabel = "Vit";
@@ -1473,13 +1396,202 @@ function playHeartLikeAnim(el, isLiked) {
   el.classList.add(isLiked ? "jumper" : "sweeper");
 }
 
+function createUserLikeHeartBox(u) {
+  const wl = window.MMUNWeightedLike;
+  const box = document.createElement("div");
+  box.className = "userLikeHeartBox";
+
+  let likeScores = wl ? wl.normalizeScores(u.likeScores, u.likesCount || 0) : [0, Number(u.likesCount || 0) || 0, 0];
+  let totalLikes = wl ? wl.getTotalScore(likeScores, 0) : Number(u.likesCount || 0) || 0;
+  let liked = Boolean(u.liked || Number(u.userLikeScore || 0) > 0);
+  let userLikeScore = Number(u.userLikeScore || (liked ? 1 : 0));
+  let dominantScore = Number(u.dominantLikeScore || (wl ? wl.getDominantScore(likeScores, totalLikes) : 1));
+
+  // Pre-render 5 (green, above), normal untouched core heart+count (middle), and 3 (blue, below)
+  // Top and bottom stay display:none via CSS until hover/focus/touch-slide — transparent background!
+  const topMarkup = wl ? wl.renderOptionMarkup(5, "inline") : "";
+  const botMarkup = wl ? wl.renderOptionMarkup(3, "inline") : "";
+  box.innerHTML = `${topMarkup}<div class="mmun-wl-user-core" role="button" tabindex="0" aria-label="Like user"><img class="Jumper-${u.username}" src="/Assets/MMUN-white-heart-svg.svg" alt="Like"><span class="mmun-wl-user-count"></span></div>${botMarkup}`;
+
+  const coreEl = box.querySelector(".mmun-wl-user-core");
+  const heartImg = coreEl?.querySelector("img");
+  const countSpan = coreEl?.querySelector(".mmun-wl-user-count");
+
+  const renderBox = (animate = false) => {
+    const heartSrc = wl ? wl.getHeartSrc(dominantScore, liked) : liked ? "/Assets/MMUN-red-heart-svg.svg" : "/Assets/MMUN-white-heart-svg.svg";
+    if (wl) wl.applyScoreClass(box, liked, dominantScore);
+    if (heartImg && heartImg.getAttribute("src") !== heartSrc) {
+      heartImg.setAttribute("src", heartSrc);
+    }
+    if (countSpan) countSpan.textContent = totalLikes > 0 ? String(totalLikes) : "";
+    if (animate && heartImg) {
+      playHeartLikeAnim(heartImg, liked);
+    }
+  };
+
+  const applyOptimisticBucket = (action, score) => {
+    const idxOf = (sc) => (sc === 5 ? 0 : sc === 1 ? 1 : sc === 3 ? 2 : -1);
+    const nextScores = [...likeScores];
+    if (userLikeScore > 0 && idxOf(userLikeScore) >= 0) {
+      nextScores[idxOf(userLikeScore)] = Math.max(0, nextScores[idxOf(userLikeScore)] - userLikeScore);
+    }
+    const nextUserScore = action === "unlike" ? 0 : score;
+    if (nextUserScore > 0 && idxOf(nextUserScore) >= 0) {
+      nextScores[idxOf(nextUserScore)] += nextUserScore;
+    }
+    likeScores = nextScores;
+    totalLikes = wl ? wl.getTotalScore(likeScores, 0) : likeScores[0] + likeScores[1] + likeScores[2];
+    userLikeScore = nextUserScore;
+    liked = nextUserScore > 0;
+    dominantScore = wl ? wl.getDominantScore(likeScores, totalLikes) : 1;
+  };
+
+  const sendUserLike = async (action, score, animate = true) => {
+    const prev = { likeScores: [...likeScores], totalLikes, liked, userLikeScore, dominantScore };
+    applyOptimisticBucket(action, score);
+    renderBox(animate);
+    try {
+      const res = await fetch("/likeUserProfile", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ viewedUser: u.username, action, score }),
+      });
+      const data = await res.json();
+      if (data && data.status === "success" && typeof data.likesCount === "number") {
+        likeScores = wl ? wl.normalizeScores(data.likeScores, data.likesCount) : likeScores;
+        totalLikes = data.likesCount;
+        liked = Boolean(data.liked);
+        userLikeScore = Number(data.userLikeScore || 0);
+        dominantScore = Number(data.dominantLikeScore || (wl ? wl.getDominantScore(likeScores, totalLikes) : 1));
+        renderBox(false);
+      }
+    } catch {
+      likeScores = prev.likeScores;
+      totalLikes = prev.totalLikes;
+      liked = prev.liked;
+      userLikeScore = prev.userLikeScore;
+      dominantScore = prev.dominantScore;
+      renderBox(false);
+    }
+  };
+
+  renderBox(false);
+
+  if (wl && coreEl) {
+    wl.bindControl(box, coreEl, {
+      getState: () => ({ liked, userLikeScore, likeScores, likesCount: totalLikes, dominantLikeScore: dominantScore }),
+      onSetScore: (chosen) => sendUserLike("set", chosen, true),
+      onUnlike: () => sendUserLike("unlike", null, true),
+    });
+  } else if (coreEl) {
+    coreEl.addEventListener("click", (event) => {
+      event.stopPropagation();
+      if (liked) sendUserLike("unlike", null, true);
+      else sendUserLike("set", 1, true);
+    });
+  }
+
+  // Prevent card navigation click when interacting with the heart box itself
+  box.addEventListener("click", (event) => event.stopPropagation());
+
+  return box;
+}
+
 const postsContainer = document.querySelector(".POSTS-CONTENT");
-function syncPostLikeUI(postId, liked, likesCount, animate = false) {
+function getPostLikeSnapshot(postId) {
+  const id = String(postId || "");
+  const wl = window.MMUNWeightedLike;
+  const cached = loadedPostsMap.get(id);
+  const domBtn =
+    document.querySelector(`.POST-ITEM[data-post-id="${id}"] .like-btn`) ||
+    document.querySelector(`.reel-slide[data-post-id="${id}"] .reel-like-btn`);
+
+  const rawScores = cached?.likeScores || (() => {
+    try {
+      const p = JSON.parse(domBtn?.dataset?.likeScores || "[]");
+      return Array.isArray(p) && p.length === 3 ? p : null;
+    } catch {
+      return null;
+    }
+  })();
+
+  const fallbackCount =
+    cached?.likes ??
+    cached?.likesCount ??
+    (parseInt(domBtn?.querySelector(".pLikesCount, .reel-like-count")?.textContent || "0", 10) || 0);
+  const likeScores = wl ? wl.normalizeScores(rawScores, fallbackCount) : [0, Number(fallbackCount) || 0, 0];
+  const likesCount = wl ? wl.getTotalScore(likeScores, 0) : likeScores[0] + likeScores[1] + likeScores[2];
+  const liked = cached
+    ? Number(cached.userLikeScore || 0) > 0 || (Array.isArray(cached.likedBy) && cached.likedBy.includes(mainUser))
+    : Boolean(domBtn?.classList.contains("liked"));
+  const userLikeScore = Number(cached?.userLikeScore ?? domBtn?.dataset?.userScore ?? (liked ? 1 : 0));
+  const dominantLikeScore = Number(
+    cached?.dominantLikeScore ?? domBtn?.dataset?.dominantScore ?? (wl ? wl.getDominantScore(likeScores, likesCount) : 1),
+  );
+  return { likeScores, likesCount, liked, userLikeScore, dominantLikeScore };
+}
+
+function computeOptimisticPostLike(postId, action, score) {
+  const wl = window.MMUNWeightedLike;
+  const snap = getPostLikeSnapshot(postId);
+  const idxOf = (sc) => (sc === 5 ? 0 : sc === 1 ? 1 : sc === 3 ? 2 : -1);
+  const nextScores = [...snap.likeScores];
+  if (snap.userLikeScore > 0 && idxOf(snap.userLikeScore) >= 0) {
+    nextScores[idxOf(snap.userLikeScore)] = Math.max(0, nextScores[idxOf(snap.userLikeScore)] - snap.userLikeScore);
+  }
+  const nextScore = action === "unlike" ? 0 : score;
+  if (nextScore > 0 && idxOf(nextScore) >= 0) {
+    nextScores[idxOf(nextScore)] += nextScore;
+  }
+  const likesCount = wl ? wl.getTotalScore(nextScores, 0) : nextScores[0] + nextScores[1] + nextScores[2];
+  const dominantLikeScore = wl ? wl.getDominantScore(nextScores, likesCount) : 1;
+  return {
+    prev: snap,
+    next: {
+      liked: nextScore > 0,
+      userLikeScore: nextScore,
+      likeScores: nextScores,
+      likesCount,
+      dominantLikeScore,
+    },
+  };
+}
+
+function syncPostLikeUI(postId, liked, likesCount, animate = false, meta = null) {
   const id = String(postId || "");
   if (!id) return;
+  const wl = window.MMUNWeightedLike;
   const cached = loadedPostsMap.get(id);
+  const likeScores = meta?.likeScores
+    ? wl
+      ? wl.normalizeScores(meta.likeScores, likesCount)
+      : meta.likeScores
+    : cached?.likeScores
+      ? wl
+        ? wl.normalizeScores(cached.likeScores, likesCount)
+        : cached.likeScores
+      : [0, Math.max(0, Number(likesCount) || 0), 0];
+  const totalCount =
+    likesCount !== undefined && likesCount !== null
+      ? Number(likesCount)
+      : wl
+        ? wl.getTotalScore(likeScores, 0)
+        : likeScores[0] + likeScores[1] + likeScores[2];
+  const userLikeScore =
+    meta?.userLikeScore !== undefined ? Number(meta.userLikeScore || 0) : liked ? Number(cached?.userLikeScore || 1) : 0;
+  const dominantLikeScore =
+    meta?.dominantLikeScore !== undefined
+      ? Number(meta.dominantLikeScore || 1)
+      : wl
+        ? wl.getDominantScore(likeScores, totalCount)
+        : 1;
+
   if (cached) {
-    cached.likes = likesCount;
+    cached.likes = totalCount;
+    cached.likesCount = totalCount;
+    cached.likeScores = likeScores;
+    cached.userLikeScore = userLikeScore;
+    cached.dominantLikeScore = dominantLikeScore;
     const likedBy = Array.isArray(cached.likedBy) ? [...cached.likedBy] : [];
     if (liked && !likedBy.includes(mainUser)) likedBy.push(mainUser);
     if (!liked) cached.likedBy = likedBy.filter((u) => u !== mainUser);
@@ -1489,67 +1601,97 @@ function syncPostLikeUI(postId, liked, likesCount, animate = false) {
   document.querySelectorAll(`.POST-ITEM[data-post-id="${id}"] .like-btn`).forEach((feedBtn) => {
     feedBtn.classList.toggle("liked", liked);
     feedBtn.dataset.liked = String(liked);
+    feedBtn.dataset.userScore = String(userLikeScore);
+    feedBtn.dataset.dominantScore = String(dominantLikeScore);
+    feedBtn.dataset.likeScores = JSON.stringify(likeScores);
+    if (wl) wl.applyScoreClass(feedBtn, liked, dominantLikeScore);
     const ht = feedBtn.querySelector(".hypeText");
     if (ht) ht.textContent = liked ? "LIKED" : "LIKE";
     const tImg = feedBtn.querySelector(".truelikedImg");
     const fImg = feedBtn.querySelector(".falselikedImg");
-    if (tImg) tImg.classList.toggle("hidden", !liked);
+    if (tImg) {
+      if (wl) wl.applyHeartImage(tImg, true, dominantLikeScore);
+      tImg.classList.toggle("hidden", !liked);
+    }
     if (fImg) fImg.classList.toggle("hidden", liked);
     if (animate) playHeartLikeAnim(liked ? tImg : fImg, liked);
     const cEl = feedBtn.querySelector(".pLikesCount");
-    if (cEl && likesCount !== undefined) cEl.textContent = likesCount;
+    if (cEl) cEl.textContent = totalCount;
   });
 
   document.querySelectorAll(`.reel-slide[data-post-id="${id}"] .reel-like-btn`).forEach((reelBtn) => {
     reelBtn.classList.toggle("liked", liked);
     reelBtn.dataset.liked = String(liked);
+    reelBtn.dataset.userScore = String(userLikeScore);
+    reelBtn.dataset.dominantScore = String(dominantLikeScore);
+    reelBtn.dataset.likeScores = JSON.stringify(likeScores);
+    if (wl) wl.applyScoreClass(reelBtn, liked, dominantLikeScore);
     const unlikedHeart = reelBtn.querySelector(".mmun-heart-img--unliked");
     const likedHeart = reelBtn.querySelector(".mmun-heart-img--liked");
     if (unlikedHeart) unlikedHeart.classList.toggle("hidden", !!liked);
-    if (likedHeart) likedHeart.classList.toggle("hidden", !liked);
+    if (likedHeart) {
+      if (wl) wl.applyHeartImage(likedHeart, true, dominantLikeScore);
+      likedHeart.classList.toggle("hidden", !liked);
+    }
     if (animate) playHeartLikeAnim(liked ? likedHeart : unlikedHeart, liked);
     const cEl = reelBtn.querySelector(".reel-like-count");
-    if (cEl && likesCount !== undefined) cEl.textContent = likesCount;
+    if (cEl) cEl.textContent = totalCount;
   });
+}
+
+async function sendWeightedPostLike(postId, action, score, animate = true) {
+  const { prev, next } = computeOptimisticPostLike(postId, action, score);
+  if (next.liked) audioClick.play?.();
+  else audioUnClick.play?.();
+
+  syncPostLikeUI(postId, next.liked, next.likesCount, animate, next);
+  const cachedPost = loadedPostsMap.get(String(postId));
+  const hasVideo = cachedPost && Array.isArray(cachedPost.mediaLinks) && cachedPost.mediaLinks.some((src, idx) => isPostMediaVideo(cachedPost, src, idx));
+  if (hasVideo && typeof window.MMUNSurfaceCache?.recordLike === "function") {
+    window.MMUNSurfaceCache.recordLike(postId, next.liked);
+  }
+
+  try {
+    const response = await fetch(`/posts/${encodeURIComponent(postId)}/like`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ username: mainUser || null, action, score }),
+    });
+    const data = await response.json();
+    if (data && typeof data.likesCount === "number") {
+      syncPostLikeUI(postId, Boolean(data.liked), data.likesCount, false, {
+        likeScores: data.likeScores,
+        userLikeScore: data.userLikeScore,
+        dominantLikeScore: data.dominantLikeScore,
+      });
+    }
+  } catch (err) {
+    console.error("Failed to toggle post like:", err);
+    syncPostLikeUI(postId, prev.liked, prev.likesCount, false, prev);
+  }
 }
 
 function attachLikeListeners(post) {
   const btn = post.querySelector(".like-btn");
   if (!btn) return;
-  btn.addEventListener("click", async function (e) {
+  const postId = btn.dataset.postId;
+  const wl = window.MMUNWeightedLike;
+  const wrap = btn.closest(".mmun-wl-wrap");
+
+  if (wl && wrap) {
+    wl.bindControl(wrap, btn, {
+      getState: () => getPostLikeSnapshot(postId),
+      onSetScore: (chosen) => sendWeightedPostLike(postId, "set", chosen, true),
+      onUnlike: () => sendWeightedPostLike(postId, "unlike", null, true),
+    });
+    return;
+  }
+
+  btn.addEventListener("click", function (e) {
     e.preventDefault();
-    const postId = this.dataset.postId;
-    const countEl = this.querySelector(".pLikesCount");
-    const wasLiked = this.classList.contains("liked");
-    const nextLiked = !wasLiked;
-    const currentCount = parseInt(countEl?.textContent || "0", 10) || 0;
-    const optimisticCount = Math.max(0, currentCount + (nextLiked ? 1 : -1));
-
-    if (nextLiked) audioClick.play();
-    else audioUnClick.play();
-
-    syncPostLikeUI(postId, nextLiked, optimisticCount, true);
-    const cachedPost = loadedPostsMap.get(String(postId));
-    const hasVideo = cachedPost && Array.isArray(cachedPost.mediaLinks) && cachedPost.mediaLinks.some((src, idx) => isPostMediaVideo(cachedPost, src, idx));
-    if (hasVideo && typeof window.MMUNSurfaceCache?.recordLike === "function") {
-      window.MMUNSurfaceCache.recordLike(postId, nextLiked);
-    }
-
-    try {
-      const response = await fetch(`/posts/${postId}/like`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ username: mainUser || null }),
-      });
-
-      const data = await response.json();
-      if (data && typeof data.likesCount === "number") {
-        syncPostLikeUI(postId, nextLiked, data.likesCount);
-      }
-    } catch (err) {
-      console.error("Failed to toggle post like:", err);
-      syncPostLikeUI(postId, wasLiked, currentCount);
-    }
+    const snap = getPostLikeSnapshot(postId);
+    if (snap.liked) sendWeightedPostLike(postId, "unlike", null, true);
+    else sendWeightedPostLike(postId, "set", 1, true);
   });
 }
 
@@ -2243,6 +2385,10 @@ function createPostElement(postData, eagerImages = false, postIndex = 99) {
     mediaHlsLinks: Array.isArray(postData.mediaHlsLinks) ? postData.mediaHlsLinks : [],
     mediaVariantStreams: Array.isArray(postData.mediaVariantStreams) ? postData.mediaVariantStreams : [],
     likes: postData.likes ?? postData.likesCount ?? 0,
+    likesCount: postData.likesCount ?? postData.likes ?? 0,
+    likeScores: Array.isArray(postData.likeScores) ? [...postData.likeScores] : [0, Number(postData.likes ?? postData.likesCount ?? 0) || 0, 0],
+    userLikeScore: Number(postData.userLikeScore || 0),
+    dominantLikeScore: Number(postData.dominantLikeScore || 1),
     likedBy: Array.isArray(postData.likedBy) ? [...postData.likedBy] : [],
   });
 
@@ -2324,9 +2470,26 @@ function createPostElement(postData, eagerImages = false, postIndex = 99) {
     `;
   }
 
-  const likesCount = postData.likes ?? postData.likesCount ?? 0;
+  const wl = window.MMUNWeightedLike;
+  const rawLikes = postData.likes ?? postData.likesCount ?? 0;
+  const likeScores = wl ? wl.normalizeScores(postData.likeScores, rawLikes) : [0, Number(rawLikes) || 0, 0];
+  const likesCount = wl ? wl.getTotalScore(likeScores, 0) : Number(rawLikes) || 0;
   const likedByList = Array.isArray(postData.likedBy) ? postData.likedBy : [];
-  const isLiked = likedByList.includes(mainUser);
+  const isLiked = Number(postData.userLikeScore || 0) > 0 || likedByList.includes(mainUser);
+  const userLikeScore = Number(postData.userLikeScore || (isLiked ? 1 : 0));
+  const dominantLikeScore = Number(postData.dominantLikeScore || (wl ? wl.getDominantScore(likeScores, likesCount) : 1));
+  const domHeartSrc = wl ? wl.getHeartSrc(dominantLikeScore, true) : "/Assets/MMUN-red-heart-svg.svg";
+  const domClass = wl
+    ? wl.getScoreClass(isLiked, dominantLikeScore)
+    : isLiked
+      ? dominantLikeScore === 5
+        ? "is-wl-green"
+        : dominantLikeScore === 3
+          ? "is-wl-blue"
+          : "is-wl-red"
+      : "";
+  const wlTopOpt = wl ? wl.renderOptionMarkup(5, "floating") : "";
+  const wlBotOpt = wl ? wl.renderOptionMarkup(3, "floating") : "";
   const hypeText = isLiked ? "LIKED" : "LIKE";
   const safeAuthor = String(postData.fromName || "").replace(/'/g, "\\'");
   const authorLabel = escapePostHtml(postData.fromName || "Unknown");
@@ -2360,14 +2523,21 @@ function createPostElement(postData, eagerImages = false, postIndex = 99) {
     </div>
 
     <div class="POST-ACTIONS">
-      <button class="like-btn ${isLiked ? "liked" : ""}"
-              data-post-id="${postId}"
-              data-liked="${isLiked}"
-              style="display:flex; align-items:center; gap:5px;">
-        <img class="truelikedImg ${isLiked ? "" : "hidden"}" src="/Assets/liked.png"/>
-        <img class="falselikedImg ${isLiked ? "hidden" : ""}" src="/Assets/unliked.png"/>
-        <span class="hypeText">${hypeText}</span><span class="pLikesCount" style="padding-right: 3px">${likesCount}</span>
-      </button>
+      <div class="mmun-wl-wrap">
+        ${wlTopOpt}
+        <button class="like-btn ${isLiked ? "liked" : ""} ${domClass}"
+                data-post-id="${postId}"
+                data-liked="${isLiked}"
+                data-user-score="${userLikeScore}"
+                data-dominant-score="${dominantLikeScore}"
+                data-like-scores="${escapePostHtml(JSON.stringify(likeScores))}"
+                style="display:flex; align-items:center; gap:5px;">
+          <img class="truelikedImg ${isLiked ? "" : "hidden"}" src="${domHeartSrc}" alt="" />
+          <img class="falselikedImg ${isLiked ? "hidden" : ""}" src="/Assets/MMUN-white-heart-svg.svg" alt="" />
+          <span class="hypeText">${hypeText}</span><span class="pLikesCount" style="padding-right: 3px">${likesCount}</span>
+        </button>
+        ${wlBotOpt}
+      </div>
 
       <button class="comment-btn" style="display:flex;align-items:center;gap:5px;">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -4113,6 +4283,7 @@ if (!window.__mmunFcmRequested && window.AndroidInterface && typeof window.Andro
   }
 
   const REEL_POOL_SIZE = 4;
+  const REEL_PRELOAD_TARGET_SEC = 6;
 
   function getSlotForSlideIndex(slideIdx) {
     if (slideIdx < 0) return null;
@@ -4120,14 +4291,31 @@ if (!window.__mmunFcmRequested && window.AndroidInterface && typeof window.Andro
     return slot && slot.slideIndex === slideIdx ? slot : null;
   }
 
+  function isReelPreloadMode(mode) {
+    return mode === "warmup" || mode === "next" || mode === "next2";
+  }
+
+  function enforcePreloadBufferCap(slot) {
+    if (!slot || !slot.hls || !isReelPreloadMode(slot.mode) || slot.pausedForPreloadCap) return;
+    const bufStats = getPlayheadBufferStats(slot.video);
+    if (bufStats.ahead >= REEL_PRELOAD_TARGET_SEC || slot.eosReached) {
+      slot.pausedForPreloadCap = true;
+      try {
+        slot.hls.stopLoad();
+      } catch {}
+    }
+  }
+
   function boostNextSlotIfReady(nextSlot) {
     if (!nextSlot || !nextSlot.hls || (nextSlot.mode !== "next" && nextSlot.mode !== "next2") || nextSlot.pausedForRescue) return;
     try {
-      nextSlot.hls.config.maxBufferLength = nextSlot.mode === "next" ? 10 : 6;
-      nextSlot.hls.config.maxMaxBufferLength = nextSlot.mode === "next" ? 14 : 8;
-      nextSlot.hls.config.maxBufferSize = nextSlot.mode === "next" ? 8 * 1000 * 1000 : 5 * 1000 * 1000;
+      nextSlot.hls.config.maxBufferLength = REEL_PRELOAD_TARGET_SEC;
+      nextSlot.hls.config.maxMaxBufferLength = REEL_PRELOAD_TARGET_SEC + 2;
+      nextSlot.hls.config.maxBufferSize = 8 * 1000 * 1000;
       nextSlot.hls.autoLevelCapping = 0;
-      nextSlot.hls.startLoad();
+      if (!nextSlot.pausedForPreloadCap) {
+        nextSlot.hls.startLoad();
+      }
     } catch {}
   }
 
@@ -4149,7 +4337,7 @@ if (!window.__mmunFcmRequested && window.AndroidInterface && typeof window.Andro
     if (currentSlot.isStalled || currentSlot.video.paused || bufStats.ahead < 2) return;
     [activeSlideIndex + 1, activeSlideIndex + 2].forEach((idx) => {
       const nextSlot = getSlotForSlideIndex(idx);
-      if (nextSlot && nextSlot.hls && nextSlot.pausedForRescue) {
+      if (nextSlot && nextSlot.hls && nextSlot.pausedForRescue && !nextSlot.pausedForPreloadCap) {
         nextSlot.pausedForRescue = false;
         try {
           nextSlot.hls.autoLevelCapping = 0;
@@ -4196,15 +4384,17 @@ if (!window.__mmunFcmRequested && window.AndroidInterface && typeof window.Andro
       const nextSlot = existingNext || attachPooledVideoToSlide(slides[nextIdx], nextIdx, "next");
       if (nextSlot && nextSlot.pausedForRescue && bufStats.ahead >= 1.5) {
         nextSlot.pausedForRescue = false;
-        try {
-          nextSlot.hls?.startLoad();
-        } catch {}
+        if (!nextSlot.pausedForPreloadCap) {
+          try {
+            nextSlot.hls?.startLoad();
+          } catch {}
+        }
       }
       if (currentFullyBuffered || options.boostNext) {
         boostNextSlotIfReady(nextSlot);
       }
 
-      // Warm next+1 (4th slot) once next1 is attached and has started buffering
+      // Warm next+1 (4th slot) with the same 6s preload target once next1 has started buffering
       if (next2Idx < slides.length && slides[next2Idx] && nextSlot) {
         const nextBuf = getPlayheadBufferStats(nextSlot.video);
         const nextReady = Boolean(
@@ -4218,9 +4408,11 @@ if (!window.__mmunFcmRequested && window.AndroidInterface && typeof window.Andro
           const next2Slot = existingNext2 || attachPooledVideoToSlide(slides[next2Idx], next2Idx, "next2");
           if (next2Slot && next2Slot.pausedForRescue) {
             next2Slot.pausedForRescue = false;
-            try {
-              next2Slot.hls?.startLoad();
-            } catch {}
+            if (!next2Slot.pausedForPreloadCap) {
+              try {
+                next2Slot.hls?.startLoad();
+              } catch {}
+            }
           }
         }
       }
@@ -4271,6 +4463,7 @@ if (!window.__mmunFcmRequested && window.AndroidInterface && typeof window.Andro
       lastObservedTime: 0,
       lastCapCheckMs: 0,
       pausedForRescue: false,
+      pausedForPreloadCap: false,
       eosReached: false,
       playToken: 0,
     };
@@ -4486,6 +4679,7 @@ if (!window.__mmunFcmRequested && window.AndroidInterface && typeof window.Andro
     }
     slot.isStalled = false;
     slot.pausedForRescue = false;
+    slot.pausedForPreloadCap = false;
     slot.eosReached = false;
     slot.activatedAtMs = 0;
     slot.lastObservedTime = 0;
@@ -4703,6 +4897,10 @@ if (!window.__mmunFcmRequested && window.AndroidInterface && typeof window.Andro
             mediaHlsLinks: Array.isArray(postData.mediaHlsLinks) ? postData.mediaHlsLinks : [],
             mediaVariantStreams: Array.isArray(postData.mediaVariantStreams) ? postData.mediaVariantStreams : [],
             likes: postData.likes ?? postData.likesCount ?? 0,
+            likesCount: postData.likesCount ?? postData.likes ?? 0,
+            likeScores: Array.isArray(postData.likeScores) ? [...postData.likeScores] : [0, Number(postData.likes ?? postData.likesCount ?? 0) || 0, 0],
+            userLikeScore: Number(postData.userLikeScore || 0),
+            dominantLikeScore: Number(postData.dominantLikeScore || 1),
             likedBy: Array.isArray(postData.likedBy) ? [...postData.likedBy] : [],
           });
         } else {
@@ -4711,6 +4909,9 @@ if (!window.__mmunFcmRequested && window.AndroidInterface && typeof window.Andro
             if (Array.isArray(postData.mediaPosters)) existing.mediaPosters = postData.mediaPosters;
             if (Array.isArray(postData.mediaHlsLinks)) existing.mediaHlsLinks = postData.mediaHlsLinks;
             if (Array.isArray(postData.mediaVariantStreams)) existing.mediaVariantStreams = postData.mediaVariantStreams;
+            if (Array.isArray(postData.likeScores)) existing.likeScores = [...postData.likeScores];
+            if (postData.userLikeScore !== undefined) existing.userLikeScore = Number(postData.userLikeScore || 0);
+            if (postData.dominantLikeScore !== undefined) existing.dominantLikeScore = Number(postData.dominantLikeScore || 1);
           }
         }
         if (!reelsOrderedPostIds.includes(idStr)) {
@@ -4792,19 +4993,27 @@ if (!window.__mmunFcmRequested && window.AndroidInterface && typeof window.Andro
   function showPlayStateFlash(slide, iconName) {
     const badge = slide?.querySelector(".reel-play-state");
     if (!badge) return;
-    const icon = badge.querySelector(".material-symbols-outlined");
-    if (icon) {
-      if (typeof window.mmunSetIcon === "function") window.mmunSetIcon(icon, iconName);
-      else {
-        icon.setAttribute("data-icon", iconName);
-        icon.style.setProperty("--mmun-icon", `url(/Assets/navbutton-svgs/${iconName}.svg)`);
+    const isPlayingNow = iconName === "play_arrow";
+    const kineticHost = badge.querySelector(".mmun-k-playpause");
+    const kineticApi = kineticHost?._mmunKinetic;
+    if (kineticApi && typeof kineticApi.setPlaying === "function") {
+      kineticApi.setPlaying(!isPlayingNow, false);
+      kineticApi.setPlaying(isPlayingNow, true);
+    } else {
+      const icon = badge.querySelector(".material-symbols-outlined");
+      if (icon) {
+        if (typeof window.mmunSetIcon === "function") window.mmunSetIcon(icon, iconName);
+        else {
+          icon.setAttribute("data-icon", iconName);
+          icon.style.setProperty("--mmun-icon", `url(/Assets/navbutton-svgs/${iconName}.svg)`);
+        }
       }
     }
     badge.classList.add("is-visible");
     clearTimeout(badge._flashTimer);
     badge._flashTimer = setTimeout(() => {
       badge.classList.remove("is-visible");
-    }, 520);
+    }, 900);
   }
 
   function spawnHeartBurst(stage, clientX, clientY) {
@@ -4858,8 +5067,7 @@ if (!window.__mmunFcmRequested && window.AndroidInterface && typeof window.Andro
       }
 
       if (stream.isHls && typeof window.Hls === "function" && window.Hls.isSupported()) {
-        const isPreloadMode = mode === "next" || mode === "next2";
-        const isNext2 = mode === "next2";
+        const isPreloadMode = isReelPreloadMode(mode);
         const hls = new window.Hls({
           enableWorker: true,
           lowLatencyMode: false,
@@ -4871,15 +5079,16 @@ if (!window.__mmunFcmRequested && window.AndroidInterface && typeof window.Andro
           capLevelToPlayerSize: true,
           capLevelOnFPSDrop: true,
           autoStartLoad: true,
-          maxBufferLength: isNext2 ? 4 : isPreloadMode ? 6 : 12,
-          maxMaxBufferLength: isNext2 ? 6 : isPreloadMode ? 10 : 24,
-          maxBufferSize: isNext2 ? 4 * 1000 * 1000 : isPreloadMode ? 6 * 1000 * 1000 : 20 * 1000 * 1000,
+          maxBufferLength: isPreloadMode ? REEL_PRELOAD_TARGET_SEC : 12,
+          maxMaxBufferLength: isPreloadMode ? REEL_PRELOAD_TARGET_SEC + 2 : 24,
+          maxBufferSize: isPreloadMode ? 8 * 1000 * 1000 : 20 * 1000 * 1000,
           backBufferLength: isPreloadMode ? 4 : 10,
         });
         let netErrorRetries = 0;
         let mediaErrorRetries = 0;
         slot.hls = hls;
         slot.mode = mode;
+        slot.pausedForPreloadCap = false;
         slot.activatedAtMs = mode === "current" ? Date.now() : 0;
         hls.on(window.Hls.Events.MANIFEST_PARSED, () => {
           applySmartQualityCap(slot, true);
@@ -4889,6 +5098,13 @@ if (!window.__mmunFcmRequested && window.AndroidInterface && typeof window.Andro
           if (slot.mode === "current" && slot.slideIndex === activeSlideIndex) {
             applySmartQualityCap(slot);
             maybeTriggerNextPreload(slot, slot.slideIndex);
+          } else if (isReelPreloadMode(slot.mode)) {
+            enforcePreloadBufferCap(slot);
+          }
+        });
+        hls.on(window.Hls.Events.FRAG_BUFFERED, () => {
+          if (isReelPreloadMode(slot.mode)) {
+            enforcePreloadBufferCap(slot);
           }
         });
         hls.on(window.Hls.Events.BUFFER_EOS, () => {
@@ -4924,7 +5140,7 @@ if (!window.__mmunFcmRequested && window.AndroidInterface && typeof window.Andro
             slide.querySelector(".reel-loader")?.classList.add("hidden");
             if (item.src && item.src !== stream.url && !/\.m3u8(\?.*)?$/i.test(item.src)) {
               video.src = item.src;
-              video.preload = mode === "current" || mode === "next" ? "auto" : "metadata";
+              video.preload = mode === "current" || isReelPreloadMode(mode) ? "auto" : "metadata";
               if (mode === "current") video.play().catch(() => {});
             }
           }
@@ -4933,13 +5149,14 @@ if (!window.__mmunFcmRequested && window.AndroidInterface && typeof window.Andro
         hls.attachMedia(video);
       } else {
         video.src = stream.url;
-        video.preload = mode === "current" || mode === "next" ? "auto" : "metadata";
+        video.preload = mode === "current" || isReelPreloadMode(mode) ? "auto" : "metadata";
       }
     } else if (slot.hls && mode === "current" && slot.mode !== "current") {
-      // Promote preloaded Next slot cleanly while keeping Smart Brain quality guardrails active
+      // Promote preloaded Next / Warmup slot cleanly while keeping Smart Brain quality guardrails active
       slot.mode = mode;
       slot.activatedAtMs = Date.now();
       slot.pausedForRescue = false;
+      slot.pausedForPreloadCap = false;
       try {
         slot.hls.config.maxBufferLength = 12;
         slot.hls.config.maxMaxBufferLength = 24;
@@ -4949,7 +5166,7 @@ if (!window.__mmunFcmRequested && window.AndroidInterface && typeof window.Andro
         slot.hls.startLoad();
       } catch {}
     } else if (!slot.hls) {
-      video.preload = mode === "current" || mode === "next" ? "auto" : "metadata";
+      video.preload = mode === "current" || isReelPreloadMode(mode) ? "auto" : "metadata";
     }
 
     slot.mode = mode;
@@ -5025,7 +5242,7 @@ if (!window.__mmunFcmRequested && window.AndroidInterface && typeof window.Andro
       try {
         video.muted = true;
         video.pause();
-        if ((mode === "next" || mode === "next2") && video.readyState >= 1 && video.currentTime > 0.1) {
+        if (isReelPreloadMode(mode) && video.readyState >= 1 && video.currentTime > 0.1) {
           video.currentTime = 0;
         }
       } catch {}
@@ -5133,44 +5350,42 @@ if (!window.__mmunFcmRequested && window.AndroidInterface && typeof window.Andro
     const postId = String(slide?.dataset?.postId || "");
     if (!likeBtn || !postId) return;
 
-    const wasLiked = likeBtn.classList.contains("liked");
+    const wl = window.MMUNWeightedLike;
+    const snap = getPostLikeSnapshot(postId);
+    const wasLiked = snap.liked;
     if (forceLikeOnly && wasLiked) return;
 
-    const countEl = likeBtn.querySelector(".reel-like-count");
-    const nextLiked = !wasLiked;
-    const currentCount = parseInt(countEl?.textContent || "0", 10) || 0;
-    const optimisticCount = Math.max(0, currentCount + (nextLiked ? 1 : -1));
-
-    if (nextLiked && typeof audioClick !== "undefined") audioClick.play?.();
-    else if (!nextLiked && typeof audioUnClick !== "undefined") audioUnClick.play?.();
-
-    syncPostLikeUI(postId, nextLiked, optimisticCount, true);
-    if (typeof window.MMUNSurfaceCache?.recordLike === "function") {
-      window.MMUNSurfaceCache.recordLike(postId, nextLiked);
-    }
-
-    try {
-      const response = await fetch(`/posts/${encodeURIComponent(postId)}/like`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ username: mainUser || null }),
-      });
-      const data = await response.json();
-      if (data && typeof data.likesCount === "number") {
-        syncPostLikeUI(postId, nextLiked, data.likesCount);
-      }
-    } catch (err) {
-      console.error("Failed to like reel:", err);
-      syncPostLikeUI(postId, wasLiked, currentCount);
+    if (!wasLiked) {
+      if (wl) wl.playScoreBurst(likeBtn, 1);
+      sendWeightedPostLike(postId, "set", 1, true);
+    } else if (!forceLikeOnly) {
+      sendWeightedPostLike(postId, "unlike", null, true);
     }
   }
 
   function buildReelSlideElement(item, isPriority = false) {
     const post = item.post || {};
     const postId = String(item.postId || post._id || "");
-    const likesCount = Number(post.likes ?? post.likesCount ?? 0);
+    const wl = window.MMUNWeightedLike;
+    const rawLikes = Number(post.likes ?? post.likesCount ?? 0);
+    const likeScores = wl ? wl.normalizeScores(post.likeScores, rawLikes) : [0, rawLikes, 0];
+    const likesCount = wl ? wl.getTotalScore(likeScores, 0) : rawLikes;
     const likedByList = Array.isArray(post.likedBy) ? post.likedBy : [];
-    const isLiked = likedByList.includes(mainUser);
+    const isLiked = Number(post.userLikeScore || 0) > 0 || likedByList.includes(mainUser);
+    const userLikeScore = Number(post.userLikeScore || (isLiked ? 1 : 0));
+    const dominantLikeScore = Number(post.dominantLikeScore || (wl ? wl.getDominantScore(likeScores, likesCount) : 1));
+    const domHeartSrc = wl ? wl.getHeartSrc(dominantLikeScore, true) : "/Assets/MMUN-red-heart-svg.svg";
+    const domClass = wl
+      ? wl.getScoreClass(isLiked, dominantLikeScore)
+      : isLiked
+        ? dominantLikeScore === 5
+          ? "is-wl-green"
+          : dominantLikeScore === 3
+            ? "is-wl-blue"
+            : "is-wl-red"
+        : "";
+    const wlTopOpt = wl ? wl.renderOptionMarkup(5, "floating") : "";
+    const wlBotOpt = wl ? wl.renderOptionMarkup(3, "floating") : "";
     const isSaved = savedPostIdsSet.has(postId);
     const commentCount = Number(
       post.commentCount ?? (Array.isArray(post.comments) ? post.comments.length : 0),
@@ -5212,19 +5427,23 @@ if (!window.__mmunFcmRequested && window.AndroidInterface && typeof window.Andro
         </div>
 
         <div class="reel-play-state" aria-hidden="true">
-          <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/play_arrow.svg)" data-icon="play_arrow" aria-hidden="true"></span>
+          <div class="reel-play-state-kinetic"></div>
         </div>
 
         <div class="reel-scrim"></div>
 
         <div class="reel-actions">
-          <button type="button" class="reel-action-btn reel-like-btn ${isLiked ? "liked" : ""}" data-post-id="${escapeHtmlAttr(postId)}" data-liked="${isLiked}" aria-label="Like video">
-            <span class="mmun-heart-stack mmun-heart-stack--lg" aria-hidden="true">
-              <img class="mmun-heart-img mmun-heart-img--unliked${isLiked ? " hidden" : ""}" src="/Assets/MMUN-white-heart-svg.svg" alt="" />
-              <img class="mmun-heart-img mmun-heart-img--liked${isLiked ? "" : " hidden"}" src="/Assets/MMUN-red-heart-svg.svg" alt="" />
-            </span>
-            <span class="reel-action-count reel-like-count">${likesCount}</span>
-          </button>
+          <div class="mmun-wl-wrap mmun-wl-wrap--reel">
+            ${wlTopOpt}
+            <button type="button" class="reel-action-btn reel-like-btn ${isLiked ? "liked" : ""} ${domClass}" data-post-id="${escapeHtmlAttr(postId)}" data-liked="${isLiked}" data-user-score="${userLikeScore}" data-dominant-score="${dominantLikeScore}" data-like-scores="${escapeHtmlAttr(JSON.stringify(likeScores))}" aria-label="Like video">
+              <span class="mmun-heart-stack mmun-heart-stack--lg" aria-hidden="true">
+                <img class="mmun-heart-img mmun-heart-img--unliked${isLiked ? " hidden" : ""}" src="/Assets/MMUN-white-heart-svg.svg" alt="" />
+                <img class="mmun-heart-img mmun-heart-img--liked${isLiked ? "" : " hidden"}" src="${domHeartSrc}" alt="" />
+              </span>
+              <span class="reel-action-count reel-like-count">${likesCount}</span>
+            </button>
+            ${wlBotOpt}
+          </div>
 
           <button type="button" class="reel-action-btn reel-comment-btn" data-post-id="${escapeHtmlAttr(postId)}" aria-label="Comments">
             <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/chat_bubble.svg)" data-icon="chat_bubble" aria-hidden="true"></span>
@@ -5315,6 +5534,14 @@ if (!window.__mmunFcmRequested && window.AndroidInterface && typeof window.Andro
     `;
 
     const stage = slide.querySelector(".reel-stage");
+    const playStateKinetic = slide.querySelector(".reel-play-state-kinetic");
+    if (playStateKinetic && window.MMUNIconEngine) {
+      window.MMUNIconEngine.mountPlayPause(playStateKinetic, {
+        size: 72,
+        playing: true,
+        interactive: false,
+      });
+    }
     // Click on stage background toggles HUD or forwards to play/pause when video isn't mounted yet
     if (stage) {
       stage.addEventListener("click", (e) => {
@@ -5377,7 +5604,14 @@ if (!window.__mmunFcmRequested && window.AndroidInterface && typeof window.Andro
     }
 
     const likeBtn = slide.querySelector(".reel-like-btn");
-    if (likeBtn) {
+    const likeWrap = likeBtn?.closest(".mmun-wl-wrap");
+    if (likeBtn && likeWrap && window.MMUNWeightedLike) {
+      window.MMUNWeightedLike.bindControl(likeWrap, likeBtn, {
+        getState: () => getPostLikeSnapshot(postId),
+        onSetScore: (chosen) => sendWeightedPostLike(postId, "set", chosen, true),
+        onUnlike: () => sendWeightedPostLike(postId, "unlike", null, true),
+      });
+    } else if (likeBtn) {
       likeBtn.addEventListener("click", (e) => {
         e.stopPropagation();
         toggleReelLike(slide, false);
@@ -5810,16 +6044,31 @@ if (!window.__mmunFcmRequested && window.AndroidInterface && typeof window.Andro
     return styles;
   }
 
+  const reelsTabBarEl = document.getElementById("reelsFeedTabs");
+  const reelsTabBarApi =
+    reelsTabBarEl && window.MMUNIconEngine
+      ? window.MMUNIconEngine.mountTabBar(reelsTabBarEl, {
+          activeIndex: activeFeedTab === "following" ? 0 : 1,
+          onChange: (_idx, btn) => {
+            if (btn?.dataset?.reelsTab) switchReelsTab(btn.dataset.reelsTab);
+          },
+        })
+      : null;
+
   async function switchReelsTab(nextTab) {
     const cleanTab = nextTab === "following" ? "following" : "explore";
     if (activeFeedTab === cleanTab) return;
     flushCurrentReelWatchSample();
     activeFeedTab = cleanTab;
-    reelsTabButtons.forEach((btn) => {
-      const isSelected = btn.dataset.reelsTab === cleanTab;
-      btn.classList.toggle("is-active", isSelected);
-      btn.setAttribute("aria-selected", String(isSelected));
-    });
+    if (reelsTabBarApi) {
+      reelsTabBarApi.setActiveByAttr("data-reels-tab", cleanTab, true);
+    } else {
+      reelsTabButtons.forEach((btn) => {
+        const isSelected = btn.dataset.reelsTab === cleanTab;
+        btn.classList.toggle("is-active", isSelected);
+        btn.setAttribute("aria-selected", String(isSelected));
+      });
+    }
 
     const prevStyles = snapReelsTrackTopInstant(false);
     if (reelsObserver) {
@@ -5839,7 +6088,7 @@ if (!window.__mmunFcmRequested && window.AndroidInterface && typeof window.Andro
       reelsTrack.innerHTML = `
         <div class="reels-empty-state">
           <div class="loadB"></div>
-          <p>Loading ${cleanTab === "following" ? "Following" : "Explore"} Reels...</p>
+          <p>Loading ${cleanTab === "following" ? "Following" : "For You"} Reels...</p>
         </div>
       `;
       reelsTrack.scrollTop = 0;
@@ -5864,9 +6113,11 @@ if (!window.__mmunFcmRequested && window.AndroidInterface && typeof window.Andro
     }
   }
 
-  reelsTabButtons.forEach((btn) => {
-    btn.addEventListener("click", () => switchReelsTab(btn.dataset.reelsTab));
-  });
+  if (!reelsTabBarApi) {
+    reelsTabButtons.forEach((btn) => {
+      btn.addEventListener("click", () => switchReelsTab(btn.dataset.reelsTab));
+    });
+  }
 
   reelsSection.addEventListener("pointerdown", (e) => {
     if (!reelsOpen) return;
@@ -5947,11 +6198,15 @@ if (!window.__mmunFcmRequested && window.AndroidInterface && typeof window.Andro
     if (!videoEl) return;
     if (activeFeedTab !== "explore") {
       activeFeedTab = "explore";
-      reelsTabButtons.forEach((b) => {
-        const isSelected = b.dataset.reelsTab === "explore";
-        b.classList.toggle("is-active", isSelected);
-        b.setAttribute("aria-selected", String(isSelected));
-      });
+      if (reelsTabBarApi) {
+        reelsTabBarApi.setActiveByAttr("data-reels-tab", "explore", false);
+      } else {
+        reelsTabButtons.forEach((b) => {
+          const isSelected = b.dataset.reelsTab === "explore";
+          b.classList.toggle("is-active", isSelected);
+          b.setAttribute("aria-selected", String(isSelected));
+        });
+      }
       parkAllPoolSlots();
       renderedSlideKeys.clear();
       reelsTrack.innerHTML = "";
@@ -6013,6 +6268,7 @@ if (!window.__mmunFcmRequested && window.AndroidInterface && typeof window.Andro
     reelsSection.classList.remove("hidden");
     reelsSection.setAttribute("aria-hidden", "false");
     document.body.style.overflow = "hidden";
+    if (reelsTabBarApi) requestAnimationFrame(() => reelsTabBarApi.sync());
 
     if (typeof window.MMUNVideoSound?.sync === "function") {
       window.MMUNVideoSound.sync();
@@ -6073,6 +6329,7 @@ if (!window.__mmunFcmRequested && window.AndroidInterface && typeof window.Andro
     reelsSection.classList.remove("hidden");
     reelsSection.setAttribute("aria-hidden", "false");
     document.body.style.overflow = "hidden";
+    if (reelsTabBarApi) requestAnimationFrame(() => reelsTabBarApi.sync());
 
     if (typeof window.MMUNVideoSound?.sync === "function") {
       window.MMUNVideoSound.sync();
@@ -6094,7 +6351,11 @@ if (!window.__mmunFcmRequested && window.AndroidInterface && typeof window.Andro
           </div>
         `;
       }
-      await fetchMoreReels(activeFeedTab);
+      if (activeState.loading && initialReelWarmupPromise) {
+        await initialReelWarmupPromise;
+      } else {
+        await fetchMoreReels(activeFeedTab);
+      }
       if (!reelsOpen) return;
       const loadingPlaceholder = reelsTrack.querySelector(".reels-empty-state");
       if (loadingPlaceholder) loadingPlaceholder.remove();
@@ -6213,7 +6474,15 @@ if (!window.__mmunFcmRequested && window.AndroidInterface && typeof window.Andro
   }
 
   if (reelsBackBtn) {
-    reelsBackBtn.addEventListener("click", () => closeReelsSection(false));
+    if (window.MMUNIconEngine) {
+      window.MMUNIconEngine.mountBack(reelsBackBtn, {
+        size: 40,
+        label: "Back to posts",
+        onClick: () => closeReelsSection(false),
+      });
+    } else {
+      reelsBackBtn.addEventListener("click", () => closeReelsSection(false));
+    }
   }
 
   if (reelsRestoreHudBtn) {
@@ -6224,13 +6493,28 @@ if (!window.__mmunFcmRequested && window.AndroidInterface && typeof window.Andro
   }
 
   if (reelsSoundBtn) {
-    reelsSoundBtn.addEventListener("click", () => {
-      clearWatchClean();
-      scheduleWatchClean();
-      if (typeof window.MMUNVideoSound?.toggle === "function") {
-        window.MMUNVideoSound.toggle();
-      }
-    });
+    const initialSoundOn = typeof window.MMUNVideoSound?.get === "function" ? window.MMUNVideoSound.get() : false;
+    if (window.MMUNIconEngine) {
+      window.MMUNIconEngine.mountMute(reelsSoundBtn, {
+        size: 40,
+        muted: !initialSoundOn,
+        onToggle: () => {
+          clearWatchClean();
+          scheduleWatchClean();
+          if (typeof window.MMUNVideoSound?.toggle === "function") {
+            window.MMUNVideoSound.toggle();
+          }
+        },
+      });
+    } else {
+      reelsSoundBtn.addEventListener("click", () => {
+        clearWatchClean();
+        scheduleWatchClean();
+        if (typeof window.MMUNVideoSound?.toggle === "function") {
+          window.MMUNVideoSound.toggle();
+        }
+      });
+    }
   }
 
   if (reelsPrevBtn) {
@@ -6275,4 +6559,51 @@ if (!window.__mmunFcmRequested && window.AndroidInterface && typeof window.Andro
       }
     }
   });
+
+  // Automatically warm the first reel (6s buffer) in the background after the homepage settles
+  let initialReelWarmupStarted = false;
+  let initialReelWarmupPromise = null;
+  function warmInitialReelInBackground() {
+    if (initialReelWarmupStarted || reelsOpen) return initialReelWarmupPromise;
+    const net = reelSmartBrain.getNetworkProfile();
+    if (net.saveData) return null;
+    initialReelWarmupStarted = true;
+    initialReelWarmupPromise = (async () => {
+      try {
+        const state = reelsFeedStateByTab[activeFeedTab];
+        if (!reelsTrack.querySelector(".reel-slide") && state?.hasMore && !state.loading) {
+          await fetchMoreReels(activeFeedTab);
+        }
+        if (reelsOpen) return;
+        renderMissingReelSlides();
+        const firstSlide = reelsTrack.querySelector(".reel-slide");
+        if (!firstSlide || reelsOpen) return;
+        // Attach slide 0 in muted paused warmup mode (6s HLS/video preload) for instant playback on click
+        attachPooledVideoToSlide(firstSlide, 0, "warmup");
+      } catch {}
+    })().finally(() => {
+      initialReelWarmupPromise = null;
+    });
+    return initialReelWarmupPromise;
+  }
+
+  function scheduleInitialReelWarmup() {
+    const trigger = () => {
+      if (typeof window.requestIdleCallback === "function") {
+        window.requestIdleCallback(() => {
+          warmInitialReelInBackground();
+        }, { timeout: 2000 });
+      } else {
+        setTimeout(() => {
+          warmInitialReelInBackground();
+        }, 900);
+      }
+    };
+    if (document.readyState === "complete") {
+      setTimeout(trigger, 500);
+    } else {
+      window.addEventListener("load", () => setTimeout(trigger, 500), { once: true });
+    }
+  }
+  scheduleInitialReelWarmup();
 })();

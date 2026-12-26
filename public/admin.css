@@ -1988,3 +1988,98 @@ body.is-audit-expiring .audit-timer {
   border-color: var(--err, #ef4444);
   color: var(--err, #ef4444);
 }
+
+.tmt-admin-subtabs {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.tmt-admin-tab.is-active {
+  background: var(--accent, #2563eb);
+  border-color: var(--accent, #2563eb);
+  color: #ffffff;
+}
+
+.tmt-admin-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.tmt-admin-grid2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+@media (max-width: 520px) {
+  .tmt-admin-grid2 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.tmt-admin-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.78rem;
+  color: var(--ink-muted);
+}
+
+.tmt-admin-field input,
+.tmt-admin-field select,
+.tmt-admin-field textarea {
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--bg-canvas);
+  color: var(--ink);
+  font-size: 0.84rem;
+}
+
+.tmt-admin-audience-box {
+  padding: 10px;
+  border-radius: 8px;
+  border: 1px dashed var(--border);
+  background: var(--bg-canvas);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.tmt-admin-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  border: 1px solid var(--border);
+  margin: 1px 2px 1px 0;
+}
+
+.tmt-admin-tag.is-pers {
+  background: rgba(124, 58, 237, 0.14);
+  color: #6d28d9;
+  border-color: rgba(124, 58, 237, 0.3);
+}
+
+.tmt-admin-tag.is-ok {
+  background: rgba(22, 163, 74, 0.14);
+  color: #15803d;
+  border-color: rgba(22, 163, 74, 0.3);
+}
+
+.tmt-admin-tag.is-warn {
+  background: rgba(217, 119, 6, 0.14);
+  color: #b45309;
+  border-color: rgba(217, 119, 6, 0.3);
+}
+
+.tmt-admin-tag.is-err {
+  background: rgba(220, 38, 38, 0.14);
+  color: #b91c1c;
+  border-color: rgba(220, 38, 38, 0.3);
+}

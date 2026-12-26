@@ -93,13 +93,16 @@ const findUser = async (username, password, fcmToken) => {
         status: "success",
         message: "Valid credentials",
         fcmToken: userFcmToken,
-        Role: userRole,
+        Role: userRole || "Student",
+        isTestAccount: Boolean(User.isTestAccount),
         updates,
         user: {
           id: User._id,
           username: User.username,
           phone: User.phone,
           profileLink: User.profileLink,
+          Role: userRole || "Student",
+          isTestAccount: Boolean(User.isTestAccount),
         },
       };
     } else {

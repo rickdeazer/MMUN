@@ -230,12 +230,22 @@
                   <div class="searchable-select-display placeholder-style" id="roleDisplay" tabindex="0">-- Select your role --</div>
                   <div class="searchable-select-dropdown" id="roleDropdown">
                     <div class="searchable-select-list">
-                      <div class="searchable-select-option" data-value="Student">Student (VIR)</div>
-                      <div class="searchable-select-option" data-value="Lecturer">Lecturer (VIR)</div>
-                      <div class="searchable-select-option" data-value="Department Worker">Department Worker (VNR)</div>
-                      <div class="searchable-select-option" data-value="Announcer"> News/Notifications Annoucer (VNR)</div>
-                      <div class="searchable-select-option" data-value="Department Worker"> Advertisement Channel (VNR)</div>
-                      <div class="searchable-select-option" data-value="Department Worker">Student Employer (VNR)</div>
+                      <%
+                        const _signupRoles = (typeof signupRoles !== 'undefined' && Array.isArray(signupRoles) && signupRoles.length)
+                          ? signupRoles
+                          : [
+                              { name: 'Student', signupLabel: 'Student (VIR)', signupProfileMode: 'student' },
+                              { name: 'Lecturer', signupLabel: 'Lecturer (VIR)', signupProfileMode: 'lecturer' },
+                              { name: 'Department Worker', signupLabel: 'Department Worker (VNR)', signupProfileMode: 'department' },
+                              { name: 'Announcer', signupLabel: 'News/Notifications Announcer (VNR)', signupProfileMode: 'simple' },
+                              { name: 'Advertiser', signupLabel: 'Advertisement Channel (VNR)', signupProfileMode: 'simple' },
+                              { name: 'Employer', signupLabel: 'Student Employer (VNR)', signupProfileMode: 'simple' },
+                              { name: 'Travel Operator', signupLabel: 'Travel / Matatu Operator (VNR)', signupProfileMode: 'simple' },
+                            ];
+                      %>
+                      <% _signupRoles.forEach((r) => { %>
+                        <div class="searchable-select-option" data-value="<%= r.name %>" data-profile-mode="<%= r.signupProfileMode || 'simple' %>"><%= r.signupLabel || r.name %></div>
+                      <% }); %>
                     </div>
                   </div>
                 </div>
@@ -296,6 +306,12 @@
                   </div>
                   <input type="hidden" name="course" id="lecturerValue" />
                   <small id="lecturerError" class="field-error"></small>
+                </div>
+                <div id="simple-role-wrap" class="hidden">
+                  <label class="SIGNUP-INPUTS-LABELS" id="simpleRoleHeading">Channel / Organization Name</label>
+                  <small>Tell people what your account represents on MMUN (optional).</small>
+                  <input type="text" id="simpleRoleOrgInput" placeholder="e.g. Rift Express Travel, Campus Deals, Events Desk" maxlength="100" />
+                  <input type="hidden" name="course" id="simpleRoleValue" />
                 </div>
               </div>
 
@@ -643,6 +659,12 @@
         if (d.role) {
           document.getElementById('Role').value = d.role;
           currentRole = d.role;
+          const savedOpt = document.querySelector(`#roleDropdown .searchable-select-option[data-value="${CSS.escape(d.role)}"]`);
+          if (typeof currentRoleMode !== 'undefined') {
+            currentRoleMode = (savedOpt && savedOpt.dataset.profileMode)
+              ? savedOpt.dataset.profileMode
+              : (d.role === 'Student' ? 'student' : d.role === 'Department Worker' ? 'department' : d.role === 'Lecturer' ? 'lecturer' : 'simple');
+          }
           if (d.roleLabel) { const el = document.getElementById('roleDisplay'); el.textContent = d.roleLabel; el.classList.remove('placeholder-style'); }
         }
 
@@ -774,10 +796,23 @@
       }
       document.addEventListener('mousedown', e => { if (!e.target.closest('.searchable-select-wrap')) closeAll(); });
 
+      let currentRoleMode = 'student';
       // ── Role ──
       makeSimpleSelect({ displayId:'roleDisplay', dropdownId:'roleDropdown', hiddenId:'Role',
-        onSelect(val) { currentRole = val; handleRoleChange(); }
+        onSelect(val) {
+          currentRole = val;
+          const opt = document.querySelector(`#roleDropdown .searchable-select-option[data-value="${CSS.escape(val)}"]`);
+          currentRoleMode = (opt && opt.dataset.profileMode) ? opt.dataset.profileMode : (val === 'Student' ? 'student' : val === 'Department Worker' ? 'department' : val === 'Lecturer' ? 'lecturer' : 'simple');
+          handleRoleChange();
+        }
       });
+      const simpleOrgInputEl = document.getElementById('simpleRoleOrgInput');
+      if (simpleOrgInputEl) {
+        simpleOrgInputEl.addEventListener('input', () => {
+          document.getElementById('simpleRoleValue').value = simpleOrgInputEl.value.trim();
+          checkIfStepIsValid();
+        });
+      }
 
       // ── Course ──
       makeSearchableSelect({ displayId:'courseDisplay', dropdownId:'courseDropdown', searchId:'courseSearch', listId:'courseList', items:COURSE_OPTIONS, hiddenId:'CourseS',
@@ -1069,13 +1104,24 @@
         const el = getStepEl(step); if (el) el.classList.remove('hidden');
 
         if (step === 6) {
-          document.getElementById('student-course-wrap').classList.toggle('hidden', currentRole !== 'Student');
-          document.getElementById('deptworker-wrap').classList.toggle('hidden', currentRole !== 'Department Worker');
-          document.getElementById('lecturer-wrap').classList.toggle('hidden', currentRole !== 'Lecturer');
+          const isStu = currentRoleMode === 'student';
+          const isDept = currentRoleMode === 'department';
+          const isLec = currentRoleMode === 'lecturer';
+          const isSimple = !isStu && !isDept && !isLec;
+          document.getElementById('student-course-wrap').classList.toggle('hidden', !isStu);
+          document.getElementById('deptworker-wrap').classList.toggle('hidden', !isDept);
+          document.getElementById('lecturer-wrap').classList.toggle('hidden', !isLec);
+          const simpleWrap = document.getElementById('simple-role-wrap');
+          if (simpleWrap) {
+            simpleWrap.classList.toggle('hidden', !isSimple);
+            const heading = document.getElementById('simpleRoleHeading');
+            if (heading && currentRole) heading.textContent = `${currentRole} / Organization Name`;
+          }
         }
         if (step === 7) {
-          document.getElementById('student-year-wrap').classList.toggle('hidden', currentRole !== 'Student');
-          document.getElementById('experience-wrap').classList.toggle('hidden', currentRole === 'Student');
+          const isStu = currentRoleMode === 'student';
+          document.getElementById('student-year-wrap').classList.toggle('hidden', !isStu);
+          document.getElementById('experience-wrap').classList.toggle('hidden', isStu);
         }
         if (step === 9) {
           requestAnimationFrame(() => syncDobWheelPositions(false));
@@ -1360,11 +1406,16 @@
         if (s === 4) { const pw = document.getElementById("passwordS").value; const cf = document.getElementById("passwordCS").value; return pw.length >= 6 && pw.length <= 12 && cf.length > 0 && pw === cf; }
         if (s === 5) return !!document.getElementById("Role").value;
         if (s === 6) {
-          if (currentRole === 'Student') { const v = document.getElementById('CourseS').value; if (v === 'Other') return document.getElementById('courseOtherInput').value.trim().length > 0; return !!v; }
-          if (currentRole === 'Department Worker') return document.getElementById('deptworkerValue').value.trim().length > 0;
-          if (currentRole === 'Lecturer') return document.getElementById('lecturerValue').value.trim().length > 0;
+          if (currentRoleMode === 'student') { const v = document.getElementById('CourseS').value; if (v === 'Other') return document.getElementById('courseOtherInput').value.trim().length > 0; return !!v; }
+          if (currentRoleMode === 'department') return document.getElementById('deptworkerValue').value.trim().length > 0;
+          if (currentRoleMode === 'lecturer') return document.getElementById('lecturerValue').value.trim().length > 0;
+          return true;
         }
-        if (s === 7) { if (currentRole === 'Student') return !!document.getElementById('Year').value; return document.getElementById('expHiddenValue').value.trim().length > 0; }
+        if (s === 7) {
+          if (currentRoleMode === 'student') return !!document.getElementById('Year').value;
+          if (currentRoleMode === 'simple') return true;
+          return document.getElementById('expHiddenValue').value.trim().length > 0;
+        }
         if (s === 8) return !!document.getElementById("Campus").value;
         if (s === 9) {
           const day = parseInt(document.getElementById('birthDay').value, 10);
@@ -1474,9 +1525,14 @@
         consentBtn.textContent = 'Creating account...';
 
         document.getElementById('consent-overlay').classList.remove('open');
-        if (currentRole !== 'Student') {
+        if (currentRoleMode !== 'student') {
           const expVal = document.getElementById('expHiddenValue').value;
           document.getElementById('Year').value = expVal || 'N/A';
+        }
+        if (currentRoleMode !== 'student' && currentRoleMode !== 'department' && currentRoleMode !== 'lecturer') {
+          const orgVal = (document.getElementById('simpleRoleOrgInput')?.value || '').trim();
+          const simpleHidden = document.getElementById('simpleRoleValue');
+          if (simpleHidden) simpleHidden.value = orgVal || currentRole || 'General';
         }
         document.getElementById("loadA").classList.remove("unload");
         document.getElementById("loadB").classList.remove("unload");

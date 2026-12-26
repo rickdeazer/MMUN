@@ -69,6 +69,28 @@ import {
   getAdminAiTesterStatus,
   runAdminAiPromptTest,
 } from "../Controllers/ai_notifications/aiNotificationsController.js";
+import {
+  createAdminTmtOption,
+  createAdminTravelVehicle,
+  deleteAdminTmtOption,
+  deleteAdminTravelVehicle,
+  getAdminTmtOptions,
+  getAdminTravelBookings,
+  getAdminTravelVehicles,
+  seedAdminTmtOptions,
+  updateAdminTmtOption,
+  updateAdminTravelBookingStatus,
+  updateAdminTravelVehicle,
+} from "../Controllers/admin/adminTmtTravelController.js";
+import {
+  createAdminRole,
+  deleteAdminRole,
+  getAdminRoles,
+  getAdminTestAccount,
+  seedAdminRoles,
+  updateAdminRole,
+  upsertAdminTestAccount,
+} from "../Controllers/admin/adminRolesController.js";
 
 export const adminRouter = express.Router();
 const CHART_JS_PATH = path.resolve(process.cwd(), "node_modules", "chart.js", "dist", "chart.umd.min.js");
@@ -509,4 +531,162 @@ adminRouter.post(
   requirePermission("system_view"),
   r2MigrationLimiter,
   bulkReplaceRemainingImageKitDomains,
+);
+
+// TMT / TYT / SIT quick posting options & Travel (Matatus) management
+adminRouter.get(
+  "/:gateToken/api/tmt/options",
+  verifyAdminGate,
+  requireAdminSession,
+  requirePermission("tmt_manage"),
+  getAdminTmtOptions,
+);
+adminRouter.post(
+  "/:gateToken/api/tmt/options/seed",
+  verifyAdminGate,
+  verifySameOrigin,
+  requireAdminSession,
+  requirePermission("tmt_manage"),
+  adminActionLimiter,
+  seedAdminTmtOptions,
+);
+adminRouter.post(
+  "/:gateToken/api/tmt/options",
+  verifyAdminGate,
+  verifySameOrigin,
+  requireAdminSession,
+  requirePermission("tmt_manage"),
+  adminActionLimiter,
+  createAdminTmtOption,
+);
+adminRouter.patch(
+  "/:gateToken/api/tmt/options/:id",
+  verifyAdminGate,
+  verifySameOrigin,
+  requireAdminSession,
+  requirePermission("tmt_manage"),
+  adminActionLimiter,
+  updateAdminTmtOption,
+);
+adminRouter.delete(
+  "/:gateToken/api/tmt/options/:id",
+  verifyAdminGate,
+  verifySameOrigin,
+  requireAdminSession,
+  requirePermission("tmt_manage"),
+  adminActionLimiter,
+  deleteAdminTmtOption,
+);
+
+adminRouter.get(
+  "/:gateToken/api/tmt/vehicles",
+  verifyAdminGate,
+  requireAdminSession,
+  requirePermission("tmt_manage"),
+  getAdminTravelVehicles,
+);
+adminRouter.post(
+  "/:gateToken/api/tmt/vehicles",
+  verifyAdminGate,
+  verifySameOrigin,
+  requireAdminSession,
+  requirePermission("tmt_manage"),
+  adminActionLimiter,
+  createAdminTravelVehicle,
+);
+adminRouter.patch(
+  "/:gateToken/api/tmt/vehicles/:id",
+  verifyAdminGate,
+  verifySameOrigin,
+  requireAdminSession,
+  requirePermission("tmt_manage"),
+  adminActionLimiter,
+  updateAdminTravelVehicle,
+);
+adminRouter.delete(
+  "/:gateToken/api/tmt/vehicles/:id",
+  verifyAdminGate,
+  verifySameOrigin,
+  requireAdminSession,
+  requirePermission("tmt_manage"),
+  adminActionLimiter,
+  deleteAdminTravelVehicle,
+);
+
+adminRouter.get(
+  "/:gateToken/api/tmt/bookings",
+  verifyAdminGate,
+  requireAdminSession,
+  requirePermission("tmt_manage"),
+  getAdminTravelBookings,
+);
+adminRouter.patch(
+  "/:gateToken/api/tmt/bookings/:id",
+  verifyAdminGate,
+  verifySameOrigin,
+  requireAdminSession,
+  requirePermission("tmt_manage"),
+  adminActionLimiter,
+  updateAdminTravelBookingStatus,
+);
+
+// Dynamic User Roles, Feature Permissions & Sandbox Test Account
+adminRouter.get(
+  "/:gateToken/api/roles",
+  verifyAdminGate,
+  requireAdminSession,
+  requirePermission("roles_manage"),
+  getAdminRoles,
+);
+adminRouter.post(
+  "/:gateToken/api/roles/seed",
+  verifyAdminGate,
+  verifySameOrigin,
+  requireAdminSession,
+  requirePermission("roles_manage"),
+  adminActionLimiter,
+  seedAdminRoles,
+);
+adminRouter.post(
+  "/:gateToken/api/roles",
+  verifyAdminGate,
+  verifySameOrigin,
+  requireAdminSession,
+  requirePermission("roles_manage"),
+  adminActionLimiter,
+  createAdminRole,
+);
+adminRouter.patch(
+  "/:gateToken/api/roles/:id",
+  verifyAdminGate,
+  verifySameOrigin,
+  requireAdminSession,
+  requirePermission("roles_manage"),
+  adminActionLimiter,
+  updateAdminRole,
+);
+adminRouter.delete(
+  "/:gateToken/api/roles/:id",
+  verifyAdminGate,
+  verifySameOrigin,
+  requireAdminSession,
+  requirePermission("roles_manage"),
+  adminActionLimiter,
+  deleteAdminRole,
+);
+adminRouter.get(
+  "/:gateToken/api/test-account",
+  verifyAdminGate,
+  requireAdminSession,
+  requirePermission("roles_manage"),
+  getAdminTestAccount,
+);
+adminRouter.post(
+  "/:gateToken/api/test-account",
+  verifyAdminGate,
+  verifySameOrigin,
+  requireAdminSession,
+  requirePermission("roles_manage"),
+  adminActionLimiter,
+  upsertAdminTestAccount,
 );

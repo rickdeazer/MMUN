@@ -1,6 +1,26 @@
 import jwt from "jsonwebtoken";
 import sanitize from "sanitize-html";
 import { userModel } from "../models/models.js";
+import {
+  getRoleConfigSync,
+  hasFeature,
+  resolvePermissionsSync,
+} from "../Controllers/roles/rolePermissionsHelper.js";
+
+function hydrateUserRoleClaims(user) {
+  if (!user || typeof user !== "object") return user;
+  const roleName = String(user.Role || "Student").trim() || "Student";
+  user.Role = roleName;
+  if (!user.roleKey) {
+    const cfg = getRoleConfigSync(roleName);
+    user.roleKey = cfg?.key || "student";
+  }
+  if (!Array.isArray(user.permissions)) {
+    user.permissions = resolvePermissionsSync(roleName);
+  }
+  user.isTestAccount = Boolean(user.isTestAccount);
+  return user;
+}
 
 const LAST_SEEN_THROTTLE_MS = 5 * 60 * 1000; // Update at most once every 5 minutes per user
 const LAST_SEEN_MAX_KEYS = 10000;
@@ -41,6 +61,7 @@ const authenticate = (req, res, next) => {
     const user = jwt.verify(token, process.env.JWT_SECRET);
     user.username = user.username.trim();
     user.fcmToken = user.fcmToken || null;
+    hydrateUserRoleClaims(user);
     req.fcmToken = user.fcmToken && user.fcmToken.trim();
     req.user = user;
     touchUserLastSeen(user.username);
@@ -96,6 +117,7 @@ const authenticateOptional = (req, res, next) => {
 
   try {
     const user = jwt.verify(token, process.env.JWT_SECRET);
+    hydrateUserRoleClaims(user);
     req.user = user;
     next();
   } catch (err) {
@@ -104,4 +126,48 @@ const authenticateOptional = (req, res, next) => {
   }
 };
 
-export { authenticate, sanity, sanitizeText, sanitizeInputs, authenticateOptional };
+function requireFeature(permOrList, options = {}) {
+  const errorMessage =
+    options.message ||
+    "Your current account role does not have access to this feature.";
+  return (req, res, next) => {
+    if (!req.user) {
+      res.setHeader("Cache-Control", "no-store");
+      if (
+        req.xhr ||
+        String(req.headers.accept || "").includes("application/json") ||
+        String(req.path || "").startsWith("/api/") ||
+        String(req.originalUrl || "").startsWith("/api/")
+      ) {
+        return res.status(401).json({ success: false, error: "Please log in first." });
+      }
+      return res.render("login", { errors: ["Expired login token"] });
+    }
+    if (hasFeature(req.user, permOrList)) {
+      return next();
+    }
+    if (
+      req.xhr ||
+      String(req.headers.accept || "").includes("application/json") ||
+      String(req.originalUrl || "").startsWith("/api/")
+    ) {
+      return res.status(403).json({
+        success: false,
+        error: errorMessage,
+        requiredFeature: permOrList,
+        currentRole: req.user.Role || "Student",
+      });
+    }
+    return res.status(403).send(errorMessage);
+  };
+}
+
+export {
+  authenticate,
+  sanity,
+  sanitizeText,
+  sanitizeInputs,
+  authenticateOptional,
+  requireFeature,
+  hasFeature,
+};

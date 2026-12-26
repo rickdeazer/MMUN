@@ -59,6 +59,10 @@ import { DEFAULT_BANNER_PRESETS } from "../notifications_pushers/unitCampaignDef
 import { escapeRegex, isImageKitConfigured } from "../files/fileHelpers.js";
 import { getR2PublicBaseUrl, isR2Configured } from "../r2Storage.js";
 import { createRateLimiter, getClientIp } from "../../middlewares/rateLimiter.js";
+import {
+  getRoleNamesForAdmin,
+  isValidRoleName,
+} from "../roles/rolePermissionsHelper.js";
 
 const ADMIN_COOKIE_NAME = "mmun_admin_session";
 const ADMIN_AUDIT_COOKIE_NAME = "mmun_admin_audit";
@@ -141,12 +145,14 @@ export const ADMIN_PERMISSION_DEFS = [
   { key: "deep_query", label: "Deep Query Reports", group: "Insights" },
   { key: "interests", label: "Interests Tracker", group: "Insights" },
   { key: "content_view", label: "Content & Files", group: "Insights" },
+  { key: "tmt_manage", label: "Manage TMT Quick Options & Travel", group: "Operations" },
   { key: "push_view", label: "View Push Logs", group: "Messaging" },
   { key: "push_send", label: "Send Direct / Test / Scheduled Push", group: "Messaging" },
   { key: "feedback_view", label: "View Feedback & Applications", group: "Support" },
   { key: "feedback_reply", label: "Reply to User Feedback", group: "Support" },
   { key: "users_view", label: "View Users Directory", group: "Users" },
   { key: "users_role", label: "Change App User Roles (Audit)", group: "Users" },
+  { key: "roles_manage", label: "Manage Roles, Permissions & Test Account", group: "Users" },
   { key: "explorer_read", label: "Browse Database Explorer", group: "Database" },
   { key: "explorer_patch", label: "Patch Database Records (Audit)", group: "Database" },
   { key: "system_view", label: "System Diagnostics & Audit Log", group: "Administration" },
@@ -167,9 +173,11 @@ export const ADMIN_LEVEL_PRESETS = {
     "deep_query",
     "users_view",
     "users_role",
+    "roles_manage",
     "feedback_view",
     "feedback_reply",
     "content_view",
+    "tmt_manage",
     "explorer_read",
     "audit_unlock",
   ],
@@ -1965,12 +1973,15 @@ export async function getAdminUsers(req, res) {
     const limit = 50;
     const skip = (page - 1) * limit;
 
+    const dbRoles = await getRoleNamesForAdmin();
+    const roleOptionsSet = new Set([...Array.from(VALID_ROLES), ...dbRoles]);
+
     const filter = {};
     if (queryText) {
       const rx = new RegExp(escapeRegex(queryText), "i");
       filter.$or = [{ username: rx }, { email: rx }, { name: rx }, { fullName: rx }];
     }
-    if (roleFilter !== "all" && VALID_ROLES.has(roleFilter)) {
+    if (roleFilter !== "all" && roleOptionsSet.has(roleFilter)) {
       filter.Role = roleFilter;
     }
     if (pushFilter === "android") {
@@ -1999,7 +2010,7 @@ export async function getAdminUsers(req, res) {
         .sort(sortSpec)
         .skip(skip)
         .limit(limit)
-        .select("username email Role fcmToken webFcmTokens lastLogin lastSeen createdAt course year")
+        .select("username email Role isTestAccount fcmToken webFcmTokens lastLogin lastSeen createdAt course year")
         .lean(),
     ]);
 
@@ -2009,12 +2020,13 @@ export async function getAdminUsers(req, res) {
       limit,
       total,
       totalPages: Math.max(1, Math.ceil(total / limit)),
-      roles: Array.from(VALID_ROLES),
+      roles: Array.from(roleOptionsSet),
       users: users.map((u) => ({
         id: String(u._id),
         username: u.username || "",
         email: u.email || "",
         role: u.Role || "Student",
+        isTestAccount: Boolean(u.isTestAccount),
         course: u.course || "",
         hasAndroid: typeof u.fcmToken === "string" && u.fcmToken.trim().length > 0,
         webTokenCount: Array.isArray(u.webFcmTokens) ? u.webFcmTokens.length : 0,
@@ -2041,7 +2053,8 @@ export async function updateAdminUserRole(req, res) {
     if (typeof id !== "string" || !mongoose.Types.ObjectId.isValid(id)) {
       return res.status(400).json({ ok: false, error: "Invalid user ID." });
     }
-    if (typeof role !== "string" || !VALID_ROLES.has(role)) {
+    const validDbRole = typeof role === "string" && (VALID_ROLES.has(role) || (await isValidRoleName(role)));
+    if (!validDbRole) {
       return res.status(400).json({ ok: false, error: "Unsupported role value." });
     }
 
@@ -3131,7 +3144,8 @@ export async function getAdminNotificationUnits(req, res) {
         a.localeCompare(b),
       );
 
-    const roleOptions = cleanSort([...Array.from(VALID_ROLES), ...rawRoles]);
+    const dbRoles = await getRoleNamesForAdmin();
+    const roleOptions = cleanSort([...Array.from(VALID_ROLES), ...dbRoles, ...rawRoles]);
     const yearOptions = cleanSort([...CANONICAL_YEAR_OPTIONS, ...rawYears]);
 
     return res.json({

@@ -246,6 +246,8 @@
     users: "Users & Roles",
     feedback: "Feedback & Queue",
     content: "Content & Files",
+    "tmt-travel": "TMT & Travel",
+    roles: "Roles & Access",
     explorer: "Database Explorer",
     team: "Admin Team",
     system: "System & Security",
@@ -261,6 +263,8 @@
     users: "users_view",
     feedback: "feedback_view",
     content: "content_view",
+    "tmt-travel": "tmt_manage",
+    roles: "roles_manage",
     explorer: "explorer_read",
     team: "manage_admins",
     system: "system_view",
@@ -2612,9 +2616,10 @@
                   : `<select class="role-select" data-user-id="${esc(u.id)}" data-prev-role="${esc(u.role)}" aria-label="Role for ${esc(u.username)}"${roleDisabled ? " disabled" : ""}>
                       ${roles.map((r) => `<option value="${esc(r)}"${r === u.role ? " selected" : ""}>${esc(r)}</option>`).join("")}
                     </select>`;
-                const userCell = can("deep_query")
+                const testTag = u.isTestAccount ? ' <span class="tmt-admin-tag tone-warn" style="font-size:0.65rem;padding:1px 6px;margin-left:4px;">TEST</span>' : "";
+                const userCell = (can("deep_query")
                   ? `<button type="button" class="user-drill-link" data-dq-drill="${esc(u.username)}">${esc(u.username)}</button>`
-                  : `<span class="cell-primary">${esc(u.username)}</span>`;
+                  : `<span class="cell-primary">${esc(u.username)}</span>`) + testTag;
                 return `
                   <tr>
                     <td>${userCell}</td>
@@ -3509,6 +3514,8 @@
     else if (activeSection === "users") loadUsers(usersPage);
     else if (activeSection === "feedback") loadFeedback();
     else if (activeSection === "content") loadContent();
+    else if (activeSection === "tmt-travel") loadTmtTravelSection();
+    else if (activeSection === "roles") loadRolesSection();
     else if (activeSection === "explorer") loadExplorer(force ? 1 : explorerPage, force);
     else if (activeSection === "team") loadAdminTeam();
     else if (activeSection === "system") loadSystem();
@@ -5206,6 +5213,900 @@
       } finally {
         refreshBtn.disabled = false;
         refreshBtn.textContent = "Refresh";
+      }
+    }
+  });
+
+  /* ---------- TMT Quick Options & Travel (Matatus) Management ---------- */
+  let tmtAdminTab = "options";
+  let tmtAdminOptions = [];
+  let tmtAdminVehicles = [];
+  let tmtAdminBookings = [];
+
+  function formatAudienceSummary(aud) {
+    if (!aud || typeof aud !== "object") return `<span class="tmt-admin-tag">Everyone (Global)</span>`;
+    const parts = [];
+    if (Array.isArray(aud.years) && aud.years.length) parts.push(`Years: ${aud.years.join(", ")}`);
+    if (Array.isArray(aud.roles) && aud.roles.length) parts.push(`Roles: ${aud.roles.join(", ")}`);
+    if (Array.isArray(aud.courses) && aud.courses.length) parts.push(`Courses: ${aud.courses.join(", ")}`);
+    if (Array.isArray(aud.institutions) && aud.institutions.length) parts.push(`Institutions: ${aud.institutions.join(", ")}`);
+    if (Array.isArray(aud.genders) && aud.genders.length) parts.push(`Genders: ${aud.genders.join(", ")}`);
+    if (!parts.length) return `<span class="tmt-admin-tag">Everyone (Global)</span>`;
+    return parts.map((p) => `<span class="tmt-admin-tag is-pers">${esc(p)}</span>`).join("");
+  }
+
+  function toDatetimeLocalValue(iso) {
+    if (!iso) {
+      const d = new Date(Date.now() + 2 * 60 * 60 * 1000);
+      d.setMinutes(0, 0, 0);
+      const pad = (n) => String(n).padStart(2, "0");
+      return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    }
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return "";
+    const pad = (n) => String(n).padStart(2, "0");
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  }
+
+  function switchTmtAdminTab(nextTab) {
+    tmtAdminTab = nextTab || "options";
+    document.querySelectorAll("[data-tmt-admin-tab]").forEach((btn) => {
+      btn.classList.toggle("is-active", btn.getAttribute("data-tmt-admin-tab") === tmtAdminTab);
+    });
+    const optPane = document.getElementById("tmtAdminOptionsPane");
+    const vehPane = document.getElementById("tmtAdminVehiclesPane");
+    const bkPane = document.getElementById("tmtAdminBookingsPane");
+    if (optPane) optPane.hidden = tmtAdminTab !== "options";
+    if (vehPane) vehPane.hidden = tmtAdminTab !== "vehicles";
+    if (bkPane) bkPane.hidden = tmtAdminTab !== "bookings";
+    loadTmtTravelSection();
+  }
+
+  async function loadTmtTravelSection() {
+    if (tmtAdminTab === "vehicles") {
+      await loadTmtAdminVehicles();
+    } else if (tmtAdminTab === "bookings") {
+      await loadTmtAdminBookings();
+    } else {
+      await loadTmtAdminOptions();
+    }
+  }
+
+  async function loadTmtAdminOptions() {
+    const tbody = document.querySelector("#tmtOptionsTable tbody");
+    if (!tbody) return;
+    tbody.innerHTML = `<tr><td colspan="6" class="empty-cell">Loading quick posting options…</td></tr>`;
+    try {
+      const res = await apiRequest("/api/tmt/options");
+      tmtAdminOptions = Array.isArray(res?.options) ? res.options : [];
+      if (!tmtAdminOptions.length) {
+        tbody.innerHTML = `<tr><td colspan="6" class="empty-cell">No quick options found. Click "Seed Defaults" or "+ New Option".</td></tr>`;
+        return;
+      }
+      tbody.innerHTML = tmtAdminOptions
+        .map(
+          (o) => `
+          <tr>
+            <td><div class="cell-primary">${esc(o.label)}</div></td>
+            <td><span class="tmt-admin-tag">${esc(o.modeGroup)}</span></td>
+            <td>${formatAudienceSummary(o.targetAudience)}</td>
+            <td class="mono-meta">${esc(o.sortOrder)}</td>
+            <td>
+              <span class="tmt-admin-tag ${o.active ? "is-ok" : "is-warn"}">${o.active ? "Active" : "Paused"}</span>
+            </td>
+            <td class="num">
+              <button type="button" class="btn-ghost" data-tmt-opt-edit="${esc(o.id)}">Edit</button>
+              <button type="button" class="btn-ghost" data-tmt-opt-toggle="${esc(o.id)}">${o.active ? "Pause" : "Enable"}</button>
+              <button type="button" class="btn-danger-ghost" data-tmt-opt-del="${esc(o.id)}">Delete</button>
+            </td>
+          </tr>`,
+        )
+        .join("");
+    } catch (err) {
+      tbody.innerHTML = `<tr><td colspan="6" class="empty-cell">${esc(err?.message || "Failed to load options.")}</td></tr>`;
+    }
+  }
+
+  function openTmtOptionDrawer(existing) {
+    const aud = existing?.targetAudience || {};
+    const isEdit = Boolean(existing?.id);
+    openDrawer(
+      isEdit ? "Edit Quick Option" : "New Quick Option",
+      "Shown in TMT, TYT, or SIT quick-post buttons",
+      `<form id="tmtOptForm" class="tmt-admin-form">
+        <div class="tmt-admin-grid2">
+          <label class="tmt-admin-field">Label *
+            <input name="label" required maxlength="50" value="${esc(existing?.label || "")}" placeholder="e.g. Orientation Hall" />
+          </label>
+          <label class="tmt-admin-field">Mode Group
+            <select name="modeGroup">
+              <option value="walk" ${(existing?.modeGroup || "walk") === "walk" ? "selected" : ""}>Walk (TMT &amp; TYT)</option>
+              <option value="tmt" ${existing?.modeGroup === "tmt" ? "selected" : ""}>TMT Only</option>
+              <option value="tyt" ${existing?.modeGroup === "tyt" ? "selected" : ""}>TYT Only</option>
+              <option value="sit" ${existing?.modeGroup === "sit" ? "selected" : ""}>SIT Only</option>
+              <option value="both" ${existing?.modeGroup === "both" ? "selected" : ""}>All Modes</option>
+            </select>
+          </label>
+        </div>
+        <div class="tmt-admin-grid2">
+          <label class="tmt-admin-field">Sort Order
+            <input name="sortOrder" type="number" value="${esc(existing?.sortOrder ?? 50)}" />
+          </label>
+          <label class="tmt-admin-field">Status
+            <select name="active">
+              <option value="true" ${existing?.active !== false ? "selected" : ""}>Active</option>
+              <option value="false" ${existing?.active === false ? "selected" : ""}>Paused</option>
+            </select>
+          </label>
+        </div>
+        <div class="tmt-admin-audience-box">
+          <div class="cell-primary">Audience Personalization (optional, comma-separated)</div>
+          <div class="cell-sub">Leave blank so every student sees this button. Fill in any field to personalize for that group (e.g. Years: <code>1, First Year</code>).</div>
+          <div class="tmt-admin-grid2">
+            <label class="tmt-admin-field">Years
+              <input name="years" value="${esc((aud.years || []).join(", "))}" placeholder="e.g. 1, First Year" />
+            </label>
+            <label class="tmt-admin-field">Roles
+              <input name="roles" value="${esc((aud.roles || []).join(", "))}" placeholder="e.g. Student" />
+            </label>
+          </div>
+          <label class="tmt-admin-field">Courses
+            <input name="courses" value="${esc((aud.courses || []).join(", "))}" placeholder="e.g. Computer Science, Medicine" />
+          </label>
+          <div class="tmt-admin-grid2">
+            <label class="tmt-admin-field">Institutions
+              <input name="institutions" value="${esc((aud.institutions || []).join(", "))}" placeholder="e.g. Moi University" />
+            </label>
+            <label class="tmt-admin-field">Genders
+              <input name="genders" value="${esc((aud.genders || []).join(", "))}" placeholder="e.g. Female, Male" />
+            </label>
+          </div>
+        </div>
+        <div class="bar-controls">
+          <button type="submit" class="btn-primary">${isEdit ? "Save Changes" : "Create Option"}</button>
+        </div>
+      </form>`,
+    );
+
+    document.getElementById("tmtOptForm")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      const payload = {
+        label: String(fd.get("label") || "").trim(),
+        modeGroup: String(fd.get("modeGroup") || "walk"),
+        sortOrder: Number(fd.get("sortOrder") || 0),
+        active: fd.get("active") === "true",
+        targetAudience: {
+          years: String(fd.get("years") || ""),
+          roles: String(fd.get("roles") || ""),
+          courses: String(fd.get("courses") || ""),
+          institutions: String(fd.get("institutions") || ""),
+          genders: String(fd.get("genders") || ""),
+        },
+      };
+      try {
+        await apiRequest(isEdit ? `/api/tmt/options/${encodeURIComponent(existing.id)}` : "/api/tmt/options", {
+          method: isEdit ? "PATCH" : "POST",
+          body: JSON.stringify(payload),
+        });
+        showToast(isEdit ? "Quick option updated." : "Quick option created.", "ok");
+        closeDrawer();
+        await loadTmtAdminOptions();
+      } catch (err) {
+        showToast(err?.message || "Save failed.", "err");
+      }
+    });
+  }
+
+  async function loadTmtAdminVehicles() {
+    const tbody = document.querySelector("#tmtVehiclesTable tbody");
+    if (!tbody) return;
+    tbody.innerHTML = `<tr><td colspan="7" class="empty-cell">Loading travel vehicles…</td></tr>`;
+    try {
+      const res = await apiRequest("/api/tmt/vehicles");
+      tmtAdminVehicles = Array.isArray(res?.vehicles) ? res.vehicles : [];
+      if (!tmtAdminVehicles.length) {
+        tbody.innerHTML = `<tr><td colspan="7" class="empty-cell">No matatus or travel vehicles added yet. Click "+ Add Matatu / Vehicle".</td></tr>`;
+        return;
+      }
+      tbody.innerHTML = tmtAdminVehicles
+        .map((v) => {
+          const depTxt = v.departureAt
+            ? new Date(v.departureAt).toLocaleString("en-KE", { dateStyle: "medium", timeStyle: "short" })
+            : "—";
+          const stCls =
+            v.status === "open" || v.status === "boarding"
+              ? "is-ok"
+              : v.status === "full"
+                ? "is-warn"
+                : "is-err";
+          return `
+          <tr>
+            <td>
+              <div class="cell-primary">${esc(v.vehicleName)}</div>
+              <div class="cell-sub">${esc([v.sacco, v.plateNumber].filter(Boolean).join(" · ") || "—")}</div>
+            </td>
+            <td>
+              <div class="cell-primary">${esc(v.routeFrom)} → ${esc(v.routeTo)}</div>
+              <div class="cell-sub">${esc(v.pickupPoint || "Pickup TBA")}</div>
+            </td>
+            <td class="mono-meta">${esc(depTxt)}</td>
+            <td>
+              <div class="cell-primary">KES ${esc(v.priceKes)}</div>
+              <div class="cell-sub">${esc(v.seatsBooked)} / ${esc(v.totalSeats)} booked</div>
+            </td>
+            <td>
+              <div class="cell-primary">${esc(v.paymentMethodLabel || v.paymentMethod)}</div>
+              <div class="cell-sub">${esc(v.paymentNumber || "—")}${v.paybillAccount ? ` · Acc: ${esc(v.paybillAccount)}` : ""}</div>
+            </td>
+            <td><span class="tmt-admin-tag ${stCls}">${esc(v.status)}</span></td>
+            <td class="num">
+              <button type="button" class="btn-ghost" data-tmt-veh-edit="${esc(v.id)}">Edit</button>
+              <button type="button" class="btn-danger-ghost" data-tmt-veh-del="${esc(v.id)}">Delete</button>
+            </td>
+          </tr>`;
+        })
+        .join("");
+    } catch (err) {
+      tbody.innerHTML = `<tr><td colspan="7" class="empty-cell">${esc(err?.message || "Failed to load vehicles.")}</td></tr>`;
+    }
+  }
+
+  function openTmtVehicleDrawer(existing) {
+    const isEdit = Boolean(existing?.id);
+    openDrawer(
+      isEdit ? "Edit Travel Vehicle" : "Add Matatu / Travel Vehicle",
+      "Visible to students under TMT → Travel",
+      `<form id="tmtVehForm" class="tmt-admin-form">
+        <div class="tmt-admin-grid2">
+          <label class="tmt-admin-field">Vehicle Name *
+            <input name="vehicleName" required maxlength="80" value="${esc(existing?.vehicleName || "")}" placeholder="e.g. Eldoret Express Shuttle" />
+          </label>
+          <label class="tmt-admin-field">Sacco
+            <input name="sacco" maxlength="80" value="${esc(existing?.sacco || "")}" placeholder="e.g. North Rift Sacco" />
+          </label>
+        </div>
+        <div class="tmt-admin-grid2">
+          <label class="tmt-admin-field">Plate Number
+            <input name="plateNumber" maxlength="24" value="${esc(existing?.plateNumber || "")}" placeholder="e.g. KDK 123A" />
+          </label>
+          <label class="tmt-admin-field">Status
+            <select name="status">
+              ${["open", "boarding", "full", "departed", "cancelled"]
+                .map((st) => `<option value="${st}" ${(existing?.status || "open") === st ? "selected" : ""}>${st}</option>`)
+                .join("")}
+            </select>
+          </label>
+        </div>
+        <div class="tmt-admin-grid2">
+          <label class="tmt-admin-field">From *
+            <input name="routeFrom" required maxlength="80" value="${esc(existing?.routeFrom || "")}" placeholder="e.g. Moi University Main" />
+          </label>
+          <label class="tmt-admin-field">To *
+            <input name="routeTo" required maxlength="80" value="${esc(existing?.routeTo || "")}" placeholder="e.g. Eldoret Town" />
+          </label>
+        </div>
+        <div class="tmt-admin-grid2">
+          <label class="tmt-admin-field">Pickup Point
+            <input name="pickupPoint" maxlength="120" value="${esc(existing?.pickupPoint || "")}" placeholder="e.g. Stage Gate A" />
+          </label>
+          <label class="tmt-admin-field">Departure Date &amp; Time *
+            <input name="departureAt" type="datetime-local" required value="${esc(toDatetimeLocalValue(existing?.departureAt))}" />
+          </label>
+        </div>
+        <div class="tmt-admin-grid2">
+          <label class="tmt-admin-field">Fare per Seat (KES) *
+            <input name="priceKes" type="number" min="0" required value="${esc(existing?.priceKes ?? 200)}" />
+          </label>
+          <label class="tmt-admin-field">Total Seats *
+            <input name="totalSeats" type="number" min="1" max="120" required value="${esc(existing?.totalSeats ?? 14)}" />
+          </label>
+        </div>
+        <div class="tmt-admin-grid2">
+          <label class="tmt-admin-field">Payment Method
+            <select name="paymentMethod">
+              <option value="mpesa_till" ${(existing?.paymentMethod || "mpesa_till") === "mpesa_till" ? "selected" : ""}>M-Pesa Buy Goods (Till)</option>
+              <option value="mpesa_paybill" ${existing?.paymentMethod === "mpesa_paybill" ? "selected" : ""}>M-Pesa Paybill</option>
+              <option value="mpesa_phone" ${existing?.paymentMethod === "mpesa_phone" ? "selected" : ""}>M-Pesa Send Money</option>
+              <option value="cash" ${existing?.paymentMethod === "cash" ? "selected" : ""}>Cash on Boarding</option>
+            </select>
+          </label>
+          <label class="tmt-admin-field">Till / Paybill / Phone No.
+            <input name="paymentNumber" maxlength="40" value="${esc(existing?.paymentNumber || "")}" placeholder="e.g. 5248912" />
+          </label>
+        </div>
+        <div class="tmt-admin-grid2">
+          <label class="tmt-admin-field">Paybill Account (optional)
+            <input name="paybillAccount" maxlength="60" value="${esc(existing?.paybillAccount || "")}" placeholder="e.g. Your name / Plate" />
+          </label>
+          <label class="tmt-admin-field">Driver Name &amp; Phone
+            <input name="driverName" maxlength="80" value="${esc(existing?.driverName || "")}" placeholder="e.g. John Kamau" />
+          </label>
+        </div>
+        <div class="tmt-admin-grid2">
+          <label class="tmt-admin-field">Driver Phone
+            <input name="driverPhone" maxlength="30" value="${esc(existing?.driverPhone || "")}" placeholder="e.g. 0712345678" />
+          </label>
+          <label class="tmt-admin-field">Image URL (optional)
+            <input name="imageUrl" maxlength="400" value="${esc(existing?.imageUrl || "")}" placeholder="https://..." />
+          </label>
+        </div>
+        <label class="tmt-admin-field">Notes / Instructions
+          <textarea name="notes" rows="2" maxlength="400" placeholder="e.g. Report 15 minutes before departure. Luggage allowed.">${esc(existing?.notes || "")}</textarea>
+        </label>
+        <div class="bar-controls">
+          <button type="submit" class="btn-primary">${isEdit ? "Save Vehicle" : "Add Vehicle"}</button>
+        </div>
+      </form>`,
+    );
+
+    document.getElementById("tmtVehForm")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      const rawLocal = String(fd.get("departureAt") || "");
+      const isoDep = rawLocal ? new Date(rawLocal).toISOString() : "";
+      const payload = {
+        vehicleName: String(fd.get("vehicleName") || "").trim(),
+        sacco: String(fd.get("sacco") || "").trim(),
+        plateNumber: String(fd.get("plateNumber") || "").trim(),
+        status: String(fd.get("status") || "open"),
+        routeFrom: String(fd.get("routeFrom") || "").trim(),
+        routeTo: String(fd.get("routeTo") || "").trim(),
+        pickupPoint: String(fd.get("pickupPoint") || "").trim(),
+        departureAt: isoDep,
+        priceKes: Number(fd.get("priceKes") || 0),
+        totalSeats: Number(fd.get("totalSeats") || 14),
+        paymentMethod: String(fd.get("paymentMethod") || "mpesa_till"),
+        paymentNumber: String(fd.get("paymentNumber") || "").trim(),
+        paybillAccount: String(fd.get("paybillAccount") || "").trim(),
+        driverName: String(fd.get("driverName") || "").trim(),
+        driverPhone: String(fd.get("driverPhone") || "").trim(),
+        imageUrl: String(fd.get("imageUrl") || "").trim(),
+        notes: String(fd.get("notes") || "").trim(),
+      };
+      try {
+        await apiRequest(isEdit ? `/api/tmt/vehicles/${encodeURIComponent(existing.id)}` : "/api/tmt/vehicles", {
+          method: isEdit ? "PATCH" : "POST",
+          body: JSON.stringify(payload),
+        });
+        showToast(isEdit ? "Vehicle updated." : "Vehicle added to Travel tab.", "ok");
+        closeDrawer();
+        await loadTmtAdminVehicles();
+      } catch (err) {
+        showToast(err?.message || "Save failed.", "err");
+      }
+    });
+  }
+
+  async function loadTmtAdminBookings() {
+    const tbody = document.querySelector("#tmtBookingsTable tbody");
+    if (!tbody) return;
+    tbody.innerHTML = `<tr><td colspan="6" class="empty-cell">Loading bookings…</td></tr>`;
+    const filterVal = document.getElementById("tmtBookingStatusFilter")?.value || "";
+    try {
+      const res = await apiRequest(`/api/tmt/bookings${filterVal ? `?paymentStatus=${encodeURIComponent(filterVal)}` : ""}`);
+      tmtAdminBookings = Array.isArray(res?.bookings) ? res.bookings : [];
+      if (!tmtAdminBookings.length) {
+        tbody.innerHTML = `<tr><td colspan="6" class="empty-cell">No bookings match this filter yet.</td></tr>`;
+        return;
+      }
+      tbody.innerHTML = tmtAdminBookings
+        .map((b) => {
+          const v = b.vehicle;
+          const payCls =
+            b.paymentStatus === "verified"
+              ? "is-ok"
+              : b.paymentStatus === "submitted"
+                ? "is-pers"
+                : b.paymentStatus === "cancelled"
+                  ? "is-err"
+                  : "is-warn";
+          return `
+          <tr>
+            <td>
+              <div class="cell-primary">@${esc(b.passengerUsername)}</div>
+              <div class="cell-sub">${esc(b.passengerPhone || "—")}</div>
+            </td>
+            <td>
+              <div class="cell-primary">${esc(v ? v.vehicleName : "Removed vehicle")}</div>
+              <div class="cell-sub">${esc(v ? `${v.routeFrom} → ${v.routeTo}` : "—")}</div>
+            </td>
+            <td>
+              <div class="cell-primary">${esc(b.seatsCount)} seat(s)</div>
+              <div class="cell-sub">KES ${esc(b.totalAmount)}</div>
+            </td>
+            <td class="mono-meta">${esc(b.paymentRef || "—")}</td>
+            <td>
+              <span class="tmt-admin-tag ${payCls}">${esc(b.paymentStatus)}</span>
+              <span class="tmt-admin-tag">${esc(b.bookingStatus)}</span>
+            </td>
+            <td class="num">
+              ${b.bookingStatus !== "cancelled" && b.paymentStatus !== "verified" ? `<button type="button" class="btn-ghost" data-tmt-bk-verify="${esc(b.id)}">Verify Paid</button>` : ""}
+              ${b.bookingStatus !== "cancelled" ? `<button type="button" class="btn-danger-ghost" data-tmt-bk-cancel="${esc(b.id)}">Cancel</button>` : ""}
+            </td>
+          </tr>`;
+        })
+        .join("");
+    } catch (err) {
+      tbody.innerHTML = `<tr><td colspan="6" class="empty-cell">${esc(err?.message || "Failed to load bookings.")}</td></tr>`;
+    }
+  }
+
+  document.getElementById("section-tmt-travel")?.addEventListener("click", async (e) => {
+    const tabBtn = e.target.closest("[data-tmt-admin-tab]");
+    if (tabBtn) {
+      switchTmtAdminTab(tabBtn.getAttribute("data-tmt-admin-tab"));
+      return;
+    }
+    if (e.target.closest("#tmtNewOptionBtn")) {
+      openTmtOptionDrawer(null);
+      return;
+    }
+    if (e.target.closest("#tmtSeedOptionsBtn")) {
+      try {
+        const res = await apiRequest("/api/tmt/options/seed", { method: "POST" });
+        showToast(res?.seeded ? "Default quick options seeded." : "Options already exist.", "ok");
+        await loadTmtAdminOptions();
+      } catch (err) {
+        showToast(err?.message || "Seed failed.", "err");
+      }
+      return;
+    }
+    const optEdit = e.target.closest("[data-tmt-opt-edit]");
+    if (optEdit) {
+      const id = optEdit.getAttribute("data-tmt-opt-edit");
+      const found = tmtAdminOptions.find((x) => x.id === id);
+      if (found) openTmtOptionDrawer(found);
+      return;
+    }
+    const optToggle = e.target.closest("[data-tmt-opt-toggle]");
+    if (optToggle) {
+      const id = optToggle.getAttribute("data-tmt-opt-toggle");
+      const found = tmtAdminOptions.find((x) => x.id === id);
+      if (!found) return;
+      try {
+        await apiRequest(`/api/tmt/options/${encodeURIComponent(id)}`, {
+          method: "PATCH",
+          body: JSON.stringify({ active: !found.active }),
+        });
+        showToast(found.active ? "Option paused." : "Option enabled.", "ok");
+        await loadTmtAdminOptions();
+      } catch (err) {
+        showToast(err?.message || "Update failed.", "err");
+      }
+      return;
+    }
+    const armInlineConfirm = (btn, confirmLabel = "Confirm?") => {
+      if (btn.getAttribute("data-armed") === "1") return true;
+      const orig = btn.textContent;
+      btn.setAttribute("data-armed", "1");
+      btn.textContent = confirmLabel;
+      setTimeout(() => {
+        if (btn.getAttribute("data-armed") === "1") {
+          btn.removeAttribute("data-armed");
+          btn.textContent = orig;
+        }
+      }, 4000);
+      return false;
+    };
+
+    const optDel = e.target.closest("[data-tmt-opt-del]");
+    if (optDel) {
+      const id = optDel.getAttribute("data-tmt-opt-del");
+      if (!armInlineConfirm(optDel, "Confirm delete?")) return;
+      try {
+        await apiRequest(`/api/tmt/options/${encodeURIComponent(id)}`, { method: "DELETE" });
+        showToast("Quick option deleted.", "ok");
+        await loadTmtAdminOptions();
+      } catch (err) {
+        showToast(err?.message || "Delete failed.", "err");
+      }
+      return;
+    }
+    if (e.target.closest("#tmtNewVehicleBtn")) {
+      openTmtVehicleDrawer(null);
+      return;
+    }
+    const vehEdit = e.target.closest("[data-tmt-veh-edit]");
+    if (vehEdit) {
+      const id = vehEdit.getAttribute("data-tmt-veh-edit");
+      const found = tmtAdminVehicles.find((x) => x.id === id);
+      if (found) openTmtVehicleDrawer(found);
+      return;
+    }
+    const vehDel = e.target.closest("[data-tmt-veh-del]");
+    if (vehDel) {
+      const id = vehDel.getAttribute("data-tmt-veh-del");
+      if (!armInlineConfirm(vehDel, "Confirm delete?")) return;
+      try {
+        await apiRequest(`/api/tmt/vehicles/${encodeURIComponent(id)}`, { method: "DELETE" });
+        showToast("Vehicle deleted.", "ok");
+        await loadTmtAdminVehicles();
+      } catch (err) {
+        showToast(err?.message || "Delete failed.", "err");
+      }
+      return;
+    }
+    const bkVerify = e.target.closest("[data-tmt-bk-verify]");
+    if (bkVerify) {
+      const id = bkVerify.getAttribute("data-tmt-bk-verify");
+      try {
+        await apiRequest(`/api/tmt/bookings/${encodeURIComponent(id)}`, {
+          method: "PATCH",
+          body: JSON.stringify({ paymentStatus: "verified", bookingStatus: "confirmed" }),
+        });
+        showToast("Payment marked as verified.", "ok");
+        await loadTmtAdminBookings();
+      } catch (err) {
+        showToast(err?.message || "Update failed.", "err");
+      }
+      return;
+    }
+    const bkCancel = e.target.closest("[data-tmt-bk-cancel]");
+    if (bkCancel) {
+      const id = bkCancel.getAttribute("data-tmt-bk-cancel");
+      if (!armInlineConfirm(bkCancel, "Confirm cancel?")) return;
+      try {
+        await apiRequest(`/api/tmt/bookings/${encodeURIComponent(id)}`, {
+          method: "PATCH",
+          body: JSON.stringify({ paymentStatus: "cancelled", bookingStatus: "cancelled" }),
+        });
+        showToast("Booking cancelled and seats released.", "ok");
+        await loadTmtAdminBookings();
+      } catch (err) {
+        showToast(err?.message || "Cancel failed.", "err");
+      }
+    }
+  });
+
+  document.getElementById("tmtBookingStatusFilter")?.addEventListener("change", () => {
+    loadTmtAdminBookings();
+  });
+
+  /* ---------- Roles, Feature Permissions & Sandbox Test Account ---------- */
+  let cachedUserRoles = [];
+  let cachedFeaturePermDefs = [];
+  let cachedTestAccount = null;
+
+  async function loadRolesSection() {
+    const rolesPanel = document.getElementById("rolesTabPanel");
+    const testerPanel = document.getElementById("testerTabPanel");
+    const isTester = testerPanel && !testerPanel.hidden;
+    await loadAdminUserRoles();
+    if (isTester) {
+      await loadAdminTestAccount();
+    }
+    loadedSections.add("roles");
+  }
+
+  async function loadAdminUserRoles() {
+    try {
+      const data = await apiRequest("/api/roles");
+      cachedUserRoles = Array.isArray(data.roles) ? data.roles : [];
+      cachedFeaturePermDefs = Array.isArray(data.permissionDefs) ? data.permissionDefs : [];
+      renderAdminUserRolesTable();
+    } catch (err) {
+      setTableBody("rolesConfigTable", `<tr><td colspan="7" class="empty-cell">${esc(err.message)}</td></tr>`);
+      showToast(err.message, "err");
+    }
+  }
+
+  function renderAdminUserRolesTable() {
+    if (!cachedUserRoles.length) {
+      setTableBody("rolesConfigTable", '<tr><td colspan="7" class="empty-cell">No roles found. Click "Seed Defaults" to create the standard roles.</td></tr>');
+      return;
+    }
+    const permLabelMap = new Map(cachedFeaturePermDefs.map((d) => [d.key, d.label]));
+    setTableBody(
+      "rolesConfigTable",
+      cachedUserRoles
+        .map((r) => {
+          const isLocked = r.key === "admin" || r.key === "founder";
+          const signupBadge = r.showOnSignup && !isLocked
+            ? '<span class="tone-ok">Shown</span>'
+            : '<span class="tone-muted">Hidden</span>';
+          const permCount = Array.isArray(r.permissions) ? r.permissions.length : 0;
+          const topPerms = (r.permissions || [])
+            .slice(0, 3)
+            .map((k) => permLabelMap.get(k) || k)
+            .join(", ");
+          const extra = permCount > 3 ? ` +${permCount - 3}` : "";
+          return `
+            <tr>
+              <td>
+                <div class="cell-primary">${esc(r.name)}${r.isSystem ? ' <span class="mono-meta" style="font-size:0.68rem;">(system)</span>' : ""}</div>
+                ${r.description ? `<div class="mono-meta">${esc(r.description)}</div>` : ""}
+              </td>
+              <td>${esc(r.signupLabel || r.name)}</td>
+              <td class="mono-meta">${esc(r.signupProfileMode || "simple")}</td>
+              <td>${signupBadge}</td>
+              <td class="num">${fmtNum(r.userCount || 0)}</td>
+              <td class="mono-meta">${permCount ? esc(topPerms + extra) : "None"}</td>
+              <td class="num" style="white-space:nowrap;">
+                <button type="button" class="btn-ghost" data-role-edit="${esc(r.id)}">Edit</button>
+                ${!r.isSystem ? `<button type="button" class="btn-ghost tone-err" data-role-del="${esc(r.id)}">Delete</button>` : ""}
+              </td>
+            </tr>`;
+        })
+        .join("")
+    );
+  }
+
+  function openRoleConfigDrawer(role = null) {
+    const isEdit = Boolean(role && role.id);
+    const isLocked = isEdit && (role.key === "admin" || role.key === "founder");
+    const selectedPerms = new Set(Array.isArray(role?.permissions) ? role.permissions : ["travel_view", "travel_book", "tmt_post", "posts_create"]);
+    const groups = new Map();
+    for (const def of cachedFeaturePermDefs) {
+      const g = def.group || "Features";
+      if (!groups.has(g)) groups.set(g, []);
+      groups.get(g).push(def);
+    }
+    const permCheckboxes = Array.from(groups.entries())
+      .map(
+        ([groupName, defs]) => `
+        <div style="margin-bottom:12px;">
+          <div class="mono-meta" style="font-weight:700;margin-bottom:6px;">${esc(groupName)}</div>
+          <div style="display:flex;flex-direction:column;gap:6px;">
+            ${defs
+              .map(
+                (d) => `
+              <label style="display:flex;align-items:flex-start;gap:8px;cursor:pointer;font-size:0.84rem;">
+                <input type="checkbox" name="rolePerm" value="${esc(d.key)}"${selectedPerms.has(d.key) ? " checked" : ""} style="margin-top:3px;" />
+                <span><strong>${esc(d.label)}</strong><br/><span class="mono-meta">${esc(d.description || "")}</span></span>
+              </label>`
+              )
+              .join("")}
+          </div>
+        </div>`
+      )
+      .join("");
+
+    openDrawer(
+      isEdit ? `Edit Role: ${role.name}` : "Create User Role",
+      isEdit ? `key: ${role.key}` : "Defines signup option & JWT permissions",
+      `
+      <form id="roleConfigDrawerForm" class="tmt-admin-form">
+        <label class="tmt-admin-field">Role Name
+          <input type="text" name="name" maxlength="48" required value="${esc(role?.name || "")}"${isEdit && role.isSystem ? " disabled" : ""} placeholder="e.g. Travel Operator" />
+        </label>
+        <label class="tmt-admin-field">Signup Dropdown Label
+          <input type="text" name="signupLabel" maxlength="80" required value="${esc(role?.signupLabel || "")}" placeholder="e.g. Travel / Matatu Operator (VNR)" />
+        </label>
+        <label class="tmt-admin-field">Short Description
+          <input type="text" name="description" maxlength="220" value="${esc(role?.description || "")}" placeholder="What this role is for" />
+        </label>
+        <div class="tmt-admin-grid2">
+          <label class="tmt-admin-field">Signup Profile Steps
+            <select name="signupProfileMode">
+              <option value="simple"${(role?.signupProfileMode || "simple") === "simple" ? " selected" : ""}>Simple (Org / Channel)</option>
+              <option value="student"${role?.signupProfileMode === "student" ? " selected" : ""}>Student (Course &amp; Year)</option>
+              <option value="lecturer"${role?.signupProfileMode === "lecturer" ? " selected" : ""}>Lecturer (Subject &amp; Exp)</option>
+              <option value="department"${role?.signupProfileMode === "department" ? " selected" : ""}>Department Worker</option>
+              <option value="experience"${role?.signupProfileMode === "experience" ? " selected" : ""}>Experience Years</option>
+            </select>
+          </label>
+          <label class="tmt-admin-field">Sort Order
+            <input type="number" name="sortOrder" value="${esc(role?.sortOrder ?? 65)}" />
+          </label>
+        </div>
+        <div style="display:flex;gap:18px;flex-wrap:wrap;">
+          <label style="display:flex;align-items:center;gap:8px;font-size:0.86rem;cursor:pointer;">
+            <input type="checkbox" name="showOnSignup"${role ? (role.showOnSignup && !isLocked ? " checked" : "") : " checked"}${isLocked ? " disabled" : ""} />
+            <span>Show on signup page</span>
+          </label>
+          <label style="display:flex;align-items:center;gap:8px;font-size:0.86rem;cursor:pointer;">
+            <input type="checkbox" name="active"${role ? (role.active !== false ? " checked" : "") : " checked"}${isLocked ? " disabled" : ""} />
+            <span>Active</span>
+          </label>
+        </div>
+        <div style="border-top:1px solid var(--border, rgba(255,255,255,0.08));padding-top:12px;">
+          <div style="font-weight:700;font-size:0.88rem;margin-bottom:8px;">Feature Permissions (Zero-Latency JWT)</div>
+          ${permCheckboxes}
+        </div>
+        <div style="display:flex;justify-content:flex-end;gap:8px;padding-top:8px;">
+          <button type="button" class="btn-secondary" id="cancelRoleDrawerBtn">Cancel</button>
+          <button type="submit" class="btn-primary">${isEdit ? "Save Role" : "Create Role"}</button>
+        </div>
+      </form>
+      `
+    );
+
+    document.getElementById("cancelRoleDrawerBtn")?.addEventListener("click", closeDrawer);
+    document.getElementById("roleConfigDrawerForm")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const form = e.currentTarget;
+      const fd = new FormData(form);
+      const permissions = fd.getAll("rolePerm").map(String);
+      const payload = {
+        signupLabel: String(fd.get("signupLabel") || "").trim(),
+        description: String(fd.get("description") || "").trim(),
+        signupProfileMode: String(fd.get("signupProfileMode") || "simple"),
+        sortOrder: Number(fd.get("sortOrder") || 0),
+        showOnSignup: isLocked ? false : Boolean(form.querySelector('[name="showOnSignup"]')?.checked),
+        active: isLocked ? true : Boolean(form.querySelector('[name="active"]')?.checked),
+        permissions,
+      };
+      if (!isEdit || !role.isSystem) {
+        payload.name = String(fd.get("name") || "").trim();
+      }
+      try {
+        const path = isEdit ? `/api/roles/${encodeURIComponent(role.id)}` : "/api/roles";
+        await apiRequest(path, {
+          method: isEdit ? "PATCH" : "POST",
+          body: JSON.stringify(payload),
+        });
+        showToast(isEdit ? "Role updated & permission cache refreshed." : "Role created.", "ok");
+        closeDrawer();
+        await loadAdminUserRoles();
+      } catch (err) {
+        showToast(err?.message || "Failed to save role.", "err");
+      }
+    });
+  }
+
+  async function loadAdminTestAccount() {
+    try {
+      const data = await apiRequest("/api/test-account");
+      cachedTestAccount = data.testAccount || null;
+      const roles = Array.isArray(data.roles) ? data.roles : cachedUserRoles;
+      const roleSelect = document.getElementById("testAccRole");
+      if (roleSelect) {
+        roleSelect.innerHTML = roles
+          .map((r) => `<option value="${esc(r.name)}">${esc(r.name)}</option>`)
+          .join("");
+      }
+      const badge = document.getElementById("testAccountBadge");
+      const summary = document.getElementById("testAccountSummary");
+      const pwLabel = document.getElementById("testAccPasswordLabel");
+      const pwInput = document.getElementById("testAccPassword");
+
+      if (cachedTestAccount) {
+        if (badge) {
+          badge.className = "tone-ok";
+          badge.textContent = "Active";
+        }
+        if (summary) {
+          summary.textContent = `Current login: @${cachedTestAccount.username} · Role: ${cachedTestAccount.role} · Last login: ${cachedTestAccount.lastLogin ? fmtTime(cachedTestAccount.lastLogin) : "Never"}`;
+        }
+        document.getElementById("testAccUsername").value = cachedTestAccount.username || "";
+        document.getElementById("testAccEmail").value = cachedTestAccount.email || "";
+        document.getElementById("testAccPhone").value = cachedTestAccount.phone || "";
+        document.getElementById("testAccInstitution").value = cachedTestAccount.institution || "Moi University";
+        if (roleSelect) roleSelect.value = cachedTestAccount.role || "Student";
+        if (pwLabel) pwLabel.textContent = "New Password (optional, 6–12 chars)";
+        if (pwInput) {
+          pwInput.required = false;
+          pwInput.value = "";
+          pwInput.placeholder = "Leave blank to keep current password";
+        }
+      } else {
+        if (badge) {
+          badge.className = "tone-warn";
+          badge.textContent = "Not created yet";
+        }
+        if (summary) {
+          summary.textContent = "Set a username, role, and initial password below to create your reusable sandbox login.";
+        }
+        if (!document.getElementById("testAccUsername").value) {
+          document.getElementById("testAccUsername").value = "mmun_tester";
+        }
+        if (!document.getElementById("testAccEmail").value) {
+          document.getElementById("testAccEmail").value = "tester@mmun.local";
+        }
+        if (!document.getElementById("testAccPhone").value) {
+          document.getElementById("testAccPhone").value = "0700000000";
+        }
+        if (!document.getElementById("testAccInstitution").value) {
+          document.getElementById("testAccInstitution").value = "Moi University";
+        }
+        if (pwLabel) pwLabel.textContent = "Initial Password (required, 6–12 chars)";
+        if (pwInput) {
+          pwInput.required = true;
+          pwInput.placeholder = "Choose a password (6–12 chars)";
+        }
+      }
+      updateTestAccountPermPreview(roles);
+    } catch (err) {
+      showToast(err?.message || "Failed to load test account.", "err");
+    }
+  }
+
+  function updateTestAccountPermPreview(rolesList = cachedUserRoles) {
+    const roleSelect = document.getElementById("testAccRole");
+    const preview = document.getElementById("testAccPermPreview");
+    if (!roleSelect || !preview) return;
+    const match = (rolesList || []).find((r) => r.name === roleSelect.value);
+    const perms = match && Array.isArray(match.permissions) ? match.permissions : [];
+    preview.textContent = perms.length
+      ? `Permissions on login: ${perms.join(", ")}`
+      : "No extra feature permissions assigned to this role.";
+  }
+
+  document.getElementById("testAccRole")?.addEventListener("change", () => {
+    updateTestAccountPermPreview();
+  });
+
+  document.querySelectorAll("[data-roles-subtab]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const target = btn.getAttribute("data-roles-subtab");
+      document.querySelectorAll("[data-roles-subtab]").forEach((b) => b.classList.toggle("is-active", b === btn));
+      const rolesPanel = document.getElementById("rolesTabPanel");
+      const testerPanel = document.getElementById("testerTabPanel");
+      if (rolesPanel) rolesPanel.hidden = target !== "roles";
+      if (testerPanel) testerPanel.hidden = target !== "tester";
+      if (target === "tester") await loadAdminTestAccount();
+      else await loadAdminUserRoles();
+    });
+  });
+
+  document.getElementById("newRoleBtn")?.addEventListener("click", () => openRoleConfigDrawer(null));
+
+  document.getElementById("seedDefaultRolesBtn")?.addEventListener("click", async () => {
+    try {
+      const data = await apiRequest("/api/roles/seed", { method: "POST" });
+      showToast(`Default roles verified (${data.count} total).`, "ok");
+      await loadAdminUserRoles();
+    } catch (err) {
+      showToast(err?.message || "Failed to seed roles.", "err");
+    }
+  });
+
+  document.getElementById("rolesConfigTable")?.addEventListener("click", async (e) => {
+    const editBtn = e.target.closest("[data-role-edit]");
+    if (editBtn) {
+      const id = editBtn.getAttribute("data-role-edit");
+      const found = cachedUserRoles.find((r) => r.id === id);
+      if (found) openRoleConfigDrawer(found);
+      return;
+    }
+    const delBtn = e.target.closest("[data-role-del]");
+    if (delBtn) {
+      const id = delBtn.getAttribute("data-role-del");
+      if (!armInlineConfirm(delBtn, "Confirm delete?")) return;
+      try {
+        await apiRequest(`/api/roles/${encodeURIComponent(id)}`, { method: "DELETE" });
+        showToast("Role deleted.", "ok");
+        await loadAdminUserRoles();
+      } catch (err) {
+        showToast(err?.message || "Delete failed.", "err");
+      }
+    }
+  });
+
+  document.getElementById("testAccountForm")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const saveBtn = document.getElementById("saveTestAccBtn");
+    const payload = {
+      username: (document.getElementById("testAccUsername")?.value || "").trim(),
+      email: (document.getElementById("testAccEmail")?.value || "").trim(),
+      phone: (document.getElementById("testAccPhone")?.value || "").trim(),
+      role: document.getElementById("testAccRole")?.value || "Student",
+      institution: (document.getElementById("testAccInstitution")?.value || "").trim(),
+      password: document.getElementById("testAccPassword")?.value || "",
+    };
+    if (saveBtn) {
+      saveBtn.disabled = true;
+      saveBtn.textContent = "Saving…";
+    }
+    try {
+      const data = await apiRequest("/api/test-account", {
+        method: "POST",
+        body: JSON.stringify(payload),
+      });
+      showToast(
+        data.passwordChanged
+          ? `Test account @${data.testAccount.username} saved with new password (${data.testAccount.role}).`
+          : `Test account @${data.testAccount.username} updated to ${data.testAccount.role}.`,
+        "ok"
+      );
+      await loadAdminTestAccount();
+    } catch (err) {
+      showToast(err?.message || "Failed to save test account.", "err");
+    } finally {
+      if (saveBtn) {
+        saveBtn.disabled = false;
+        saveBtn.textContent = "Save Test Account";
       }
     }
   });

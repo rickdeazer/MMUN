@@ -1774,3 +1774,264 @@ html.simple-light .tmt-history-panel .tmt-exact-callout {
   color: var(--t-accent);
 }
 
+/* ====================== HELPER COPY & TRAVEL (MATATUS) ====================== */
+:root {
+  --t-travel-grad: linear-gradient(135deg, #0ea5e9 0%, #0284c7 55%, #0f766e 100%);
+  --t-travel: #38bdf8;
+}
+
+.tmt-mode-tab.is-active[data-mode="travel"] {
+  background: var(--t-travel-grad);
+  color: #ffffff;
+  box-shadow: 0 6px 16px rgba(14, 165, 233, 0.36);
+}
+
+.tmt-quick-lead {
+  margin: 2px 0 -4px;
+  font-family: "Work Sans", sans-serif;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--t-ink);
+  opacity: 0.92;
+}
+
+.tmt-feed-lead {
+  margin: 2px 4px -6px;
+  font-family: "Work Sans", sans-serif;
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: var(--t-ink);
+  opacity: 0.92;
+}
+
+.tmt-travel-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.tmt-travel-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.tmt-travel-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+}
+
+@media (min-width: 720px) {
+  .tmt-travel-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.tmt-vehicle-card {
+  background: var(--t-card-grad);
+  border-radius: 26px 10px 26px 12px;
+  padding: 18px;
+  box-shadow: var(--t-shadow);
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+  transition: transform 0.18s ease, box-shadow 0.2s ease;
+}
+
+.tmt-vehicle-card:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--t-shadow-hover);
+}
+
+.tmt-vehicle-cover {
+  width: 100%;
+  height: 138px;
+  object-fit: cover;
+  border-radius: 18px 8px 18px 8px;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.24);
+}
+
+.tmt-vehicle-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.tmt-vehicle-name {
+  margin: 0;
+  font-family: "Stack Sans Notch", "Work Sans", sans-serif;
+  font-size: 1.12rem;
+  font-weight: 700;
+  color: var(--t-ink);
+}
+
+.tmt-vehicle-meta {
+  font-size: 0.78rem;
+  color: var(--t-muted);
+  margin-top: 2px;
+}
+
+.tmt-vehicle-fare {
+  padding: 6px 12px;
+  border-radius: 14px 5px 14px 5px;
+  background: var(--t-travel-grad);
+  color: #ffffff;
+  font-family: "Offside", "Work Sans", sans-serif;
+  font-size: 0.86rem;
+  font-weight: 700;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.tmt-vehicle-route {
+  font-family: "Work Sans", sans-serif;
+  font-size: 0.96rem;
+  font-weight: 700;
+  color: var(--t-ink);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.tmt-seat-track {
+  width: 100%;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--t-well-grad);
+  overflow: hidden;
+  box-shadow: var(--t-well-shadow);
+}
+
+.tmt-seat-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--t-travel-grad);
+  transition: width 0.25s ease;
+}
+
+.tmt-seat-fill.is-low {
+  background: var(--t-cta-grad);
+}
+
+.tmt-pay-box {
+  background: var(--t-surface-soft);
+  border-radius: 16px 6px 16px 6px;
+  padding: 11px 13px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 0.82rem;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+.tmt-pay-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.tmt-pay-code {
+  font-family: "Offside", "Work Sans", sans-serif;
+  font-weight: 700;
+  font-size: 0.9rem;
+  color: var(--t-travel);
+  letter-spacing: 0.03em;
+}
+
+.tmt-book-drawer {
+  background: var(--t-well-grad);
+  border-radius: 18px 8px 18px 8px;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  box-shadow: var(--t-well-shadow);
+}
+
+.tmt-seat-stepper {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  background: var(--t-surface-soft);
+  padding: 4px 8px;
+  border-radius: 14px 6px 14px 6px;
+}
+
+.tmt-seat-stepper button {
+  min-width: 32px;
+  min-height: 32px;
+  border-radius: 10px 4px 10px 4px;
+  border: none;
+  background: var(--t-well-grad);
+  color: var(--t-ink);
+  font-size: 1rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.tmt-seat-stepper strong {
+  min-width: 24px;
+  text-align: center;
+  font-family: "Offside", "Work Sans", sans-serif;
+  font-size: 0.95rem;
+}
+
+.tmt-booking-card {
+  background: var(--t-card-grad);
+  border-radius: 22px 8px 22px 8px;
+  padding: 16px;
+  box-shadow: var(--t-shadow);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.tmt-vehicle-status {
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  background: rgba(14, 165, 233, 0.2);
+  color: var(--t-travel);
+}
+
+.tmt-vehicle-status.is-verified,
+.tmt-vehicle-status.is-confirmed {
+  background: rgba(16, 185, 129, 0.22);
+  color: var(--t-tyt);
+}
+
+.tmt-vehicle-status.is-submitted {
+  background: rgba(139, 92, 246, 0.22);
+  color: #c4b5fd;
+}
+
+.tmt-vehicle-status.is-full,
+.tmt-vehicle-status.is-pending {
+  background: rgba(245, 158, 11, 0.22);
+  color: #fbbf24;
+}
+
+.tmt-vehicle-status.is-cancelled {
+  background: rgba(251, 113, 133, 0.2);
+  color: var(--t-danger);
+}
+
+.tmt-btn-travel {
+  background: var(--t-travel-grad);
+  box-shadow: 0 6px 16px rgba(14, 165, 233, 0.3);
+}
+
+.tmt-btn-travel:hover {
+  background: linear-gradient(135deg, #38bdf8 0%, #0ea5e9 55%, #14b8a6 100%);
+}
+
+

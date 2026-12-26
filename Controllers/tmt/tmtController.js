@@ -9,6 +9,14 @@ import {
   notifyTmtRequest,
   notifyTmtResponse,
 } from "../noticspagecontroller.js";
+import {
+  MAX_ACTIVE_POST_AGE_MS,
+  MAX_MEETUP_AHEAD_HOURS,
+  MAX_MEETUP_AHEAD_MS,
+  getPersonalizedQuickOptions,
+  isTmtPostLive,
+  resolveMeetupTimestampStrict,
+} from "./tmtOptionsHelper.js";
 
 const VALID_MODES = new Set(["tmt", "tyt", "sit"]);
 
@@ -95,33 +103,7 @@ function extractUserImages(userDoc) {
 }
 
 function resolveMeetupTimestamp(meetupTimeStr, clientMeetupAtIso) {
-  if (clientMeetupAtIso) {
-    const parsed = new Date(clientMeetupAtIso);
-    if (!Number.isNaN(parsed.getTime())) {
-      return parsed;
-    }
-  }
-
-  const m = String(meetupTimeStr || "").match(/^(\d{1,2}):(\d{2})$/);
-  if (!m) return null;
-  const hh = Number(m[1]);
-  const mm = Number(m[2]);
-  if (hh < 0 || hh > 23 || mm < 0 || mm > 59) return null;
-
-  const now = new Date();
-  const target = new Date(
-    now.getFullYear(),
-    now.getMonth(),
-    now.getDate(),
-    hh,
-    mm,
-    0,
-    0,
-  );
-  if (target.getTime() <= now.getTime() - 5 * 60 * 1000) {
-    target.setDate(target.getDate() + 1);
-  }
-  return target;
+  return resolveMeetupTimestampStrict(meetupTimeStr, clientMeetupAtIso);
 }
 
 async function getRatingSummaryMap(usernames = []) {
@@ -224,10 +206,13 @@ export async function getTmtState(req, res) {
     const username = req.user.username.trim();
     const modeFilter = String(req.query?.mode || "").trim().toLowerCase();
     const now = new Date();
+    const staleCreatedCutoff = new Date(now.getTime() - MAX_ACTIVE_POST_AGE_MS);
+    const maxFutureCutoff = new Date(now.getTime() + MAX_MEETUP_AHEAD_MS + 12 * 60 * 60 * 1000);
 
     const query = {
       cancelled: { $ne: true },
-      meetupAt: { $gt: now },
+      meetupAt: { $gt: now, $lte: maxFutureCutoff },
+      createdAt: { $gte: staleCreatedCutoff },
     };
     if (VALID_MODES.has(modeFilter)) {
       query.mode = modeFilter;
@@ -237,7 +222,17 @@ export async function getTmtState(req, res) {
       userModel
         .findOne(
           { username },
-          { username: 1, profileLink: 1, gallaryLinks: 1, profileImages: 1 },
+          {
+            username: 1,
+            profileLink: 1,
+            gallaryLinks: 1,
+            profileImages: 1,
+            Role: 1,
+            year: 1,
+            course: 1,
+            Institution: 1,
+            gender: 1,
+          },
         )
         .lean(),
       TmtPost.find(query)
@@ -246,8 +241,11 @@ export async function getTmtState(req, res) {
         .lean(),
     ]);
 
+    const livePostDocs = postDocs.filter((d) => isTmtPostLive(d, now));
+    const quickOptions = await getPersonalizedQuickOptions(userDoc || req.user);
+
     const people = [];
-    for (const d of postDocs) {
+    for (const d of livePostDocs) {
       if (d.owner) people.push(d.owner);
       if (d.owner === username && Array.isArray(d.requests)) {
         for (const r of d.requests) {
@@ -266,7 +264,8 @@ export async function getTmtState(req, res) {
         hasUploadedImages: imageMeta.hasUploadedImages,
         uploadedImages: imageMeta.uploadedImages,
       },
-      posts: postDocs.map((d) => formatTmtDoc(d, username, ratingMap)),
+      quickOptions,
+      posts: livePostDocs.map((d) => formatTmtDoc(d, username, ratingMap)),
     });
   } catch (err) {
     console.error("[tmtController] getTmtState error:", err);
@@ -284,11 +283,18 @@ export async function getTmtHistory(req, res) {
 
     const username = req.user.username.trim();
     const now = new Date();
+    const staleCreatedCutoff = new Date(now.getTime() - MAX_ACTIVE_POST_AGE_MS);
 
     const docs = await TmtPost.find({
       $and: [
         { $or: [{ owner: username }, { "requests.requester": username }] },
-        { $or: [{ cancelled: true }, { meetupAt: { $lte: now } }] },
+        {
+          $or: [
+            { cancelled: true },
+            { meetupAt: { $lte: now } },
+            { createdAt: { $lt: staleCreatedCutoff } },
+          ],
+        },
       ],
     })
       .sort({ meetupAt: -1, createdAt: -1 })
@@ -412,15 +418,42 @@ export async function createTmtPost(req, res) {
     const b = req.body || {};
     const mode = normalizeMode(b.mode);
 
+    const userDoc = await userModel
+      .findOne(
+        { username },
+        {
+          username: 1,
+          profileLink: 1,
+          gallaryLinks: 1,
+          profileImages: 1,
+          Role: 1,
+          year: 1,
+          course: 1,
+          Institution: 1,
+          gender: 1,
+        },
+      )
+      .lean();
+
+    const quickOptions = await getPersonalizedQuickOptions(userDoc || req.user);
+    const dynamicAllowed = new Set(
+      (quickOptions.all || []).map((o) => String(o.label || "").trim().toLowerCase()),
+    );
+
     const rawDest = sanitizeText(b.destination || "", 60);
-    const destination = QUICK_DESTINATIONS.has(rawDest)
-      ? rawDest
-      : rawDest
+    const matchesHardcoded = QUICK_DESTINATIONS.has(rawDest);
+    const matchesDynamic = rawDest && dynamicAllowed.has(rawDest.toLowerCase());
+    const destination =
+      rawDest === "Other"
         ? "Other"
-        : "";
+        : matchesHardcoded || matchesDynamic
+          ? rawDest
+          : rawDest
+            ? "Other"
+            : "";
     const customDestination =
       destination === "Other"
-        ? sanitizeText(b.customDestination || rawDest || "", 120)
+        ? sanitizeText(b.customDestination || (rawDest === "Other" ? "" : rawDest) || "", 120)
         : sanitizeText(b.customDestination || "", 120);
 
     if (!destination) {
@@ -449,8 +482,8 @@ export async function createTmtPost(req, res) {
         success: false,
         error:
           mode === "sit"
-            ? "Choose a valid time until you'll be sitting there."
-            : "Choose a valid meetup time.",
+            ? `Choose a valid upcoming time (within ${MAX_MEETUP_AHEAD_HOURS} hours).`
+            : `Choose a valid upcoming meetup time (within ${MAX_MEETUP_AHEAD_HOURS} hours).`,
       });
     }
     if (meetupAt.getTime() <= Date.now() - 60 * 1000) {
@@ -470,13 +503,6 @@ export async function createTmtPost(req, res) {
       roleOption === "Other" ? sanitizeText(b.customRole || "", 140) : "";
     const meetupSpot = sanitizeText(b.meetupSpot || "", 120);
     const note = sanitizeText(b.note || "", 300);
-
-    const userDoc = await userModel
-      .findOne(
-        { username },
-        { username: 1, profileLink: 1, gallaryLinks: 1, profileImages: 1 },
-      )
-      .lean();
 
     const imageMeta = extractUserImages(userDoc || req.user);
     const requestedImage = String(b.postImage || "").trim();

@@ -10,6 +10,7 @@ import {
   applyVideoCdnUrl,
   enqueuePostVideoTranscode,
 } from "../../videoStreamingController.js";
+import { serializeWeightedLikeState } from "../../../utils/weightedLikeHelper.js";
 
 const DEFAULT_POST_LIMIT = 8;
 const MAX_POST_LIMIT = 25;
@@ -457,7 +458,14 @@ export async function fetchRankedPostsFeed({
     const commentCount =
       commentCountMap[idStr] ?? (Array.isArray(doc.comments) ? doc.comments.length : 0);
 
-    const { _previouslySeen, ...cleanDoc } = doc;
+    const { _previouslySeen, likeVotes, ...cleanDoc } = doc;
+    const likeState = serializeWeightedLikeState({
+      likeScores: doc.likeScores,
+      likeVotes,
+      legacyLikedBy: doc.likedBy,
+      legacyCount: doc.likes,
+      viewerUsername,
+    });
     return {
       ...cleanDoc,
       fromName,
@@ -468,7 +476,12 @@ export async function fetchRankedPostsFeed({
       mediaHlsLinks,
       mediaVariantStreams,
       likedBy: Array.isArray(doc.likedBy) ? doc.likedBy : [],
-      likes: Number(doc.likes ?? (Array.isArray(doc.likedBy) ? doc.likedBy.length : 0)),
+      likes: likeState.likesCount,
+      likesCount: likeState.likesCount,
+      likeScores: likeState.likeScores,
+      userLikeScore: likeState.userLikeScore,
+      dominantLikeScore: likeState.dominantLikeScore,
+      dominantColor: likeState.dominantColor,
       commentCount,
       isFollowingAuthor: followedSet.has(fromName),
     };
@@ -1125,7 +1138,14 @@ export async function fetchRankedReelsFeed({
     const commentCount =
       commentCountMap[idStr] ?? (Array.isArray(doc.comments) ? doc.comments.length : 0);
 
-    const { _previouslySeen, ...cleanDoc } = doc;
+    const { _previouslySeen, likeVotes, ...cleanDoc } = doc;
+    const likeState = serializeWeightedLikeState({
+      likeScores: doc.likeScores,
+      likeVotes,
+      legacyLikedBy: doc.likedBy,
+      legacyCount: doc.likes,
+      viewerUsername,
+    });
     return {
       ...cleanDoc,
       fromName,
@@ -1136,7 +1156,12 @@ export async function fetchRankedReelsFeed({
       mediaHlsLinks,
       mediaVariantStreams,
       likedBy: Array.isArray(doc.likedBy) ? doc.likedBy : [],
-      likes: Number(doc.likes ?? (Array.isArray(doc.likedBy) ? doc.likedBy.length : 0)),
+      likes: likeState.likesCount,
+      likesCount: likeState.likesCount,
+      likeScores: likeState.likeScores,
+      userLikeScore: likeState.userLikeScore,
+      dominantLikeScore: likeState.dominantLikeScore,
+      dominantColor: likeState.dominantColor,
       commentCount,
       isFollowingAuthor: followedSet.has(fromName),
     };

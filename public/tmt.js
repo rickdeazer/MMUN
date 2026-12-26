@@ -52,16 +52,44 @@
       uploadedImages: [],
     },
     posts: [],
+    quickOptions: null,
+    // Travel (matatus & shuttles)
+    travelSubView: "vehicles", // "vehicles" | "bookings" | "manage"
+    travelSearch: "",
+    travelLoading: false,
+    travelBookingsLoading: false,
+    travelVehicles: [],
+    travelBookings: [],
+    travelActiveBookingsCount: 0,
+    bookingVehicleId: "",
+    bookingSeats: 1,
+    confirmCancelBookingId: "",
+    // Authorized operator / advertiser controls
+    canPostVehicles: false,
+    canVerifyPayments: false,
+    myVehiclesLoading: false,
+    myVehicles: [],
+    myVehicleBookings: [],
+    showPostVehicleForm: false,
+    editingVehicleId: "",
+    confirmDeleteVehicleId: "",
   };
+
+  const MAX_ACTIVE_POST_AGE_MS = 36 * 60 * 60 * 1000;
 
   const els = {
     pageRoot: document.getElementById("TMT-PAGE"),
     tabTmtBtn: document.getElementById("tabTmtBtn"),
     tabTytBtn: document.getElementById("tabTytBtn"),
     tabSitBtn: document.getElementById("tabSitBtn"),
+    tabTravelBtn: document.getElementById("tabTravelBtn"),
     addTmtBtn: document.getElementById("addTmtBtn"),
     heroTitle: document.getElementById("tmtHeroTitle"),
     heroDesc: document.getElementById("tmtHeroDesc"),
+    quickLead: document.getElementById("tmtQuickLead"),
+    templatesStrip: document.getElementById("tmtTemplatesStrip"),
+    controlsRow: document.getElementById("tmtControlsRow"),
+    feedLead: document.getElementById("tmtFeedLead"),
     searchInput: document.getElementById("TMT-SEARCH"),
     clearSearchBtn: document.getElementById("clearTmtSearch"),
     templateBtns: document.querySelectorAll("[data-quick-template]"),
@@ -99,8 +127,34 @@
     feed: document.getElementById("tmt-feed"),
     historySection: document.getElementById("tmtHistorySection"),
     profileSection: document.getElementById("tmtUserProfileSection"),
+    travelSection: document.getElementById("tmtTravelSection"),
     themeToggleBtn: document.getElementById("themeToggleBtn"),
   };
+
+  function isGroupVisibleForMode(grp, mode) {
+    const g = String(grp || "walk").toLowerCase();
+    if (g === "both") return true;
+    if (mode === "sit") return g === "sit";
+    if (mode === "tyt") return g === "walk" || g === "tyt";
+    return g === "walk" || g === "tmt";
+  }
+
+  function loadEmbeddedQuickOptions() {
+    if (els.pageRoot) {
+      state.canPostVehicles = els.pageRoot.getAttribute("data-can-post-vehicles") === "1";
+      state.canVerifyPayments = els.pageRoot.getAttribute("data-can-verify-payments") === "1";
+    }
+    const el = document.getElementById("tmtOptionsData");
+    if (!el) return;
+    try {
+      const parsed = JSON.parse(el.textContent || "{}");
+      if (parsed && Array.isArray(parsed.all)) {
+        state.quickOptions = parsed;
+      }
+    } catch {
+      // ignore malformed SSR json
+    }
+  }
 
   function esc(str) {
     return String(str ?? "")
@@ -231,13 +285,22 @@
   }
 
   function renderViewVisibility() {
+    const isTravel = state.viewMode === "travel";
     const isFeed = state.viewMode === "feed";
     const isHistory = state.viewMode === "history";
     const isProfile = state.viewMode === "profile";
 
     els.feed?.classList.toggle("hidden", !isFeed);
+    els.feedLead?.classList.toggle("hidden", !isFeed);
     els.historySection?.classList.toggle("hidden", !isHistory);
     els.profileSection?.classList.toggle("hidden", !isProfile);
+    els.travelSection?.classList.toggle("hidden", !isTravel);
+    els.templatesStrip?.classList.toggle("hidden", isTravel);
+    els.controlsRow?.classList.toggle("hidden", isTravel);
+    els.quickLead?.classList.toggle("hidden", isTravel);
+    if (isTravel) {
+      els.composerPanel?.classList.add("hidden");
+    }
 
     if (els.historyBtn) {
       els.historyBtn.classList.toggle("is-active", isHistory);
@@ -261,33 +324,60 @@
       els.tabSitBtn.classList.toggle("is-active", active);
       els.tabSitBtn.setAttribute("aria-selected", active ? "true" : "false");
     }
+    if (els.tabTravelBtn) {
+      const active = state.activeMode === "travel";
+      els.tabTravelBtn.classList.toggle("is-active", active);
+      els.tabTravelBtn.setAttribute("aria-selected", active ? "true" : "false");
+    }
 
     const isSit = state.activeMode === "sit";
+    const isTravel = state.activeMode === "travel";
+
+    els.templateBtns = document.querySelectorAll("[data-quick-template]");
     els.templateBtns.forEach((btn) => {
       const grp = btn.dataset.templateGroup || "walk";
-      const show = isSit ? grp === "sit" : grp === "walk";
+      const show = !isTravel && isGroupVisibleForMode(grp, state.activeMode);
       btn.classList.toggle("hidden", !show);
     });
 
     if (els.addTmtBtn) {
+      els.addTmtBtn.classList.toggle("hidden", isTravel);
       const ctaTitle = isSit ? "Ask Company" : "New Trip";
       els.addTmtBtn.title = ctaTitle;
       els.addTmtBtn.setAttribute("aria-label", ctaTitle);
     }
 
+    if (els.quickLead) {
+      if (isTravel) {
+        els.quickLead.classList.add("hidden");
+      } else {
+        els.quickLead.classList.remove("hidden");
+        els.quickLead.textContent =
+          state.activeMode === "sit"
+            ? "Post where you are sitting to invite company"
+            : state.activeMode === "tyt"
+              ? "Post to offer to walk someone somewhere"
+              : "Post to ask someone to take you somewhere";
+      }
+    }
+
     if (els.heroTitle && els.heroDesc) {
-      if (state.activeMode === "sit") {
+      if (isTravel) {
+        els.heroTitle.textContent = "Travel · Matatus & Shuttles";
+        els.heroDesc.textContent =
+          "Browse upcoming matatus, book seats, see M-Pesa payment details, and track your bookings.";
+      } else if (isSit) {
         els.heroTitle.textContent = "Sit With Me · Campus Company";
         els.heroDesc.textContent =
           "Share where you're sitting (Library, Student Centre, Gazebo…). When you accept someone, send your exact spot details privately.";
       } else if (state.activeMode === "tyt") {
         els.heroTitle.textContent = "Take You To · Offer a Walk";
         els.heroDesc.textContent =
-          "Browse comrades heading out soon or offer to walk someone safely to Dinner, Class, CATs, or Mabs.";
+          "Browse comrades heading out soon or offer to walk someone safely.";
       } else {
         els.heroTitle.textContent = "Take Me To · Campus Walks";
         els.heroDesc.textContent =
-          "Find someone walking to Dinner, Class, CATs, or Mabs right now—or launch a 1-tap request in 30 mins.";
+          "Find someone walking right now—or launch a 1-tap request in 30 mins.";
       }
     }
   }
@@ -312,10 +402,10 @@
       );
     });
 
+    els.destBtns = document.querySelectorAll("#tmtDestGrid .tmt-dest-btn");
     els.destBtns.forEach((btn) => {
       const grp = btn.dataset.destGroup || "walk";
-      const visible =
-        grp === "both" || (isSit ? grp === "sit" : grp === "walk");
+      const visible = isGroupVisibleForMode(grp, state.composerMode);
       btn.classList.toggle("hidden", !visible);
       if (!visible && btn.dataset.dest === state.selectedDest) {
         state.selectedDest = "";
@@ -496,7 +586,13 @@
   function pruneExpiredClientPosts() {
     const now = Date.now();
     const before = state.posts.length;
-    state.posts = state.posts.filter((p) => (p.meetupAtMs || 0) > now);
+    state.posts = state.posts.filter((p) => {
+      const meetupMs = Number(p.meetupAtMs || 0);
+      if (!meetupMs || meetupMs <= now) return false;
+      const createdMs = Number(p.createdAt || 0);
+      if (createdMs && now - createdMs > MAX_ACTIVE_POST_AGE_MS) return false;
+      return true;
+    });
     return before !== state.posts.length;
   }
 
@@ -931,8 +1027,13 @@
 
   function renderFeed() {
     if (!els.feed) return;
+    if (state.viewMode !== "feed") {
+      els.feedLead?.classList.add("hidden");
+      return;
+    }
     const list = getFilteredPosts();
     if (!list.length) {
+      els.feedLead?.classList.add("hidden");
       const label =
         state.activeMode === "sit"
           ? "SIT spots"
@@ -945,6 +1046,15 @@
           <div style="margin-top:6px;font-size:0.84rem;">Tap an Instant Post above or press ${state.activeMode === "sit" ? "+ Ask Company" : "+ New Trip"}.</div>
         </div>`;
       return;
+    }
+    if (els.feedLead) {
+      els.feedLead.textContent =
+        state.activeMode === "sit"
+          ? "People below are looking for someone to sit with"
+          : state.activeMode === "tyt"
+            ? "People below are offering to walk with someone"
+            : "People below need someone to walk with them";
+      els.feedLead.classList.remove("hidden");
     }
     els.feed.innerHTML = list.map(renderCard).join("");
   }
@@ -1444,6 +1554,9 @@
       state.activeMode = "tyt";
     } else if (cleanPath === "/tmt/sit") {
       state.activeMode = "sit";
+    } else if (cleanPath === "/tmt/travel") {
+      state.activeMode = "travel";
+      state.viewMode = "travel";
     } else if (cleanPath === "/tmt/history") {
       state.pendingHistoryView = true;
     }
@@ -1462,6 +1575,9 @@
       const mode = String(url.searchParams.get("mode") || "").trim().toLowerCase();
       if (mode === "tmt" || mode === "tyt" || mode === "sit") {
         state.activeMode = mode;
+      } else if (mode === "travel") {
+        state.activeMode = "travel";
+        state.viewMode = "travel";
       }
       if (url.searchParams.get("view") === "history") {
         state.pendingHistoryView = true;
@@ -1568,23 +1684,14 @@
 
   function wireSuggestions() {
     if (!window.MMUNSearchSuggest || !els.searchInput) return;
-    const baseKeywords = [
-      "Dinner",
-      "Lunch",
-      "Breakfast",
-      "Mabs",
-      "Class",
-      "CAT",
-      "EXAM",
-      "Library",
-      "Student Centre",
-      "Cafeteria",
-      "Gazebo",
-    ];
     window.MMUNSearchSuggest.attach({
       input: els.searchInput,
       anchor: els.searchInput.closest(".tmt-search-wrap") || els.searchInput,
       getSuggestions: (q) => {
+        const dynamicKeywords =
+          state.quickOptions && Array.isArray(state.quickOptions.filterPlaces)
+            ? state.quickOptions.filterPlaces.filter((x) => x && x !== "Other")
+            : ["Dinner", "Lunch", "Breakfast", "Mabs", "Class", "CAT", "EXAM", "Library", "Student Centre", "Cafeteria", "Gazebo"];
         const term = String(q || "").trim().toLowerCase();
         const items = [];
         const seen = new Set();
@@ -1613,7 +1720,7 @@
             }
           });
 
-        baseKeywords.forEach((kw) => {
+        dynamicKeywords.forEach((kw) => {
           if (!term || kw.toLowerCase().includes(term)) {
             items.push({
               label: kw,
@@ -1635,8 +1742,494 @@
     });
   }
 
+  function formatDepartureHuman(iso) {
+    if (!iso) return "TBA";
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return "TBA";
+    return d.toLocaleString(undefined, {
+      weekday: "short",
+      month: "short",
+      day: "numeric",
+      hour: "numeric",
+      minute: "2-digit",
+    });
+  }
+
+  function formatPaymentInstruction(v) {
+    const num = v.paymentNumber || "";
+    if (v.paymentMethod === "cash") return "Pay cash directly on boarding.";
+    if (v.paymentMethod === "mpesa_paybill") {
+      return `Paybill ${num || "TBA"}${v.paybillAccount ? ` · Account: ${v.paybillAccount}` : ""}`;
+    }
+    if (v.paymentMethod === "mpesa_phone") {
+      return `M-Pesa Send Money: ${num || "TBA"}`;
+    }
+    return `Buy Goods Till: ${num || "TBA"}`;
+  }
+
+  async function loadTravelVehicles() {
+    state.travelLoading = true;
+    renderTravelSection();
+    try {
+      const qParam = state.travelSearch.trim()
+        ? `?q=${encodeURIComponent(state.travelSearch.trim())}`
+        : "";
+      const res = await fetch(`/api/tmt/vehicles${qParam}`);
+      if (res.status === 401) {
+        window.location.href = "/login";
+        return;
+      }
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || "Could not load matatus");
+      }
+      state.travelVehicles = Array.isArray(data.vehicles) ? data.vehicles : [];
+      state.travelActiveBookingsCount = Number(data.activeBookingsCount || 0);
+    } catch (err) {
+      showToast(err.message || "Could not load travel vehicles");
+    } finally {
+      state.travelLoading = false;
+      renderTravelSection();
+    }
+  }
+
+  async function loadMyTravelBookings() {
+    state.travelBookingsLoading = true;
+    renderTravelSection();
+    try {
+      const res = await fetch("/api/tmt/my-bookings");
+      if (res.status === 401) {
+        window.location.href = "/login";
+        return;
+      }
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || "Could not load bookings");
+      }
+      state.travelBookings = Array.isArray(data.bookings) ? data.bookings : [];
+      state.travelActiveBookingsCount = state.travelBookings.filter(
+        (b) => b.bookingStatus !== "cancelled"
+      ).length;
+    } catch (err) {
+      showToast(err.message || "Could not load your bookings");
+    } finally {
+      state.travelBookingsLoading = false;
+      renderTravelSection();
+    }
+  }
+
+  async function loadMyPostedVehicles() {
+    if (!state.canPostVehicles) return;
+    state.myVehiclesLoading = true;
+    renderTravelSection();
+    try {
+      const reqs = [fetch("/api/tmt/my-vehicles")];
+      if (state.canVerifyPayments) {
+        reqs.push(fetch("/api/tmt/my-vehicle-bookings"));
+      }
+      const responses = await Promise.all(reqs);
+      if (responses[0].status === 401) {
+        window.location.href = "/login";
+        return;
+      }
+      const vehiclesData = await responses[0].json();
+      if (!responses[0].ok || !vehiclesData.success) {
+        throw new Error(vehiclesData.error || "Could not load your vehicles");
+      }
+      state.myVehicles = Array.isArray(vehiclesData.vehicles) ? vehiclesData.vehicles : [];
+      if (responses[1]) {
+        const bookingsData = await responses[1].json().catch(() => null);
+        state.myVehicleBookings =
+          responses[1].ok && bookingsData?.success && Array.isArray(bookingsData.bookings)
+            ? bookingsData.bookings
+            : [];
+      }
+    } catch (err) {
+      showToast(err.message || "Could not load your vehicles");
+    } finally {
+      state.myVehiclesLoading = false;
+      renderTravelSection();
+    }
+  }
+
+  function renderTravelSection() {
+    if (!els.travelSection || state.viewMode !== "travel") return;
+
+    const prevSearchEl = document.getElementById("tmtTravelSearchInput");
+    const hadSearchFocus = Boolean(prevSearchEl && document.activeElement === prevSearchEl);
+    const selStart = hadSearchFocus ? prevSearchEl.selectionStart : null;
+    const selEnd = hadSearchFocus ? prevSearchEl.selectionEnd : null;
+
+    const setTravelHtml = (html) => {
+      els.travelSection.innerHTML = html;
+      if (hadSearchFocus) {
+        const nextInput = document.getElementById("tmtTravelSearchInput");
+        if (nextInput) {
+          nextInput.focus();
+          try {
+            if (selStart !== null && selEnd !== null) {
+              nextInput.setSelectionRange(selStart, selEnd);
+            }
+          } catch {}
+        }
+      }
+    };
+
+    const isBookings = state.travelSubView === "bookings";
+    const isManage = state.travelSubView === "manage" && state.canPostVehicles;
+    const isVehicles = !isBookings && !isManage;
+    const toolbarHtml = `
+      <div class="tmt-travel-toolbar">
+        <div class="tmt-pill-row">
+          <button type="button" class="tmt-filter-pill ${isVehicles ? "is-active" : ""}" data-travel-subview="vehicles">Available Vehicles</button>
+          <button type="button" class="tmt-filter-pill ${isBookings ? "is-active" : ""}" data-travel-subview="bookings">My Bookings${state.travelActiveBookingsCount ? ` (${esc(state.travelActiveBookingsCount)})` : ""}</button>
+          ${state.canPostVehicles ? `<button type="button" class="tmt-filter-pill ${isManage ? "is-active" : ""}" data-travel-subview="manage">My Vehicles${state.myVehicles.length ? ` (${esc(state.myVehicles.length)})` : ""}</button>` : ""}
+        </div>
+        ${
+          isVehicles
+            ? `<div class="tmt-search-wrap" style="max-width:300px;">
+                <input type="text" id="tmtTravelSearchInput" style="width:100%;min-height:38px;border:none;background:transparent;color:var(--t-ink);font-size:0.86rem;outline:none;" placeholder="Search route, Sacco, pickup…" value="${esc(state.travelSearch)}" />
+              </div>`
+            : isManage
+              ? `<button type="button" class="tmt-primary-btn tmt-btn-travel" style="min-height:38px;font-size:0.82rem;" data-toggle-post-vehicle>${state.showPostVehicleForm ? "Close Form" : "+ Post Vehicle"}</button>`
+              : ""
+        }
+      </div>`;
+
+    if (isManage) {
+      const editingV = state.editingVehicleId
+        ? state.myVehicles.find((x) => x.id === state.editingVehicleId) || null
+        : null;
+      const toLocalDt = (iso) => {
+        if (!iso) {
+          const d = new Date(Date.now() + 2 * 60 * 60 * 1000);
+          return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+        }
+        const d = new Date(iso);
+        if (Number.isNaN(d.getTime())) return "";
+        return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+      };
+
+      const formHtml = state.showPostVehicleForm
+        ? `<form id="tmtPostVehicleForm" class="tmt-vehicle-card" style="margin-bottom:16px;">
+            <div class="tmt-vehicle-top">
+              <h3 class="tmt-vehicle-name">${editingV ? "Edit Vehicle" : "Post a Matatu / Shuttle"}</h3>
+              <span class="tmt-vehicle-meta">Posted as @${esc(state.user.username || "")}</span>
+            </div>
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;">
+              <input class="tmt-input" name="vehicleName" placeholder="Vehicle name (e.g. Rift Express)" required maxlength="80" value="${esc(editingV?.vehicleName || "")}" />
+              <input class="tmt-input" name="sacco" placeholder="Sacco (optional)" maxlength="80" value="${esc(editingV?.sacco || "")}" />
+              <input class="tmt-input" name="plateNumber" placeholder="Plate (e.g. KDK 123A)" maxlength="24" value="${esc(editingV?.plateNumber || "")}" />
+              <input class="tmt-input" name="routeFrom" placeholder="From (e.g. Moi University)" required maxlength="80" value="${esc(editingV?.routeFrom || "")}" />
+              <input class="tmt-input" name="routeTo" placeholder="To (e.g. Eldoret / Nairobi)" required maxlength="80" value="${esc(editingV?.routeTo || "")}" />
+              <input class="tmt-input" name="pickupPoint" placeholder="Pickup point" maxlength="120" value="${esc(editingV?.pickupPoint || "")}" />
+              <input class="tmt-input" name="departureAt" type="datetime-local" required value="${esc(toLocalDt(editingV?.departureAt))}" />
+              <input class="tmt-input" name="priceKes" type="number" min="0" max="50000" placeholder="Fare (KES)" required value="${esc(editingV?.priceKes ?? "")}" />
+              <input class="tmt-input" name="totalSeats" type="number" min="1" max="120" placeholder="Seats (e.g. 14)" required value="${esc(editingV?.totalSeats ?? 14)}" />
+              <select class="tmt-input" name="paymentMethod">
+                <option value="mpesa_till"${(editingV?.paymentMethod || "mpesa_till") === "mpesa_till" ? " selected" : ""}>M-Pesa Buy Goods (Till)</option>
+                <option value="mpesa_paybill"${editingV?.paymentMethod === "mpesa_paybill" ? " selected" : ""}>M-Pesa Paybill</option>
+                <option value="mpesa_phone"${editingV?.paymentMethod === "mpesa_phone" ? " selected" : ""}>M-Pesa Send Money</option>
+                <option value="cash"${editingV?.paymentMethod === "cash" ? " selected" : ""}>Cash on Boarding</option>
+              </select>
+              <input class="tmt-input" name="paymentNumber" placeholder="Till / Paybill / Phone" maxlength="40" value="${esc(editingV?.paymentNumber || "")}" />
+              <input class="tmt-input" name="paybillAccount" placeholder="Account (Paybill only)" maxlength="60" value="${esc(editingV?.paybillAccount || "")}" />
+              <input class="tmt-input" name="driverName" placeholder="Driver name" maxlength="80" value="${esc(editingV?.driverName || "")}" />
+              <input class="tmt-input" name="driverPhone" placeholder="Driver phone" maxlength="20" value="${esc(editingV?.driverPhone || "")}" />
+              ${
+                editingV
+                  ? `<select class="tmt-input" name="status">
+                      <option value="open"${editingV.status === "open" ? " selected" : ""}>Open</option>
+                      <option value="boarding"${editingV.status === "boarding" ? " selected" : ""}>Boarding</option>
+                      <option value="full"${editingV.status === "full" ? " selected" : ""}>Full</option>
+                      <option value="departed"${editingV.status === "departed" ? " selected" : ""}>Departed</option>
+                      <option value="cancelled"${editingV.status === "cancelled" ? " selected" : ""}>Cancelled</option>
+                    </select>`
+                  : ""
+              }
+            </div>
+            <input class="tmt-input" name="notes" placeholder="Notes (e.g. luggage, WiFi, express)" maxlength="400" value="${esc(editingV?.notes || "")}" />
+            <div class="tmt-actions-inline" style="justify-content:flex-end;">
+              <button type="button" class="tmt-ghost-btn" data-toggle-post-vehicle>Cancel</button>
+              <button type="submit" class="tmt-primary-btn tmt-btn-travel" id="tmtSaveVehicleBtn">${editingV ? "Save Changes" : "Publish Vehicle"}</button>
+            </div>
+          </form>`
+        : "";
+
+      if (state.myVehiclesLoading) {
+        els.travelSection.innerHTML = `${toolbarHtml}${formHtml}<div class="tmt-empty">Loading your vehicles…</div>`;
+        return;
+      }
+
+      const myVehiclesHtml = state.myVehicles.length
+        ? `<div class="tmt-travel-grid">${state.myVehicles
+            .map((v) => {
+              const confirmDel = state.confirmDeleteVehicleId === v.id;
+              return `
+                <article class="tmt-vehicle-card">
+                  <div class="tmt-vehicle-top">
+                    <div>
+                      <h3 class="tmt-vehicle-name">${esc(v.vehicleName)}</h3>
+                      <div class="tmt-vehicle-meta">${esc(v.routeFrom)} → ${esc(v.routeTo)} · ${esc(formatDepartureHuman(v.departureAt))}</div>
+                    </div>
+                    <span class="tmt-vehicle-status is-${esc(v.status)}">${esc(v.status)}</span>
+                  </div>
+                  <div style="font-size:0.84rem;color:var(--t-ink);">
+                    <strong>KES ${esc(v.priceKes)}</strong> · ${esc(v.seatsBooked)} / ${esc(v.totalSeats)} booked
+                    ${v.plateNumber ? ` · ${esc(v.plateNumber)}` : ""}
+                  </div>
+                  <div class="tmt-actions-inline" style="justify-content:flex-end;">
+                    <button type="button" class="tmt-mini-btn" data-edit-my-vehicle="${esc(v.id)}">Edit</button>
+                    ${
+                      confirmDel
+                        ? `<button type="button" class="tmt-mini-btn" style="background:rgba(251,113,133,0.22);color:var(--t-danger);" data-confirm-del-vehicle="${esc(v.id)}">Confirm Remove</button>
+                           <button type="button" class="tmt-mini-btn" data-abort-del-vehicle>Keep</button>`
+                        : `<button type="button" class="tmt-ghost-btn" style="min-height:32px;font-size:0.76rem;" data-ask-del-vehicle="${esc(v.id)}">Remove</button>`
+                    }
+                  </div>
+                </article>`;
+            })
+            .join("")}</div>`
+        : `<div class="tmt-empty"><strong>You have not posted any vehicles yet.</strong><div style="margin-top:6px;font-size:0.84rem;">Tap <strong>+ Post Vehicle</strong> above to list a matatu or shuttle for students to book.</div></div>`;
+
+      const bookingsHtml =
+        state.canVerifyPayments && state.myVehicleBookings.length
+          ? `<div style="margin-top:20px;">
+              <h3 style="font-size:0.95rem;margin-bottom:10px;color:var(--t-ink);">Passenger Bookings (${esc(state.myVehicleBookings.length)})</h3>
+              <div class="tmt-travel-grid">
+                ${state.myVehicleBookings
+                  .map(
+                    (b) => `
+                  <article class="tmt-booking-card">
+                    <div class="tmt-vehicle-top">
+                      <div>
+                        <h3 class="tmt-vehicle-name">@${esc(b.passengerUsername)}</h3>
+                        <div class="tmt-vehicle-meta">${esc(b.vehicle ? `${b.vehicle.vehicleName} · ${b.vehicle.routeFrom} → ${b.vehicle.routeTo}` : "Vehicle")}</div>
+                      </div>
+                      <span class="tmt-vehicle-status is-${esc(b.paymentStatus)}">${esc(b.paymentStatus)}</span>
+                    </div>
+                    <div style="font-size:0.84rem;color:var(--t-ink);">
+                      ${esc(b.seatsCount)} seat(s) · <strong>KES ${esc(b.totalAmount)}</strong>
+                      ${b.passengerPhone ? ` · <a style="color:var(--t-travel);" href="tel:${esc(b.passengerPhone)}">${esc(b.passengerPhone)}</a>` : ""}
+                      ${b.paymentRef ? ` · Code: <span class="tmt-pay-code">${esc(b.paymentRef)}</span>` : ""}
+                    </div>
+                    ${
+                      b.bookingStatus !== "cancelled"
+                        ? `<div class="tmt-actions-inline" style="justify-content:flex-end;">
+                            ${b.paymentStatus !== "verified" ? `<button type="button" class="tmt-primary-btn tmt-btn-travel" style="min-height:32px;font-size:0.78rem;" data-verify-op-booking="${esc(b.id)}">Verify Payment</button>` : ""}
+                            <button type="button" class="tmt-ghost-btn" style="min-height:32px;font-size:0.78rem;" data-cancel-op-booking="${esc(b.id)}">Cancel</button>
+                          </div>`
+                        : ""
+                    }
+                  </article>`
+                  )
+                  .join("")}
+              </div>
+            </div>`
+          : "";
+
+      els.travelSection.innerHTML = `${toolbarHtml}${formHtml}${myVehiclesHtml}${bookingsHtml}`;
+      return;
+    }
+
+    if (isBookings) {
+      if (state.travelBookingsLoading) {
+        els.travelSection.innerHTML = `${toolbarHtml}<div class="tmt-empty">Loading your bookings…</div>`;
+        return;
+      }
+      if (!state.travelBookings.length) {
+        els.travelSection.innerHTML = `${toolbarHtml}
+          <div class="tmt-empty">
+            <strong>No travel bookings yet.</strong>
+            <div style="margin-top:6px;font-size:0.84rem;">Pick a matatu or shuttle from Available Vehicles to reserve your seat.</div>
+          </div>`;
+        return;
+      }
+      const listHtml = state.travelBookings
+        .map((b) => {
+          const v = b.vehicle;
+          const isCancelled = b.bookingStatus === "cancelled";
+          const confirmCancel = state.confirmCancelBookingId === b.id;
+          return `
+            <article class="tmt-booking-card">
+              <div class="tmt-vehicle-top">
+                <div>
+                  <h3 class="tmt-vehicle-name">${esc(v ? v.vehicleName : "Travel Vehicle")}</h3>
+                  <div class="tmt-vehicle-meta">${esc(v ? `${v.routeFrom} → ${v.routeTo} · ${formatDepartureHuman(v.departureAt)}` : "Trip info unavailable")}</div>
+                </div>
+                <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                  <span class="tmt-vehicle-status is-${esc(b.paymentStatus)}">${esc(b.paymentStatus)}</span>
+                  <span class="tmt-vehicle-status is-${esc(b.bookingStatus)}">${esc(b.bookingStatus)}</span>
+                </div>
+              </div>
+              <div style="font-size:0.86rem;color:var(--t-ink);">
+                <strong>${esc(b.seatsCount)} seat(s)</strong> · Total <strong>KES ${esc(b.totalAmount)}</strong>
+                ${b.paymentRef ? ` · Code: <span class="tmt-pay-code">${esc(b.paymentRef)}</span>` : ""}
+              </div>
+              ${
+                v && !isCancelled
+                  ? `<div class="tmt-pay-box">
+                      <div class="tmt-pay-row">
+                        <span>${esc(formatPaymentInstruction(v))}</span>
+                        ${
+                          v.paymentNumber && v.paymentMethod !== "cash"
+                            ? `<button type="button" class="tmt-mini-btn" data-copy-pay="${esc(v.paymentNumber)}">Copy</button>`
+                            : ""
+                        }
+                      </div>
+                      ${v.pickupPoint ? `<div style="color:var(--t-muted);">Pickup: ${esc(v.pickupPoint)}</div>` : ""}
+                      ${v.driverPhone ? `<div style="color:var(--t-muted);">Driver: ${esc(v.driverName || "Contact")} · <a style="color:var(--t-travel);" href="tel:${esc(v.driverPhone)}">${esc(v.driverPhone)}</a></div>` : ""}
+                    </div>`
+                  : ""
+              }
+              ${
+                !isCancelled && b.paymentStatus !== "verified"
+                  ? `<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+                      <input type="text" class="tmt-input" style="flex:1 1 180px;min-height:38px;font-size:0.82rem;" data-booking-pay-ref="${esc(b.id)}" value="${esc(b.paymentRef || "")}" placeholder="M-Pesa code (e.g. SJK4X9Q2MP)" maxlength="32" />
+                      <button type="button" class="tmt-primary-btn tmt-btn-travel" style="min-height:38px;" data-submit-booking-pay="${esc(b.id)}">${b.paymentRef ? "Update Code" : "Submit Payment"}</button>
+                    </div>`
+                  : ""
+              }
+              ${
+                !isCancelled
+                  ? `<div class="tmt-actions-inline" style="justify-content:flex-end;">
+                      ${
+                        confirmCancel
+                          ? `<span style="font-size:0.78rem;color:var(--t-muted);">Cancel seat(s)?</span>
+                             <button type="button" class="tmt-mini-btn" style="background:rgba(251,113,133,0.22);color:var(--t-danger);" data-confirm-cancel-bk="${esc(b.id)}">Yes, Cancel</button>
+                             <button type="button" class="tmt-mini-btn" data-abort-cancel-bk>Keep</button>`
+                          : `<button type="button" class="tmt-ghost-btn" style="min-height:34px;font-size:0.78rem;" data-ask-cancel-bk="${esc(b.id)}">Cancel Booking</button>`
+                      }
+                    </div>`
+                  : ""
+              }
+            </article>`;
+        })
+        .join("");
+
+      els.travelSection.innerHTML = `${toolbarHtml}<div class="tmt-travel-grid">${listHtml}</div>`;
+      return;
+    }
+
+    if (state.travelLoading) {
+      setTravelHtml(`${toolbarHtml}<div class="tmt-empty">Loading available matatus &amp; shuttles…</div>`);
+      return;
+    }
+
+    if (!state.travelVehicles.length) {
+      setTravelHtml(`${toolbarHtml}
+        <div class="tmt-empty">
+          <strong>No travel vehicles listed right now.</strong>
+          <div style="margin-top:6px;font-size:0.84rem;">Check back later for matatus and shuttles posted by campus travel admins.</div>
+        </div>`);
+      return;
+    }
+
+    const cardsHtml = state.travelVehicles
+      .map((v) => {
+        const pct = Math.min(100, Math.round((v.seatsBooked / Math.max(1, v.totalSeats)) * 100));
+        const isFull = v.status === "full" || v.availableSeats <= 0;
+        const isDrawerOpen = state.bookingVehicleId === v.id;
+        const maxBook = Math.max(1, Math.min(14, v.availableSeats));
+        const seats = Math.min(maxBook, Math.max(1, state.bookingSeats));
+        const estTotal = seats * Number(v.priceKes || 0);
+        const safeCover = v.imageUrl ? safeImgUrl(v.imageUrl, "") : "";
+
+        return `
+          <article class="tmt-vehicle-card">
+            ${safeCover ? `<img class="tmt-vehicle-cover" src="${esc(safeCover)}" alt="${esc(v.vehicleName)}" loading="lazy" />` : ""}
+            <div class="tmt-vehicle-top">
+              <div>
+                <h3 class="tmt-vehicle-name">${esc(v.vehicleName)}</h3>
+                <div class="tmt-vehicle-meta">${esc([v.sacco, v.plateNumber].filter(Boolean).join(" · ") || "Campus Travel")}${v.createdBy ? ` · by @${esc(v.createdBy)}${v.ownerRole ? ` (${esc(v.ownerRole)})` : ""}` : ""}</div>
+              </div>
+              <span class="tmt-vehicle-fare">KES ${esc(v.priceKes)}</span>
+            </div>
+
+            <div class="tmt-vehicle-route">
+              <span>${esc(v.routeFrom)}</span>
+              <span style="color:var(--t-travel);">→</span>
+              <span>${esc(v.routeTo)}</span>
+            </div>
+
+            <div style="font-size:0.82rem;color:var(--t-muted);">
+              Departs: <strong style="color:var(--t-ink);">${esc(formatDepartureHuman(v.departureAt))}</strong>
+              ${v.pickupPoint ? ` · Pickup: ${esc(v.pickupPoint)}` : ""}
+            </div>
+
+            <div>
+              <div style="display:flex;justify-content:space-between;font-size:0.78rem;margin-bottom:5px;color:var(--t-muted);">
+                <span>${isFull ? "Fully booked" : `${esc(v.availableSeats)} of ${esc(v.totalSeats)} seats left`}</span>
+                ${v.myActiveSeats ? `<span style="color:var(--t-tyt);font-weight:700;">You booked ${esc(v.myActiveSeats)}</span>` : ""}
+              </div>
+              <div class="tmt-seat-track">
+                <div class="tmt-seat-fill ${v.availableSeats <= 3 ? "is-low" : ""}" style="width:${pct}%;"></div>
+              </div>
+            </div>
+
+            ${v.notes ? `<div style="font-family:'Lora',serif;font-size:0.84rem;color:var(--t-muted);">${esc(v.notes)}</div>` : ""}
+
+            <div class="tmt-pay-box">
+              <div class="tmt-pay-row">
+                <span>${esc(formatPaymentInstruction(v))}</span>
+                ${
+                  v.paymentNumber && v.paymentMethod !== "cash"
+                    ? `<button type="button" class="tmt-mini-btn" data-copy-pay="${esc(v.paymentNumber)}">Copy</button>`
+                    : ""
+                }
+              </div>
+              ${v.driverPhone ? `<div style="color:var(--t-muted);">Driver: ${esc(v.driverName || "Contact")} · <a style="color:var(--t-travel);" href="tel:${esc(v.driverPhone)}">${esc(v.driverPhone)}</a></div>` : ""}
+            </div>
+
+            ${
+              isDrawerOpen && !isFull
+                ? `<div class="tmt-book-drawer">
+                    <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+                      <span class="tmt-label">Seats to book</span>
+                      <div class="tmt-seat-stepper">
+                        <button type="button" data-seat-step="-1" data-seat-max="${maxBook}" aria-label="Fewer seats">−</button>
+                        <strong>${seats}</strong>
+                        <button type="button" data-seat-step="1" data-seat-max="${maxBook}" aria-label="More seats">+</button>
+                      </div>
+                    </div>
+                    <div style="display:flex;justify-content:space-between;font-size:0.88rem;color:var(--t-ink);">
+                      <span>Total payable</span>
+                      <strong style="color:var(--t-travel);">KES ${esc(estTotal)}</strong>
+                    </div>
+                    <input type="tel" class="tmt-input" id="tmtBookPhoneInput" placeholder="Your phone (e.g. 0712345678)" maxlength="20" />
+                    <input type="text" class="tmt-input" id="tmtBookPayRefInput" placeholder="M-Pesa code if already paid (optional)" maxlength="32" />
+                    <input type="text" class="tmt-input" id="tmtBookNoteInput" placeholder="Pickup note / luggage (optional)" maxlength="200" />
+                    <div class="tmt-actions-inline">
+                      <button type="button" class="tmt-primary-btn tmt-btn-travel" style="flex:1;" data-confirm-book-vehicle="${esc(v.id)}">Reserve ${seats} Seat${seats > 1 ? "s" : ""}</button>
+                      <button type="button" class="tmt-ghost-btn" data-close-book-drawer>Cancel</button>
+                    </div>
+                  </div>`
+                : `<div class="tmt-card-footer-row">
+                    ${
+                      isFull
+                        ? `<span class="tmt-wait-note" style="flex:1;color:var(--t-muted);">Vehicle full</span>`
+                        : `<button type="button" class="tmt-primary-btn tmt-btn-travel" style="flex:1;" data-open-book-drawer="${esc(v.id)}">Book Seat</button>`
+                    }
+                  </div>`
+            }
+          </article>`;
+      })
+      .join("");
+
+    setTravelHtml(`${toolbarHtml}<div class="tmt-travel-grid">${cardsHtml}</div>`);
+  }
+
   function switchFeedTab(nextMode) {
     state.activeMode = nextMode;
+    if (nextMode === "travel") {
+      state.viewMode = "travel";
+      syncModeTabs();
+      renderViewVisibility();
+      if (state.travelSubView === "bookings") loadMyTravelBookings();
+      else if (state.travelSubView === "manage" && state.canPostVehicles) loadMyPostedVehicles();
+      else loadTravelVehicles();
+      return;
+    }
     state.viewMode = "feed";
     syncModeTabs();
     renderViewVisibility();
@@ -1647,6 +2240,7 @@
     els.tabTmtBtn?.addEventListener("click", () => switchFeedTab("tmt"));
     els.tabTytBtn?.addEventListener("click", () => switchFeedTab("tyt"));
     els.tabSitBtn?.addEventListener("click", () => switchFeedTab("sit"));
+    els.tabTravelBtn?.addEventListener("click", () => switchFeedTab("travel"));
 
     els.historyBtn?.addEventListener("click", () => {
       if (state.viewMode === "history") {
@@ -2004,6 +2598,321 @@
         renderUserTrustProfile();
       }
     });
+    // Travel (Matatus) view interactions
+    els.travelSection?.addEventListener("click", async (e) => {
+      const subBtn = e.target.closest("[data-travel-subview]");
+      if (subBtn) {
+        const next = subBtn.getAttribute("data-travel-subview") || "vehicles";
+        state.travelSubView = next;
+        state.bookingVehicleId = "";
+        state.confirmCancelBookingId = "";
+        state.showPostVehicleForm = false;
+        state.editingVehicleId = "";
+        if (next === "bookings") await loadMyTravelBookings();
+        else if (next === "manage" && state.canPostVehicles) await loadMyPostedVehicles();
+        else await loadTravelVehicles();
+        return;
+      }
+
+      if (e.target.closest("[data-toggle-post-vehicle]")) {
+        state.showPostVehicleForm = !state.showPostVehicleForm;
+        if (!state.showPostVehicleForm) state.editingVehicleId = "";
+        renderTravelSection();
+        return;
+      }
+
+      const editVehicleBtn = e.target.closest("[data-edit-my-vehicle]");
+      if (editVehicleBtn) {
+        state.editingVehicleId = editVehicleBtn.getAttribute("data-edit-my-vehicle") || "";
+        state.showPostVehicleForm = true;
+        renderTravelSection();
+        return;
+      }
+
+      const askDelVehicle = e.target.closest("[data-ask-del-vehicle]");
+      if (askDelVehicle) {
+        state.confirmDeleteVehicleId = askDelVehicle.getAttribute("data-ask-del-vehicle") || "";
+        renderTravelSection();
+        return;
+      }
+
+      if (e.target.closest("[data-abort-del-vehicle]")) {
+        state.confirmDeleteVehicleId = "";
+        renderTravelSection();
+        return;
+      }
+
+      const confirmDelVehicle = e.target.closest("[data-confirm-del-vehicle]");
+      if (confirmDelVehicle) {
+        const vid = confirmDelVehicle.getAttribute("data-confirm-del-vehicle") || "";
+        try {
+          const res = await fetch(`/api/tmt/vehicles/${encodeURIComponent(vid)}`, {
+            method: "DELETE",
+          });
+          const data = await res.json();
+          if (!res.ok || !data.success) throw new Error(data.error || "Could not remove vehicle");
+          state.confirmDeleteVehicleId = "";
+          showToast(data.message || "Vehicle removed.");
+          await loadMyPostedVehicles();
+        } catch (err) {
+          showToast(err.message || "Remove failed");
+        }
+        return;
+      }
+
+      const verifyOpBtn = e.target.closest("[data-verify-op-booking]");
+      if (verifyOpBtn) {
+        const bid = verifyOpBtn.getAttribute("data-verify-op-booking") || "";
+        verifyOpBtn.disabled = true;
+        try {
+          const res = await fetch(`/api/tmt/my-vehicle-bookings/${encodeURIComponent(bid)}`, {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ action: "verify" }),
+          });
+          const data = await res.json();
+          if (!res.ok || !data.success) throw new Error(data.error || "Verify failed");
+          showToast("Payment verified!");
+          await loadMyPostedVehicles();
+        } catch (err) {
+          showToast(err.message || "Verify failed");
+          verifyOpBtn.disabled = false;
+        }
+        return;
+      }
+
+      const cancelOpBtn = e.target.closest("[data-cancel-op-booking]");
+      if (cancelOpBtn) {
+        const bid = cancelOpBtn.getAttribute("data-cancel-op-booking") || "";
+        cancelOpBtn.disabled = true;
+        try {
+          const res = await fetch(`/api/tmt/my-vehicle-bookings/${encodeURIComponent(bid)}`, {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ action: "cancel" }),
+          });
+          const data = await res.json();
+          if (!res.ok || !data.success) throw new Error(data.error || "Cancel failed");
+          showToast("Booking cancelled & seat released.");
+          await loadMyPostedVehicles();
+        } catch (err) {
+          showToast(err.message || "Cancel failed");
+          cancelOpBtn.disabled = false;
+        }
+        return;
+      }
+
+      const copyBtn = e.target.closest("[data-copy-pay]");
+      if (copyBtn) {
+        const val = copyBtn.getAttribute("data-copy-pay") || "";
+        if (val && navigator.clipboard?.writeText) {
+          navigator.clipboard.writeText(val).then(
+            () => showToast(`Copied: ${val}`),
+            () => showToast(`Payment number: ${val}`)
+          );
+        } else if (val) {
+          showToast(`Payment number: ${val}`);
+        }
+        return;
+      }
+
+      const openBook = e.target.closest("[data-open-book-drawer]");
+      if (openBook) {
+        state.bookingVehicleId = openBook.getAttribute("data-open-book-drawer") || "";
+        state.bookingSeats = 1;
+        renderTravelSection();
+        document.getElementById("tmtBookPhoneInput")?.focus();
+        return;
+      }
+
+      if (e.target.closest("[data-close-book-drawer]")) {
+        state.bookingVehicleId = "";
+        renderTravelSection();
+        return;
+      }
+
+      const stepBtn = e.target.closest("[data-seat-step]");
+      if (stepBtn) {
+        const delta = Number(stepBtn.getAttribute("data-seat-step") || 0);
+        const max = Number(stepBtn.getAttribute("data-seat-max") || 14);
+        state.bookingSeats = Math.max(1, Math.min(max, state.bookingSeats + delta));
+        renderTravelSection();
+        return;
+      }
+
+      const confirmBook = e.target.closest("[data-confirm-book-vehicle]");
+      if (confirmBook) {
+        const vid = confirmBook.getAttribute("data-confirm-book-vehicle") || "";
+        const phone = (document.getElementById("tmtBookPhoneInput")?.value || "").trim();
+        const paymentRef = (document.getElementById("tmtBookPayRefInput")?.value || "").trim();
+        const note = (document.getElementById("tmtBookNoteInput")?.value || "").trim();
+        if (!phone) {
+          showToast("Enter your phone number to reserve your seat.");
+          document.getElementById("tmtBookPhoneInput")?.focus();
+          return;
+        }
+        confirmBook.disabled = true;
+        confirmBook.textContent = "Booking…";
+        try {
+          const res = await fetch(`/api/tmt/vehicles/${encodeURIComponent(vid)}/book`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              seatsCount: state.bookingSeats,
+              passengerPhone: phone,
+              paymentRef,
+              note,
+            }),
+          });
+          const data = await res.json();
+          if (!res.ok || !data.success) {
+            throw new Error(data.error || "Booking failed");
+          }
+          state.bookingVehicleId = "";
+          state.travelSubView = "bookings";
+          showToast(
+            paymentRef
+              ? "Seat reserved & M-Pesa code submitted!"
+              : "Seat reserved! Pay via M-Pesa and submit your code below."
+          );
+          await loadMyTravelBookings();
+        } catch (err) {
+          showToast(err.message || "Could not complete booking");
+          confirmBook.disabled = false;
+          confirmBook.textContent = `Reserve ${state.bookingSeats} Seat${state.bookingSeats > 1 ? "s" : ""}`;
+        }
+        return;
+      }
+
+      const submitPay = e.target.closest("[data-submit-booking-pay]");
+      if (submitPay) {
+        const bid = submitPay.getAttribute("data-submit-booking-pay") || "";
+        const input = els.travelSection.querySelector(
+          `[data-booking-pay-ref="${CSS.escape(bid)}"]`
+        );
+        const refVal = input ? input.value.trim() : "";
+        if (!refVal || refVal.length < 4) {
+          showToast("Enter your M-Pesa confirmation code first.");
+          input?.focus();
+          return;
+        }
+        submitPay.disabled = true;
+        try {
+          const res = await fetch(`/api/tmt/bookings/${encodeURIComponent(bid)}/payment`, {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ paymentRef: refVal }),
+          });
+          const data = await res.json();
+          if (!res.ok || !data.success) {
+            throw new Error(data.error || "Could not save payment code");
+          }
+          showToast("Payment code submitted for verification!");
+          await loadMyTravelBookings();
+        } catch (err) {
+          showToast(err.message || "Payment update failed");
+          submitPay.disabled = false;
+        }
+        return;
+      }
+
+      const askCancel = e.target.closest("[data-ask-cancel-bk]");
+      if (askCancel) {
+        state.confirmCancelBookingId = askCancel.getAttribute("data-ask-cancel-bk") || "";
+        renderTravelSection();
+        return;
+      }
+
+      if (e.target.closest("[data-abort-cancel-bk]")) {
+        state.confirmCancelBookingId = "";
+        renderTravelSection();
+        return;
+      }
+
+      const confirmCancel = e.target.closest("[data-confirm-cancel-bk]");
+      if (confirmCancel) {
+        const bid = confirmCancel.getAttribute("data-confirm-cancel-bk") || "";
+        try {
+          const res = await fetch(`/api/tmt/bookings/${encodeURIComponent(bid)}/cancel`, {
+            method: "PATCH",
+          });
+          const data = await res.json();
+          if (!res.ok || !data.success) {
+            throw new Error(data.error || "Could not cancel booking");
+          }
+          state.confirmCancelBookingId = "";
+          showToast("Booking cancelled & seats released.");
+          await loadMyTravelBookings();
+        } catch (err) {
+          showToast(err.message || "Cancel failed");
+        }
+      }
+    });
+
+    let travelSearchTimer = null;
+    els.travelSection?.addEventListener("input", (e) => {
+      if (e.target && e.target.id === "tmtTravelSearchInput") {
+        state.travelSearch = e.target.value;
+        clearTimeout(travelSearchTimer);
+        travelSearchTimer = setTimeout(() => {
+          loadTravelVehicles();
+        }, 280);
+      }
+    });
+
+    els.travelSection?.addEventListener("submit", async (e) => {
+      if (!e.target || e.target.id !== "tmtPostVehicleForm") return;
+      e.preventDefault();
+      const form = e.target;
+      const saveBtn = form.querySelector("#tmtSaveVehicleBtn");
+      const fd = new FormData(form);
+      const payload = {};
+      fd.forEach((v, k) => {
+        payload[k] = typeof v === "string" ? v.trim() : v;
+      });
+      if (payload.departureAt) {
+        const d = new Date(payload.departureAt);
+        if (!Number.isNaN(d.getTime())) payload.departureAt = d.toISOString();
+      }
+      if (saveBtn) {
+        saveBtn.disabled = true;
+        saveBtn.textContent = "Saving…";
+      }
+      try {
+        const isEdit = Boolean(state.editingVehicleId);
+        const url = isEdit
+          ? `/api/tmt/vehicles/${encodeURIComponent(state.editingVehicleId)}`
+          : "/api/tmt/vehicles";
+        const res = await fetch(url, {
+          method: isEdit ? "PATCH" : "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        const data = await res.json();
+        if (!res.ok || !data.success) {
+          throw new Error(data.error || "Could not save vehicle");
+        }
+        state.showPostVehicleForm = false;
+        state.editingVehicleId = "";
+        showToast(isEdit ? "Vehicle updated!" : "Vehicle published on MMUN Travel!");
+        await loadMyPostedVehicles();
+      } catch (err) {
+        showToast(err.message || "Save failed");
+        if (saveBtn) {
+          saveBtn.disabled = false;
+          saveBtn.textContent = state.editingVehicleId ? "Save Changes" : "Publish Vehicle";
+        }
+      }
+    });
+
+    // Re-prune expired posts immediately when returning to the tab/app
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden && state.viewMode === "feed") {
+        const changed = pruneExpiredClientPosts();
+        if (changed) renderFeed();
+        loadState();
+      }
+    });
   }
 
   function startExpiryWatcher() {
@@ -2026,12 +2935,16 @@
   }
 
   function init() {
+    loadEmbeddedQuickOptions();
     parseInitialRouteHints();
     initTheme();
     syncModeTabs();
     renderViewVisibility();
     wireEvents();
     wireSuggestions();
+    if (state.activeMode === "travel") {
+      loadTravelVehicles();
+    }
     loadState();
     startExpiryWatcher();
   }

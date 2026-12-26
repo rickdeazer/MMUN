@@ -255,7 +255,7 @@
               title="Take Me To"
               aria-label="Take Me To"
             >
-              <span class="material-symbols-outlined"><img class="imgSvg" src="/Assets/emoji_people_24dp_75FB4C_FILL0_wght400_GRAD0_opsz24.svg" alt="Take Me To"></span>
+              <span class="material-symbols-outlined"><img class="imgSvg" src="/Assets/directions_walk_24dp_75FB4C.svg" alt="Take Me To"></span>
             </button>
             <button
               type="button"
@@ -569,24 +569,19 @@
 
       <section id="reelsSection" class="reels-section hidden" aria-hidden="true" aria-label="Campus Reels">
         <div class="reels-topbar">
-          <button type="button" id="reelsBackBtn" class="reels-nav-btn" aria-label="Back to posts">
-            <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/arrow_back.svg)" data-icon="arrow_back" aria-hidden="true"></span>
-            <span class="reels-back-label">Posts</span>
-          </button>
+          <button type="button" id="reelsBackBtn" class="reels-nav-btn reels-kinetic-back" aria-label="Back to posts" title="Back to posts"></button>
 
-          <div class="reels-feed-tabs" role="tablist" aria-label="Reels Feed Filter">
-            <button type="button" class="reels-feed-tab is-active" data-reels-tab="explore" role="tab" aria-selected="true">
-              Explore
-            </button>
+          <div id="reelsFeedTabs" class="reels-feed-tabs" role="tablist" aria-label="Reels Feed Filter">
             <button type="button" class="reels-feed-tab" data-reels-tab="following" role="tab" aria-selected="false">
               Following
+            </button>
+            <button type="button" class="reels-feed-tab is-active" data-reels-tab="explore" role="tab" aria-selected="true">
+              For You
             </button>
           </div>
 
           <div class="reels-topbar-right">
-            <button type="button" id="reelsSoundBtn" class="reels-icon-btn" aria-label="Toggle sound" title="Toggle sound">
-              <span class="material-symbols-outlined mmun-svg-icon" id="reelsSoundIcon" style="--mmun-icon:url(/Assets/navbutton-svgs/volume_off.svg)" data-icon="volume_off" aria-hidden="true"></span>
-            </button>
+            <button type="button" id="reelsSoundBtn" class="reels-icon-btn reels-kinetic-mute" aria-label="Toggle sound" title="Toggle sound"></button>
           </div>
         </div>
 
@@ -750,7 +745,8 @@
               </div>
   </body>
   
-    <script src="/dist/intersectionObserver.js"></script>
+    <script src="/dist/mmunIconEngine.js?v=20261226k1"></script>
+    <script src="/dist/intersectionObserver.js?v=20261226k1"></script>
     <script src="/dist/androidNotification.js"></script>
     <script src="/dist/uploadWithProgress.js"></script>
     <script src="/dist/searchSuggestions.js"></script>
@@ -792,6 +788,7 @@
       });
     </script>
     <script src="/vendor/hls.min.js"></script>
-    <script src="/dist/homepage.js?v=20261221c"></script>
+    <script src="/dist/weightedLike.js?v=20261226w2"></script>
+    <script src="/dist/homepage.js?v=20261226k1"></script>
     <script src="/dist/updatesFacilitator.js"></script>
 </html>

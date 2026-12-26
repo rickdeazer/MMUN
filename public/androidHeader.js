@@ -707,8 +707,8 @@ function setAndroidHeaderColor(hexColor, timing = 800) {
                 position: fixed;
                 left: 0;
                 right: 0;
-                height: 3px;
-                background: rgba(255, 255, 255, 0.16);
+                height: 2px;
+                background: transparent;
                 overflow: hidden;
             }
             .mmun-nav-horizon-fill {
@@ -721,17 +721,17 @@ function setAndroidHeaderColor(hexColor, timing = 800) {
                     rgba(255, 255, 255, 0.92),
                     var(--mmun-accent, #4ade80)
                 );
-                box-shadow: 0 0 12px color-mix(in srgb, var(--mmun-accent, #4ade80) 75%, transparent);
-                animation: mmunHorizonExpand 0.34s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+                box-shadow: 0 0 8px color-mix(in srgb, var(--mmun-accent, #4ade80) 65%, transparent);
+                animation: mmunHorizonExpand 0.22s cubic-bezier(0.22, 1, 0.36, 1) forwards;
             }
             .mmun-nav-horizon-runner {
                 position: absolute;
                 top: 0;
                 bottom: 0;
                 left: 0;
-                width: 32%;
-                background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.95), transparent);
-                animation: mmunHorizonRunner 0.95s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+                width: 28%;
+                background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.92), transparent);
+                animation: mmunHorizonRunner 0.65s cubic-bezier(0.4, 0, 0.2, 1) infinite;
             }
             @media (prefers-reduced-motion: reduce) {
                 .mmun-nav-lock-frame,
@@ -772,8 +772,81 @@ function setAndroidHeaderColor(hexColor, timing = 800) {
             }
             .HEADER-BTNS.is-nav-loading {
                 pointer-events: none;
-                transform: translateY(-1px);
-                filter: brightness(1.16);
+                outline: none !important;
+                box-shadow: none !important;
+            }
+            .HEADER-BTNS.is-label-glow {
+                --mmun-accent: #4ade80;
+                position: relative !important;
+                display: inline-flex !important;
+                align-items: center !important;
+                justify-content: center !important;
+                flex: 0 0 auto !important;
+                width: auto !important;
+                min-width: 0 !important;
+                height: auto !important;
+                min-height: 0 !important;
+                padding: 0 2px !important;
+                gap: 0 !important;
+                border-radius: 0 !important;
+                border: none !important;
+                outline: none !important;
+                background: transparent !important;
+                box-shadow: none !important;
+                overflow: visible !important;
+                transform: none !important;
+                z-index: 4;
+                transition: gap 0.2s cubic-bezier(0.22, 1, 0.36, 1) !important;
+            }
+            .HEADER-BTNS.is-label-glow.is-label-open {
+                gap: 5px !important;
+            }
+            .HEADER-BTNS.is-label-glow:focus,
+            .HEADER-BTNS.is-label-glow:focus-visible,
+            .HEADER-BTNS.is-label-glow:active {
+                outline: none !important;
+                box-shadow: none !important;
+            }
+            .HEADER-BTNS.is-current-nav.is-label-glow::after {
+                opacity: 0 !important;
+            }
+            .HEADER-BTNS.is-label-glow > *:not(.BADGE) {
+                position: relative;
+                z-index: 1;
+                flex-shrink: 0;
+            }
+            .mmun-nav-label-chip {
+                display: inline-block;
+                max-width: 0;
+                overflow: hidden;
+                white-space: nowrap;
+                pointer-events: none;
+                user-select: none;
+                opacity: 0;
+                font-family: "Work Sans", "Segoe UI", sans-serif;
+                font-size: 0.72rem;
+                font-weight: 600;
+                line-height: 1;
+                letter-spacing: 0.02em;
+                color: #ffffff;
+                text-shadow: 0 0 8px color-mix(in srgb, var(--mmun-accent, #4ade80) 75%, transparent);
+                transform: translateX(-4px);
+                transition:
+                    max-width 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+                    opacity 0.16s ease,
+                    transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+            }
+            .HEADER-BTNS.is-label-glow.is-label-open .mmun-nav-label-chip {
+                max-width: 88px;
+                opacity: 1;
+                transform: translateX(0);
+            }
+            @media (prefers-reduced-motion: reduce) {
+                .HEADER-BTNS.is-label-glow,
+                .mmun-nav-label-chip {
+                    transition: none !important;
+                    transform: none !important;
+                }
             }
             .HEADER-BTNS.mmun-help-nav-btn {
                 width: auto !important;
@@ -1466,24 +1539,12 @@ function setAndroidHeaderColor(hexColor, timing = 800) {
 
         let originX = "50%";
         if (btnRect && btnRect.width > 0 && btnRect.height > 0) {
-            const cx = btnRect.left + btnRect.width / 2;
-            const cy = btnRect.top + btnRect.height / 2;
-            originX = `${Math.round(cx)}px`;
-            const lockW = Math.max(46, Math.round(btnRect.width + 10));
-            const lockH = Math.max(44, Math.min(54, Math.round(btnRect.height + 10)));
-
-            const frame = document.createElement("div");
-            frame.className = "mmun-nav-lock-frame";
-            frame.style.left = `${Math.round(cx)}px`;
-            frame.style.top = `${Math.round(cy)}px`;
-            frame.style.width = `${lockW}px`;
-            frame.style.height = `${lockH}px`;
-            layer.appendChild(frame);
+            originX = `${Math.round(btnRect.left + btnRect.width / 2)}px`;
         }
 
         const horizon = document.createElement("div");
         horizon.className = "mmun-nav-horizon";
-        horizon.style.top = `${Math.max(0, Math.round(headerRect && headerRect.bottom > 0 ? headerRect.bottom - 3 : 0))}px`;
+        horizon.style.top = `${Math.max(0, Math.round(headerRect && headerRect.bottom > 0 ? headerRect.bottom - 2 : 0))}px`;
         horizon.style.setProperty("--mmun-origin-x", originX);
 
         const fill = document.createElement("div");
@@ -1498,9 +1559,98 @@ function setAndroidHeaderColor(hexColor, timing = 800) {
         document.body.appendChild(layer);
     }
 
+    const NAV_DISPLAY_LABELS = {
+        home: "Home",
+        chats: "Chats",
+        interests: "Interests",
+        notics: "Notics",
+        jobs: "Jobs",
+        tmt: "TMT",
+        files: "Files",
+        topics: "Topics",
+        profile: "Profile",
+        admin: "Admin",
+        institutions: "Campus",
+    };
+
+    let navLabelTimer = null;
+    let navGoTimer = null;
+
+    function resolveNavBtnLabel(btnEl) {
+        if (!btnEl) return "";
+        const key = String(btnEl.dataset?.navPage || "").trim().toLowerCase();
+        if (key && NAV_DISPLAY_LABELS[key]) return NAV_DISPLAY_LABELS[key];
+        const raw = String(
+            btnEl.getAttribute("aria-label") ||
+            btnEl.getAttribute("title") ||
+            ""
+        ).trim();
+        if (!raw) return "";
+        const clean = raw.split(/[&·|—-]/)[0].trim();
+        return clean.length > 14 ? clean.slice(0, 14).trim() : clean;
+    }
+
+    function clearNavLabelChip() {
+        if (navLabelTimer) {
+            clearTimeout(navLabelTimer);
+            navLabelTimer = null;
+        }
+        document.querySelectorAll(".mmun-nav-label-chip").forEach((el) => el.remove());
+        document.querySelectorAll(".HEADER-BTNS.is-label-glow, .HEADER-BTNS.is-label-open").forEach((b) => {
+            b.classList.remove("is-label-glow", "is-label-open");
+        });
+    }
+
+    function showNavLabelReveal(btnEl, headerColor, autoHideMs) {
+        if (!btnEl) return false;
+        const label = resolveNavBtnLabel(btnEl);
+        if (!label) return false;
+
+        clearNavLabelChip();
+        const accent = normalizeNavAccent(headerColor);
+
+        btnEl.style.setProperty("--mmun-accent", accent);
+        btnEl.classList.add("is-label-glow");
+
+        const chip = document.createElement("span");
+        chip.className = "mmun-nav-label-chip";
+        chip.setAttribute("aria-hidden", "true");
+        chip.textContent = label;
+        btnEl.appendChild(chip);
+
+        void chip.offsetWidth;
+        btnEl.classList.add("is-label-open");
+
+        const scroller = btnEl.parentNode;
+        if (scroller && scroller.scrollWidth > scroller.clientWidth + 4 && btnEl.scrollIntoView) {
+            try {
+                btnEl.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" });
+            } catch (_) {
+                // ignore scrollIntoView quirks on older WebViews
+            }
+        }
+
+        if (autoHideMs > 0) {
+            navLabelTimer = setTimeout(() => {
+                btnEl.classList.remove("is-label-open");
+                navLabelTimer = setTimeout(() => {
+                    if (chip.parentNode) chip.remove();
+                    btnEl.classList.remove("is-label-glow");
+                    navLabelTimer = null;
+                }, 240);
+            }, autoHideMs);
+        }
+        return true;
+    }
+
     function clearNavLoadingState() {
+        if (navGoTimer) {
+            clearTimeout(navGoTimer);
+            navGoTimer = null;
+        }
         const bar = document.getElementById("HEADER-BTNS");
         if (bar) bar.classList.remove("is-nav-busy");
+        clearNavLabelChip();
         clearNavFlightEffect();
         document.querySelectorAll(".HEADER-BTNS.is-nav-loading").forEach((b) => {
             b.classList.remove("is-nav-loading");
@@ -1523,15 +1673,12 @@ function setAndroidHeaderColor(hexColor, timing = 800) {
             const matchedNavBtn = item.navPage
                 ? document.querySelector(`#HEADER-BTNS .HEADER-BTNS[data-nav-page="${item.navPage}"]`)
                 : null;
-            if (url === window.location.pathname && matchedNavBtn) {
+            if (matchedNavBtn) {
                 window.mmunNavGo(matchedNavBtn, url, item.color);
                 return;
             }
             if (item.color) setAndroidHeaderColor(item.color);
-            if (matchedNavBtn && matchedNavBtn.classList) {
-                matchedNavBtn.classList.add("is-nav-loading");
-            }
-            launchNavFlightEffect(matchedNavBtn, item.color);
+            launchNavFlightEffect(null, item.color);
             MMUNSurfaceCache.flushForNavigation().finally(() => {
                 window.location.assign(url);
             });
@@ -1852,10 +1999,14 @@ function setAndroidHeaderColor(hexColor, timing = 800) {
         const safeUrl = String(url || "").trim();
         if (!safeUrl.startsWith("/") || safeUrl.startsWith("//")) return false;
 
+        const reducedMotion = Boolean(
+            window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches
+        );
+
         const targetPath = safeUrl.split("?")[0].split("#")[0].toLowerCase();
         const currentPath = String(window.location.pathname || "").toLowerCase();
         if (targetPath && targetPath === currentPath && !safeUrl.includes("?")) {
-            if (btnEl && btnEl.animate) {
+            if (btnEl && btnEl.animate && !reducedMotion) {
                 btnEl.animate(
                     [
                         { transform: "translateY(-1px) scale(1)" },
@@ -1865,6 +2016,7 @@ function setAndroidHeaderColor(hexColor, timing = 800) {
                     { duration: 260, easing: "ease-out" }
                 );
             }
+            showNavLabelReveal(btnEl, headerColor, 950);
             return false;
         }
 
@@ -1876,15 +2028,21 @@ function setAndroidHeaderColor(hexColor, timing = 800) {
             bar.classList.add("is-nav-busy");
         }
         if (btnEl && btnEl.classList) btnEl.classList.add("is-nav-loading");
-        launchNavFlightEffect(btnEl, headerColor);
 
-        MMUNSurfaceCache.flushForNavigation().finally(() => {
-            requestAnimationFrame(() => {
-                setTimeout(() => {
-                    window.location.assign(safeUrl);
-                }, 45);
+        const shownLabel = showNavLabelReveal(btnEl, headerColor, 0);
+        const revealDelayMs = shownLabel ? (reducedMotion ? 90 : 220) : 0;
+
+        navGoTimer = setTimeout(() => {
+            navGoTimer = null;
+            launchNavFlightEffect(btnEl, headerColor);
+            MMUNSurfaceCache.flushForNavigation().finally(() => {
+                requestAnimationFrame(() => {
+                    setTimeout(() => {
+                        window.location.assign(safeUrl);
+                    }, 25);
+                });
             });
-        });
+        }, revealDelayMs);
         return false;
     };
 

@@ -86,6 +86,8 @@ const userSchema = new mongoose.Schema(
     feedScore:  { type: Number, default: 0 },
     viewsCount: { type: Number, default: 0 },
     likesCount: {type: Number, default: 0},
+    likeScores: { type: [Number], default: [0, 0, 0] },
+    likeVotes: { type: [{ _id: false, u: String, s: Number }], default: [] },
     blogTitle: { type: String },  
     likedArray: {type: Array, default:['Person']},
     lastSeen: {type: Date},
@@ -101,6 +103,7 @@ const userSchema = new mongoose.Schema(
     groups: [String],
     gender: { type: String },
     Role: { type: String, default: "Student" },
+    isTestAccount: { type: Boolean, default: false, index: true },
     Institution: { type: String },
     birthYear: { type: Number },
     birthMonth: { type: Number },
@@ -614,6 +617,8 @@ let PostsL = new mongoose.Schema({
   mediaVariantStreams: { type: [mongoose.Schema.Types.Mixed], default: [] },
   date: { type: Date, default: Date.now },
   likes: { type: Number, default: 0 },
+  likeScores: { type: [Number], default: [0, 0, 0] },
+  likeVotes: { type: [{ _id: false, u: String, s: Number }], default: [] },
   comments: { type: Array, default: [] },
   likedBy: { type: [String], default: [] },
   marketingNotifiedAt: { type: Date, default: null },
@@ -1142,6 +1147,193 @@ const tmtRatingSchema = new mongoose.Schema(
 tmtRatingSchema.index({ targetUser: 1, createdAt: -1 }, { name: "tmt_rating_target" });
 tmtRatingSchema.index({ postId: 1, rater: 1, targetUser: 1 }, { unique: true, name: "tmt_unique_pair_rating" });
 const TmtRating = mongoose.model("TmtRating", tmtRatingSchema);
+
+const tmtQuickOptionAudienceSchema = new mongoose.Schema(
+  {
+    roles: { type: [String], default: [] },
+    years: { type: [String], default: [] },
+    courses: { type: [String], default: [] },
+    institutions: { type: [String], default: [] },
+    genders: { type: [String], default: [] },
+  },
+  { _id: false },
+);
+
+const tmtQuickOptionSchema = new mongoose.Schema(
+  {
+    label: { type: String, required: true, trim: true, maxlength: 50 },
+    modeGroup: {
+      type: String,
+      enum: ["walk", "tmt", "tyt", "sit", "both"],
+      default: "walk",
+      index: true,
+    },
+    sortOrder: { type: Number, default: 0, index: true },
+    active: { type: Boolean, default: true, index: true },
+    isDefault: { type: Boolean, default: true },
+    targetAudience: {
+      type: tmtQuickOptionAudienceSchema,
+      default: () => ({}),
+    },
+    createdBy: { type: String, trim: true, default: "system", maxlength: 64 },
+  },
+  { timestamps: true, strict: true, strictQuery: true },
+);
+tmtQuickOptionSchema.index({ active: 1, sortOrder: 1, createdAt: 1 }, { name: "tmt_quick_option_order" });
+const TmtQuickOption = mongoose.model("TmtQuickOption", tmtQuickOptionSchema);
+
+const travelVehicleSchema = new mongoose.Schema(
+  {
+    vehicleName: { type: String, required: true, trim: true, maxlength: 80 },
+    plateNumber: { type: String, trim: true, default: "", maxlength: 24 },
+    sacco: { type: String, trim: true, default: "", maxlength: 80 },
+    routeFrom: { type: String, required: true, trim: true, maxlength: 80 },
+    routeTo: { type: String, required: true, trim: true, maxlength: 80 },
+    pickupPoint: { type: String, trim: true, default: "", maxlength: 120 },
+    departureAt: { type: Date, required: true, index: true },
+    departureLabel: { type: String, trim: true, default: "", maxlength: 40 },
+    priceKes: { type: Number, required: true, min: 0, max: 50000 },
+    totalSeats: { type: Number, required: true, min: 1, max: 120, default: 14 },
+    seatsBooked: { type: Number, default: 0, min: 0 },
+    paymentMethod: {
+      type: String,
+      enum: ["mpesa_till", "mpesa_paybill", "mpesa_phone", "cash"],
+      default: "mpesa_till",
+    },
+    paymentNumber: { type: String, trim: true, default: "", maxlength: 40 },
+    paybillAccount: { type: String, trim: true, default: "", maxlength: 60 },
+    driverName: { type: String, trim: true, default: "", maxlength: 80 },
+    driverPhone: { type: String, trim: true, default: "", maxlength: 30 },
+    imageUrl: { type: String, trim: true, default: "", maxlength: 400 },
+    notes: { type: String, trim: true, default: "", maxlength: 400 },
+    status: {
+      type: String,
+      enum: ["open", "boarding", "full", "departed", "cancelled"],
+      default: "open",
+      index: true,
+    },
+    createdBy: { type: String, trim: true, default: "", maxlength: 64, index: true },
+    ownerRole: { type: String, trim: true, default: "", maxlength: 40 },
+  },
+  { timestamps: true, strict: true, strictQuery: true },
+);
+travelVehicleSchema.index({ status: 1, departureAt: 1 }, { name: "travel_vehicle_active" });
+travelVehicleSchema.index({ createdBy: 1, departureAt: -1 }, { name: "travel_vehicle_owner" });
+const TravelVehicle = mongoose.model("TravelVehicle", travelVehicleSchema);
+
+const userRoleConfigSchema = new mongoose.Schema(
+  {
+    key: {
+      type: String,
+      required: true,
+      unique: true,
+      trim: true,
+      lowercase: true,
+      maxlength: 48,
+      index: true,
+    },
+    name: {
+      type: String,
+      required: true,
+      unique: true,
+      trim: true,
+      maxlength: 48,
+      index: true,
+    },
+    signupLabel: {
+      type: String,
+      required: true,
+      trim: true,
+      maxlength: 80,
+    },
+    description: {
+      type: String,
+      trim: true,
+      default: "",
+      maxlength: 220,
+    },
+    badge: {
+      type: String,
+      trim: true,
+      default: "",
+      maxlength: 20,
+    },
+    showOnSignup: {
+      type: Boolean,
+      default: true,
+      index: true,
+    },
+    signupProfileMode: {
+      type: String,
+      enum: ["student", "department", "lecturer", "experience", "simple"],
+      default: "simple",
+    },
+    permissions: {
+      type: [String],
+      default: [],
+    },
+    sortOrder: {
+      type: Number,
+      default: 0,
+    },
+    active: {
+      type: Boolean,
+      default: true,
+      index: true,
+    },
+    isSystem: {
+      type: Boolean,
+      default: false,
+    },
+    updatedBy: {
+      type: String,
+      trim: true,
+      default: "",
+      maxlength: 64,
+    },
+  },
+  { timestamps: true, strict: true, strictQuery: true },
+);
+userRoleConfigSchema.index({ active: 1, showOnSignup: 1, sortOrder: 1 }, { name: "user_role_signup_order" });
+const UserRoleConfig = mongoose.model("UserRoleConfig", userRoleConfigSchema);
+
+const travelBookingSchema = new mongoose.Schema(
+  {
+    vehicleId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "TravelVehicle",
+      required: true,
+      index: true,
+    },
+    passengerUsername: { type: String, required: true, trim: true, index: true },
+    passengerPhone: { type: String, trim: true, default: "", maxlength: 30 },
+    seatsCount: { type: Number, required: true, min: 1, max: 14, default: 1 },
+    totalAmount: { type: Number, required: true, min: 0 },
+    paymentMethod: {
+      type: String,
+      enum: ["mpesa_till", "mpesa_paybill", "mpesa_phone", "cash"],
+      default: "mpesa_till",
+    },
+    paymentRef: { type: String, trim: true, default: "", maxlength: 40 },
+    paymentStatus: {
+      type: String,
+      enum: ["pending", "submitted", "verified", "cancelled"],
+      default: "pending",
+      index: true,
+    },
+    bookingStatus: {
+      type: String,
+      enum: ["confirmed", "pending", "cancelled"],
+      default: "pending",
+      index: true,
+    },
+    note: { type: String, trim: true, default: "", maxlength: 240 },
+  },
+  { timestamps: true, strict: true, strictQuery: true },
+);
+travelBookingSchema.index({ passengerUsername: 1, createdAt: -1 }, { name: "travel_booking_user" });
+travelBookingSchema.index({ vehicleId: 1, bookingStatus: 1 }, { name: "travel_booking_vehicle" });
+const TravelBooking = mongoose.model("TravelBooking", travelBookingSchema);
 
 const userStatusSchema = new mongoose.Schema(
   {
@@ -1991,6 +2183,9 @@ export {
   MabsListing,
   TmtPost,
   TmtRating,
+  TmtQuickOption,
+  TravelVehicle,
+  TravelBooking,
   UserStatus,
   StudyFile,
   StudyFileComment,
@@ -2005,4 +2200,5 @@ export {
   ReminderDispatchLog,
   Topic,
   TopicAddition,
+  UserRoleConfig,
 };

@@ -3390,9 +3390,9 @@ body {
   width: 100%;
   max-width: 100%;
   box-sizing: border-box;
-  overflow: hidden;
+  overflow: visible;
   z-index: 30;
-  height: 54px;
+  height: 60px;
   padding: 6px 10px;
   display: flex;
   align-items: center;
@@ -3460,10 +3460,15 @@ body {
 .reels-section.is-watch-clean .reel-actions > .reel-comment-btn {
   margin-bottom: 0;
 }
-.reels-section.is-watch-clean .reel-actions > .reel-like-btn {
+.reels-section.is-watch-clean .reel-actions > .reel-like-btn,
+.reels-section.is-watch-clean .reel-actions > .mmun-wl-wrap--reel {
   margin-bottom: 0;
   --reel-tx: -44px;
   --reel-ty: 40px;
+}
+.reels-section.is-watch-clean .reel-actions > .mmun-wl-wrap--reel {
+  transform: translate(var(--reel-tx), var(--reel-ty));
+  transition: transform 0.44s cubic-bezier(0.22, 1, 0.36, 1);
 }
 .reels-restore-hud-btn {
   position: absolute;
@@ -3552,6 +3557,47 @@ body {
 }
 .reels-icon-btn.is-active .material-symbols-outlined {
   color: #34d399;
+}
+.reels-nav-btn.mmun-k-btn,
+.reels-icon-btn.mmun-k-btn {
+  width: var(--mk-size, 40px);
+  height: var(--mk-size, 40px);
+  min-width: var(--mk-size, 40px);
+  min-height: var(--mk-size, 40px);
+  padding: 0;
+  border: 2px solid transparent;
+  background:
+    linear-gradient(#12151e, #12151e) padding-box,
+    conic-gradient(from 45deg, #ff2a5f, #ff8c00, #00e676, #0095ff, #ff2a5f) border-box;
+  backdrop-filter: none;
+}
+.reels-nav-btn.mmun-k-btn:hover,
+.reels-icon-btn.mmun-k-btn:hover {
+  transform: scale(1.04);
+  background:
+    linear-gradient(#151925, #151925) padding-box,
+    conic-gradient(from 45deg, #ff2a5f, #ff8c00, #00e676, #0095ff, #ff2a5f) border-box;
+}
+.reels-feed-tabs.mmun-k-bar {
+  border: 2px solid transparent;
+  background:
+    linear-gradient(#12151e, #12151e) padding-box,
+    conic-gradient(from 45deg, #ff2a5f, #ff8c00, #00e676, #0095ff, #ff2a5f) border-box;
+  backdrop-filter: none;
+  padding: 7px 18px 12px;
+  gap: 20px;
+}
+.reels-feed-tabs.mmun-k-bar .reels-feed-tab {
+  background: none;
+  border: 0;
+  box-shadow: none;
+  color: rgba(255, 255, 255, 0.46);
+  padding: 4px 3px;
+  border-radius: 0;
+}
+.reels-feed-tabs.mmun-k-bar .reels-feed-tab.is-active {
+  color: #ffffff;
+  background: none;
 }
 .reels-feed-tabs {
   display: flex;
@@ -3701,18 +3747,17 @@ body {
   top: 50%;
   left: 50%;
   transform: translate(-50%, -50%) scale(0.7);
-  width: 68px;
-  height: 68px;
+  width: 72px;
+  height: 72px;
   border-radius: 50%;
-  background: rgba(5, 7, 12, 0.68);
-  backdrop-filter: blur(8px);
+  background: transparent;
   display: flex;
   align-items: center;
   justify-content: center;
   opacity: 0;
   pointer-events: none;
   z-index: 9;
-  transition: opacity 0.2s ease, transform 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: opacity 0.2s ease, transform 0.22s cubic-bezier(0.16, 1, 0.3, 1);
 }
 .reel-play-state.is-visible {
   opacity: 1;

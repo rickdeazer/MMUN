@@ -41,8 +41,10 @@
       <button type="button" class="nav-item" data-section="push" data-perm="push_view">Push Deliveries</button>
       <button type="button" class="nav-item" data-section="units" data-perm="push_view">Notification Units</button>
       <button type="button" class="nav-item" data-section="users" data-perm="users_view">Users &amp; Roles</button>
+      <button type="button" class="nav-item" data-section="roles" data-perm="roles_manage">Roles &amp; Access</button>
       <button type="button" class="nav-item" data-section="feedback" data-perm="feedback_view">Feedback &amp; Queue</button>
       <button type="button" class="nav-item" data-section="content" data-perm="content_view">Content &amp; Files</button>
+      <button type="button" class="nav-item" data-section="tmt-travel" data-perm="tmt_manage">TMT &amp; Travel</button>
       <button type="button" class="nav-item" data-section="explorer" data-perm="explorer_read">Database Explorer</button>
       <button type="button" class="nav-item" data-section="team" data-perm="manage_admins">Admin Team</button>
       <button type="button" class="nav-item" data-section="system" data-perm="system_view">System &amp; Security</button>
@@ -1591,6 +1593,183 @@
               <tr><td colspan="4" class="empty-cell">Loading queue preview…</td></tr>
             </tbody>
           </table>
+        </div>
+      </section>
+
+      <!-- TMT QUICK OPTIONS & TRAVEL (MATATUS) -->
+      <section id="section-tmt-travel" class="console-section" hidden>
+        <div class="section-bar">
+          <h2 class="section-heading">TMT Quick Options &amp; Travel Vehicles</h2>
+          <div class="bar-controls wrap-controls">
+            <div class="tmt-admin-subtabs" role="tablist" aria-label="TMT and Travel views">
+              <button type="button" class="btn-secondary tmt-admin-tab is-active" data-tmt-admin-tab="options">Quick Options</button>
+              <button type="button" class="btn-secondary tmt-admin-tab" data-tmt-admin-tab="vehicles">Matatus &amp; Travel</button>
+              <button type="button" class="btn-secondary tmt-admin-tab" data-tmt-admin-tab="bookings">Bookings &amp; Payments</button>
+            </div>
+          </div>
+        </div>
+
+        <div id="tmtAdminOptionsPane">
+          <div class="section-bar">
+            <div class="cell-sub">Customize quick-post buttons for TMT, TYT &amp; SIT. Leave audience fields blank for global presets, or target specific years (e.g. <code>1, First Year</code>), roles, courses, institutions, or genders.</div>
+            <div class="bar-controls">
+              <button id="tmtSeedOptionsBtn" type="button" class="btn-ghost">Seed Defaults</button>
+              <button id="tmtNewOptionBtn" type="button" class="btn-primary">+ New Option</button>
+            </div>
+          </div>
+          <div class="table-frame">
+            <table id="tmtOptionsTable" class="data-table">
+              <thead>
+                <tr>
+                  <th>Label</th>
+                  <th>Mode Group</th>
+                  <th>Audience Targeting</th>
+                  <th>Order</th>
+                  <th>Status</th>
+                  <th class="num">Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr><td colspan="6" class="empty-cell">Loading quick posting options…</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div id="tmtAdminVehiclesPane" hidden>
+          <div class="section-bar">
+            <div class="cell-sub">List matatus, shuttles, or travel vehicles shown in the Travel tab beside SIT.</div>
+            <div class="bar-controls">
+              <button id="tmtNewVehicleBtn" type="button" class="btn-primary">+ Add Matatu / Vehicle</button>
+            </div>
+          </div>
+          <div class="table-frame">
+            <table id="tmtVehiclesTable" class="data-table">
+              <thead>
+                <tr>
+                  <th>Vehicle &amp; Sacco</th>
+                  <th>Route &amp; Pickup</th>
+                  <th>Departure</th>
+                  <th>Fare / Seats</th>
+                  <th>Payment Details</th>
+                  <th>Status</th>
+                  <th class="num">Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr><td colspan="7" class="empty-cell">Loading travel vehicles…</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div id="tmtAdminBookingsPane" hidden>
+          <div class="section-bar">
+            <div class="cell-sub">Review passenger seat bookings and verify M-Pesa confirmation codes.</div>
+            <div class="bar-controls">
+              <select id="tmtBookingStatusFilter" class="control-select" aria-label="Filter payment status">
+                <option value="">All payments</option>
+                <option value="submitted">Submitted (to verify)</option>
+                <option value="pending">Pending</option>
+                <option value="verified">Verified</option>
+                <option value="cancelled">Cancelled</option>
+              </select>
+            </div>
+          </div>
+          <div class="table-frame">
+            <table id="tmtBookingsTable" class="data-table">
+              <thead>
+                <tr>
+                  <th>Passenger</th>
+                  <th>Vehicle &amp; Route</th>
+                  <th>Seats &amp; Total</th>
+                  <th>M-Pesa Code</th>
+                  <th>Payment / Booking</th>
+                  <th class="num">Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr><td colspan="6" class="empty-cell">Loading bookings…</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- Roles, Feature Permissions & Sandbox Test Account -->
+      <section id="section-roles" class="console-section" hidden>
+        <div class="section-bar">
+          <h2 class="section-heading">Roles, Permissions &amp; Test Account</h2>
+          <div class="bar-controls wrap-controls">
+            <div class="tmt-admin-subtabs" role="tablist" aria-label="Roles and access views">
+              <button type="button" class="btn-secondary tmt-admin-tab is-active" data-roles-subtab="roles">Roles &amp; Permissions</button>
+              <button type="button" class="btn-secondary tmt-admin-tab" data-roles-subtab="tester">Test Account</button>
+            </div>
+          </div>
+        </div>
+
+        <div id="rolesTabPanel">
+          <div class="section-bar">
+            <div class="cell-sub">Stored in MongoDB and carried inside each user&rsquo;s JWT for zero-latency permission checks. Role changes apply on a user&rsquo;s next login.</div>
+            <div class="bar-controls">
+              <button type="button" class="btn-ghost" id="seedDefaultRolesBtn">Seed Defaults</button>
+              <button type="button" class="btn-primary" id="newRoleBtn">+ New Role</button>
+            </div>
+          </div>
+          <div class="table-frame">
+            <table class="data-table" id="rolesConfigTable">
+              <thead>
+                <tr>
+                  <th>Role</th>
+                  <th>Signup Label</th>
+                  <th>Profile Mode</th>
+                  <th>On Signup</th>
+                  <th class="num">Users</th>
+                  <th>Permissions</th>
+                  <th class="num">Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr><td colspan="7" class="empty-cell">Loading roles…</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div id="testerTabPanel" hidden>
+          <div class="section-bar">
+            <div class="cell-sub">Configure one reusable sandbox account and switch its role anytime to test features (like posting vehicles as an Advertiser) without creating real accounts.</div>
+            <span id="testAccountBadge" class="tone-muted" style="font-size:0.82rem;font-weight:600;">Checking…</span>
+          </div>
+          <div class="table-frame" style="padding:20px;max-width:760px;">
+            <div id="testAccountSummary" class="cell-sub" style="margin-bottom:14px;"></div>
+            <form id="testAccountForm" class="tmt-admin-form">
+              <div class="tmt-admin-grid2">
+                <label class="tmt-admin-field">Username (4–12 chars)
+                  <input type="text" id="testAccUsername" name="username" minlength="4" maxlength="12" pattern="[a-zA-Z0-9_-]+" required placeholder="mmun_tester" />
+                </label>
+                <label class="tmt-admin-field">Email
+                  <input type="email" id="testAccEmail" name="email" maxlength="254" required placeholder="tester@mmun.local" />
+                </label>
+                <label class="tmt-admin-field">Phone (9–10 digits)
+                  <input type="tel" id="testAccPhone" name="phone" pattern="[0-9]{9,10}" maxlength="10" required placeholder="0700000000" />
+                </label>
+                <label class="tmt-admin-field">Assigned Role
+                  <select id="testAccRole" name="role" required></select>
+                </label>
+                <label class="tmt-admin-field">Institution
+                  <input type="text" id="testAccInstitution" name="institution" maxlength="120" placeholder="Moi University" />
+                </label>
+                <label class="tmt-admin-field"><span id="testAccPasswordLabel">Password (6–12 chars)</span>
+                  <input type="password" id="testAccPassword" name="password" minlength="6" maxlength="12" autocomplete="new-password" placeholder="Leave blank to keep current" />
+                </label>
+              </div>
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-top:8px;">
+                <div id="testAccPermPreview" class="cell-sub"></div>
+                <button type="submit" class="btn-primary" id="saveTestAccBtn">Save Test Account</button>
+              </div>
+            </form>
+          </div>
         </div>
       </section>
     </main>

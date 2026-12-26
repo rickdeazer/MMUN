@@ -19,6 +19,15 @@ import {
 import {AuthWalk} from "../Controllers/AuthWalkThrough.js";
 import { getHomeFeed } from "../Controllers/feedController.js";
 import {
+  getPersonalizedQuickOptions,
+  serializeForInlineJson,
+} from "../Controllers/tmt/tmtOptionsHelper.js";
+import {
+  getSignupRoles,
+  hasFeature,
+  serializeRoleJsonSafe,
+} from "../Controllers/roles/rolePermissionsHelper.js";
+import {
   getPostsFeed,
   getReelsFeed,
   getUiLayoutSeed,
@@ -42,6 +51,7 @@ import {
   updateArena,
 } from "../Controllers/arenasController.js";
 import { notifyInterestSent, notifyProfileLiked } from "../Controllers/noticspagecontroller.js";
+import { applyWeightedLikeUpdate } from "../utils/weightedLikeHelper.js";
 import {
   sendVerificationCodeHandler,
   verifyCodeHandler,
@@ -122,8 +132,13 @@ Router.post("/signup", signupLimiter, upload.single("profilePic"), (req, res) =>
   validateUser(req, res);
 });
 
-Router.get("/signup", (req, res) => {
-  res.render("index", { errors: [] });
+Router.get("/signup", async (req, res) => {
+  const signupRoles = await getSignupRoles().catch(() => []);
+  res.render("index", {
+    errors: [],
+    signupRoles,
+    signupRolesJson: serializeRoleJsonSafe(signupRoles),
+  });
 });
 Router.get("/userProfile", authenticate, giveUserProfile);
 
@@ -335,37 +350,60 @@ Router.get("/blog/edit",authenticate, async(req,res)=>{
 Router.post("/homepage", authenticate, getHomeFeed);
 Router.post("/others",   authenticate, getHomeFeed);
 Router.post("/likeUserProfile", writeLimiter, authenticate, async (req, res) => {
-  const mainUser = req.user.username;
-  const { viewedUser, likeMode } = req.body;
+  try {
+    const mainUser = String(req.user.username || "").trim();
+    const { viewedUser, likeMode, score, action } = req.body || {};
+    const targetName = String(viewedUser || "").trim();
+    if (!mainUser || !targetName) {
+      return res.status(400).json({ status: "error", error: "Missing username" });
+    }
 
-  let liked = await userModel.findOne({ username: viewedUser });
-  console.log(liked.likedArray,"___________initial_____liked___array___list____")
-  if (liked.likedArray.includes(mainUser) && likeMode == false) {
-    let newLiked = liked.likedArray.filter((user)=>{user != null})
-    liked.likedArray = newLiked
-    liked.likesCount = liked.likesCount - 1;
-    console.log(newLiked,"-----updated-------------list-----------------------------",liked.likedArray)
-    await liked.save()
-    res.json({status: "success"});
-  } else {
-    if(likeMode){
-      try {
-      let record = await userModel.findOneAndUpdate(
-        { username: viewedUser },
-        {
-          $push: { likedArray: mainUser },
-          $inc: { likesCount: 1 },
-        },
-        { new: true },
-      );
-      notifyProfileLiked(mainUser, viewedUser, req.user.profileLink);
-      res.json({
-        status: "success"
-      });
-    } catch (error) {
-      console.log(error);
+    const target = await userModel.findOne({ username: targetName });
+    if (!target) {
+      return res.status(404).json({ status: "error", error: "User not found" });
     }
+
+    const resolvedAction =
+      action === "unlike" || likeMode === false
+        ? "unlike"
+        : score != null
+          ? "set"
+          : likeMode === true
+            ? "set"
+            : "toggle";
+
+    const result = applyWeightedLikeUpdate({
+      likeScores: target.likeScores,
+      likeVotes: target.likeVotes,
+      legacyLikedBy: target.likedArray,
+      legacyCount: target.likesCount,
+      username: mainUser,
+      action: resolvedAction,
+      score: score != null ? score : resolvedAction === "set" ? 1 : null,
+    });
+
+    target.likeScores = result.likeScores;
+    target.likeVotes = result.likeVotes;
+    target.likedArray = result.likedBy;
+    target.likesCount = result.likesCount;
+    await target.save();
+
+    if (result.isFreshLike && mainUser !== targetName) {
+      notifyProfileLiked(mainUser, targetName, req.user.profileLink);
     }
+
+    return res.json({
+      status: "success",
+      liked: result.liked,
+      userLikeScore: result.userLikeScore,
+      likeScores: result.likeScores,
+      likesCount: result.likesCount,
+      dominantLikeScore: result.dominantLikeScore,
+      dominantColor: result.dominantColor,
+    });
+  } catch (error) {
+    console.error("likeUserProfile error:", error);
+    return res.status(500).json({ status: "error", error: "Server error" });
   }
 });
 Router.get("/everyone/:username", searchLimiter, authenticate, async (req, res) => {
@@ -426,14 +464,41 @@ Router.get("/everyone/:username", searchLimiter, authenticate, async (req, res) 
 Router.get(["/notics", "/notics/arenas", "/notics/nounces", "/notics/notics"], authenticate, (req, res) => {
   res.render("notics", { user: req.user });
 });
-Router.get(["/tmt", "/tmt/tmt", "/tmt/tyt", "/tmt/sit", "/tmt/history"], authenticate, (req, res) => {
-  res.render("tmt", { user: req.user });
-});
+async function renderTmtPage(req, res) {
+  const canPostVehicles = hasFeature(req.user, "travel_post_vehicles");
+  const canVerifyVehiclePayments = hasFeature(req.user, "travel_verify_payments");
+  try {
+    const tmtQuickOptions = await getPersonalizedQuickOptions(req.user);
+    return res.render("tmt", {
+      user: req.user,
+      tmtQuickOptions,
+      tmtQuickOptionsJson: serializeForInlineJson(tmtQuickOptions),
+      canPostVehicles,
+      canVerifyVehiclePayments,
+    });
+  } catch (err) {
+    console.error("[routes] renderTmtPage error:", err.message);
+    const fallback = await getPersonalizedQuickOptions(null);
+    return res.render("tmt", {
+      user: req.user,
+      tmtQuickOptions: fallback,
+      tmtQuickOptionsJson: serializeForInlineJson(fallback),
+      canPostVehicles,
+      canVerifyVehiclePayments,
+    });
+  }
+}
+
+Router.get(
+  ["/tmt", "/tmt/tmt", "/tmt/tyt", "/tmt/sit", "/tmt/travel", "/tmt/history"],
+  authenticate,
+  renderTmtPage,
+);
 Router.get("/tmt/:id", authenticate, (req, res) => {
   if (!/^[a-fA-F0-9]{24}$/.test(String(req.params.id || ""))) {
     return res.redirect("/tmt");
   }
-  res.render("tmt", { user: req.user });
+  return renderTmtPage(req, res);
 });
 Router.get(["/jobs", "/jobs/jobs", "/jobs/mabs", "/jobs/applications"], authenticate, (req, res) => {
   res.render("jobs", { user: req.user });

@@ -39,7 +39,6 @@
     edit_square: "edit",
     error_outline: "error",
     event_busy: "schedule",
-    event_seat: "groups",
     expand_less: "keyboard_arrow_up",
     expand_more: "keyboard_arrow_down",
     fast_forward: "play_arrow",
@@ -47,7 +46,6 @@
     favorite_fill: "favorite",
     group: "groups",
     group_add: "groups",
-    handshake: "groups",
     history: "schedule",
     hourglass_top: "schedule",
     info: "error",
@@ -105,18 +103,22 @@
   function applyIcon(el, explicitName) {
     if (!el || el.nodeType !== 1) return false;
     if (el.querySelector("img")) return false;
+    const textName = el.textContent ? el.textContent.trim() : "";
+    const attrName = String(el.getAttribute("data-icon") || "").trim();
     const raw =
       explicitName !== undefined
         ? String(explicitName).trim()
-        : String(el.getAttribute("data-icon") || el.textContent || "").trim();
+        : (ICON_RE.test(textName) ? textName : attrName);
     if (!raw || !ICON_RE.test(raw)) return false;
 
     const url = iconUrl(raw);
     el.classList.add("mmun-svg-icon");
-    el.setAttribute("data-icon", raw);
+    if (attrName !== raw) {
+      el.setAttribute("data-icon", raw);
+    }
     el.setAttribute("aria-hidden", "true");
     el.style.setProperty("--mmun-icon", `url("${url}")`);
-    if (el.textContent && el.textContent.trim() === raw) {
+    if (textName && textName === raw) {
       el.textContent = "";
     }
     return true;
@@ -188,6 +190,20 @@
             m.target.parentElement.classList.contains("material-symbols-outlined")
           ) {
             applyIcon(m.target.parentElement);
+          } else if (
+            m.type === "attributes" &&
+            m.attributeName === "data-icon" &&
+            m.target &&
+            m.target.classList &&
+            m.target.classList.contains("material-symbols-outlined")
+          ) {
+            const nextAttr = String(m.target.getAttribute("data-icon") || "").trim();
+            if (nextAttr && ICON_RE.test(nextAttr)) {
+              const nextUrl = `url("${iconUrl(nextAttr)}")`;
+              if (m.target.style.getPropertyValue("--mmun-icon") !== nextUrl) {
+                applyIcon(m.target, nextAttr);
+              }
+            }
           }
         }
       });
@@ -195,6 +211,8 @@
         childList: true,
         subtree: true,
         characterData: true,
+        attributes: true,
+        attributeFilter: ["data-icon"],
       });
     }
   }

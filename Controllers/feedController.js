@@ -1,6 +1,7 @@
 // controllers/feedController.js
 import mongoose from "mongoose";
 import { userModel } from "../models/models.js";
+import { serializeWeightedLikeState } from "../utils/weightedLikeHelper.js";
 
 const PAGE_SIZE = 20;
 const SAME_INSTITUTION_QUOTA = 14; // ~70% prioritized from the viewer's own institution
@@ -194,14 +195,45 @@ export async function getHomeFeed(req, res) {
       whatsappNumber:      0,
       whatsappPublic:      0,
       likedArray:          0,
+      likeVotes:           0,
     },
   };
 
   const likedStage = {
     $addFields: {
       liked: { $in: [username, { $ifNull: ["$likedArray", []] }] },
+      _viewerLikeVote: {
+        $filter: {
+          input: { $ifNull: ["$likeVotes", []] },
+          as: "v",
+          cond: { $eq: ["$$v.u", username] },
+        },
+      },
     },
   };
+
+  function finalizeUserLikeFields(users) {
+    return (users || []).map((u) => {
+      const voteEntry = Array.isArray(u._viewerLikeVote) && u._viewerLikeVote[0] ? u._viewerLikeVote[0] : null;
+      const state = serializeWeightedLikeState({
+        likeScores: u.likeScores,
+        likeVotes: voteEntry ? [voteEntry] : [],
+        legacyLikedBy: u.liked ? [username] : [],
+        legacyCount: u.likesCount,
+        viewerUsername: username,
+      });
+      const { _viewerLikeVote, likeVotes, likedArray, ...rest } = u;
+      return {
+        ...rest,
+        liked: state.liked,
+        userLikeScore: state.userLikeScore,
+        likeScores: state.likeScores,
+        likesCount: state.likesCount,
+        dominantLikeScore: state.dominantLikeScore,
+        dominantColor: state.dominantColor,
+      };
+    });
+  }
 
   try {
     const hasExplicitCampus = Boolean(explicitCampus && explicitCampus !== "All");
@@ -238,7 +270,7 @@ export async function getHomeFeed(req, res) {
 
       const pageIdSet = new Set(page.map((u) => String(u._id)));
       const freshRandoms = randomDocs.filter((u) => !pageIdSet.has(String(u._id)));
-      const merged = shuffleArray([...page, ...freshRandoms]);
+      const merged = finalizeUserLikeFields(shuffleArray([...page, ...freshRandoms]));
 
       return res.json({
         data: merged,
@@ -415,7 +447,7 @@ export async function getHomeFeed(req, res) {
 
     shuffleArray(samePool);
     shuffleArray(otherPool);
-    const merged = interleaveFeeds(samePool, otherPool);
+    const merged = finalizeUserLikeFields(interleaveFeeds(samePool, otherPool));
 
     return res.json({
       data: merged,
