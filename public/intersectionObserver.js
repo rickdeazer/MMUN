@@ -472,7 +472,9 @@ function ensureFeedVideoHls(video, explicitUrl = "") {
         video.preload = "metadata";
       }
     });
-    hls.loadSource(targetUrl);
+    try {
+      hls.loadSource(targetUrl);
+    } catch {}
     hls.attachMedia(video);
     video._mmunFeedHls = hls;
     video._mmunFeedHlsStopped = false;

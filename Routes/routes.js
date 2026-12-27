@@ -329,14 +329,32 @@ Router.post("/sendInterest", writeLimiter, authenticate, async (req, res) => {
   }
 });
 Router.post("/getStatus", authenticate, async (req, res) => {
-  const status = await interests.findOne({
-    from: req.user.username,
-    to: req.body.foreignUser,
-  });
-  if (!status) {
-    return res.json({ state: false, valueState: status && status.status });
+  const me = String(req.user?.username || "").trim();
+  const them = String(req.body?.foreignUser || "").trim();
+  if (!me || !them) {
+    return res.json({ state: false, valueState: "", direction: "none" });
   }
-  return res.json({ state: true, valueState: status && status.status });
+  const [outgoing, incoming] = await Promise.all([
+    interests.findOne({ from: me, to: them }),
+    interests.findOne({ from: them, to: me }),
+  ]);
+  // Prioritize an accepted match in either direction, then incoming pending (so user can Accept), then outgoing
+  if (outgoing?.status === "interested") {
+    return res.json({ state: true, valueState: "interested", direction: "outgoing" });
+  }
+  if (incoming?.status === "interested") {
+    return res.json({ state: true, valueState: "interested", direction: "incoming" });
+  }
+  if (incoming?.status === "pending") {
+    return res.json({ state: true, valueState: "pending", direction: "incoming" });
+  }
+  if (outgoing) {
+    return res.json({ state: true, valueState: outgoing.status || "", direction: "outgoing" });
+  }
+  if (incoming) {
+    return res.json({ state: true, valueState: incoming.status || "", direction: "incoming" });
+  }
+  return res.json({ state: false, valueState: "", direction: "none" });
 });
 Router.post("/interests", authenticate, interestGiver);
 

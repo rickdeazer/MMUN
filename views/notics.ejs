@@ -15,7 +15,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=JetBrains+Mono:wght@500;700&family=Lora:ital,wght@0,500..700;1,400&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">
-  <link rel="stylesheet" href="/notics.css">
+  <link rel="stylesheet" href="/notics.css?v=20261227r10">
 <script src="https://cdn.tailwindcss.com"></script>
   <link rel="stylesheet" href="/navbuttonIcons.css?v=20261220h" />
   <script src="/navbuttonIcons.js?v=20261220h" defer></script>
@@ -72,31 +72,118 @@
 
     <!-- Main Section -->
     <section id="mainSection">
-      <div id="mainSection-HEADER">
+      <div id="mainSection-HEADER" class="nav-shell">
         <div class="mainsection-Header-top tab-bar">
           <button type="button" class="tab" id="Arenas-left" onclick="showTab('Arenas-BODY')">Arenas</button>
           <button type="button" class="tab tab-active" id="Nounces-center" onclick="showTab('Announcements')">Nounces</button>
           <button type="button" class="tab" id="Notics-right" onclick="showTab('Notics-BODY')">Notics</button>
         </div>
+
+        <!-- Smooth Expanding Drawer (pushes content down when open) -->
+        <div class="sub-drawer" id="navSubDrawer" aria-hidden="true">
+          <div class="sub-inner">
+            <!-- Arenas sub-bar -->
+            <div class="sub-panel" data-drawer-panel="Arenas-BODY">
+              <div id="arenaMajor1" class="majorClass sub-row">
+                <button type="button" id="savedArenasBtn" class="major1btns s-pill">Saved</button>
+                <div id="arenaSearchShell" class="arena-search-shell s-pill s-icon-wrap">
+                  <button type="button" id="arenaSearchToggleBtn" class="major1btns arena-search-toggle" aria-label="Search arenas" aria-expanded="false" title="Search arenas">
+                    <span class="material-symbols-outlined mmun-svg-icon" aria-hidden="true" style="--mmun-icon:url(/Assets/navbutton-svgs/search.svg)" data-icon="search"></span>
+                  </button>
+                  <input type="text" id="searchArena" placeholder="Search arenas.." aria-label="Search arenas">
+                  <button type="button" id="clearArenaSearchBtn" class="arena-search-clear hidden" aria-label="Clear arena search" title="Clear">✕</button>
+                </div>
+                <button type="button" id="attendingArenasBtn" class="major1btns s-pill">Attending</button>
+                <button type="button" id="hostingArenasBtn" class="major1btns s-pill">Hosting</button>
+                <button type="button" id="createArenaBtn" class="major1btns s-pill s-add" title="Host a new Arena">+ Create</button>
+              </div>
+            </div>
+
+            <!-- Nounces sub-bar (unified single row, Kept removed) -->
+            <div class="sub-panel is-active" data-drawer-panel="Announcements">
+              <div id="nounceMajor1" class="nounce-toolbar sub-row" role="toolbar" aria-label="Nounces sections and filters">
+                <div class="nounce-nav-group">
+                  <button type="button" id="nounceBtnAnnouncements" class="nounce-nav-btn s-pill is-active" data-nounce-section="announcements">
+                    Announcements
+                  </button>
+                  <button type="button" id="nounceBtnSaved" class="nounce-nav-btn s-pill" data-nounce-section="saved">
+                    Saved
+                  </button>
+                  <button type="button" id="nounceBtnTimetables" class="nounce-nav-btn s-pill" data-nounce-section="timetables">
+                    Timetables
+                  </button>
+
+                  <span class="divider nounce-toolbar-sep" aria-hidden="true"></span>
+
+                  <div id="nounceFilterStrip" class="nounce-filter-strip nounce-filter-strip-inline">
+                    <div id="nounceSearchWrap" class="nounce-search-wrap s-pill s-icon">
+                      <button
+                        type="button"
+                        id="nounceSearchToggleBtn"
+                        class="nounce-search-toggle"
+                        aria-label="Search announcements"
+                        aria-expanded="false"
+                        title="Search"
+                      >
+                        <span class="material-symbols-outlined nounce-search-icon mmun-svg-icon" aria-hidden="true" style="--mmun-icon:url(/Assets/navbutton-svgs/search.svg)" data-icon="search"></span>
+                      </button>
+                      <input
+                        type="text"
+                        id="nounceSearchInput"
+                        placeholder="Search..."
+                        autocomplete="off"
+                      >
+                      <button type="button" id="nounceClearSearch" class="nounce-clear-btn hidden" aria-label="Close search">✕</button>
+                    </div>
+                    <div id="nounceCategoryChips" class="nounce-category-row" aria-label="Filter announcement category">
+                      <button type="button" class="nounce-cat-btn s-pill is-active" data-cat="all">All <span class="nounce-cat-count is-zero" data-cat-count="all"></span></button>
+                      <button type="button" class="nounce-cat-btn s-pill" data-cat="class">Classes <span class="nounce-cat-count is-zero" data-cat-count="class"></span></button>
+                      <button type="button" class="nounce-cat-btn s-pill" data-cat="cat">CATs <span class="nounce-cat-count is-zero" data-cat-count="cat"></span></button>
+                      <button type="button" class="nounce-cat-btn s-pill" data-cat="exam">Exams <span class="nounce-cat-count is-zero" data-cat-count="exam"></span></button>
+                      <button type="button" class="nounce-cat-btn s-pill" data-cat="assignment">Assignments <span class="nounce-cat-count is-zero" data-cat-count="assignment"></span></button>
+                      <button type="button" class="nounce-cat-btn s-pill" data-cat="reminder">Reminders <span class="nounce-cat-count is-zero" data-cat-count="reminder"></span></button>
+                    </div>
+                  </div>
+                </div>
+
+                <button type="button" id="nounceAnnounceBtn" class="nounce-announce-cta s-pill s-icon s-add" title="Announce or Subscribe" aria-label="Announce or Subscribe">
+                  <span class="nounce-plus-mark" aria-hidden="true">+</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- Notics sub-bar -->
+            <div class="sub-panel" data-drawer-panel="Notics-BODY">
+              <div id="noticsMajor1" class="notics-toolbar sub-row" role="toolbar" aria-label="Notics sub-sections">
+                <div class="notics-nav-group">
+                  <button type="button" id="noticsTabToday" class="notics-nav-btn s-pill is-active" data-notics-section="today">
+                    Today <span id="noticsTodayBadge" class="notics-count-tag is-zero">0</span>
+                  </button>
+                  <button type="button" id="noticsTabUnread" class="notics-nav-btn s-pill" data-notics-section="unread">
+                    Unread <span id="noticsUnreadCount" class="notics-count-tag is-zero">0</span>
+                  </button>
+                  <button type="button" id="noticsTabRead" class="notics-nav-btn s-pill" data-notics-section="read">
+                    Read
+                  </button>
+                  <button type="button" id="noticsTabSettings" class="notics-nav-btn s-pill" data-notics-section="settings">
+                    Settings
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Minimalistic Far-Right Hanging Dropdown Button -->
+        <button type="button" class="right-drop-btn" id="navDropBtn" aria-expanded="false" aria-controls="navSubDrawer" aria-label="Toggle options">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+        </button>
       </div>
 
       <div id="BODIES">
         <!-- ================= ARENAS SECTION ================= -->
         <div id="Arenas-BODY" class="CONTAINER">
           <div class="arenas-container">
-            <div id="arenaMajor1" class="majorClass">
-              <button type="button" id="savedArenasBtn" class="major1btns">Saved</button>
-              <div id="arenaSearchShell" class="arena-search-shell">
-                <button type="button" id="arenaSearchToggleBtn" class="major1btns arena-search-toggle" aria-label="Search arenas" aria-expanded="false" title="Search arenas">
-                  <span class="material-symbols-outlined mmun-svg-icon" aria-hidden="true" style="--mmun-icon:url(/Assets/navbutton-svgs/search.svg)" data-icon="search"></span>
-                </button>
-                <input type="text" id="searchArena" placeholder="Search arenas.." aria-label="Search arenas">
-                <button type="button" id="clearArenaSearchBtn" class="arena-search-clear hidden" aria-label="Clear arena search" title="Clear">✕</button>
-              </div>
-              <button type="button" id="attendingArenasBtn" class="major1btns">Attending</button>
-              <button type="button" id="hostingArenasBtn" class="major1btns">Hosting</button>
-              <button type="button" id="createArenaBtn" class="major1btns" title="Host a new Arena">+ Create</button>
-            </div>
 
             <div id="arenaMajor2" class="majorClass">
               <div id="arenaManageDrawer" class="arena-manage-drawer hidden"></div>
@@ -190,63 +277,11 @@
         <!-- ================= NOUNCES (ANNOUNCEMENTS) SECTION ================= -->
         <div id="Announcements" class="CONTAINER active">
           <div class="nounces-shell">
-            <!-- Section Navigation Toolbar (mirrors Arenas #arenaMajor1, Announce at right end) -->
-            <div id="nounceMajor1" class="nounce-toolbar" role="toolbar" aria-label="Nounces sections">
-              <div class="nounce-nav-group">
-                <button type="button" id="nounceBtnAnnouncements" class="nounce-nav-btn is-active" data-nounce-section="announcements">
-                  Announcements
-                </button>
-                <button type="button" id="nounceBtnSaved" class="nounce-nav-btn" data-nounce-section="saved">
-                  Saved
-                </button>
-                <button type="button" id="nounceBtnTimetables" class="nounce-nav-btn" data-nounce-section="timetables">
-                  Timetables
-                </button>
-                <button type="button" id="nounceBtnKept" class="nounce-nav-btn" data-nounce-section="kept">
-                  Kept
-                </button>
-              </div>
-
-              <button type="button" id="nounceAnnounceBtn" class="nounce-announce-cta" title="Announce or Subscribe" aria-label="Announce or Subscribe">
-                <span class="nounce-plus-mark" aria-hidden="true">+</span>
-              </button>
-            </div>
-
-            <!-- Inline Search Icon + Category Filter Row -->
-            <div id="nounceFilterStrip" class="nounce-filter-strip">
-              <div id="nounceSearchWrap" class="nounce-search-wrap">
-                <button
-                  type="button"
-                  id="nounceSearchToggleBtn"
-                  class="nounce-search-toggle"
-                  aria-label="Search announcements"
-                  aria-expanded="false"
-                  title="Search"
-                >
-                  <span class="material-symbols-outlined nounce-search-icon mmun-svg-icon" aria-hidden="true" style="--mmun-icon:url(/Assets/navbutton-svgs/search.svg)" data-icon="search"></span>
-                </button>
-                <input
-                  type="text"
-                  id="nounceSearchInput"
-                  placeholder="Search..."
-                  autocomplete="off"
-                >
-                <button type="button" id="nounceClearSearch" class="nounce-clear-btn hidden" aria-label="Close search">✕</button>
-              </div>
-              <div id="nounceCategoryChips" class="nounce-category-row" aria-label="Filter announcement category">
-                <button type="button" class="nounce-cat-btn is-active" data-cat="all">All <span class="nounce-cat-count is-zero" data-cat-count="all"></span></button>
-                <button type="button" class="nounce-cat-btn" data-cat="class">Classes <span class="nounce-cat-count is-zero" data-cat-count="class"></span></button>
-                <button type="button" class="nounce-cat-btn" data-cat="cat">CATs <span class="nounce-cat-count is-zero" data-cat-count="cat"></span></button>
-                <button type="button" class="nounce-cat-btn" data-cat="exam">Exams <span class="nounce-cat-count is-zero" data-cat-count="exam"></span></button>
-                <button type="button" class="nounce-cat-btn" data-cat="assignment">Assignments <span class="nounce-cat-count is-zero" data-cat-count="assignment"></span></button>
-                <button type="button" class="nounce-cat-btn" data-cat="reminder">Reminders <span class="nounce-cat-count is-zero" data-cat-count="reminder"></span></button>
-              </div>
-            </div>
 
             <!-- Main Dynamic Content Stage (NO popups; all views swap inline here) -->
             <div id="nounceMajor2" class="nounce-stage">
 
-              <!-- VIEW 1: Main Feed (Announcements / Saved / Kept) -->
+              <!-- VIEW 1: Main Feed (Announcements / Saved) -->
               <div id="nounceFeedView" class="nounce-view is-visible">
                 <div id="nounceFeedBanner" class="nounce-section-banner hidden"></div>
                 <div id="nouncesFeedList" class="nounce-cards-list"></div>
@@ -532,23 +567,6 @@
         <!-- ================= NOTICS (NOTIFICATIONS) SECTION ================= -->
         <div id="Notics-BODY" class="CONTAINER">
           <div class="notics-feed-shell">
-            <!-- Sub-Sections Navigation Toolbar -->
-            <div id="noticsMajor1" class="notics-toolbar" role="toolbar" aria-label="Notics sub-sections">
-              <div class="notics-nav-group">
-                <button type="button" id="noticsTabToday" class="notics-nav-btn is-active" data-notics-section="today">
-                  Today <span id="noticsTodayBadge" class="notics-count-tag is-zero">0</span>
-                </button>
-                <button type="button" id="noticsTabUnread" class="notics-nav-btn" data-notics-section="unread">
-                  Unread <span id="noticsUnreadCount" class="notics-count-tag is-zero">0</span>
-                </button>
-                <button type="button" id="noticsTabRead" class="notics-nav-btn" data-notics-section="read">
-                  Read
-                </button>
-                <button type="button" id="noticsTabSettings" class="notics-nav-btn" data-notics-section="settings">
-                  Settings
-                </button>
-              </div>
-            </div>
 
             <!-- Inline Content Stage (Feed + Settings, Zero Popups) -->
             <div id="noticsMajor2" class="notics-stage">
@@ -736,10 +754,10 @@
   <script src="/dist/uploadWithProgress.js"></script>
   <script src="/dist/scrollDateTime.js"></script>
   <script src="/dist/searchSuggestions.js"></script>
-  <script src="/dist/androidHeader.js"></script>
+  <script src="/dist/androidHeader.js?v=20261227r5"></script>
   <script src="/dist/webPushClient.js"></script>
   <script src="/dist/shareHelper.js"></script>
-  <script src="/dist/notics.js"></script>
+  <script src="/dist/notics.js?v=20261227r9"></script>
   <script>
     const THEME_MODES = ['simple-light', 'simple-dark', 'colorful-light', 'colorful-dark'];
     function setMMUNTheme(mode) {
@@ -793,8 +811,12 @@
       const savedTheme = localStorage.getItem('mmun_theme_mode');
       if (savedTheme && THEME_MODES.includes(savedTheme)) {
         setMMUNTheme(savedTheme);
+      } else {
+        setMMUNTheme('colorful-light');
       }
-    } catch {}
+    } catch {
+      setMMUNTheme('colorful-light');
+    }
 
     let activeTopContainer = "Announcements";
     function showTab(containerId) {
@@ -808,6 +830,10 @@
       document.querySelectorAll('.CONTAINER').forEach(el => el.classList.remove('active'));
       const target = document.getElementById(containerId);
       if (target) target.classList.add('active');
+
+      document.querySelectorAll('[data-drawer-panel]').forEach(panel => {
+        panel.classList.toggle('is-active', panel.dataset.drawerPanel === containerId);
+      });
 
       document.querySelectorAll('.tab').forEach(tab => tab.classList.remove('tab-active'));
       if (containerId === 'Arenas-BODY') document.getElementById('Arenas-left').classList.add('tab-active');
@@ -869,6 +895,16 @@
         } else {
           window.setArenaCreateMode(false);
         }
+      });
+    }
+    const navShell = document.getElementById('mainSection-HEADER');
+    const navDropBtn = document.getElementById('navDropBtn');
+    const navSubDrawer = document.getElementById('navSubDrawer');
+    if (navDropBtn && navShell) {
+      navDropBtn.addEventListener('click', () => {
+        const isExpanded = navShell.classList.toggle('expanded');
+        navDropBtn.setAttribute('aria-expanded', String(isExpanded));
+        if (navSubDrawer) navSubDrawer.setAttribute('aria-hidden', String(!isExpanded));
       });
     }
   </script>

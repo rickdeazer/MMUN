@@ -13,6 +13,13 @@
     const style = document.createElement("style");
     style.id = STYLE_ID;
     style.textContent = `
+      .mmun-suggest-backdrop {
+        position: fixed;
+        inset: 0;
+        z-index: 10020;
+        background: transparent;
+        display: none;
+      }
       .mmun-suggest-menu {
         position: fixed;
         z-index: 10025;
@@ -210,8 +217,38 @@
     return out;
   }
 
+  function ensureBackdropEl() {
+    injectStyles();
+    let el = document.getElementById("mmunUniversalSuggestBackdrop");
+    if (!el) {
+      el = document.createElement("div");
+      el.id = "mmunUniversalSuggestBackdrop";
+      el.className = "mmun-suggest-backdrop";
+      el.setAttribute("aria-hidden", "true");
+      el.addEventListener("pointerdown", (e) => {
+        if (!activeInstance) return;
+        const inp = activeInstance.input;
+        if (inp) {
+          const r = inp.getBoundingClientRect();
+          if (e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom) {
+            return;
+          }
+        }
+        e.preventDefault();
+        const inst = activeInstance;
+        inst.closeMenu();
+        if (inp && document.activeElement === inp) {
+          inp.blur();
+        }
+      });
+      document.body.appendChild(el);
+    }
+    return el;
+  }
+
   function ensureMenuEl() {
     injectStyles();
+    ensureBackdropEl();
     let el = document.getElementById("mmunUniversalSuggestMenu");
     if (!el) {
       el = document.createElement("div");
@@ -262,6 +299,8 @@
         menu.style.display = "none";
         menu.innerHTML = "";
       }
+      const backdrop = document.getElementById("mmunUniversalSuggestBackdrop");
+      if (backdrop) backdrop.style.display = "none";
       if (activeInstance === instance) activeInstance = null;
       selectedIndex = -1;
     }
@@ -316,6 +355,8 @@
         });
       });
 
+      const backdrop = ensureBackdropEl();
+      backdrop.style.display = "block";
       menu.style.display = "block";
       activeInstance = instance;
     }
@@ -418,6 +459,15 @@
       activeInstance.positionMenu(menu);
     }
   });
+
+  document.addEventListener("pointerdown", (e) => {
+    if (!activeInstance) return;
+    const menu = document.getElementById("mmunUniversalSuggestMenu");
+    const target = e.target;
+    if (menu && menu.contains(target)) return;
+    if (activeInstance.input && activeInstance.input.contains(target)) return;
+    activeInstance.closeMenu();
+  }, true);
 
   window.MMUNSearchSuggest = { attach };
 })();

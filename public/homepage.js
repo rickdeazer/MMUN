@@ -1418,8 +1418,9 @@ function createUserLikeHeartBox(u) {
   const countSpan = coreEl?.querySelector(".mmun-wl-user-count");
 
   const renderBox = (animate = false) => {
-    const heartSrc = wl ? wl.getHeartSrc(dominantScore, liked) : liked ? "/Assets/MMUN-red-heart-svg.svg" : "/Assets/MMUN-white-heart-svg.svg";
-    if (wl) wl.applyScoreClass(box, liked, dominantScore);
+    const displayScore = liked && (userLikeScore === 5 || userLikeScore === 3) ? userLikeScore : dominantScore;
+    const heartSrc = wl ? wl.getHeartSrc(displayScore, liked) : liked ? "/Assets/MMUN-red-heart-svg.svg" : "/Assets/MMUN-white-heart-svg.svg";
+    if (wl) wl.applyScoreClass(box, liked, displayScore);
     if (heartImg && heartImg.getAttribute("src") !== heartSrc) {
       heartImg.setAttribute("src", heartSrc);
     }
@@ -1598,45 +1599,21 @@ function syncPostLikeUI(postId, liked, likesCount, animate = false, meta = null)
     else cached.likedBy = likedBy;
   }
 
-  document.querySelectorAll(`.POST-ITEM[data-post-id="${id}"] .like-btn`).forEach((feedBtn) => {
-    feedBtn.classList.toggle("liked", liked);
-    feedBtn.dataset.liked = String(liked);
-    feedBtn.dataset.userScore = String(userLikeScore);
-    feedBtn.dataset.dominantScore = String(dominantLikeScore);
-    feedBtn.dataset.likeScores = JSON.stringify(likeScores);
-    if (wl) wl.applyScoreClass(feedBtn, liked, dominantLikeScore);
-    const ht = feedBtn.querySelector(".hypeText");
-    if (ht) ht.textContent = liked ? "LIKED" : "LIKE";
-    const tImg = feedBtn.querySelector(".truelikedImg");
-    const fImg = feedBtn.querySelector(".falselikedImg");
-    if (tImg) {
-      if (wl) wl.applyHeartImage(tImg, true, dominantLikeScore);
-      tImg.classList.toggle("hidden", !liked);
-    }
-    if (fImg) fImg.classList.toggle("hidden", liked);
-    if (animate) playHeartLikeAnim(liked ? tImg : fImg, liked);
-    const cEl = feedBtn.querySelector(".pLikesCount");
-    if (cEl) cEl.textContent = totalCount;
-  });
+  const nextState = {
+    liked,
+    likesCount: totalCount,
+    likeScores,
+    userLikeScore,
+    dominantLikeScore,
+  };
 
-  document.querySelectorAll(`.reel-slide[data-post-id="${id}"] .reel-like-btn`).forEach((reelBtn) => {
-    reelBtn.classList.toggle("liked", liked);
-    reelBtn.dataset.liked = String(liked);
-    reelBtn.dataset.userScore = String(userLikeScore);
-    reelBtn.dataset.dominantScore = String(dominantLikeScore);
-    reelBtn.dataset.likeScores = JSON.stringify(likeScores);
-    if (wl) wl.applyScoreClass(reelBtn, liked, dominantLikeScore);
-    const unlikedHeart = reelBtn.querySelector(".mmun-heart-img--unliked");
-    const likedHeart = reelBtn.querySelector(".mmun-heart-img--liked");
-    if (unlikedHeart) unlikedHeart.classList.toggle("hidden", !!liked);
-    if (likedHeart) {
-      if (wl) wl.applyHeartImage(likedHeart, true, dominantLikeScore);
-      likedHeart.classList.toggle("hidden", !liked);
-    }
-    if (animate) playHeartLikeAnim(liked ? likedHeart : unlikedHeart, liked);
-    const cEl = reelBtn.querySelector(".reel-like-count");
-    if (cEl) cEl.textContent = totalCount;
-  });
+  document
+    .querySelectorAll(`.POST-ITEM[data-post-id="${id}"] .like-btn, .reel-slide[data-post-id="${id}"] .reel-like-btn`)
+    .forEach((btn) => {
+      if (wl && typeof wl.applyButtonState === "function") {
+        wl.applyButtonState(btn, nextState, { animate });
+      }
+    });
 }
 
 async function sendWeightedPostLike(postId, action, score, animate = true) {
@@ -1671,18 +1648,33 @@ async function sendWeightedPostLike(postId, action, score, animate = true) {
   }
 }
 
-function attachLikeListeners(post) {
-  const btn = post.querySelector(".like-btn");
+function bindSharedPostLikeControl(postId, btn) {
   if (!btn) return;
-  const postId = btn.dataset.postId;
   const wl = window.MMUNWeightedLike;
   const wrap = btn.closest(".mmun-wl-wrap");
 
-  if (wl && wrap) {
-    wl.bindControl(wrap, btn, {
-      getState: () => getPostLikeSnapshot(postId),
-      onSetScore: (chosen) => sendWeightedPostLike(postId, "set", chosen, true),
-      onUnlike: () => sendWeightedPostLike(postId, "unlike", null, true),
+  if (wl && wrap && typeof wl.bindPostLike === "function") {
+    wl.bindPostLike(wrap, btn, {
+      postId,
+      getUsername: () => mainUser || null,
+      getSnapshot: () => getPostLikeSnapshot(postId),
+      onSound: (liked) => {
+        if (liked) audioClick.play?.();
+        else audioUnClick.play?.();
+      },
+      applyState: (state, animate) => {
+        syncPostLikeUI(postId, Boolean(state.liked), state.likesCount, animate, state);
+      },
+      onAfterOptimistic: (next) => {
+        const cachedPost = loadedPostsMap.get(String(postId));
+        const hasVideo =
+          cachedPost &&
+          Array.isArray(cachedPost.mediaLinks) &&
+          cachedPost.mediaLinks.some((src, idx) => isPostMediaVideo(cachedPost, src, idx));
+        if (hasVideo && typeof window.MMUNSurfaceCache?.recordLike === "function") {
+          window.MMUNSurfaceCache.recordLike(postId, next.liked);
+        }
+      },
     });
     return;
   }
@@ -1693,6 +1685,12 @@ function attachLikeListeners(post) {
     if (snap.liked) sendWeightedPostLike(postId, "unlike", null, true);
     else sendWeightedPostLike(postId, "set", 1, true);
   });
+}
+
+function attachLikeListeners(post) {
+  const btn = post.querySelector(".like-btn");
+  if (!btn) return;
+  bindSharedPostLikeControl(btn.dataset.postId, btn);
 }
 
 
@@ -1842,6 +1840,8 @@ function syncSavedPostUI(postId, isSaved) {
     const icon = btn.querySelector(".material-symbols-outlined");
     const count = btn.querySelector(".reel-save-label");
     if (icon) icon.textContent = isSaved ? "bookmark" : "bookmark_border";
+    const savePath = btn.querySelector(".mmun-pad-save-path");
+    if (savePath) savePath.setAttribute("fill", isSaved ? "#ffffff" : "none");
     if (count) count.textContent = isSaved ? "Saved" : "Save";
   });
 }
@@ -2401,12 +2401,29 @@ function createPostElement(postData, eagerImages = false, postIndex = 99) {
     const extra = mediaCount - 4;
     const isOneMedia = mediaArray.length === 1;
 
-    const bgImgMarkup = mediaCount > 2
-      ? `<img class="fb-media-bg" src="${escapePostHtml(mediaArray[mediaArray.length - 1])}" alt="" loading="lazy" decoding="async" fetchpriority="low" aria-hidden="true" />`
+    const isMultiMedia = mediaCount >= 2;
+    let bgMediaUrl = "";
+    if (isMultiMedia) {
+      for (let i = mediaArray.length - 1; i >= 0; i -= 1) {
+        const candidate = mediaArray[i];
+        if (!isPostMediaVideo(postData, candidate, i)) {
+          bgMediaUrl = String(candidate || "").trim();
+          break;
+        }
+      }
+      if (!bgMediaUrl && Array.isArray(postData.mediaPosters)) {
+        const posterCandidate = postData.mediaPosters.find(Boolean);
+        if (posterCandidate) bgMediaUrl = String(posterCandidate).trim();
+      }
+    }
+    const safeCssBgUrl = bgMediaUrl ? bgMediaUrl.replace(/["'()\\]/g, "\\$&") : "";
+    const fbMediaStyle = safeCssBgUrl ? ` style="background-image:url('${escapePostHtml(safeCssBgUrl)}')"` : "";
+    const bgImgMarkup = bgMediaUrl
+      ? `<img class="fb-media-bg" src="${escapePostHtml(bgMediaUrl)}" alt="" loading="lazy" decoding="async" fetchpriority="low" aria-hidden="true" />`
       : "";
 
     mediaHTML = `
-      <div class="fb-media media-${Math.min(mediaCount, 4)}">
+      <div class="fb-media media-${Math.min(mediaCount, 4)}${isMultiMedia ? " is-multi-media" : ""}"${fbMediaStyle}>
         ${bgImgMarkup}
         ${visibleMedia
           .map((src, index) => {
@@ -2478,13 +2495,14 @@ function createPostElement(postData, eagerImages = false, postIndex = 99) {
   const isLiked = Number(postData.userLikeScore || 0) > 0 || likedByList.includes(mainUser);
   const userLikeScore = Number(postData.userLikeScore || (isLiked ? 1 : 0));
   const dominantLikeScore = Number(postData.dominantLikeScore || (wl ? wl.getDominantScore(likeScores, likesCount) : 1));
-  const domHeartSrc = wl ? wl.getHeartSrc(dominantLikeScore, true) : "/Assets/MMUN-red-heart-svg.svg";
+  const displayLikeScore = isLiked && (userLikeScore === 5 || userLikeScore === 3) ? userLikeScore : dominantLikeScore;
+  const domHeartSrc = wl ? wl.getHeartSrc(displayLikeScore, true) : "/Assets/MMUN-red-heart-svg.svg";
   const domClass = wl
-    ? wl.getScoreClass(isLiked, dominantLikeScore)
+    ? wl.getScoreClass(isLiked, displayLikeScore)
     : isLiked
-      ? dominantLikeScore === 5
+      ? displayLikeScore === 5
         ? "is-wl-green"
-        : dominantLikeScore === 3
+        : displayLikeScore === 3
           ? "is-wl-blue"
           : "is-wl-red"
       : "";
@@ -2532,8 +2550,7 @@ function createPostElement(postData, eagerImages = false, postIndex = 99) {
                 data-dominant-score="${dominantLikeScore}"
                 data-like-scores="${escapePostHtml(JSON.stringify(likeScores))}"
                 style="display:flex; align-items:center; gap:5px;">
-          <img class="truelikedImg ${isLiked ? "" : "hidden"}" src="${domHeartSrc}" alt="" />
-          <img class="falselikedImg ${isLiked ? "hidden" : ""}" src="/Assets/MMUN-white-heart-svg.svg" alt="" />
+          ${wl && typeof wl.renderHeartSvg === "function" ? wl.renderHeartSvg() : `<img class="truelikedImg ${isLiked ? "" : "hidden"}" src="${domHeartSrc}" alt="" /><img class="falselikedImg ${isLiked ? "hidden" : ""}" src="/Assets/MMUN-white-heart-svg.svg" alt="" />`}
           <span class="hypeText">${hypeText}</span><span class="pLikesCount" style="padding-right: 3px">${likesCount}</span>
         </button>
         ${wlBotOpt}
@@ -4093,6 +4110,14 @@ if (!window.__mmunFcmRequested && window.AndroidInterface && typeof window.Andro
   let activeFeedTab = "explore";
   let autoAdvance = false;
   let cleanHud = false;
+  const KEEP_CONTROLS_KEY = "mmun_reels_keep_controls_visible_v1";
+  let keepControlsVisible = (() => {
+    try {
+      return window.localStorage.getItem(KEEP_CONTROLS_KEY) === "1";
+    } catch {
+      return false;
+    }
+  })();
   let watchCleanActive = false;
   let watchIdleTimer = null;
   let nextPreloadTimer = null;
@@ -4465,6 +4490,8 @@ if (!window.__mmunFcmRequested && window.AndroidInterface && typeof window.Andro
       pausedForRescue: false,
       pausedForPreloadCap: false,
       eosReached: false,
+      failed: false,
+      lastErrorHttpCode: 0,
       playToken: 0,
     };
 
@@ -4548,6 +4575,21 @@ if (!window.__mmunFcmRequested && window.AndroidInterface && typeof window.Andro
     video.addEventListener("error", () => {
       slot.isStalled = false;
       hideLoader();
+      if (slot.slideRef && !slot.hls) {
+        const curSrc = video.getAttribute("src") || "";
+        if (!curSrc && slot.streamUrl) return;
+        const nextFallback = getNextReelFallback(slot);
+        if (nextFallback) {
+          slot.triedUrls.add(nextFallback.url);
+          slot.streamUrl = nextFallback.url;
+          slot.isHls = nextFallback.isHls;
+          video.src = nextFallback.url;
+          video.preload = slot.mode === "current" || isReelPreloadMode(slot.mode) ? "auto" : "metadata";
+          if (slot.mode === "current") video.play().catch(() => {});
+          return;
+        }
+        slot.failed = true;
+      }
     });
     video.addEventListener("pause", () => {
       slot.isStalled = false;
@@ -4681,6 +4723,9 @@ if (!window.__mmunFcmRequested && window.AndroidInterface && typeof window.Andro
     slot.pausedForRescue = false;
     slot.pausedForPreloadCap = false;
     slot.eosReached = false;
+    slot.failed = false;
+    slot.lastErrorHttpCode = 0;
+    slot.triedUrls = new Set();
     slot.activatedAtMs = 0;
     slot.lastObservedTime = 0;
     slot.lastCapCheckMs = 0;
@@ -4713,6 +4758,7 @@ if (!window.__mmunFcmRequested && window.AndroidInterface && typeof window.Andro
       st?.classList.remove("is-video-ready");
       slot.slideRef.querySelector(".reel-loader")?.classList.add("hidden");
       slot.slideRef.querySelector(".reel-speed-badge")?.classList.add("hidden");
+      slot.slideRef.querySelector(".reel-error-retry")?.remove();
     }
     if (v.parentNode) {
       v.parentNode.removeChild(v);
@@ -4780,7 +4826,7 @@ if (!window.__mmunFcmRequested && window.AndroidInterface && typeof window.Andro
       clearTimeout(watchIdleTimer);
       watchIdleTimer = null;
     }
-    if (!reelsOpen || cleanHud) return;
+    if (!reelsOpen || cleanHud || keepControlsVisible) return;
     if (commentDrawerP && commentDrawerP.classList.contains("show")) return;
     if (reelsTrack.querySelector(".reel-more-popover.open")) return;
 
@@ -4795,7 +4841,7 @@ if (!window.__mmunFcmRequested && window.AndroidInterface && typeof window.Andro
 
     watchIdleTimer = setTimeout(() => {
       watchIdleTimer = null;
-      if (!reelsOpen || cleanHud) return;
+      if (!reelsOpen || cleanHud || keepControlsVisible) return;
       if (commentDrawerP && commentDrawerP.classList.contains("show")) return;
       if (reelsTrack.querySelector(".reel-more-popover.open")) return;
       const currentSlide = reelsTrack.querySelectorAll(".reel-slide")[activeSlideIndex];
@@ -4811,10 +4857,21 @@ if (!window.__mmunFcmRequested && window.AndroidInterface && typeof window.Andro
   window._mmunReelsScheduleWatchClean = scheduleWatchClean;
   window._mmunFlushActiveReelWatch = flushCurrentReelWatchSample;
 
+  function syncKeepControlsUI() {
+    reelsTrack.querySelectorAll(".reel-pop-keepcontrols span:last-child").forEach((lbl) => {
+      lbl.textContent = keepControlsVisible ? "Auto-hide controls" : "Stop auto-hiding controls";
+    });
+    if (keepControlsVisible) {
+      clearWatchClean();
+    } else {
+      scheduleWatchClean();
+    }
+  }
+
   function syncCleanHudUI() {
     reelsSection.classList.toggle("is-clean-hud", cleanHud);
     if (reelsRestoreHudBtn) reelsRestoreHudBtn.classList.toggle("hidden", !cleanHud);
-    if (cleanHud) {
+    if (cleanHud || keepControlsVisible) {
       clearWatchClean();
     } else {
       scheduleWatchClean();
@@ -4841,8 +4898,11 @@ if (!window.__mmunFcmRequested && window.AndroidInterface && typeof window.Andro
     reelsTrack.querySelectorAll(".reel-follow-pill").forEach((btn) => {
       if (String(btn.dataset.authorName || "").trim() !== clean) return;
       btn.classList.toggle("is-following", isFollowing);
+      btn.classList.toggle("on", isFollowing);
       btn.dataset.following = String(isFollowing);
-      btn.textContent = isFollowing ? "Following" : "Follow";
+      const labelEl = btn.querySelector("span");
+      if (labelEl) labelEl.textContent = isFollowing ? "Following" : "Follow";
+      else btn.textContent = isFollowing ? "Following" : "Follow";
       btn.title = isFollowing ? `Following ${clean}` : `Follow ${clean}`;
     });
   }
@@ -4951,13 +5011,14 @@ if (!window.__mmunFcmRequested && window.AndroidInterface && typeof window.Andro
       let added = false;
       links.forEach((src, mediaIndex) => {
         if (isPostMediaVideo(post, src, mediaIndex)) {
+          const itemKey = `${pid}::${mediaIndex}`;
           added = true;
           const variant = variants[mediaIndex] && typeof variants[mediaIndex] === "object" ? variants[mediaIndex] : {};
           const poster =
             String(posters[mediaIndex] || "").trim() ||
             `/api/reels/poster?postId=${encodeURIComponent(pid)}&index=${mediaIndex}`;
           items.push({
-            key: `${pid}::${mediaIndex}`,
+            key: itemKey,
             postId: pid,
             mediaIndex,
             src,
@@ -5030,7 +5091,32 @@ if (!window.__mmunFcmRequested && window.AndroidInterface && typeof window.Andro
     setTimeout(() => burst.remove(), 750);
   }
 
-  function attachPooledVideoToSlide(slide, slideIdx, mode, initialSeekSeconds = null) {
+  function getNextReelFallback(slot) {
+    const item = slot?.slideRef?._reelItem;
+    if (!item) return null;
+    const tried = slot.triedUrls instanceof Set ? slot.triedUrls : (slot.triedUrls = new Set());
+    const candidates = [];
+    if (item.av1Url && supportsAv1) candidates.push({ url: String(item.av1Url).trim(), isHls: false });
+    if (item.vp9Url && supportsVp9) candidates.push({ url: String(item.vp9Url).trim(), isHls: false });
+    const rawSrc = String(item.src || "").trim();
+    if (rawSrc && !/\.m3u8(\?.*)?$/i.test(rawSrc)) {
+      candidates.push({ url: rawSrc, isHls: false });
+    }
+    const hlsCandidate = String(item.hlsUrl || (/\.m3u8(\?.*)?$/i.test(rawSrc) ? rawSrc : "")).trim();
+    if (hlsCandidate && supportsNativeHls) {
+      candidates.push({ url: hlsCandidate, isHls: true });
+    }
+    for (const c of candidates) {
+      if (c.url && !tried.has(c.url)) return c;
+    }
+    return null;
+  }
+
+  function showReelErrorOverlay() {
+    // Error overlays intentionally disabled on reels page
+  }
+
+  function attachPooledVideoToSlide(slide, slideIdx, mode, initialSeekSeconds = null, forceReload = false) {
     if (!slide || slideIdx < 0) return null;
     const item = slide._reelItem;
     if (!item) return null;
@@ -5043,12 +5129,15 @@ if (!window.__mmunFcmRequested && window.AndroidInterface && typeof window.Andro
     const soundOn = typeof window.MMUNVideoSound?.get === "function" ? window.MMUNVideoSound.get() : true;
     const stream = resolveBestReelStream(item);
     const posterUrl = String(item.poster || slide.dataset.poster || "").trim();
+    const hasAttachedMedia = Boolean(slot.hls || video.getAttribute("src") || video.currentSrc);
 
     const needsReload =
+      forceReload ||
       slot.slideIndex !== slideIdx ||
       slot.sourceKey !== item.key ||
       slot.slideRef !== slide ||
-      slot.streamUrl !== stream.url;
+      slot.streamUrl !== stream.url ||
+      (!hasAttachedMedia && !slot.failed);
 
     if (needsReload) {
       abortAndClearSlot(slot);
@@ -5057,16 +5146,30 @@ if (!window.__mmunFcmRequested && window.AndroidInterface && typeof window.Andro
       slot.sourceKey = item.key;
       slot.streamUrl = stream.url;
       slot.isHls = stream.isHls;
+      slot.triedUrls = new Set(stream.url ? [stream.url] : []);
 
       if (posterUrl) video.setAttribute("poster", posterUrl);
       stage.classList.remove("is-video-ready");
+      stage.querySelector(".reel-error-retry")?.remove();
       stage.insertBefore(video, stage.firstChild);
 
       if (typeof window.MMUNAttachVideoTimeline === "function") {
         window.MMUNAttachVideoTimeline(video, stage);
       }
 
-      if (stream.isHls && typeof window.Hls === "function" && window.Hls.isSupported()) {
+      if (!stream.url) {
+        const directFallback = getNextReelFallback(slot);
+        if (directFallback) {
+          slot.triedUrls.add(directFallback.url);
+          slot.streamUrl = directFallback.url;
+          slot.isHls = directFallback.isHls;
+          video.src = directFallback.url;
+          video.preload = mode === "current" || isReelPreloadMode(mode) ? "auto" : "metadata";
+        } else {
+          slot.failed = true;
+          slide.querySelector(".reel-loader")?.classList.add("hidden");
+        }
+      } else if (stream.isHls && typeof window.Hls === "function" && window.Hls.isSupported()) {
         const isPreloadMode = isReelPreloadMode(mode);
         const hls = new window.Hls({
           enableWorker: true,
@@ -5114,8 +5217,9 @@ if (!window.__mmunFcmRequested && window.AndroidInterface && typeof window.Andro
           }
         });
         hls.on(window.Hls.Events.ERROR, (_evt, data) => {
-          if (!data?.fatal) return;
+          if (!data?.fatal || slot.hls !== hls) return;
           const httpCode = Number(data?.response?.code || data?.networkDetails?.status || 0);
+          slot.lastErrorHttpCode = httpCode;
           const isTerminalNetwork =
             data.type === window.Hls.ErrorTypes.NETWORK_ERROR &&
             (httpCode === 0 || httpCode === 403 || httpCode === 404 || httpCode === 429 || netErrorRetries >= 2);
@@ -5131,21 +5235,33 @@ if (!window.__mmunFcmRequested && window.AndroidInterface && typeof window.Andro
               hls.recoverMediaError();
             } catch {}
           } else {
-            // Stop retrying on CORS/4xx/terminal errors and fall back cleanly
+            // Stop retrying on CORS/4xx/429/terminal errors and fall back cleanly
+            console.warn(
+              `[Reels] Stream failed (${httpCode || data.type}) for ${item.postId}:`,
+              stream.url
+            );
             try {
               hls.destroy();
             } catch {}
             slot.hls = null;
             slot.isHls = false;
             slide.querySelector(".reel-loader")?.classList.add("hidden");
-            if (item.src && item.src !== stream.url && !/\.m3u8(\?.*)?$/i.test(item.src)) {
-              video.src = item.src;
-              video.preload = mode === "current" || isReelPreloadMode(mode) ? "auto" : "metadata";
-              if (mode === "current") video.play().catch(() => {});
+            const fallback = getNextReelFallback(slot);
+            if (fallback) {
+              slot.triedUrls.add(fallback.url);
+              slot.streamUrl = fallback.url;
+              slot.isHls = fallback.isHls;
+              video.src = fallback.url;
+              video.preload = slot.mode === "current" || isReelPreloadMode(slot.mode) ? "auto" : "metadata";
+              if (slot.mode === "current") video.play().catch(() => {});
+            } else {
+              slot.failed = true;
             }
           }
         });
-        hls.loadSource(stream.url);
+        try {
+          hls.loadSource(stream.url);
+        } catch {}
         hls.attachMedia(video);
       } else {
         video.src = stream.url;
@@ -5165,7 +5281,7 @@ if (!window.__mmunFcmRequested && window.AndroidInterface && typeof window.Andro
         applySmartQualityCap(slot, true);
         slot.hls.startLoad();
       } catch {}
-    } else if (!slot.hls) {
+    } else if (!slot.hls && !slot.failed) {
       video.preload = mode === "current" || isReelPreloadMode(mode) ? "auto" : "metadata";
     }
 
@@ -5329,7 +5445,7 @@ if (!window.__mmunFcmRequested && window.AndroidInterface && typeof window.Andro
     if (reelsObserver || typeof IntersectionObserver === "undefined") return;
     reelsObserver = new IntersectionObserver(
       (entries) => {
-        if (!reelsOpen) return;
+        if (!reelsOpen || Date.now() < reelsProgrammaticJumpUntil) return;
         for (const entry of entries) {
           if (entry.isIntersecting && entry.intersectionRatio >= 0.65) {
             const slides = Array.from(reelsTrack.querySelectorAll(".reel-slide"));
@@ -5374,13 +5490,14 @@ if (!window.__mmunFcmRequested && window.AndroidInterface && typeof window.Andro
     const isLiked = Number(post.userLikeScore || 0) > 0 || likedByList.includes(mainUser);
     const userLikeScore = Number(post.userLikeScore || (isLiked ? 1 : 0));
     const dominantLikeScore = Number(post.dominantLikeScore || (wl ? wl.getDominantScore(likeScores, likesCount) : 1));
-    const domHeartSrc = wl ? wl.getHeartSrc(dominantLikeScore, true) : "/Assets/MMUN-red-heart-svg.svg";
+    const displayLikeScore = isLiked && (userLikeScore === 5 || userLikeScore === 3) ? userLikeScore : dominantLikeScore;
+    const domHeartSrc = wl ? wl.getHeartSrc(displayLikeScore, true) : "/Assets/MMUN-red-heart-svg.svg";
     const domClass = wl
-      ? wl.getScoreClass(isLiked, dominantLikeScore)
+      ? wl.getScoreClass(isLiked, displayLikeScore)
       : isLiked
-        ? dominantLikeScore === 5
+        ? displayLikeScore === 5
           ? "is-wl-green"
-          : dominantLikeScore === 3
+          : displayLikeScore === 3
             ? "is-wl-blue"
             : "is-wl-red"
         : "";
@@ -5436,32 +5553,41 @@ if (!window.__mmunFcmRequested && window.AndroidInterface && typeof window.Andro
           <div class="mmun-wl-wrap mmun-wl-wrap--reel">
             ${wlTopOpt}
             <button type="button" class="reel-action-btn reel-like-btn ${isLiked ? "liked" : ""} ${domClass}" data-post-id="${escapeHtmlAttr(postId)}" data-liked="${isLiked}" data-user-score="${userLikeScore}" data-dominant-score="${dominantLikeScore}" data-like-scores="${escapeHtmlAttr(JSON.stringify(likeScores))}" aria-label="Like video">
-              <span class="mmun-heart-stack mmun-heart-stack--lg" aria-hidden="true">
-                <img class="mmun-heart-img mmun-heart-img--unliked${isLiked ? " hidden" : ""}" src="/Assets/MMUN-white-heart-svg.svg" alt="" />
-                <img class="mmun-heart-img mmun-heart-img--liked${isLiked ? "" : " hidden"}" src="${domHeartSrc}" alt="" />
-              </span>
+              <svg class="mmun-pad-heart" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/>
+              </svg>
               <span class="reel-action-count reel-like-count">${likesCount}</span>
             </button>
             ${wlBotOpt}
           </div>
 
           <button type="button" class="reel-action-btn reel-comment-btn" data-post-id="${escapeHtmlAttr(postId)}" aria-label="Comments">
-            <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/chat_bubble.svg)" data-icon="chat_bubble" aria-hidden="true"></span>
+            <svg class="mmun-pad-svg" viewBox="0 0 24 24" aria-hidden="true">
+              <path fill="none" stroke="#ffffff" stroke-width="2" stroke-linejoin="round" d="M20 2H4c-1.1 0-2 .9-2 2v18l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2z"/>
+            </svg>
             <span class="reel-action-count reel-comment-count">${commentCount}</span>
           </button>
 
           <button type="button" class="reel-action-btn reel-save-btn ${isSaved ? "is-saved" : ""}" data-post-id="${escapeHtmlAttr(postId)}" data-saved="${isSaved}" aria-label="Save reel">
-            <span class="material-symbols-outlined">${isSaved ? "bookmark" : "bookmark_border"}</span>
+            <svg class="mmun-pad-svg" viewBox="0 0 24 24" aria-hidden="true">
+              <path class="mmun-pad-save-path" fill="${isSaved ? "#ffffff" : "none"}" stroke="#ffffff" stroke-width="2" stroke-linejoin="round" d="M17 3H7c-1.1 0-2 .9-2 2v16l7-3 7 3V5c0-1.1-.9-2-2-2z"/>
+            </svg>
             <span class="reel-action-count reel-save-label">${isSaved ? "Saved" : "Save"}</span>
           </button>
 
           <button type="button" class="reel-action-btn reel-share-btn" data-post-id="${escapeHtmlAttr(postId)}" aria-label="Share video">
-            <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/share.svg)" data-icon="share" aria-hidden="true"></span>
+            <svg class="mmun-pad-svg" viewBox="0 0 24 24" aria-hidden="true">
+              <path fill="none" stroke="#ffffff" stroke-width="2" stroke-linejoin="round" d="M22 2L11 13M22 2l-7 20-4-9-9-4 20-7z"/>
+            </svg>
             <span class="reel-action-count">Share</span>
           </button>
 
           <button type="button" class="reel-action-btn reel-more-btn" aria-label="More options">
-            <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/more_horiz.svg)" data-icon="more_horiz" aria-hidden="true"></span>
+            <svg class="mmun-pad-svg" viewBox="0 0 24 24" aria-hidden="true">
+              <circle class="dot-c d1" cx="6" cy="12" r="2" fill="#ffffff"/>
+              <circle class="dot-c d2" cx="12" cy="12" r="2" fill="#ffffff"/>
+              <circle class="dot-c d3" cx="18" cy="12" r="2" fill="#ffffff"/>
+            </svg>
           </button>
 
           <div class="reel-more-popover" role="menu">
@@ -5476,6 +5602,10 @@ if (!window.__mmunFcmRequested && window.AndroidInterface && typeof window.Andro
             <button type="button" class="cmt-pop-btn reel-pop-clean">
               <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/visibility.svg)" data-icon="visibility_off" aria-hidden="true"></span>
               <span>Clean view</span>
+            </button>
+            <button type="button" class="cmt-pop-btn reel-pop-keepcontrols">
+              <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/visibility.svg)" data-icon="visibility" aria-hidden="true"></span>
+              <span>${keepControlsVisible ? "Auto-hide controls" : "Stop auto-hiding controls"}</span>
             </button>
             <button type="button" class="cmt-pop-btn reel-pop-copy">
               <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/link.svg)" data-icon="link" aria-hidden="true"></span>
@@ -5509,7 +5639,7 @@ if (!window.__mmunFcmRequested && window.AndroidInterface && typeof window.Andro
               </div>
               ${
                 !isSelf
-                  ? `<button type="button" class="reel-follow-pill ${isFollowing ? "is-following" : ""}" data-author-name="${escapeHtmlAttr(authorName)}" data-following="${isFollowing}">${isFollowing ? "Following" : "Follow"}</button>`
+                  ? `<button type="button" class="reel-follow-pill ${isFollowing ? "is-following on" : ""}" data-author-name="${escapeHtmlAttr(authorName)}" data-following="${isFollowing}"><svg viewBox="0 0 24 24" fill="none" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="plus" d="M12 5v14M5 12h14"/><path class="check" d="M5 13l4.5 4.5L19 7"/></svg><span>${isFollowing ? "Following" : "Follow"}</span></button>`
                   : ""
               }
             </div>
@@ -5604,24 +5734,17 @@ if (!window.__mmunFcmRequested && window.AndroidInterface && typeof window.Andro
     }
 
     const likeBtn = slide.querySelector(".reel-like-btn");
-    const likeWrap = likeBtn?.closest(".mmun-wl-wrap");
-    if (likeBtn && likeWrap && window.MMUNWeightedLike) {
-      window.MMUNWeightedLike.bindControl(likeWrap, likeBtn, {
-        getState: () => getPostLikeSnapshot(postId),
-        onSetScore: (chosen) => sendWeightedPostLike(postId, "set", chosen, true),
-        onUnlike: () => sendWeightedPostLike(postId, "unlike", null, true),
-      });
-    } else if (likeBtn) {
-      likeBtn.addEventListener("click", (e) => {
-        e.stopPropagation();
-        toggleReelLike(slide, false);
-      });
+    if (likeBtn) {
+      bindSharedPostLikeControl(postId, likeBtn);
     }
 
     const commentBtn = slide.querySelector(".reel-comment-btn");
     if (commentBtn) {
       commentBtn.addEventListener("click", (e) => {
         e.stopPropagation();
+        commentBtn.classList.remove("ping");
+        void commentBtn.offsetWidth;
+        commentBtn.classList.add("ping");
         if (postId && typeof window.openPostCommentsDrawer === "function") {
           window.openPostCommentsDrawer(postId);
         }
@@ -5637,6 +5760,9 @@ if (!window.__mmunFcmRequested && window.AndroidInterface && typeof window.Andro
         if (!postId) return;
         const wasSaved = saveBtn.classList.contains("is-saved");
         const nextSaved = !wasSaved;
+        saveBtn.classList.remove("is-save-anim");
+        void saveBtn.offsetWidth;
+        saveBtn.classList.add("is-save-anim");
         if (nextSaved) savedPostIdsSet.add(postId);
         else savedPostIdsSet.delete(postId);
         syncSavedPostUI(postId, nextSaved);
@@ -5667,6 +5793,9 @@ if (!window.__mmunFcmRequested && window.AndroidInterface && typeof window.Andro
       shareBtn.addEventListener("click", async (e) => {
         e.stopPropagation();
         clearWatchClean();
+        shareBtn.classList.remove("fly");
+        void shareBtn.offsetWidth;
+        shareBtn.classList.add("fly");
         if (!postId) return;
         const shareTitle = desc ? desc.slice(0, 72) : `${authorName}'s reel on MMUN`;
         const shareText = desc ? `${authorName}: ${desc.slice(0, 110)}` : "Watch this reel on MMUN";
@@ -5695,11 +5824,15 @@ if (!window.__mmunFcmRequested && window.AndroidInterface && typeof window.Andro
         e.stopPropagation();
         const wasOpen = morePopover.classList.contains("open");
         reelsTrack.querySelectorAll(".reel-more-popover.open").forEach((p) => p.classList.remove("open"));
+        reelsTrack.querySelectorAll(".reel-more-btn.open").forEach((b) => b.classList.remove("open"));
         if (!wasOpen) {
           clearWatchClean();
           const autoLbl = morePopover.querySelector(".reel-pop-autonext span:last-child");
           if (autoLbl) autoLbl.textContent = autoAdvance ? "Disable auto-scroll" : "Auto-scroll next";
+          const keepLbl = morePopover.querySelector(".reel-pop-keepcontrols span:last-child");
+          if (keepLbl) keepLbl.textContent = keepControlsVisible ? "Auto-hide controls" : "Stop auto-hiding controls";
           morePopover.classList.add("open");
+          moreBtn.classList.add("open");
         } else {
           scheduleWatchClean();
         }
@@ -5728,6 +5861,17 @@ if (!window.__mmunFcmRequested && window.AndroidInterface && typeof window.Andro
         morePopover.classList.remove("open");
         cleanHud = !cleanHud;
         syncCleanHudUI();
+      });
+
+      morePopover.querySelector(".reel-pop-keepcontrols")?.addEventListener("click", (e) => {
+        e.stopPropagation();
+        morePopover.classList.remove("open");
+        keepControlsVisible = !keepControlsVisible;
+        try {
+          window.localStorage.setItem(KEEP_CONTROLS_KEY, keepControlsVisible ? "1" : "0");
+        } catch {}
+        syncKeepControlsUI();
+        showSaveToast(keepControlsVisible ? "Controls will stay visible" : "Auto-hide controls on");
       });
 
       morePopover.querySelector(".reel-pop-copy")?.addEventListener("click", async (e) => {
@@ -6050,18 +6194,20 @@ if (!window.__mmunFcmRequested && window.AndroidInterface && typeof window.Andro
       ? window.MMUNIconEngine.mountTabBar(reelsTabBarEl, {
           activeIndex: activeFeedTab === "following" ? 0 : 1,
           onChange: (_idx, btn) => {
-            if (btn?.dataset?.reelsTab) switchReelsTab(btn.dataset.reelsTab);
+            if (btn?.dataset?.reelsTab) switchReelsTab(btn.dataset.reelsTab, true);
           },
         })
       : null;
 
-  async function switchReelsTab(nextTab) {
+  async function switchReelsTab(nextTab, fromTabBar = false) {
     const cleanTab = nextTab === "following" ? "following" : "explore";
     if (activeFeedTab === cleanTab) return;
     flushCurrentReelWatchSample();
     activeFeedTab = cleanTab;
     if (reelsTabBarApi) {
-      reelsTabBarApi.setActiveByAttr("data-reels-tab", cleanTab, true);
+      if (!fromTabBar) {
+        reelsTabBarApi.setActiveByAttr("data-reels-tab", cleanTab, true);
+      }
     } else {
       reelsTabButtons.forEach((btn) => {
         const isSelected = btn.dataset.reelsTab === cleanTab;
@@ -6137,8 +6283,9 @@ if (!window.__mmunFcmRequested && window.AndroidInterface && typeof window.Andro
   }, { passive: true });
 
   let reelsScrollSettleTimer = null;
+  let reelsProgrammaticJumpUntil = 0;
   const syncSettledReelFromScroll = () => {
-    if (!reelsOpen) return;
+    if (!reelsOpen || Date.now() < reelsProgrammaticJumpUntil) return;
     const h = reelsTrack.clientHeight || window.innerHeight || 1;
     const settledIdx = Math.round(reelsTrack.scrollTop / h);
     if (Number.isFinite(settledIdx) && settledIdx >= 0 && settledIdx !== activeSlideIndex) {
@@ -6176,6 +6323,7 @@ if (!window.__mmunFcmRequested && window.AndroidInterface && typeof window.Andro
       if (!e.target.closest(".reel-actions")) {
         const hadOpen = Boolean(reelsTrack.querySelector(".reel-more-popover.open"));
         reelsTrack.querySelectorAll(".reel-more-popover.open").forEach((p) => p.classList.remove("open"));
+        reelsTrack.querySelectorAll(".reel-more-btn.open").forEach((b) => b.classList.remove("open"));
         if (hadOpen) scheduleWatchClean();
       }
     });
@@ -6216,7 +6364,16 @@ if (!window.__mmunFcmRequested && window.AndroidInterface && typeof window.Andro
     const postId = String(videoEl.dataset.postId || postCard?.dataset?.postId || "").trim();
     const mediaIndex = Number(videoEl.dataset.index || 0);
     const startTime = Number(videoEl.currentTime || 0);
-    const clickedSrc = videoEl.currentSrc || videoEl.src || videoEl.dataset.hlsSrc || videoEl.dataset.videoSrc || "";
+    const rawAttrSrc = String(videoEl.getAttribute("src") || "").trim();
+    const rawCurrentSrc = String(videoEl.currentSrc || "").trim();
+    const clickedSrc = String(
+      videoEl.dataset.hlsSrc ||
+      videoEl.dataset.videoSrc ||
+      videoEl.dataset.fallbackSrc ||
+      (rawAttrSrc && !rawAttrSrc.startsWith("blob:") ? rawAttrSrc : "") ||
+      (rawCurrentSrc && !rawCurrentSrc.startsWith("blob:") ? rawCurrentSrc : "") ||
+      ""
+    ).trim();
 
     saveActiveTabScroll();
     reelsOpen = true;
@@ -6237,33 +6394,83 @@ if (!window.__mmunFcmRequested && window.AndroidInterface && typeof window.Andro
 
     renderMissingReelSlides();
 
-    if (!reelsTrack.querySelector(".reel-slide") && clickedSrc) {
+    let slides = Array.from(reelsTrack.querySelectorAll(".reel-slide"));
+    let targetIdx = slides.findIndex(
+      (s) => s.dataset.postId === postId && Number(s.dataset.mediaIndex) === mediaIndex,
+    );
+    if (targetIdx === -1 && clickedSrc) {
+      targetIdx = slides.findIndex(
+        (s) =>
+          s.dataset.rawSrc === clickedSrc ||
+          s._reelItem?.src === clickedSrc ||
+          s._reelItem?.hlsUrl === clickedSrc,
+      );
+    }
+
+    if (targetIdx === -1 && (postId || clickedSrc)) {
+      const existingPost = postId ? loadedPostsMap.get(postId) : null;
       const fallbackKey = `${postId || "clip"}::${mediaIndex}`;
-      if (!renderedSlideKeys.has(fallbackKey)) {
+      const existingKeySlide = slides.find((s) => s.dataset.reelKey === fallbackKey);
+      if (existingKeySlide) {
+        targetIdx = slides.indexOf(existingKeySlide);
+      } else {
         renderedSlideKeys.add(fallbackKey);
-        const existingPost = postId ? loadedPostsMap.get(postId) : null;
-        const slide = buildReelSlideElement({
-          key: fallbackKey,
-          postId,
-          mediaIndex,
-          src: clickedSrc,
-          hlsUrl: String(existingPost?.mediaHlsLinks?.[mediaIndex] || "").trim(),
-          vp9Url: String(existingPost?.mediaVariantStreams?.[mediaIndex]?.vp9Url || "").trim(),
-          av1Url: String(existingPost?.mediaVariantStreams?.[mediaIndex]?.av1Url || "").trim(),
-          poster:
-            String(existingPost?.mediaPosters?.[mediaIndex] || videoEl.poster || "").trim() ||
-            (postId ? `/api/reels/poster?postId=${encodeURIComponent(postId)}&index=${mediaIndex}` : ""),
-          post: existingPost || {
-            _id: postId,
-            fromName: postCard?.querySelector(".POST-HEADER strong")?.textContent || "Campus Creator",
-            fromPic: postCard?.querySelector(".POST-HEADER img.profileImg")?.src || "/default-avatar.png",
-            description: postCard?.querySelector(".POST-DESCRIPTION .desc-text")?.textContent || "",
+        const variant =
+          existingPost?.mediaVariantStreams?.[mediaIndex] &&
+          typeof existingPost.mediaVariantStreams[mediaIndex] === "object"
+            ? existingPost.mediaVariantStreams[mediaIndex]
+            : {};
+        const fallbackSrc = String(
+          existingPost?.mediaLinks?.[mediaIndex] ||
+          videoEl.dataset.videoSrc ||
+          videoEl.dataset.fallbackSrc ||
+          clickedSrc ||
+          ""
+        ).trim();
+        const fallbackHls = String(
+          existingPost?.mediaHlsLinks?.[mediaIndex] ||
+          variant.hlsUrl ||
+          videoEl.dataset.hlsSrc ||
+          (/\.m3u8(\?|$)/i.test(clickedSrc) ? clickedSrc : "") ||
+          ""
+        ).trim();
+        const slide = buildReelSlideElement(
+          {
+            key: fallbackKey,
+            postId,
+            mediaIndex,
+            src: fallbackSrc || fallbackHls,
+            hlsUrl: fallbackHls,
+            vp9Url: String(variant.vp9Url || "").trim(),
+            av1Url: String(variant.av1Url || "").trim(),
+            poster:
+              String(existingPost?.mediaPosters?.[mediaIndex] || videoEl.poster || "").trim() ||
+              (postId ? `/api/reels/poster?postId=${encodeURIComponent(postId)}&index=${mediaIndex}` : ""),
+            post: existingPost || {
+              _id: postId,
+              fromName: postCard?.querySelector(".POST-HEADER strong")?.textContent || "Campus Creator",
+              fromPic: postCard?.querySelector(".POST-HEADER img.profileImg")?.src || "/default-avatar.png",
+              description: postCard?.querySelector(".POST-DESCRIPTION .desc-text")?.textContent || "",
+            },
           },
-        });
+          true,
+        );
+        reelsTrack.querySelector(".reels-empty-state")?.remove();
         reelsTrack.appendChild(slide);
         if (reelsObserver) reelsObserver.observe(slide);
+        slides = Array.from(reelsTrack.querySelectorAll(".reel-slide"));
+        targetIdx = slides.indexOf(slide);
       }
     }
+    if (targetIdx === -1) targetIdx = 0;
+
+    reelsProgrammaticJumpUntil = Date.now() + 550;
+    const prevBehavior = reelsTrack.style.scrollBehavior;
+    const prevSnapType = reelsTrack.style.scrollSnapType;
+    const prevOverflowAnchor = reelsTrack.style.overflowAnchor;
+    reelsTrack.style.scrollBehavior = "auto";
+    reelsTrack.style.scrollSnapType = "none";
+    reelsTrack.style.overflowAnchor = "none";
 
     reelsSection.classList.remove("hidden");
     reelsSection.setAttribute("aria-hidden", "false");
@@ -6274,25 +6481,24 @@ if (!window.__mmunFcmRequested && window.AndroidInterface && typeof window.Andro
       window.MMUNVideoSound.sync();
     }
 
-    const slides = Array.from(reelsTrack.querySelectorAll(".reel-slide"));
-    let targetIdx = slides.findIndex(
-      (s) => s.dataset.postId === postId && Number(s.dataset.mediaIndex) === mediaIndex,
-    );
-    if (targetIdx === -1 && clickedSrc) {
-      targetIdx = slides.findIndex((s) => s.dataset.rawSrc === clickedSrc || s._reelItem?.src === clickedSrc);
-    }
-    if (targetIdx === -1) targetIdx = 0;
-
     const targetSlide = slides[targetIdx];
-    const prevBehavior = reelsTrack.style.scrollBehavior;
-    reelsTrack.style.scrollBehavior = "auto";
-    if (targetSlide) reelsTrack.scrollTop = targetSlide.offsetTop;
-    requestAnimationFrame(() => {
-      if (targetSlide) reelsTrack.scrollTop = targetSlide.offsetTop;
-      reelsTrack.style.scrollBehavior = prevBehavior || "smooth";
-    });
-
+    const computeTargetTop = () => {
+      if (!targetSlide) return 0;
+      const trackH = reelsTrack.clientHeight || window.innerHeight || 0;
+      return targetSlide.offsetTop || targetIdx * trackH;
+    };
+    reelsTrack.scrollTop = computeTargetTop();
     activateSlideAt(targetIdx, startTime);
+
+    requestAnimationFrame(() => {
+      reelsTrack.scrollTop = computeTargetTop();
+      requestAnimationFrame(() => {
+        reelsTrack.scrollTop = computeTargetTop();
+        reelsTrack.style.scrollSnapType = prevSnapType || "";
+        reelsTrack.style.scrollBehavior = prevBehavior || "";
+        reelsTrack.style.overflowAnchor = prevOverflowAnchor || "";
+      });
+    });
 
     if (slides.length - targetIdx <= 3 && reelsFeedStateByTab.explore.hasMore) {
       fetchMoreReels("explore").then(() => {
@@ -6476,7 +6682,7 @@ if (!window.__mmunFcmRequested && window.AndroidInterface && typeof window.Andro
   if (reelsBackBtn) {
     if (window.MMUNIconEngine) {
       window.MMUNIconEngine.mountBack(reelsBackBtn, {
-        size: 40,
+        size: 52,
         label: "Back to posts",
         onClick: () => closeReelsSection(false),
       });
@@ -6496,7 +6702,7 @@ if (!window.__mmunFcmRequested && window.AndroidInterface && typeof window.Andro
     const initialSoundOn = typeof window.MMUNVideoSound?.get === "function" ? window.MMUNVideoSound.get() : false;
     if (window.MMUNIconEngine) {
       window.MMUNIconEngine.mountMute(reelsSoundBtn, {
-        size: 40,
+        size: 46,
         muted: !initialSoundOn,
         onToggle: () => {
           clearWatchClean();

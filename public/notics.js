@@ -570,6 +570,9 @@ const Notics = (() => {
     let label = btnDef.label;
     let cls = btnDef.style || "";
 
+    if (btnDef.action === "keep-nounce") {
+      return "";
+    }
     if (btnDef.action === "join-arena") {
       label = item.joined ? "Joined ✓" : "Join";
       cls = item.joined ? "is-success" : "is-primary";
@@ -586,11 +589,9 @@ const Notics = (() => {
       label = item.thanked ? "Thanked ✓" : "Say Thanks";
       cls = item.thanked ? "is-success" : "";
     } else if (btnDef.action === "save-nounce") {
-      label = item.saved ? "Saved ✓" : "Save";
-      cls = item.saved ? "is-primary" : "";
-    } else if (btnDef.action === "keep-nounce") {
-      label = item.kept ? "Kept ✓" : "Keep";
-      cls = item.kept ? "is-success" : "";
+      const isUnifiedSaved = Boolean(item.saved || item.kept);
+      label = isUnifiedSaved ? "Saved ✓" : "Save";
+      cls = isUnifiedSaved ? "is-primary" : "";
     } else if (btnDef.action === "mute-milestone") {
       label = item.muted ? "Muted" : "Mute Milestones";
       cls = "is-muted";
@@ -1193,12 +1194,11 @@ const Notics = (() => {
     } else if (action === "say-thanks") {
       item.thanked = !item.thanked;
       _toast(item.thanked ? `Sent appreciation to ${item.actor}!` : "Reaction removed.", "success");
-    } else if (action === "save-nounce") {
-      item.saved = !item.saved;
-      _toast(item.saved ? "Saved Announcement to Nounces." : "Removed from Saved.", "success");
-    } else if (action === "keep-nounce") {
-      item.kept = !item.kept;
-      _toast(item.kept ? "Kept Announcement for quick access." : "Removed from Kept.", "success");
+    } else if (action === "save-nounce" || action === "keep-nounce") {
+      const nextSaved = !(item.saved || item.kept);
+      item.saved = nextSaved;
+      item.kept = false;
+      _toast(nextSaved ? "Saved Announcement to Nounces." : "Removed from Saved.", "success");
     } else if (action === "mark-one-read") {
       _toast("Alert marked as read.", "info");
     } else if (action === "mute-milestone") {
@@ -1225,9 +1225,9 @@ const Notics = (() => {
   }
 
   function _wireEvents() {
-    const root = document.getElementById("Notics-BODY");
-    if (!root || root.dataset.wired) return;
-    root.dataset.wired = "true";
+    const root = document.getElementById("mainSection") || document.getElementById("Notics-BODY");
+    if (!root || root.dataset.noticsWired) return;
+    root.dataset.noticsWired = "true";
 
     root.addEventListener("click", async (e) => {
       const navBtn = e.target.closest("[data-notics-section]");
@@ -3647,6 +3647,10 @@ const Nounces = (() => {
     _writeJson(keys.items, persistable);
   }
 
+  function _isSavedOrKept(id) {
+    return state.savedIds.has(id) || state.keptIds.has(id);
+  }
+
   function _saveFlags() {
     const keys = _keys();
     _writeJson(keys.saved, Array.from(state.savedIds));
@@ -3792,8 +3796,8 @@ const Nounces = (() => {
 
   function switchSection(sectionName) {
     state.activeMode = null;
-    state.activeSection = sectionName;
-    if (sectionName !== "timetables") state.zoomedTimetableId = null;
+    state.activeSection = sectionName === "kept" ? "saved" : sectionName;
+    if (state.activeSection !== "timetables") state.zoomedTimetableId = null;
     _syncToolbarAndViews();
   }
 
@@ -4370,10 +4374,8 @@ const Nounces = (() => {
     const nonTimetables = state.items.filter((item) => item.type !== "timetable");
     let basePool = nonTimetables;
 
-    if (state.activeSection === "saved") {
-      basePool = state.items.filter((i) => state.savedIds.has(i.id));
-    } else if (state.activeSection === "kept") {
-      basePool = nonTimetables.filter((i) => state.keptIds.has(i.id));
+    if (state.activeSection === "saved" || state.activeSection === "kept") {
+      basePool = state.items.filter((i) => _isSavedOrKept(i.id));
     }
 
     const q = state.searchQuery.trim().toLowerCase();
@@ -4437,8 +4439,7 @@ const Nounces = (() => {
 
     listEl.innerHTML = pool
       .map((item) => {
-        const isSaved = state.savedIds.has(item.id);
-        const isKept = state.keptIds.has(item.id);
+        const isSaved = _isSavedOrKept(item.id);
         const isSub = state.subscriptions.includes(item.announcerId);
         const isSelf = item.isMine || (myId && item.announcerId === myId);
         const typeMod =
@@ -4536,9 +4537,6 @@ const Nounces = (() => {
               <div class="nounce-footer-actions">
                 <button type="button" class="nounce-action-btn ${isSaved ? "is-saved" : ""}" data-toggle-save="${_esc(item.id)}">
                   ${isSaved ? "Saved ✓" : "Save"}
-                </button>
-                <button type="button" class="nounce-action-btn ${isKept ? "is-kept" : ""}" data-toggle-keep="${_esc(item.id)}">
-                  ${isKept ? "Kept ✓" : "Keep"}
                 </button>
                 ${
                   item.isMine && _isObjectId(item.id)
@@ -4886,7 +4884,7 @@ const Nounces = (() => {
           const tAuthor = String(t.authorUsername || "").trim();
           const tAttr = tAuthor ? ` data-profile-user="${_esc(tAuthor)}"` : "";
           const tCls = tAuthor ? " mmun-profile-link" : "";
-          const tSaved = state.savedIds.has(t.id);
+          const tSaved = _isSavedOrKept(t.id);
           return `
         <article class="nounce-timetable-card" data-tt-id="${_esc(t.id)}">
           <div class="nounce-timetable-media" data-zoom-tt="${_esc(t.id)}" title="Expand timetable">
@@ -4914,21 +4912,38 @@ const Nounces = (() => {
 
   async function _toggleSaved(id) {
     if (!id) return;
-    const wasSaved = state.savedIds.has(id);
-    if (wasSaved) state.savedIds.delete(id);
-    else state.savedIds.add(id);
+    const prevSaved = state.savedIds.has(id);
+    const prevKept = state.keptIds.has(id);
+    const wasSaved = prevSaved || prevKept;
+    if (wasSaved) {
+      state.savedIds.delete(id);
+      state.keptIds.delete(id);
+    } else {
+      state.savedIds.add(id);
+    }
     _saveFlags();
     _renderFeed();
     if (state.activeSection === "timetables") _renderTimetables();
 
     if (_isObjectId(id)) {
       try {
-        await _apiJson(`/api/nounces/${encodeURIComponent(id)}/save`, {
-          method: wasSaved ? "DELETE" : "POST",
-        });
+        if (wasSaved) {
+          const ops = [];
+          if (prevSaved) {
+            ops.push(_apiJson(`/api/nounces/${encodeURIComponent(id)}/save`, { method: "DELETE" }));
+          }
+          if (prevKept) {
+            ops.push(_apiJson(`/api/nounces/${encodeURIComponent(id)}/keep`, { method: "DELETE" }));
+          }
+          await Promise.all(ops);
+        } else {
+          await _apiJson(`/api/nounces/${encodeURIComponent(id)}/save`, { method: "POST" });
+        }
       } catch (err) {
-        if (wasSaved) state.savedIds.add(id);
+        if (prevSaved) state.savedIds.add(id);
         else state.savedIds.delete(id);
+        if (prevKept) state.keptIds.add(id);
+        else state.keptIds.delete(id);
         _saveFlags();
         _renderFeed();
         if (state.activeSection === "timetables") _renderTimetables();
@@ -4940,28 +4955,7 @@ const Nounces = (() => {
   }
 
   async function _toggleKept(id) {
-    if (!id) return;
-    const wasKept = state.keptIds.has(id);
-    if (wasKept) state.keptIds.delete(id);
-    else state.keptIds.add(id);
-    _saveFlags();
-    _renderFeed();
-
-    if (_isObjectId(id)) {
-      try {
-        await _apiJson(`/api/nounces/${encodeURIComponent(id)}/keep`, {
-          method: wasKept ? "DELETE" : "POST",
-        });
-      } catch (err) {
-        if (wasKept) state.keptIds.add(id);
-        else state.keptIds.delete(id);
-        _saveFlags();
-        _renderFeed();
-        showToast(err.message || "Could not update Kept state", "error");
-        return;
-      }
-    }
-    showToast(wasKept ? "Removed from Kept." : "Kept for quick reference.", wasKept ? "info" : "success");
+    return _toggleSaved(id);
   }
 
   async function _deleteNounce(id) {
@@ -4981,9 +4975,9 @@ const Nounces = (() => {
 
   /* ── Lifecycle & Event Wiring ── */
   function _wireEvents() {
-    const root = document.getElementById("Announcements");
-    if (!root || root.dataset.wired) return;
-    root.dataset.wired = "true";
+    const root = document.getElementById("mainSection") || document.getElementById("Announcements");
+    if (!root || root.dataset.nouncesWired) return;
+    root.dataset.nouncesWired = "true";
 
     root.addEventListener("click", (e) => {
       const navBtn = e.target.closest("[data-nounce-section]");

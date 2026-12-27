@@ -7,8 +7,8 @@
     <title>MMUN - <%= user.username || "Profile" %></title>
     <link rel="stylesheet" href="/homepage.css?v=20261221d" />
     <link rel="stylesheet" href="/foreignUser.css?v=20261221d" />
-    <link rel="stylesheet" href="/userProfile.css?v=20261221d" />
-    <link rel="stylesheet" href="/profileBlog.css?v=20261224a" />
+    <link rel="stylesheet" href="/userProfile.css?v=20261227r4" />
+    <link rel="stylesheet" href="/profileBlog.css?v=20261227r4" />
     <link rel="stylesheet" href="/topicReader.css?v=20261220h" />
     <link rel="stylesheet" href="/navbuttonIcons.css?v=20261224a" />
     <script src="/navbuttonIcons.js?v=20261224a" defer></script>
@@ -98,7 +98,7 @@
               </div>
             </section>
 
-            <div id="popUp">Wait for <%= user.username %> to respond to your interest, in order to chat and call.</div>
+            <div id="popUp" style="display:none;" aria-hidden="true"></div>
           </main>
 
           <div class="middles">
@@ -230,6 +230,7 @@
         let isFollowing = false;
         let interestState = false;
         let interestValue = "";
+        let interestDirection = "none";
         let photoState = "false";
 
         window.blogChanger = function blogChanger() {
@@ -327,13 +328,34 @@
           interestBtn.disabled = disabled;
         }
 
+        function openChatWithUser() {
+          localStorage.setItem(
+            "chatInfo2",
+            JSON.stringify({
+              username: <%- JSON.stringify(user.username || "") %>,
+              profileLink: <%- JSON.stringify(user.profileLink || "") %>,
+              slogan: <%- JSON.stringify(user.slogan || "") %>,
+            }),
+          );
+          window.location.href = "/chatspage";
+        }
+
         function syncInterestBtn() {
           if (interestValue === "interested") {
-            updateInterest("Message", "black", "linear-gradient(60deg,green,yellow)", false);
+            updateInterest("Interested", "#052e16", "linear-gradient(135deg,#4ade80,#22c55e)", false);
+            interestBtn?.setAttribute("title", "Start chatting");
+          } else if (interestValue === "pending" && interestDirection === "incoming") {
+            updateInterest("Accept", "#ffffff", "linear-gradient(135deg,#16a34a,#0284c7)", false);
+            interestBtn?.setAttribute("title", `${foreignUserClicked} sent you an interest — tap to accept`);
           } else if (interestValue === "pending") {
             updateInterest("Pending", "white", "linear-gradient(60deg,red,darkBlue)", false);
+            interestBtn?.setAttribute("title", `Waiting for ${foreignUserClicked} to respond`);
           } else if (interestValue === "declined") {
             updateInterest("Declined!", "white", "linear-gradient(60deg,black,red)", true);
+            interestBtn?.removeAttribute("title");
+          } else {
+            updateInterest("Interest", "", "", false);
+            interestBtn?.removeAttribute("title");
           }
         }
 
@@ -350,6 +372,7 @@
             const data = await res.json();
             interestState = Boolean(data.state);
             interestValue = data.valueState || "";
+            interestDirection = data.direction || (interestState ? "outgoing" : "none");
             syncInterestBtn();
           } catch (err) {
             console.warn("getStatus failed:", err);
@@ -362,26 +385,41 @@
             return;
           }
           if (interestState) {
-            if (interestBtn.innerText === "Pending" && popUp) {
-              popUp.style.display = "block";
-              setTimeout(() => {
-                popUp.style.display = "none";
-              }, 2500);
-            } else if (interestBtn.innerText === "Message") {
-              localStorage.setItem(
-                "chatInfo2",
-                JSON.stringify({
-                  username: <%- JSON.stringify(user.username || "") %>,
-                  profileLink: <%- JSON.stringify(user.profileLink || "") %>,
-                  slogan: <%- JSON.stringify(user.slogan || "") %>,
-                }),
-              );
-              window.location.href = "/chatspage";
+            if (interestValue === "pending" && interestDirection === "incoming") {
+              updateInterest("Accepting...", "#ffffff", "linear-gradient(135deg,#16a34a,#0284c7)", true);
+              try {
+                const res = await fetch("/interests/accept", {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  credentials: "same-origin",
+                  body: JSON.stringify({ from: foreignUserClicked }),
+                });
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok || data.status === false) {
+                  throw new Error(data.error || "Could not accept interest");
+                }
+                interestState = true;
+                interestValue = "interested";
+                interestDirection = "incoming";
+                syncInterestBtn();
+                showInterestNotice(`Interest accepted! You can now chat with ${foreignUserClicked}.`, "ok");
+              } catch (err) {
+                console.error("Failed to accept interest:", err);
+                syncInterestBtn();
+                showInterestNotice("Could not accept interest right now. Please try again.", "error");
+              }
+              return;
+            }
+            if (interestValue === "pending") {
+              showInterestNotice(`Waiting for ${foreignUserClicked} to respond to your interest.`, "info");
+            } else if (interestValue === "interested") {
+              openChatWithUser();
             }
             return;
           }
           interestState = true;
           interestValue = "pending";
+          interestDirection = "outgoing";
           updateInterest("Pending", "white", "linear-gradient(60deg,red,darkBlue)", true);
 
           try {
@@ -505,10 +543,10 @@
       })();
     </script>
     <script src="/vendor/hls.min.js"></script>
-    <script src="/dist/intersectionObserver.js?v=20261221d"></script>
-    <script src="/dist/weightedLike.js?v=20261226w2"></script>
-    <script src="/dist/userProfile.js?v=20261226w2"></script>
+    <script src="/dist/intersectionObserver.js?v=20261227r7"></script>
+    <script src="/dist/weightedLike.js?v=20261227r5"></script>
+    <script src="/dist/userProfile.js?v=20261227r5"></script>
     <script src="/dist/uploadWithProgress.js"></script>
-    <script src="/dist/profileBlog.js?v=20261224a"></script>
+    <script src="/dist/profileBlog.js?v=20261227r4"></script>
   </body>
 </html>

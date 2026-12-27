@@ -62,32 +62,31 @@
     style.id = "mmun-kinetic-icon-styles";
     style.textContent = `
       .mmun-k-btn {
-        --mk-size: 40px;
-        --mk-icon: 60%;
+        --mk-size: 46px;
+        --mk-icon: 82%;
         width: var(--mk-size);
         height: var(--mk-size);
         min-width: var(--mk-size);
         min-height: var(--mk-size);
         padding: 0;
         border-radius: 50%;
-        border: 2px solid transparent;
-        background:
-          linear-gradient(#12151e, #12151e) padding-box,
-          conic-gradient(from 45deg, #ff2a5f, #ff8c00, #00e676, #0095ff, #ff2a5f) border-box;
+        border: 0;
+        background: transparent;
+        box-shadow: none;
         cursor: pointer;
         display: inline-grid;
         place-items: center;
         flex-shrink: 0;
         user-select: none;
         -webkit-tap-highlight-color: transparent;
-        transition: transform 0.2s ease, box-shadow 0.2s ease;
+        transition: transform 0.2s ease, opacity 0.2s ease;
         box-sizing: border-box;
       }
       .mmun-k-btn:active {
-        transform: scale(0.92);
+        transform: scale(0.9);
       }
       .mmun-k-btn:focus-visible {
-        outline: 2px solid rgba(0, 149, 255, 0.72);
+        outline: 2px solid rgba(255, 255, 255, 0.45);
         outline-offset: 2px;
       }
       .mmun-k-btn svg {
@@ -96,6 +95,7 @@
         overflow: visible;
         pointer-events: none;
         display: block;
+        filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.55));
       }
       .mmun-k-mute .mmun-k-stage {
         transform-box: view-box;
@@ -103,33 +103,21 @@
         will-change: transform;
       }
 
-      /* Kinetic segmented bar (Following | For You) */
+      /* Clean monochrome tab bar (Following | For You) with exact white dot + bent sliding underline */
       .mmun-k-bar {
         position: relative;
         display: inline-flex;
         align-items: center;
-        gap: 20px;
-        padding: 7px 18px 12px;
-        border-radius: 999px;
-        border: 2px solid transparent;
-        background:
-          linear-gradient(#12151e, #12151e) padding-box,
-          conic-gradient(from 45deg, #ff2a5f, #ff8c00, #00e676, #0095ff, #ff2a5f) border-box;
+        gap: 26px;
+        padding: 6px 4px 12px;
+        border-radius: 0;
+        border: 0;
+        background: transparent;
+        box-shadow: none;
         user-select: none;
         -webkit-tap-highlight-color: transparent;
         box-sizing: border-box;
-        max-width: calc(100vw - 104px);
-      }
-      .mmun-k-spot {
-        position: absolute;
-        left: 0;
-        top: 3px;
-        bottom: 3px;
-        border-radius: 999px;
-        pointer-events: none;
-        background: radial-gradient(ellipse at center, rgba(255, 42, 95, 0.32) 0%, rgba(255, 140, 0, 0.1) 65%, transparent 100%);
-        transition: background 0.4s ease;
-        will-change: transform, width;
+        max-width: calc(100vw - 124px);
       }
       .mmun-k-tab {
         position: relative;
@@ -139,50 +127,51 @@
         gap: 6px;
         border: 0;
         background: none;
-        color: rgba(255, 255, 255, 0.46);
-        font: 700 13.5px/1 system-ui, -apple-system, sans-serif;
-        padding: 4px 3px;
+        color: rgba(255, 255, 255, 0.45);
+        font: 700 15px/1 system-ui, -apple-system, sans-serif;
+        padding: 4px 2px;
         white-space: nowrap;
         cursor: pointer;
-        transition: color 0.3s ease;
+        text-shadow: 0 1px 6px rgba(0, 0, 0, 0.65);
+        transition: color 0.28s ease;
       }
       .mmun-k-tab.is-active,
       .mmun-k-tab.active {
         color: #ffffff;
       }
       .mmun-k-dot {
-        width: 6px;
-        height: 6px;
+        width: 5px;
+        height: 5px;
         border-radius: 50%;
+        background: #ffffff;
         transform: scale(0);
         opacity: 0;
         flex-shrink: 0;
-        transition: transform 0.35s cubic-bezier(0.34, 1.56, 0.64, 1), opacity 0.25s ease;
+        transition: transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1), opacity 0.25s ease;
       }
-      .mmun-k-tab[data-mk-idx="0"] .mmun-k-dot { background: #ff5722; }
-      .mmun-k-tab[data-mk-idx="1"] .mmun-k-dot { background: #00e676; }
       .mmun-k-tab.is-active .mmun-k-dot,
       .mmun-k-tab.active .mmun-k-dot {
         transform: scale(1);
         opacity: 1;
       }
-      .mmun-k-bar > svg {
+      .mmun-k-bar > svg.mmun-k-line-svg {
         position: absolute;
-        bottom: 3px;
+        bottom: 2px;
         left: 0;
         width: 100%;
         height: 14px;
         pointer-events: none;
         overflow: visible;
-        z-index: 2;
+        z-index: 3;
+        filter: drop-shadow(0 1px 4px rgba(0, 0, 0, 0.55));
       }
       @media (max-width: 390px) {
         .mmun-k-bar {
-          gap: 14px;
-          padding: 6px 14px 11px;
+          gap: 18px;
+          padding: 5px 4px 12px;
         }
         .mmun-k-tab {
-          font-size: 12.5px;
+          font-size: 13.5px;
           gap: 5px;
         }
       }
@@ -294,7 +283,7 @@
     const gR = nextId("gr");
     el.classList.add("mmun-k-btn", "mmun-k-playpause");
     if (opts.size) applySize(el, opts.size);
-    el.style.setProperty("--mk-icon", "57%");
+    el.style.setProperty("--mk-icon", "78%");
 
     el.innerHTML = `<svg viewBox="0 0 60 60" aria-hidden="true">
       ${gradDefs(gL, gR, "0%", "100%")}
@@ -546,14 +535,6 @@
     if (tabs.length < 2) return null;
 
     barEl.classList.add("mmun-k-bar");
-    const gLine = nextId("tl");
-
-    let spot = barEl.querySelector(".mmun-k-spot");
-    if (!spot) {
-      spot = document.createElement("div");
-      spot.className = "mmun-k-spot";
-      barEl.prepend(spot);
-    }
 
     tabs.forEach((btn, idx) => {
       btn.classList.add("mmun-k-tab");
@@ -566,15 +547,16 @@
       }
     });
 
+    // Remove any legacy spotlight element if present
+    barEl.querySelectorAll(".mmun-k-spot").forEach((el) => el.remove());
+
     let svg = barEl.querySelector("svg.mmun-k-line-svg");
     if (!svg) {
       svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
       svg.setAttribute("class", "mmun-k-line-svg");
+      svg.setAttribute("height", "14");
       svg.setAttribute("aria-hidden", "true");
-      svg.innerHTML = `<defs><linearGradient id="${gLine}" x1="0%" y1="0%" x2="100%" y2="0%">
-        <stop offset="0%" stop-color="#ff2a5f"/><stop offset="35%" stop-color="#ff8c00"/>
-        <stop offset="70%" stop-color="#00e676"/><stop offset="100%" stop-color="#0095ff"/>
-      </linearGradient></defs><path class="mk-line" fill="none" stroke="url(#${gLine})" stroke-width="3.4" stroke-linecap="round"/>`;
+      svg.innerHTML = `<path class="mk-line" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round"/>`;
       barEl.appendChild(svg);
     }
     const line = svg.querySelector(".mk-line");
@@ -590,17 +572,6 @@
     let x2 = 0;
 
     const span = (i) => [tabs[i].offsetLeft, tabs[i].offsetLeft + tabs[i].offsetWidth];
-    const applySpotBg = (idx) => {
-      spot.style.background =
-        idx === 0
-          ? "radial-gradient(ellipse at center, rgba(255,42,95,0.32) 0%, rgba(255,140,0,0.10) 65%, transparent 100%)"
-          : "radial-gradient(ellipse at center, rgba(0,230,118,0.30) 0%, rgba(0,149,255,0.12) 65%, transparent 100%)";
-    };
-    const syncSpot = (a, b) => {
-      const pad = 10;
-      spot.style.transform = `translateX(${(a - pad).toFixed(1)}px)`;
-      spot.style.width = `${Math.max(0, b - a + pad * 2).toFixed(1)}px`;
-    };
     const syncClasses = (idx) => {
       tabs.forEach((b, i) => {
         const isOn = i === idx;
@@ -608,7 +579,6 @@
         b.classList.toggle("active", isOn);
         b.setAttribute("aria-selected", String(isOn));
       });
-      applySpotBg(idx);
     };
 
     const syncGeometry = () => {
@@ -617,12 +587,12 @@
       x1 = a;
       x2 = b;
       line.setAttribute("d", `M${x1},7 Q${(x1 + x2) / 2},7 ${x2},7`);
-      syncSpot(x1, x2);
     };
 
     const go = (next, animate = true, notify = true) => {
       const idx = Math.max(0, Math.min(tabs.length - 1, next));
       const changed = idx !== cur;
+      const prevIdx = cur;
       cur = idx;
       syncClasses(idx);
 
@@ -630,6 +600,11 @@
         runner.cancel();
         syncGeometry();
       } else {
+        if (x2 <= x1) {
+          const [pa, pb] = span(prevIdx);
+          x1 = pa;
+          x2 = pb;
+        }
         const s1 = x1;
         const s2 = x2;
         const [e1, e2] = span(idx);
@@ -641,7 +616,6 @@
             x2 = s2 + (e2 - s2) * (idx === 1 ? lead : trail);
             const bend = 7 + Math.sin(k * Math.PI) * (idx === 1 ? 6 : -6);
             line.setAttribute("d", `M${x1.toFixed(1)},7 Q${((x1 + x2) / 2).toFixed(1)},${bend.toFixed(1)} ${x2.toFixed(1)},7`);
-            syncSpot(x1, x2);
           });
         }
       }
@@ -667,6 +641,11 @@
 
     syncClasses(cur);
     requestAnimationFrame(syncGeometry);
+    if (document.fonts && typeof document.fonts.ready?.then === "function") {
+      document.fonts.ready.then(() => {
+        if (barEl.isConnected) syncGeometry();
+      });
+    }
 
     const api = {
       type: "tabs",

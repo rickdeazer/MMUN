@@ -226,98 +226,22 @@
       btn.dataset.mmunBound = "1";
 
       const postId = btn.dataset.postId;
-      const countEl = btn.querySelector(".pLikesCount");
-      const hypeEl = btn.querySelector(".hypeText");
-      const likedImg = btn.querySelector(".truelikedImg");
-      const falseImg = btn.querySelector(".falselikedImg");
       const wl = window.MMUNWeightedLike;
       const wrap = btn.closest(".mmun-wl-wrap");
 
-      const parseScores = (raw, fallback) =>
-        wl ? wl.normalizeScores(raw, fallback) : [0, Math.max(0, Number(fallback) || 0), 0];
-
-      const applyBtnState = (liked, scores, userScore, countVal) => {
-        const domScore = wl ? wl.getDominantScore(scores, countVal) : 1;
-        const totalVal = countVal != null ? countVal : wl ? wl.getTotalScore(scores, 0) : 0;
-        btn.classList.toggle("liked", liked);
-        btn.dataset.liked = String(liked);
-        btn.dataset.userScore = String(userScore || 0);
-        btn.dataset.dominantScore = String(domScore);
-        btn.dataset.likeScores = JSON.stringify(scores);
-        if (wl) wl.applyScoreClass(btn, liked, domScore);
-        if (likedImg) {
-          if (wl) wl.applyHeartImage(likedImg, true, domScore);
-          likedImg.classList.toggle("hidden", !liked);
-        }
-        if (falseImg) falseImg.classList.toggle("hidden", liked);
-        if (countEl) countEl.textContent = String(totalVal);
-        if (hypeEl) hypeEl.textContent = liked ? "LIKED" : "LIKE";
-      };
-
-      const getState = () => {
-        const liked = btn.classList.contains("liked");
-        const userLikeScore = Number(btn.dataset.userScore || (liked ? 1 : 0)) || 0;
-        return { liked, userLikeScore };
-      };
-
-      const sendWeightedLike = async (action, score) => {
-        const currentUser = getStoredMainUser();
-        if (!currentUser) {
-          showMiniToast("Please log in to like posts.");
-          return;
-        }
-        const prevLiked = btn.classList.contains("liked");
-        const prevUserScore = Number(btn.dataset.userScore || (prevLiked ? 1 : 0)) || 0;
-        const prevCount = parseInt(countEl?.textContent || "0", 10) || 0;
-        let prevScores = [0, prevCount, 0];
-        try {
-          const parsed = JSON.parse(btn.dataset.likeScores || "[]");
-          if (Array.isArray(parsed) && parsed.length === 3) prevScores = parsed.map((n) => Number(n) || 0);
-        } catch {}
-
-        const optScores = [...prevScores];
-        const idxOf = (sc) => (sc === 5 ? 0 : sc === 1 ? 1 : sc === 3 ? 2 : -1);
-        if (prevUserScore > 0 && idxOf(prevUserScore) >= 0) {
-          optScores[idxOf(prevUserScore)] = Math.max(0, optScores[idxOf(prevUserScore)] - prevUserScore);
-        }
-        const nextScore = action === "unlike" ? 0 : score;
-        if (nextScore > 0 && idxOf(nextScore) >= 0) {
-          optScores[idxOf(nextScore)] += nextScore;
-        }
-        const optTotal = wl ? wl.getTotalScore(optScores, 0) : optScores[0] + optScores[1] + optScores[2];
-        applyBtnState(nextScore > 0, optScores, nextScore, optTotal);
-        playSafe(nextScore > 0 ? audioClick : audioUnClick);
-
-        try {
-          const response = await fetch(`/posts/${encodeURIComponent(postId)}/like`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            credentials: "same-origin",
-            body: JSON.stringify({ username: currentUser, action, score }),
-          });
-          if (!response.ok) throw new Error(`HTTP ${response.status}`);
-          const data = await response.json();
-          if (data && typeof data.likesCount === "number") {
-            applyBtnState(Boolean(data.liked), parseScores(data.likeScores, data.likesCount), Number(data.userLikeScore || 0), data.likesCount);
-          }
-        } catch (err) {
-          console.error("Like failed:", err);
-          applyBtnState(prevLiked, prevScores, prevUserScore, prevCount);
-          showMiniToast("Couldn't update like. Please try again.");
-        }
-      };
-
-      if (wl && wrap) {
-        wl.bindControl(wrap, btn, {
-          getState,
-          onSetScore: (chosen) => sendWeightedLike("set", chosen),
-          onUnlike: () => sendWeightedLike("unlike", null),
-        });
-      } else {
-        btn.addEventListener("click", (e) => {
-          e.preventDefault();
-          const st = getState();
-          sendWeightedLike(st.liked ? "unlike" : "set", st.liked ? null : 1);
+      if (wl && wrap && typeof wl.bindPostLike === "function") {
+        wl.bindPostLike(wrap, btn, {
+          postId,
+          getUsername: () => getStoredMainUser(),
+          requireAuth: () => {
+            if (!getStoredMainUser()) {
+              showMiniToast("Please log in to like posts.");
+              return false;
+            }
+            return true;
+          },
+          onSound: (liked) => playSafe(liked ? audioClick : audioUnClick),
+          onError: () => showMiniToast("Couldn't update like. Please try again."),
         });
       }
     });
@@ -589,13 +513,29 @@
           const visibleMedia = mediaArray.slice(0, 4);
           const extra = mediaCount - 4;
           const isOneMedia = mediaCount === 1;
-          const bgMarkup =
-            mediaCount > 2
-              ? `<img class="fb-media-bg" src="${escapePostHtml(mediaArray[mediaArray.length - 1])}" alt="" loading="lazy" decoding="async" aria-hidden="true" />`
-              : "";
+          const isMultiMedia = mediaCount >= 2;
+          let bgMediaUrl = "";
+          if (isMultiMedia) {
+            for (let i = mediaArray.length - 1; i >= 0; i -= 1) {
+              const candidate = mediaArray[i];
+              if (!isPostMediaVideo(postData, candidate, i)) {
+                bgMediaUrl = String(candidate || "").trim();
+                break;
+              }
+            }
+            if (!bgMediaUrl && Array.isArray(postData.mediaPosters)) {
+              const posterCandidate = postData.mediaPosters.find(Boolean);
+              if (posterCandidate) bgMediaUrl = String(posterCandidate).trim();
+            }
+          }
+          const safeCssBgUrl = bgMediaUrl ? bgMediaUrl.replace(/["'()\\]/g, "\\$&") : "";
+          const fbMediaStyle = safeCssBgUrl ? ` style="background-image:url('${escapePostHtml(safeCssBgUrl)}')"` : "";
+          const bgMarkup = bgMediaUrl
+            ? `<img class="fb-media-bg" src="${escapePostHtml(bgMediaUrl)}" alt="" loading="lazy" decoding="async" aria-hidden="true" />`
+            : "";
 
           mediaHTML = `
-            <div class="fb-media media-${Math.min(mediaCount, 4)}">
+            <div class="fb-media media-${Math.min(mediaCount, 4)}${isMultiMedia ? " is-multi-media" : ""}"${fbMediaStyle}>
               ${bgMarkup}
               ${visibleMedia
                 .map((src, index) => {
@@ -666,13 +606,14 @@
           (Array.isArray(postData.likedBy) && currentUser ? postData.likedBy.includes(currentUser) : false);
         const userLikeScore = Number(postData.userLikeScore || (isLiked ? 1 : 0));
         const dominantLikeScore = Number(postData.dominantLikeScore || (wl ? wl.getDominantScore(likeScores, likesCount) : 1));
-        const domHeartSrc = wl ? wl.getHeartSrc(dominantLikeScore, true) : "/Assets/MMUN-red-heart-svg.svg";
+        const displayLikeScore = isLiked && (userLikeScore === 5 || userLikeScore === 3) ? userLikeScore : dominantLikeScore;
+        const domHeartSrc = wl ? wl.getHeartSrc(displayLikeScore, true) : "/Assets/MMUN-red-heart-svg.svg";
         const domClass = wl
-          ? wl.getScoreClass(isLiked, dominantLikeScore)
+          ? wl.getScoreClass(isLiked, displayLikeScore)
           : isLiked
-            ? dominantLikeScore === 5
+            ? displayLikeScore === 5
               ? "is-wl-green"
-              : dominantLikeScore === 3
+              : displayLikeScore === 3
                 ? "is-wl-blue"
                 : "is-wl-red"
             : "";
@@ -723,8 +664,7 @@
                       data-dominant-score="${dominantLikeScore}"
                       data-like-scores="${escapePostHtml(JSON.stringify(likeScores))}"
                       style="display:flex; align-items:center; gap:5px;">
-                <img class="truelikedImg ${isLiked ? "" : "hidden"}" src="${domHeartSrc}" alt="" />
-                <img class="falselikedImg ${isLiked ? "hidden" : ""}" src="/Assets/MMUN-white-heart-svg.svg" alt="" />
+                ${wl && typeof wl.renderHeartSvg === "function" ? wl.renderHeartSvg() : `<img class="truelikedImg ${isLiked ? "" : "hidden"}" src="${domHeartSrc}" alt="" /><img class="falselikedImg ${isLiked ? "hidden" : ""}" src="/Assets/MMUN-white-heart-svg.svg" alt="" />`}
                 <span class="hypeText">${hypeText}</span><span class="pLikesCount" style="padding-right: 3px">${likesCount}</span>
               </button>
               ${wlBotOpt}

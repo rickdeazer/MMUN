@@ -1814,7 +1814,22 @@
         });
       });
 
-      // Track active gallery slide via IntersectionObserver (zero scroll event listeners)
+      // Track active gallery slide smoothly via passive rAF scroll + IntersectionObserver
+      let scrollRaf = 0;
+      galleryEl.addEventListener(
+        "scroll",
+        () => {
+          if (scrollRaf) return;
+          scrollRaf = requestAnimationFrame(() => {
+            scrollRaf = 0;
+            const width = galleryEl.clientWidth || 1;
+            const idx = Math.max(0, Math.min(slideNodes.length - 1, Math.round(galleryEl.scrollLeft / width)));
+            updateGallerySnap(idx);
+          });
+        },
+        { passive: true },
+      );
+
       if (typeof IntersectionObserver === "function") {
         const gObs = new IntersectionObserver(
           (entries) => {
@@ -1824,18 +1839,10 @@
               if (idx >= 0) updateGallerySnap(idx);
             }
           },
-          { root: galleryEl, threshold: 0.6 },
+          { root: galleryEl, threshold: 0.55 },
         );
         slideNodes.forEach((el) => gObs.observe(el));
       }
-
-      // Subtle one-time elastic peek so users immediately see it scrolls sideways
-      setTimeout(() => {
-        if (galleryEl.scrollLeft === 0) {
-          galleryEl.classList.add("is-peeking");
-          setTimeout(() => galleryEl.classList.remove("is-peeking"), 1350);
-        }
-      }, 650);
     }
   }
 

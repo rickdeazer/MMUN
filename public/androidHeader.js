@@ -646,103 +646,52 @@ function setAndroidHeaderColor(hexColor, timing = 800) {
                 70% { opacity: 0.9; }
                 100% { transform: translateX(220%) skewX(-18deg); opacity: 0; }
             }
-            @keyframes mmunHorizonExpand {
-                0% {
-                    clip-path: inset(0 calc(100% - var(--mmun-origin-x, 50%)) 0 var(--mmun-origin-x, 50%));
-                    opacity: 0.4;
-                }
-                100% {
-                    clip-path: inset(0 0 0 0);
-                    opacity: 1;
-                }
-            }
-            @keyframes mmunHorizonRunner {
-                0% { transform: translateX(-35%); opacity: 0; }
-                18% { opacity: 1; }
-                82% { opacity: 1; }
-                100% { transform: translateX(135%); opacity: 0; }
+            @keyframes mmunNavBtnScanner {
+                0% { left: -6px; opacity: 0; }
+                15% { opacity: 1; }
+                85% { opacity: 1; }
+                100% { left: calc(100% + 4px); opacity: 0; }
             }
             #mmunNavFlightLayer {
-                position: fixed;
-                inset: 0;
+                display: none !important;
+            }
+            .mmun-nav-scan-track {
+                position: absolute;
+                left: -2px;
+                right: -2px;
+                top: -2px;
+                bottom: -2px;
+                overflow: hidden;
                 pointer-events: none;
-                z-index: 2147483150;
-                overflow: hidden;
-            }
-            .mmun-nav-lock-frame {
-                position: fixed;
-                border-radius: 14px;
-                border: 1.5px solid var(--mmun-accent, #4ade80);
-                background: color-mix(in srgb, var(--mmun-accent, #4ade80) 14%, transparent);
-                box-shadow:
-                    0 0 0 1px rgba(255, 255, 255, 0.22) inset,
-                    0 0 18px color-mix(in srgb, var(--mmun-accent, #4ade80) 45%, transparent);
-                transform: translate(-50%, -50%);
-                overflow: hidden;
-                animation: mmunLockSettle 0.16s cubic-bezier(0.22, 1, 0.36, 1) forwards;
-            }
-            .mmun-nav-lock-frame::after {
-                content: "";
-                position: absolute;
-                top: -20%;
-                bottom: -20%;
-                left: 0;
-                width: 46%;
-                background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.65), transparent);
-                animation: mmunLockSheen 0.85s cubic-bezier(0.4, 0, 0.2, 1) infinite;
-            }
-            .mmun-nav-lock-frame::before {
-                content: "";
-                position: absolute;
-                left: 50%;
-                bottom: 0;
-                transform: translateX(-50%);
-                width: 56%;
-                height: 2.5px;
-                border-radius: 999px;
-                background: var(--mmun-accent, #4ade80);
-                box-shadow: 0 0 8px var(--mmun-accent, #4ade80);
-            }
-            .mmun-nav-horizon {
-                position: fixed;
-                left: 0;
-                right: 0;
-                height: 2px;
+                z-index: 4;
+                border-radius: 4px;
                 background: transparent;
-                overflow: hidden;
             }
-            .mmun-nav-horizon-fill {
-                position: absolute;
-                inset: 0;
-                background: linear-gradient(
-                    90deg,
-                    color-mix(in srgb, var(--mmun-accent, #4ade80) 65%, #38bdf8),
-                    var(--mmun-accent, #4ade80),
-                    rgba(255, 255, 255, 0.92),
-                    var(--mmun-accent, #4ade80)
-                );
-                box-shadow: 0 0 8px color-mix(in srgb, var(--mmun-accent, #4ade80) 65%, transparent);
-                animation: mmunHorizonExpand 0.22s cubic-bezier(0.22, 1, 0.36, 1) forwards;
-            }
-            .mmun-nav-horizon-runner {
+            .mmun-nav-scan-line {
                 position: absolute;
                 top: 0;
                 bottom: 0;
                 left: 0;
-                width: 28%;
-                background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.92), transparent);
-                animation: mmunHorizonRunner 0.65s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+                width: 2px;
+                border-radius: 999px;
+                background: linear-gradient(
+                    180deg,
+                    transparent 0%,
+                    var(--mmun-accent, #4ade80) 20%,
+                    #ffffff 50%,
+                    var(--mmun-accent, #4ade80) 80%,
+                    transparent 100%
+                );
+                box-shadow:
+                    0 0 8px var(--mmun-accent, #4ade80),
+                    -8px 0 12px color-mix(in srgb, var(--mmun-accent, #4ade80) 35%, transparent);
+                animation: mmunNavBtnScanner 0.78s cubic-bezier(0.4, 0, 0.2, 1) infinite;
             }
             @media (prefers-reduced-motion: reduce) {
-                .mmun-nav-lock-frame,
-                .mmun-nav-lock-frame::after,
-                .mmun-nav-horizon-fill,
-                .mmun-nav-horizon-runner {
+                .mmun-nav-scan-line {
                     animation: none !important;
-                }
-                .mmun-nav-lock-frame::after,
-                .mmun-nav-horizon-runner {
-                    display: none;
+                    left: 50%;
+                    opacity: 0.75;
                 }
             }
             .HEADER-BTNS {
@@ -1522,41 +1471,21 @@ function setAndroidHeaderColor(hexColor, timing = 800) {
     function clearNavFlightEffect() {
         const existing = document.getElementById("mmunNavFlightLayer");
         if (existing) existing.remove();
+        document.querySelectorAll(".mmun-nav-scan-track").forEach((el) => el.remove());
     }
 
     function launchNavFlightEffect(btnEl, headerColor) {
-        if (!document.body) return;
         clearNavFlightEffect();
+        if (!btnEl || !btnEl.classList) return;
         const accent = normalizeNavAccent(headerColor);
-        const layer = document.createElement("div");
-        layer.id = "mmunNavFlightLayer";
-        layer.setAttribute("aria-hidden", "true");
-        layer.style.setProperty("--mmun-accent", accent);
-
-        const header = document.getElementById("HEADER");
-        const headerRect = header && header.getBoundingClientRect ? header.getBoundingClientRect() : null;
-        const btnRect = btnEl && btnEl.getBoundingClientRect ? btnEl.getBoundingClientRect() : null;
-
-        let originX = "50%";
-        if (btnRect && btnRect.width > 0 && btnRect.height > 0) {
-            originX = `${Math.round(btnRect.left + btnRect.width / 2)}px`;
-        }
-
-        const horizon = document.createElement("div");
-        horizon.className = "mmun-nav-horizon";
-        horizon.style.top = `${Math.max(0, Math.round(headerRect && headerRect.bottom > 0 ? headerRect.bottom - 2 : 0))}px`;
-        horizon.style.setProperty("--mmun-origin-x", originX);
-
-        const fill = document.createElement("div");
-        fill.className = "mmun-nav-horizon-fill";
-        horizon.appendChild(fill);
-
-        const runner = document.createElement("div");
-        runner.className = "mmun-nav-horizon-runner";
-        horizon.appendChild(runner);
-
-        layer.appendChild(horizon);
-        document.body.appendChild(layer);
+        btnEl.style.setProperty("--mmun-accent", accent);
+        const track = document.createElement("span");
+        track.className = "mmun-nav-scan-track";
+        track.setAttribute("aria-hidden", "true");
+        const line = document.createElement("span");
+        line.className = "mmun-nav-scan-line";
+        track.appendChild(line);
+        btnEl.appendChild(track);
     }
 
     const NAV_DISPLAY_LABELS = {
