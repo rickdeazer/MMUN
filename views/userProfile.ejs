@@ -6,7 +6,7 @@
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <title>MMUN - <%= user.username || "Profile" %></title>
     <link rel="stylesheet" href="/homepage.css?v=20261221d" />
-    <link rel="stylesheet" href="/foreignUser.css?v=20261221d" />
+    <link rel="stylesheet" href="/foreignUser.css?v=20261229a" />
     <link rel="stylesheet" href="/userProfile.css?v=20261227r4" />
     <link rel="stylesheet" href="/profileBlog.css?v=20261227r4" />
     <link rel="stylesheet" href="/topicReader.css?v=20261220h" />
@@ -60,6 +60,7 @@
                     <div id="viewers">
                       <span id="views">Visits<span id="viewersCount"><%= user.viewsCount || 0 %></span></span>
                       <span id="followers">Disciples <span id="followersCount"><br>0</span></span>
+                      <span id="likes">Likes <span id="likesCount"><br><%= (typeof likesCount === "number" ? likesCount : Number(user.likesCount || 0)).toLocaleString() %></span></span>
                     </div>
 
                     <div id="insetB">

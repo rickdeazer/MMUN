@@ -341,7 +341,7 @@ function ensureMainUsersWindowObserver() {
 function attachMainUserPhoto(userDiv, imgDiv, profileImg, username, cardIndex, fallbackImg) {
   const img = document.createElement("img");
   img.className = "main-user-photo";
-  img.alt = username ? `${username} profile` : "User profile";
+  img.alt = "";
   img.decoding = "async";
   img.dataset.src = profileImg;
   img.dataset.fallback = fallbackImg;
@@ -488,7 +488,6 @@ function renderHomepage(arr) {
 
     let usernameDiv = document.createElement("div");
     usernameDiv.className = "MAIN-USERS-USERNAME";
-    let userLikeHeartBox = createUserLikeHeartBox(u);
     if (!fetched.includes(u.username)) {
       fetched.push(u.username);
     }
@@ -514,7 +513,6 @@ function renderHomepage(arr) {
     });
 
     userDiv.appendChild(imgDiv);
-    imgDiv.appendChild(userLikeHeartBox);
     userDiv.appendChild(usernameDiv);
     mainSection.appendChild(userDiv);
   });
@@ -591,7 +589,6 @@ function addHomepage(arr) {
 
     let usernameDiv = document.createElement("div");
     usernameDiv.className = "MAIN-USERS-USERNAME";
-    let userLikeHeartBox = createUserLikeHeartBox(u);
     const safeCourse = escapePostHtml(u.course || "COM");
     const safeYear = escapePostHtml(u.year || "1");
     const safeUser = escapePostHtml(u.username || "");
@@ -615,7 +612,6 @@ function addHomepage(arr) {
     });
 
     userDiv.appendChild(imgDiv);
-    imgDiv.appendChild(userLikeHeartBox);
     userDiv.appendChild(usernameDiv);
     mainSection.appendChild(userDiv);
   });

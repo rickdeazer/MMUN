@@ -1513,12 +1513,39 @@
           .join(""),
       );
 
+      const diagBanner = $("webPushDiagBanner");
+      if (diagBanner) {
+        const ps = data.pushStatus || {};
+        const warnings = Array.isArray(ps.webPushDiagnostics?.warnings)
+          ? [...ps.webPushDiagnostics.warnings]
+          : [];
+        if (Array.isArray(ps.webPushMissingKeys) && ps.webPushMissingKeys.length) {
+          warnings.unshift(`Missing Web Push env var(s): ${ps.webPushMissingKeys.join(", ")}`);
+        }
+        const recentWebErr = (data.logs || []).find((r) => r.webErrorSummary)?.webErrorSummary || "";
+        if (warnings.length || recentWebErr) {
+          diagBanner.hidden = false;
+          diagBanner.className = "group-push-status is-err";
+          const parts = [];
+          if (warnings.length) parts.push(`Config check: ${warnings.join(" · ")}`);
+          if (recentWebErr) parts.push(`Latest Web Push error: ${recentWebErr}`);
+          diagBanner.textContent = parts.join(" — ");
+        } else {
+          diagBanner.hidden = true;
+          diagBanner.textContent = "";
+        }
+      }
+
       setTableBody(
         "pushDeliveryTable",
         data.logs.length
           ? data.logs
-              .map(
-                (row) => `
+              .map((row) => {
+                const errParts = [];
+                if (row.webErrorSummary) errParts.push(`Web: ${row.webErrorSummary}`);
+                if (row.androidErrorSummary) errParts.push(`Android: ${row.androidErrorSummary}`);
+                const errText = errParts.length ? errParts.join(" | ") : (row.errorSummary || "—");
+                return `
                 <tr>
                   <td class="mono-cell">${esc(fmtTime(row.createdAt))}</td>
                   <td class="mono-cell">${esc(row.type)}</td>
@@ -1535,9 +1562,9 @@
                     <span class="${row.webFailed > 0 ? "tone-err" : "tone-muted"}">${fmtNum(row.webFailed)}</span>
                   </td>
                   <td class="num">${fmtNum(row.staleCount)}</td>
-                  <td class="cell-wrap tone-muted">${esc(row.errorSummary || "—")}</td>
-                </tr>`,
-              )
+                  <td class="cell-wrap ${row.webErrorSummary ? "tone-err" : "tone-muted"}">${esc(errText)}</td>
+                </tr>`;
+              })
               .join("")
           : '<tr><td colspan="7" class="empty-cell">No push dispatches logged for this filter yet.</td></tr>',
       );

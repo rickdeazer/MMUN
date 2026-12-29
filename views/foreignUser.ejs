@@ -6,30 +6,33 @@
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <title>MMUN - <%= user.username || "Profile" %></title>
     <link rel="stylesheet" href="/homepage.css?v=20261221d" />
-    <link rel="stylesheet" href="/foreignUser.css?v=20261221d" />
     <link rel="stylesheet" href="/userProfile.css?v=20261227r4" />
     <link rel="stylesheet" href="/profileBlog.css?v=20261227r4" />
     <link rel="stylesheet" href="/topicReader.css?v=20261220h" />
     <link rel="stylesheet" href="/navbuttonIcons.css?v=20261224a" />
     <link rel="stylesheet" href="/profileComments.css?v=20261229b" />
+    <link rel="stylesheet" href="/foreignUser.css?v=20261229a" />
     <script src="/navbuttonIcons.js?v=20261224a" defer></script>
   </head>
 
-  <body class="pb-blog-page">
+  <body class="pb-blog-page fu-page">
     <div class="app">
       <div class="pb-layout-grid">
         <div class="pb-sidebar-col">
           <main class="content">
-            <section class="profile-card">
-              <div id="cardContainer">
-                <h1 class="blogTitle <%= user.blogTitle ? "" : "hidden" %>"><marquee loop="1" onclick="blogChanger()" direction="left"><%= user.blogTitle %></marquee></h1>
-                <div class="info">
-                  <div class="editable-photo">
+            <% const initialLikesCount = typeof likesCount === "number" ? likesCount : Number(user.likesCount || 0); %>
+            <% const viewerHasLiked = Boolean(typeof hasLiked !== "undefined" ? hasLiked : false); %>
+            <section class="profile-card fu-hero-card">
+              <div id="cardContainer" class="fu-hero">
+                <h1 class="blogTitle fu-blog-title <%= user.blogTitle ? "" : "hidden" %>"><marquee loop="1" onclick="blogChanger()" direction="left"><%= user.blogTitle %></marquee></h1>
+
+                <div class="info fu-identity">
+                  <div class="editable-photo fu-avatar">
                     <img
                       class="profile-photo"
                       src="<% if (user.profileLink) { %><%= user.profileLink %><% } else { %>/Assets/media/defaultProfile.png<% } %>"
                       onerror="this.onerror=null;this.src='/Assets/media/defaultProfile.png';"
-                      alt="profile"
+                      alt=""
                     />
                     <input
                       type="file"
@@ -39,42 +42,45 @@
                     />
                   </div>
 
-                  <div id="infos">
+                  <div id="infos" class="fu-identity-text">
                     <div class="change" id="profName"><%= user.username %></div>
-                    <input
-                      disabled
-                      id="course"
-                      type="text"
-                      class="change"
-                      value="<%= user.course %>"
-                    />
-                    <input
-                      disabled
-                      id="year"
-                      type="text"
-                      class="change"
-                      value="<%= user.year %>"
-                    />
-                  </div>
-
-                  <div id="endItems">
-                    <div id="viewers">
-                      <span id="followers">Disciples <span id="followersCount"><br>0</span></span>
-                      <button type="button" id="profileCommentsBtn" class="pc-trigger" aria-label="Comments (0)">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                          <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
-                        </svg>
-                        <span>Comments</span>
-                        <span id="profileCommentsCount" class="pc-trigger-count">0</span>
-                      </button>
-                    </div>
-
-                    <div id="actionBtns">
-                      <button type="button" class="interestFollow" id="intestBtn">Interest</button>
-                      <button type="button" class="interestFollow" id="followBtn">Disciple</button>
-                      <button type="button" class="interestFollow" id="messageDmBtn" title="Direct message">Message</button>
+                    <div class="fu-meta-line">
+                      <% if (user.course) { %><span id="course" class="fu-meta-item"><%= user.course %></span><% } %>
+                      <% if (user.course && user.year) { %><span class="fu-meta-dot" aria-hidden="true">·</span><% } %>
+                      <% if (user.year) { %><span id="year" class="fu-meta-item"><%= user.year %></span><% } %>
                     </div>
                   </div>
+                </div>
+
+                <div id="viewers" class="fu-proof-strip" aria-label="Profile stats">
+                  <span id="followers" class="fu-stat">
+                    <span class="fu-stat-label">Disciples</span>
+                    <strong id="followersCount" class="fu-stat-num">0</strong>
+                  </span>
+                  <span class="fu-proof-dot" aria-hidden="true">·</span>
+                  <span id="profileLikesStat" class="fu-stat">
+                    <span class="fu-stat-label">Likes</span>
+                    <strong id="likesCount" class="fu-stat-num"><%= initialLikesCount.toLocaleString() %></strong>
+                  </span>
+                  <span class="fu-proof-dot" aria-hidden="true">·</span>
+                  <button type="button" id="profileCommentsBtn" class="fu-proof-btn" aria-label="Comments (0)">
+                    <span class="fu-stat-label">Comments</span>
+                    <strong id="profileCommentsCount" class="pc-trigger-count fu-stat-num">0</strong>
+                  </button>
+                </div>
+
+                <div id="actionBtns" class="fu-actions">
+                  <button type="button" class="interestFollow fu-btn fu-btn-primary" id="intestBtn">Interest</button>
+                  <button type="button" class="interestFollow fu-btn" id="followBtn">Disciple</button>
+                  <button type="button" class="interestFollow fu-btn" id="messageDmBtn" title="Direct message">Message</button>
+                  <% if (!viewerHasLiked) { %>
+                    <button type="button" class="fu-btn fu-btn-like" id="profileLikeBtn" aria-label="Send a like">
+                      <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                        <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/>
+                      </svg>
+                      <span>Like</span>
+                    </button>
+                  <% } %>
                 </div>
               </div>
             </section>
@@ -231,6 +237,8 @@
         mode: "foreign",
         username: <%- JSON.stringify(user.username || "") %>,
         viewer: <%- JSON.stringify(typeof viewer !== "undefined" ? viewer : "") %>,
+        hasLiked: <%- JSON.stringify(Boolean(typeof hasLiked !== "undefined" ? hasLiked : false)) %>,
+        likesCount: <%- JSON.stringify(typeof likesCount === "number" ? likesCount : Number(user.likesCount || 0)) %>,
       };
 
       (function () {
@@ -351,8 +359,11 @@
 
         function updateInterest(value = "Interest", color = "", background = "", disabled = false) {
           if (!interestBtn) return;
+          const isDefault = value === "Interest" && !background;
+          interestBtn.classList.toggle("fu-btn-primary", isDefault);
           interestBtn.style.background = background;
           interestBtn.style.color = color;
+          interestBtn.style.borderColor = background ? "transparent" : "";
           interestBtn.textContent = value;
           interestBtn.disabled = disabled;
         }
@@ -558,6 +569,20 @@
               showInterestNotice(unlockData.message || "Could not unlock chat right now.", "error");
               return;
             }
+            const usedCoins = Number(unlockData.coinCost || 0);
+            if (unlockData.chargeType === "coins" && usedCoins > 0) {
+              try {
+                sessionStorage.setItem(
+                  "mmun_dm_unlock_receipt_v1",
+                  JSON.stringify({
+                    targetUser: foreignUserClicked,
+                    cost: usedCoins,
+                    remaining: Number(unlockData.wallet?.coins ?? 0),
+                    ts: Date.now(),
+                  }),
+                );
+              } catch {}
+            }
             openChatWithUser();
           } catch (err) {
             console.error("DM unlock check failed:", err);
@@ -595,7 +620,7 @@
             isFollowing = Boolean(data.isFollowing);
             updateFollowButton();
             if (followersCountEl && data.followersCount != null) {
-              followersCountEl.innerHTML = `<br>${Number(data.followersCount).toLocaleString()}`;
+              followersCountEl.textContent = Number(data.followersCount).toLocaleString();
             }
           } catch (err) {
             console.warn("getFollowStatus failed:", err);
@@ -618,7 +643,7 @@
             });
             const data = await res.json();
             if (followersCountEl && data.followersCount != null) {
-              followersCountEl.innerHTML = `<br>${Number(data.followersCount).toLocaleString()}`;
+              followersCountEl.textContent = Number(data.followersCount).toLocaleString();
             }
           } catch (err) {
             isFollowing = !isFollowing;
@@ -643,6 +668,60 @@
             }
           } catch {}
         }
+
+        const profileLikeBtn = document.getElementById("profileLikeBtn");
+        const likesCountEl = document.getElementById("likesCount");
+        let likeSubmitting = false;
+        let currentLikesCount = Number(window.MMUN_PROFILE_CONFIG.likesCount || 0);
+
+        profileLikeBtn?.addEventListener("click", async () => {
+          if (!mainUser) {
+            showInterestNotice("Please log in to send a like.", "info");
+            return;
+          }
+          if (likeSubmitting || !foreignUserClicked) return;
+          likeSubmitting = true;
+          profileLikeBtn.disabled = true;
+          try {
+            const res = await fetch("/likeUserProfile", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              credentials: "same-origin",
+              body: JSON.stringify({
+                viewedUser: foreignUserClicked,
+                action: "like",
+                score: 1,
+              }),
+            });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok || data.status !== "success") {
+              throw new Error(data.error || "Could not send like");
+            }
+            if (typeof data.likesCount === "number") {
+              currentLikesCount = data.likesCount;
+            } else if (!data.alreadyLiked) {
+              currentLikesCount += 1;
+            }
+            if (likesCountEl) {
+              likesCountEl.textContent = currentLikesCount.toLocaleString();
+              likesCountEl.classList.remove("is-bumped");
+              void likesCountEl.offsetWidth;
+              likesCountEl.classList.add("is-bumped");
+            }
+            showInterestNotice("Your like has been sent", "ok");
+            profileLikeBtn.classList.add("is-dismissing");
+            const removeAfterAnim = () => {
+              if (profileLikeBtn.parentNode) profileLikeBtn.remove();
+            };
+            profileLikeBtn.addEventListener("transitionend", removeAfterAnim, { once: true });
+            setTimeout(removeAfterAnim, 520);
+          } catch (err) {
+            console.error("Failed to send profile like:", err);
+            likeSubmitting = false;
+            profileLikeBtn.disabled = false;
+            showInterestNotice("Could not send your like right now.", "error");
+          }
+        });
 
         loadInterestStatus();
         loadFollowStatus();

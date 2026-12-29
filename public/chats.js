@@ -1231,6 +1231,56 @@ function paintContacts() {
   });
 }
 
+function showDmUnlockReceiptIfPending(targetUsername) {
+  const banner = document.getElementById("dmUnlockReceipt");
+  if (!banner || !targetUsername) return;
+  let raw = "";
+  try {
+    raw = sessionStorage.getItem("mmun_dm_unlock_receipt_v1") || "";
+  } catch {
+    return;
+  }
+  if (!raw) return;
+  let receipt = null;
+  try {
+    receipt = JSON.parse(raw);
+  } catch {
+    try { sessionStorage.removeItem("mmun_dm_unlock_receipt_v1"); } catch {}
+    return;
+  }
+  const receiptUser = String(receipt?.targetUser || "").trim().toLowerCase();
+  const activeUser = String(targetUsername || "").trim().toLowerCase();
+  const isFresh = Number(receipt?.ts || 0) > 0 && Date.now() - Number(receipt.ts) < 10 * 60 * 1000;
+  if (!isFresh) {
+    try { sessionStorage.removeItem("mmun_dm_unlock_receipt_v1"); } catch {}
+    return;
+  }
+  if (receiptUser && activeUser && receiptUser !== activeUser) return;
+  try { sessionStorage.removeItem("mmun_dm_unlock_receipt_v1"); } catch {}
+
+  const cost = Math.max(0, Math.round(Number(receipt?.cost || 0)));
+  const remaining = Math.max(0, Math.round(Number(receipt?.remaining || 0)));
+  if (cost <= 0) return;
+  const coinWord = cost === 1 ? "coin" : "coins";
+  const textSpan = document.createElement("span");
+  textSpan.textContent = `${cost} ${coinWord} used to initialize this chat · ${remaining} left`;
+  const closeBtn = document.createElement("button");
+  closeBtn.type = "button";
+  closeBtn.className = "dm-unlock-receipt-close";
+  closeBtn.setAttribute("aria-label", "Dismiss");
+  closeBtn.textContent = "×";
+  banner.replaceChildren(textSpan, closeBtn);
+  banner.classList.remove("is-hiding");
+  banner.hidden = false;
+
+  const dismiss = () => {
+    banner.classList.add("is-hiding");
+    setTimeout(() => { banner.hidden = true; }, 260);
+  };
+  closeBtn.addEventListener("click", dismiss, { once: true });
+  setTimeout(dismiss, 9000);
+}
+
 async function openChat(contact) {
   activeChat = {
     username: String(contact.username || "").trim(),
@@ -1248,6 +1298,7 @@ async function openChat(contact) {
   els.chatView.classList.add("active");
   document.body.classList.add("chat-open");
   clearReplyTarget();
+  showDmUnlockReceiptIfPending(chatUsername);
   paintContacts();
   els.username.textContent = chatUsername;
   updateActiveChatHeaderPresence();

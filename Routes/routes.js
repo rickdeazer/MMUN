@@ -389,11 +389,13 @@ Router.post("/likeUserProfile", writeLimiter, authenticate, async (req, res) => 
     const resolvedAction =
       action === "unlike" || likeMode === false
         ? "unlike"
-        : score != null
+        : action === "like"
           ? "set"
-          : likeMode === true
+          : score != null
             ? "set"
-            : "toggle";
+            : likeMode === true
+              ? "set"
+              : "toggle";
 
     const result = applyWeightedLikeUpdate({
       likeScores: target.likeScores,
@@ -418,6 +420,8 @@ Router.post("/likeUserProfile", writeLimiter, authenticate, async (req, res) => 
     return res.json({
       status: "success",
       liked: result.liked,
+      isFreshLike: result.isFreshLike,
+      alreadyLiked: resolvedAction === "set" && !result.isFreshLike && result.prevLikeScore > 0,
       userLikeScore: result.userLikeScore,
       likeScores: result.likeScores,
       likesCount: result.likesCount,

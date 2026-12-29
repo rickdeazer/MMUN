@@ -5,6 +5,7 @@ import {
   getUnlockedContactsForUser,
   hasDirectMessageAccess,
 } from "../Controllers/coinsController.js";
+import { serializeWeightedLikeState } from "../utils/weightedLikeHelper.js";
 
 const findContacts = async (req) => {
   try {
@@ -320,7 +321,7 @@ const giveUserPage = async (req, res) => {
   "instagramHandle instagramLink instagramPublic " +
   "whatsappHandle whatsappNumber whatsappPublic whatsappDefaultMsg " +
   "facebookHandle facebookLink facebookPublic " +
-  "viewsCount"
+  "viewsCount likesCount likeScores likeVotes likedArray"
       );
     if (!userInfo) {
       return res.status(404).send(`<!DOCTYPE html><html><body style="margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:rgba(9,9,11,0.94);color:#f4f4f5;font-family:system-ui,sans-serif;padding:24px;text-align:center;">
@@ -360,9 +361,23 @@ const giveUserPage = async (req, res) => {
     };
 
 
+    const viewerName = req.user?.username || "";
+    const likeState = serializeWeightedLikeState({
+      likeScores: userInfo.likeScores,
+      likeVotes: userInfo.likeVotes,
+      legacyLikedBy: userInfo.likedArray,
+      legacyCount: userInfo.likesCount,
+      viewerUsername: viewerName,
+    });
     res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate");
     res.setHeader("Pragma", "no-cache");
-    res.render("foreignUser", { user: userInfo, links, viewer: req.user?.username || "" });
+    res.render("foreignUser", {
+      user: userInfo,
+      links,
+      viewer: viewerName,
+      likesCount: likeState.likesCount,
+      hasLiked: likeState.liked,
+    });
   } catch (error) {
     console.log(error);
     return { error };
@@ -417,7 +432,7 @@ const giveUserFromLink = async (req, res) => {
   "instagramHandle instagramLink instagramPublic " +
   "whatsappHandle whatsappNumber whatsappPublic whatsappDefaultMsg " +
   "facebookHandle facebookLink facebookPublic " +
-  "viewsCount"
+  "viewsCount likesCount likeScores likeVotes likedArray"
     );
 
     if (!userInfo) {
@@ -433,9 +448,23 @@ const giveUserFromLink = async (req, res) => {
     const links = userInfo.gallaryLinks
       ? userInfo.gallaryLinks.split(",").map(l => l.trim()).filter(Boolean)
       : [];
+    const viewerName = req.user?.username || "";
+    const likeState = serializeWeightedLikeState({
+      likeScores: userInfo.likeScores,
+      likeVotes: userInfo.likeVotes,
+      legacyLikedBy: userInfo.likedArray,
+      legacyCount: userInfo.likesCount,
+      viewerUsername: viewerName,
+    });
     res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate");
     res.setHeader("Pragma", "no-cache");
-    res.render("foreignUser", { user: userInfo, links, viewer: req.user?.username || "" });
+    res.render("foreignUser", {
+      user: userInfo,
+      links,
+      viewer: viewerName,
+      likesCount: likeState.likesCount,
+      hasLiked: likeState.liked,
+    });
   } catch (err) {
     console.error("Error in giveUserFromLink:", err.message);
     res.status(500).send("Something went wrong on our side");
@@ -454,7 +483,7 @@ const giveUserProfile = async (req, res) => {
   "instagramHandle instagramLink instagramPublic " +
   "whatsappHandle whatsappNumber whatsappPublic whatsappDefaultMsg " +
   "facebookHandle facebookLink facebookPublic " +
-  "viewsCount"
+  "viewsCount likesCount likeScores likeVotes likedArray"
 );
 
     let links = [];
@@ -485,9 +514,16 @@ const giveUserProfile = async (req, res) => {
     }} else {
       userInfo.facebookLink = "missing";
     };
+    const likeState = serializeWeightedLikeState({
+      likeScores: userInfo.likeScores,
+      likeVotes: userInfo.likeVotes,
+      legacyLikedBy: userInfo.likedArray,
+      legacyCount: userInfo.likesCount,
+      viewerUsername: username,
+    });
     res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate");
     res.setHeader("Pragma", "no-cache");
-    res.render("userProfile", { user: userInfo, links });
+    res.render("userProfile", { user: userInfo, links, likesCount: likeState.likesCount });
   } catch (error) {
     console.log(error);
     return { error };

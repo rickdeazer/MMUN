@@ -3,210 +3,248 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#0f172a" />
+    <meta name="theme-color" content="#090d16" />
     <title>Your Coins</title>
-    <link rel="stylesheet" href="/coins.css?v=20261228c" />
-    <link rel="stylesheet" href="/navbuttonIcons.css?v=20261224a" />
-    <script src="/navbuttonIcons.js?v=20261224a" defer></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="/coins.css?v=20261229c" />
   </head>
   <body class="mmun-coins-body">
     <%
-      const defaultPack = packages[1] || packages[0] || { id: "", coins: 0, amountMajor: 0 };
+      const allPacks = Array.isArray(packages) ? packages : [];
+      const currencyCode = wallet.currency || "KES";
+      const interestCost = Math.max(1, Number(wallet.interestCostCoins || 1));
+      const dmCost = Math.max(1, Number(wallet.dmUnlockCostCoins || 3));
+      const dailyTotal = Math.max(0, Number(wallet.dailyFreeInterests ?? 1));
+      const dailyLeft = Math.max(0, Number(wallet.dailyFreeInterestRemaining ?? 0));
+      const welcomeLeft = Math.max(0, Number(wallet.freeInterestCredits ?? 0));
+      const dmFreeLeft = Math.max(0, Number(wallet.freeNewContactCredits ?? 0));
       const hasPending = (transactions || []).some(function(t) { return t.status === "pending"; });
+
+      // Highest per-coin rate serves as the baseline for strikethrough comparison
+      let baseRate = 0;
+      allPacks.forEach(function(p) {
+        const c = Number(p.coins || 0);
+        const a = Number(p.amountMajor || 0);
+        if (c > 0 && a > 0) {
+          const rate = a / c;
+          if (rate > baseRate) baseRate = rate;
+        }
+      });
+
+      // Pick the featured Limited Offer pack (prefers Popular / most-picked / savings pack)
+      const featuredPack =
+        allPacks.find(function(p) { return /popular|picked|offer|best/i.test(String(p.badge || p.name || "")); }) ||
+        allPacks.find(function(p) { return Number(p.savingsPct || 0) > 0; }) ||
+        allPacks[1] ||
+        allPacks[0] ||
+        null;
+
+      function calcOldPrice(p) {
+        if (!p || !baseRate) return 0;
+        const est = Math.round(Number(p.coins || 0) * baseRate);
+        return est > Number(p.amountMajor || 0) ? est : 0;
+      }
+
+      function formatDmCount(coins) {
+        const n = Math.floor(Number(coins || 0) / dmCost);
+        if (n <= 0) return Math.floor(Number(coins || 0) / interestCost) + " interests";
+        return n === 1 ? "1 direct message" : n + " direct messages";
+      }
+
+      function cleanPackName(name) {
+        return String(name || "Pack").replace(/\s*pack$/i, "").trim() || "Pack";
+      }
+
+      const featuredOldPrice = featuredPack ? calcOldPrice(featuredPack) : 0;
+      const featuredSavings = featuredPack ? Number(featuredPack.savingsPct || 0) : 0;
+      const featuredBadgeParts = [];
+      if (featuredSavings > 0) featuredBadgeParts.push("Save " + featuredSavings + "%");
+      featuredBadgeParts.push(featuredPack && featuredPack.badge ? String(featuredPack.badge) : "Most Picked");
+      const featuredBadgeText = featuredBadgeParts.join(" · ");
     %>
-    <div class="coins-shell" data-checkout-enabled="<%= checkoutEnabled ? '1' : '0' %>" data-return-ref="<%= returnReference || '' %>">
-      <header class="coins-topbar">
-        <a href="/home" class="coins-icon-btn" aria-label="Back">
+
+    <div
+      class="container coins-shell"
+      data-checkout-enabled="<%= checkoutEnabled ? '1' : '0' %>"
+      data-return-ref="<%= returnReference || '' %>"
+    >
+      <!-- Top utility bar -->
+      <nav class="topbar" aria-label="Wallet actions">
+        <a href="/home" class="icon-btn" aria-label="Back">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M15 18l-6-6 6-6" />
           </svg>
         </a>
-        <div class="coins-topbar-title">
-          <h1>Your Coins</h1>
-          <span><%= user?.username || "" %></span>
-        </div>
-        <button type="button" id="coinsRefreshBtn" class="coins-icon-btn" aria-label="Refresh balance" title="Refresh">
+        <button type="button" id="coinsRefreshBtn" class="icon-btn" aria-label="Refresh balance" title="Refresh">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M21 12a9 9 0 1 1-2.64-6.36" />
             <path d="M21 3v6h-6" />
           </svg>
         </button>
+      </nav>
+
+      <!-- Live feedback banner -->
+      <% if (returnBanner && returnBanner.message) { %>
+        <div id="coinsBanner" class="banner banner--<%= returnBanner.tone === 'ok' ? 'ok' : 'warn' %>" role="status">
+          <span><%= returnBanner.message %></span>
+          <button type="button" class="banner-close" aria-label="Dismiss">&times;</button>
+        </div>
+      <% } else { %>
+        <div id="coinsBanner" class="banner hidden" role="status">
+          <span id="coinsBannerText"></span>
+          <button type="button" class="banner-close" aria-label="Dismiss">&times;</button>
+        </div>
+      <% } %>
+
+      <!-- 1. PRIMARY HERO: Coin Balance -->
+      <header class="header">
+        <div class="eyebrow">Coin Balance</div>
+        <div class="balance">
+          <strong id="coinsBalanceCount"><%= wallet.coins %></strong>
+          <span>coins</span>
+        </div>
+        <div class="subtitle">Buy coins to spark conversations.</div>
+        <div class="rates">
+          <span><b id="coinsInterestCost"><%= interestCost %> <%= interestCost === 1 ? 'coin' : 'coins' %></b> &middot; Send interest</span>
+          <span><b id="coinsDmCost"><%= dmCost %> <%= dmCost === 1 ? 'coin' : 'coins' %></b> &middot; Direct message</span>
+        </div>
       </header>
 
-      <main class="coins-main">
-        <% if (returnBanner && returnBanner.message) { %>
-          <div id="coinsBanner" class="coins-banner coins-banner--<%= returnBanner.tone === 'ok' ? 'ok' : 'warn' %>" role="status">
-            <span><%= returnBanner.message %></span>
-            <button type="button" class="coins-banner-close" aria-label="Dismiss">&times;</button>
+      <!-- 2. INFORMATIONAL TIER: What You Get Free -->
+      <section class="section" aria-labelledby="freePerksTitle">
+        <div id="freePerksTitle" class="section-title">What you get free</div>
+        <div class="perks-list">
+          <div class="perk-item">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 13l4 4L19 7"/></svg>
+            <span id="coinsDailyPerkText">
+              <strong><%= dailyTotal %> <%= dailyTotal === 1 ? 'interest' : 'interests' %> per day</strong><% if (dailyLeft < dailyTotal) { %> <em class="perk-meta">(<%= dailyLeft %> left today)</em><% } %>
+            </span>
           </div>
-        <% } else { %>
-          <div id="coinsBanner" class="coins-banner hidden" role="status">
-            <span id="coinsBannerText"></span>
-            <button type="button" class="coins-banner-close" aria-label="Dismiss">&times;</button>
+          <div class="perk-item">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 13l4 4L19 7"/></svg>
+            <span id="coinsWelcomePerkText">
+              <strong><%= welcomeLeft %> welcome <%= welcomeLeft === 1 ? 'interest' : 'interests' %></strong> on signup
+            </span>
           </div>
-        <% } %>
+          <div class="perk-item">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 13l4 4L19 7"/></svg>
+            <span id="coinsDmPerkText">
+              <strong><%= dmFreeLeft %> free direct <%= dmFreeLeft === 1 ? 'message' : 'messages' %></strong>
+            </span>
+          </div>
+        </div>
 
-        <section class="coins-hero" aria-label="Your coin balance">
-          <div class="coins-hero-glow" aria-hidden="true"></div>
-          <div class="coins-hero-top">
-            <div class="coins-emblem" aria-hidden="true">
-              <svg viewBox="0 0 24 24" fill="none">
-                <circle cx="12" cy="12" r="10" fill="url(#mmunCoinGrad)" />
-                <circle cx="12" cy="12" r="7.2" stroke="rgba(255,255,255,0.6)" stroke-width="1.2" />
-                <path d="M12 7.2v9.6M9.4 9.5c0-1.1 1.16-1.8 2.6-1.8s2.6.65 2.6 1.7c0 2.3-5.2 1.3-5.2 3.8 0 1.1 1.16 1.85 2.6 1.85s2.6-.7 2.6-1.8" stroke="#451a03" stroke-width="1.7" stroke-linecap="round" />
-                <defs>
-                  <linearGradient id="mmunCoinGrad" x1="3" y1="3" x2="21" y2="21" gradientUnits="userSpaceOnUse">
-                    <stop stop-color="#fef08a" />
-                    <stop offset="0.5" stop-color="#f59e0b" />
-                    <stop offset="1" stop-color="#d97706" />
-                  </linearGradient>
-                </defs>
-              </svg>
-            </div>
-            <div class="coins-balance-wrap">
-              <span class="coins-balance-label">Ready to spend</span>
-              <div class="coins-balance-value">
-                <strong id="coinsBalanceCount"><%= wallet.coins %></strong>
-                <span>coins</span>
-              </div>
-              <p class="coins-hero-tagline">Skip the wait. Make the first move.</p>
-            </div>
-          </div>
+        <div id="coinsPausedNotice" class="notice <%= checkoutEnabled ? 'hidden' : '' %>">
+          Coin purchases are briefly paused. Your free perks are still ready to use.
+        </div>
+      </section>
 
-          <div class="coins-allowances">
-            <div class="coins-stat">
-              <span class="coins-stat-label">Welcome</span>
-              <strong id="coinsWelcomeInterests"><%= wallet.freeInterestCredits %></strong>
-              <span class="coins-stat-sub">free interests</span>
+      <!-- 3. HIGHEST VISUAL PRIORITY: Limited Offer -->
+      <% if (featuredPack) { %>
+        <section class="section" aria-labelledby="offerTitle">
+          <div id="offerTitle" class="section-title">Limited Offer</div>
+          <button
+            type="button"
+            class="offer-card coins-buy-trigger"
+            data-package-id="<%= featuredPack.id %>"
+            data-coins="<%= featuredPack.coins %>"
+            data-amount-major="<%= featuredPack.amountMajor %>"
+            <%= !checkoutEnabled ? 'disabled' : '' %>
+          >
+            <div class="offer-left">
+              <span class="offer-badge"><%= featuredBadgeText %></span>
+              <strong><%= featuredPack.coins %> coins &middot; <%= cleanPackName(featuredPack.name) %></strong>
+              <span><%= formatDmCount(featuredPack.coins) %></span>
             </div>
-            <div class="coins-stat">
-              <span class="coins-stat-label">Today</span>
-              <strong id="coinsDailyInterest"><%= wallet.dailyFreeInterestRemaining %>/<%= wallet.dailyFreeInterests ?? 1 %></strong>
-              <span class="coins-stat-sub">free interest</span>
+            <div class="offer-right">
+              <span class="price-pill-primary" data-price-label><%= currencyCode %> <%= featuredPack.amountMajor %></span>
+              <% if (featuredOldPrice > 0) { %>
+                <span class="old-price"><%= currencyCode %> <%= featuredOldPrice %></span>
+              <% } %>
             </div>
-            <div class="coins-stat">
-              <span class="coins-stat-label">First Chat</span>
-              <strong id="coinsFreeContacts"><%= wallet.freeNewContactCredits %></strong>
-              <span class="coins-stat-sub">free unlock</span>
-            </div>
-          </div>
-
-          <div class="coins-rates">
-            <span><strong><%= wallet.interestCostCoins %> coin</strong> &middot; send interest</span>
-            <span class="coins-rates-dot" aria-hidden="true"></span>
-            <span><strong><%= wallet.dmUnlockCostCoins %> coins</strong> &middot; message first</span>
-          </div>
+          </button>
         </section>
+      <% } %>
 
-        <section class="coins-packs-section" aria-labelledby="packsHeading">
-          <div class="coins-section-head">
-            <h2 id="packsHeading">Get more coins</h2>
-            <span class="coins-instant-tag">Instant</span>
-          </div>
-
-          <div class="coins-packs-grid" role="radiogroup" aria-label="Choose a coin pack">
-            <% (packages || []).forEach(function(pkg, i) { %>
-              <% const isDefault = pkg.id === defaultPack.id; %>
+      <!-- 4. SECONDARY TIER: Other Coin Packs -->
+      <% const otherPacks = allPacks.filter(function(p) { return !featuredPack || p.id !== featuredPack.id; }); %>
+      <% if (otherPacks.length > 0) { %>
+        <section class="section section--packs" aria-labelledby="packsTitle">
+          <div id="packsTitle" class="section-title">Other Coin Packs</div>
+          <div class="pack-list">
+            <% otherPacks.forEach(function(pkg) { %>
               <button
                 type="button"
-                class="coins-pack <%= isDefault ? 'is-selected' : '' %>"
+                class="pack-row coins-buy-trigger"
                 data-package-id="<%= pkg.id %>"
                 data-coins="<%= pkg.coins %>"
                 data-amount-major="<%= pkg.amountMajor %>"
-                role="radio"
-                aria-checked="<%= isDefault ? 'true' : 'false' %>"
+                <%= !checkoutEnabled ? 'disabled' : '' %>
               >
-                <% if (pkg.badge) { %>
-                  <span class="coins-pack-badge"><%= pkg.badge %></span>
-                <% } %>
-                <div class="coins-pack-amount">
-                  <strong><%= pkg.coins %></strong>
-                  <span>coins</span>
+                <div class="pack-left">
+                  <strong><%= pkg.coins %> coins &middot; <%= cleanPackName(pkg.name) %></strong>
+                  <span><%= formatDmCount(pkg.coins) %></span>
                 </div>
-                <div class="coins-pack-name-row">
-                  <span class="coins-pack-name"><%= pkg.name %></span>
-                  <% if (pkg.savingsPct > 0) { %>
-                    <span class="coins-pack-save">Save <%= pkg.savingsPct %>%</span>
-                  <% } %>
-                </div>
-                <div class="coins-pack-tagline"><%= pkg.tagline %></div>
-                <div class="coins-pack-price"><%= wallet.currency %> <%= pkg.amountMajor %></div>
+                <span class="price-pill-secondary" data-price-label><%= currencyCode %> <%= pkg.amountMajor %></span>
               </button>
             <% }); %>
           </div>
-
-          <div class="coins-checkout-bar">
-            <button
-              type="button"
-              id="coinsCheckoutBtn"
-              class="coins-pay-btn"
-              <%= !checkoutEnabled ? 'disabled' : '' %>
-            >
-              <% if (checkoutEnabled) { %>
-                <span id="coinsCheckoutLabel">Get <%= defaultPack.coins %> coins &middot; <%= wallet.currency %> <%= defaultPack.amountMajor %></span>
-              <% } else { %>
-                <span id="coinsCheckoutLabel">Paused for now</span>
-              <% } %>
-            </button>
-            <% if (!checkoutEnabled) { %>
-              <p class="coins-quiet-note">Coin purchases are briefly paused. Try again soon.</p>
-            <% } else { %>
-              <p class="coins-quiet-note">Added automatically the moment you finish.</p>
-            <% } %>
-          </div>
         </section>
+      <% } %>
 
-        <section class="coins-history-section" aria-labelledby="historyHeading">
-          <div class="coins-section-head">
-            <h2 id="historyHeading">History</h2>
-            <button type="button" id="coinsVerifyLink" class="coins-text-btn <%= hasPending ? '' : 'hidden' %>">Refresh status</button>
-          </div>
+      <!-- 5. MUTED TIER: History -->
+      <section class="history" aria-labelledby="historyTitle">
+        <div class="section-head">
+          <div id="historyTitle" class="section-title">History</div>
+          <button type="button" id="coinsVerifyLink" class="text-btn <%= hasPending ? '' : 'hidden' %>">Refresh status</button>
+        </div>
 
-          <div id="coinsTxList" class="coins-tx-list">
-            <% if (!transactions || transactions.length === 0) { %>
-              <div class="coins-empty">Nothing here yet &mdash; your free perks are ready to use.</div>
-            <% } else { %>
-              <% transactions.forEach(function(tx) { %>
-                <%
-                  const isCredit = Number(tx.coinsDelta || 0) > 0;
-                  const label = tx.kind === 'purchase'
-                    ? 'Coins added'
-                    : tx.kind === 'spend_interest'
-                      ? (tx.targetUser ? 'Interest · ' + tx.targetUser : 'Interest sent')
-                      : tx.kind === 'spend_dm_unlock'
-                        ? (tx.targetUser ? 'Chat unlock · ' + tx.targetUser : 'Chat unlocked')
-                        : 'Bonus coins';
-                  const st = tx.status === 'success' ? 'ok' : tx.status === 'pending' ? 'pending' : 'fail';
-                  const stText = tx.status === 'success' ? 'Done' : tx.status === 'pending' ? 'Confirming' : 'Not completed';
-                  const deltaCls = st === 'fail' ? 'is-muted' : st === 'pending' ? 'is-pending' : (isCredit ? 'is-credit' : 'is-debit');
-                %>
-                <div class="coins-tx-row">
-                  <div class="coins-tx-meta">
-                    <span class="coins-tx-title"><%= label %></span>
-                    <span class="coins-tx-sub">
-                      <span class="coins-status coins-status--<%= st %>"><%= stText %></span>
-                      &middot; <%= tx.createdAt ? new Date(tx.createdAt).toLocaleDateString('en-KE', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '' %>
-                    </span>
-                  </div>
-                  <strong class="coins-tx-delta <%= deltaCls %>">
-                    <%= isCredit ? '+' : '' %><%= tx.coinsDelta %>
-                  </strong>
+        <div id="coinsTxList" class="tx-list">
+          <% if (!transactions || transactions.length === 0) { %>
+            <div class="empty-state">No purchases yet &mdash; your free perks are ready to use.</div>
+          <% } else { %>
+            <% transactions.forEach(function(tx) { %>
+              <%
+                const isCredit = Number(tx.coinsDelta || 0) > 0;
+                const label = tx.kind === 'purchase'
+                  ? 'Coins added'
+                  : tx.kind === 'spend_interest'
+                    ? (tx.targetUser ? 'Interest · ' + tx.targetUser : 'Interest sent')
+                    : tx.kind === 'spend_dm_unlock'
+                      ? (tx.targetUser ? 'Chat unlock · ' + tx.targetUser : 'Chat unlocked')
+                      : 'Bonus coins';
+                const st = tx.status === 'success' ? 'ok' : tx.status === 'pending' ? 'pending' : 'fail';
+                const stText = tx.status === 'success' ? 'Done' : tx.status === 'pending' ? 'Confirming' : 'Not completed';
+                const deltaCls = st === 'fail' ? 'is-muted' : st === 'pending' ? 'is-pending' : (isCredit ? 'is-credit' : 'is-debit');
+              %>
+              <div class="tx-row">
+                <div class="tx-meta">
+                  <span class="tx-title"><%= label %></span>
+                  <span class="tx-sub">
+                    <span class="tx-status tx-status--<%= st %>"><%= stText %></span>
+                    <% if (tx.createdAt) { %>
+                      &middot; <%= new Date(tx.createdAt).toLocaleDateString('en-KE', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) %>
+                    <% } %>
+                  </span>
                 </div>
-              <% }); %>
-            <% } %>
-          </div>
-        </section>
-      </main>
+                <strong class="tx-delta <%= deltaCls %>"><%= isCredit ? '+' : '' %><%= tx.coinsDelta %></strong>
+              </div>
+            <% }); %>
+          <% } %>
+        </div>
+      </section>
     </div>
 
     <script>
       window.__MMUN_COINS_INIT = <%- JSON.stringify({
         wallet,
-        packages,
+        packages: allPacks,
         checkoutEnabled: Boolean(checkoutEnabled),
         returnReference: returnReference || "",
       }).replace(/</g, "\\u003c") %>;
     </script>
-    <script src="/dist/coins.js?v=20261229a" defer></script>
+    <script src="/dist/coins.js?v=20261229c" defer></script>
   </body>
 </html>

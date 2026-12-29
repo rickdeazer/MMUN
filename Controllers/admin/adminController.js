@@ -1592,6 +1592,7 @@ export async function getAdminPushLogs(req, res) {
       ok: true,
       days,
       firebaseReady: isFirebasePushReady(),
+      pushStatus: getFirebasePushStatus(),
       types: distinctTypes.filter((x) => typeof x === "string" && x).sort(),
       devices: {
         usersWithAndroid,
@@ -1624,6 +1625,9 @@ export async function getAdminPushLogs(req, res) {
         unknownDelivered: row.unknownDelivered || 0,
         unknownFailed: row.unknownFailed || 0,
         errorSummary: row.errorSummary || "",
+        androidErrorSummary: row.androidErrorSummary || "",
+        webErrorSummary: row.webErrorSummary || "",
+        errorBreakdown: Array.isArray(row.errorBreakdown) ? row.errorBreakdown : [],
         createdAt: row.createdAt || null,
       })),
     });

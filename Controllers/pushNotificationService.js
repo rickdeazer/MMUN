@@ -143,13 +143,60 @@ function getFirebasePushStatus() {
     if (!webCfg.firebaseConfig.messagingSenderId) missingWebKeys.push("FIREBASE_MESSAGING_SENDER_ID");
     if (!webCfg.firebaseConfig.appId) missingWebKeys.push("FIREBASE_APP_ID");
     if (!webCfg.vapidKey) missingWebKeys.push("FIREBASE_VAPID_KEY");
+
+    const envProjectId = String(process.env.FIREBASE_PROJECT_ID || "").trim();
+    const senderId = webCfg.firebaseConfig.messagingSenderId;
+    const appId = webCfg.firebaseConfig.appId;
+    const vapidKey = webCfg.vapidKey;
+    const prodUrlRaw = String(process.env.PRODUCTION_URL || "").trim();
+    const warnings = [];
+
+    const projectIdsMatch =
+        firebaseProjectId && envProjectId ? firebaseProjectId === envProjectId : true;
+    if (firebaseProjectId && envProjectId && !projectIdsMatch) {
+        warnings.push(
+            `Project ID mismatch: FIREBASE_SERVICE_ACCOUNT is "${firebaseProjectId}" but FIREBASE_PROJECT_ID is "${envProjectId}".`
+        );
+    }
+
+    const appIdMatchesSender =
+        !appId || !senderId ? true : appId.includes(`:${senderId}:`);
+    if (appId && senderId && !appIdMatchesSender) {
+        warnings.push(
+            "FIREBASE_APP_ID does not contain FIREBASE_MESSAGING_SENDER_ID — likely copied from a different Firebase project."
+        );
+    }
+
+    const vapidFormatValid =
+        !vapidKey ? false : /^B[A-Za-z0-9_-]{80,100}$/.test(vapidKey);
+    if (vapidKey && !vapidFormatValid) {
+        warnings.push(
+            `FIREBASE_VAPID_KEY format looks invalid (len=${vapidKey.length}, startsWith="${vapidKey.slice(0, 1)}"). It must be the Firebase Cloud Messaging Web Push *public* key starting with "B" (~87 chars).`
+        );
+    }
+
+    const normalizedProdUrl = normalizeBaseUrl(prodUrlRaw);
+    const productionUrlValid = Boolean(normalizedProdUrl && isValidHttpsUrl(normalizedProdUrl));
+    if (prodUrlRaw && !productionUrlValid) {
+        warnings.push("PRODUCTION_URL does not look like a valid HTTPS domain.");
+    }
+
     return {
         ready,
         projectId: firebaseProjectId || null,
         error: ready ? null : (firebaseInitError || "FIREBASE_SERVICE_ACCOUNT is not set"),
-        productionUrlSet: Boolean(String(process.env.PRODUCTION_URL || "").trim()),
+        productionUrlSet: Boolean(prodUrlRaw),
+        productionUrlValid,
         webPushConfigured: webCfg.configured,
         webPushMissingKeys: missingWebKeys,
+        webPushDiagnostics: {
+            projectIdsMatch,
+            appIdMatchesSender,
+            vapidFormatValid,
+            vapidKeyLength: vapidKey.length,
+            productionUrlValid,
+            warnings,
+        },
     };
 }
 
@@ -157,7 +204,7 @@ function getFirebasePushStatus() {
  * Classifies FCM tokens into Android (`userModel.fcmToken`) vs Web (`userModel.webFcmTokens`)
  * and writes an immutable delivery log entry off the hot path.
  */
-function recordPushDelivery({
+async function recordPushDelivery({
     type = "msg",
     title = "",
     message = "",
@@ -165,6 +212,7 @@ function recordPushDelivery({
     isHeadsUp = false,
     deliveredTokens = [],
     failedTokens = [],
+    failedDetails = [],
     staleCount = 0,
     errorSummary = "",
 }) {
@@ -173,77 +221,132 @@ function recordPushDelivery({
     const allTokens = [...new Set([...cleanDelivered, ...cleanFailed])];
     if (!allTokens.length) return;
 
-    setImmediate(async () => {
-        try {
-            const androidSet = new Set();
-            const webSet = new Set();
-            const users = await userModel
-                .find(
-                    {
-                        $or: [
-                            { fcmToken: { $in: allTokens } },
-                            { webFcmTokens: { $in: allTokens } },
-                        ],
-                    },
-                    { _id: 0, fcmToken: 1, webFcmTokens: 1 },
-                )
-                .lean();
+    const failErrByToken = new Map();
+    if (Array.isArray(failedDetails)) {
+        for (const item of failedDetails) {
+            if (!item || !item.token) continue;
+            const label = item.code && item.message && item.message !== item.code
+                ? `${item.code}: ${item.message}`
+                : (item.code || item.message || "send-failed");
+            failErrByToken.set(item.token, String(label).slice(0, 140));
+        }
+    }
 
-            for (const u of users) {
-                if (typeof u.fcmToken === "string" && u.fcmToken.trim()) {
-                    androidSet.add(u.fcmToken.trim());
-                }
-                if (Array.isArray(u.webFcmTokens)) {
-                    for (const wt of u.webFcmTokens) {
-                        if (typeof wt === "string" && wt.trim()) {
-                            webSet.add(wt.trim());
-                        }
+    try {
+        const androidSet = new Set();
+        const webSet = new Set();
+        const users = await userModel
+            .find(
+                {
+                    $or: [
+                        { fcmToken: { $in: allTokens } },
+                        { webFcmTokens: { $in: allTokens } },
+                    ],
+                },
+                { _id: 0, fcmToken: 1, webFcmTokens: 1 },
+            )
+            .lean();
+
+        for (const u of users) {
+            if (typeof u.fcmToken === "string" && u.fcmToken.trim()) {
+                androidSet.add(u.fcmToken.trim());
+            }
+            if (Array.isArray(u.webFcmTokens)) {
+                for (const wt of u.webFcmTokens) {
+                    if (typeof wt === "string" && wt.trim()) {
+                        webSet.add(wt.trim());
                     }
                 }
             }
-
-            let androidDelivered = 0;
-            let webDelivered = 0;
-            let unknownDelivered = 0;
-            for (const t of cleanDelivered) {
-                if (androidSet.has(t)) androidDelivered += 1;
-                else if (webSet.has(t)) webDelivered += 1;
-                else unknownDelivered += 1;
-            }
-
-            let androidFailed = 0;
-            let webFailed = 0;
-            let unknownFailed = 0;
-            for (const t of cleanFailed) {
-                if (androidSet.has(t)) androidFailed += 1;
-                else if (webSet.has(t)) webFailed += 1;
-                else unknownFailed += 1;
-            }
-
-            await PushDeliveryLog.create({
-                type: String(type || "msg").slice(0, 24),
-                title: String(title || "").slice(0, 160),
-                message: String(message || "").slice(0, 260),
-                redirectUrl: String(redirectUrl || "").slice(0, 300),
-                isHeadsUp: Boolean(isHeadsUp),
-                totalTokens: cleanDelivered.length + cleanFailed.length,
-                sentCount: cleanDelivered.length,
-                failureCount: cleanFailed.length,
-                staleCount: Number(staleCount || 0),
-                androidTargeted: androidDelivered + androidFailed,
-                androidDelivered,
-                androidFailed,
-                webTargeted: webDelivered + webFailed,
-                webDelivered,
-                webFailed,
-                unknownDelivered,
-                unknownFailed,
-                errorSummary: String(errorSummary || "").slice(0, 200),
-            });
-        } catch (logErr) {
-            console.warn("[pushNotificationService] delivery log warning:", logErr.message);
         }
-    });
+
+        // Check webSet BEFORE androidSet because browser-only users may have their
+        // web token mirrored into fcmToken by /fcmTokenUpdater.
+        let androidDelivered = 0;
+        let webDelivered = 0;
+        let unknownDelivered = 0;
+        for (const t of cleanDelivered) {
+            if (webSet.has(t)) webDelivered += 1;
+            else if (androidSet.has(t)) androidDelivered += 1;
+            else unknownDelivered += 1;
+        }
+
+        let androidFailed = 0;
+        let webFailed = 0;
+        let unknownFailed = 0;
+        const androidErrCounts = new Map();
+        const webErrCounts = new Map();
+        const allErrCounts = new Map();
+        const bumpErr = (map, label) => {
+            const key = String(label || "unknown").slice(0, 120);
+            map.set(key, (map.get(key) || 0) + 1);
+        };
+        const summarizeMap = (map) =>
+            [...map.entries()]
+                .sort((a, b) => b[1] - a[1])
+                .slice(0, 3)
+                .map(([msg, count]) => `${msg} (${count})`)
+                .join(" | ");
+
+        for (const t of cleanFailed) {
+            const errLabel = failErrByToken.get(t) || errorSummary || "send-failed";
+            bumpErr(allErrCounts, errLabel);
+            if (webSet.has(t)) {
+                webFailed += 1;
+                bumpErr(webErrCounts, errLabel);
+            } else if (androidSet.has(t)) {
+                androidFailed += 1;
+                bumpErr(androidErrCounts, errLabel);
+            } else {
+                unknownFailed += 1;
+            }
+        }
+
+        const androidErrorSummary = summarizeMap(androidErrCounts).slice(0, 240);
+        const webErrorSummary = summarizeMap(webErrCounts).slice(0, 240);
+        const errorBreakdown = [
+            ...[...webErrCounts.entries()].map(([msg, c]) => `web: ${msg} (${c})`),
+            ...[...androidErrCounts.entries()].map(([msg, c]) => `android: ${msg} (${c})`),
+        ].slice(0, 8);
+
+        if (webFailed > 0) {
+            console.error(
+                `[PUSH] Web Push failure breakdown (${webFailed} failed / ${webDelivered} ok): ${webErrorSummary || errorSummary || "unknown"}`
+            );
+        }
+
+        const resolvedSummary = String(
+            webErrorSummary
+                ? `web: ${webErrorSummary}`
+                : (androidErrorSummary ? `android: ${androidErrorSummary}` : (errorSummary || summarizeMap(allErrCounts)))
+        ).slice(0, 200);
+
+        await PushDeliveryLog.create({
+            type: String(type || "msg").slice(0, 24),
+            title: String(title || "").slice(0, 160),
+            message: String(message || "").slice(0, 260),
+            redirectUrl: String(redirectUrl || "").slice(0, 300),
+            isHeadsUp: Boolean(isHeadsUp),
+            totalTokens: cleanDelivered.length + cleanFailed.length,
+            sentCount: cleanDelivered.length,
+            failureCount: cleanFailed.length,
+            staleCount: Number(staleCount || 0),
+            androidTargeted: androidDelivered + androidFailed,
+            androidDelivered,
+            androidFailed,
+            webTargeted: webDelivered + webFailed,
+            webDelivered,
+            webFailed,
+            unknownDelivered,
+            unknownFailed,
+            errorSummary: resolvedSummary,
+            androidErrorSummary,
+            webErrorSummary,
+            errorBreakdown,
+        });
+    } catch (logErr) {
+        console.warn("[pushNotificationService] delivery log warning:", logErr.message);
+    }
 }
 
 function normalizeImages(images, appUrl = process.env.PRODUCTION_URL) {
@@ -544,19 +647,20 @@ async function sendPushNotification(
         return true;
     } catch (error) {
         const isStale = STALE_TOKEN_CODES.has(error?.code);
-        if (isStale) {
-            pruneStaleTokens([token]);
-        }
-        recordPushDelivery({
+        await recordPushDelivery({
             type,
             title,
             message,
             redirectUrl,
             isHeadsUp,
             failedTokens: [token],
+            failedDetails: [{ token, code: error?.code || "", message: error?.message || "send-failed" }],
             staleCount: isStale ? 1 : 0,
             errorSummary: error?.code || error?.message || "send-failed",
         });
+        if (isStale) {
+            pruneStaleTokens([token]);
+        }
         console.error(
             `[PUSH] Failed to send push notification (type=${basePayload.data.type}, code=${error?.code || "unknown"}, error=${error.message})`
         );
@@ -642,6 +746,7 @@ async function sendBatchPushNotification({
     const staleTokens = [];
     const deliveredTokens = [];
     const failedTokens = [];
+    const failedDetails = [];
     const errorCodesSet = new Set();
     let firstError = "";
     let sentCount = 0;
@@ -668,6 +773,7 @@ async function sendBatchPushNotification({
                     failedTokens.push(chunk[idx]);
                     const errCode = resp.error?.code || "";
                     const errMsg = resp.error?.message || "";
+                    failedDetails.push({ token: chunk[idx], code: errCode, message: errMsg });
                     if (errCode) errorCodesSet.add(errCode);
                     if (!firstError && (errCode || errMsg)) {
                         firstError = errCode && errMsg && errMsg !== errCode
@@ -683,8 +789,12 @@ async function sendBatchPushNotification({
             failureCount += chunk.length;
             failedTokens.push(...chunk);
             const errCode = err?.code || "batch-error";
+            const errMsg = err?.message || errCode;
+            for (const t of chunk) {
+                failedDetails.push({ token: t, code: errCode, message: errMsg });
+            }
             errorCodesSet.add(errCode);
-            if (!firstError) firstError = err.message || errCode;
+            if (!firstError) firstError = errMsg;
             console.error("[PUSH] Multicast batch error:", err.message);
         }
     }
@@ -700,11 +810,9 @@ async function sendBatchPushNotification({
         );
     }
 
-    if (staleTokens.length) {
-        await pruneStaleTokens(staleTokens);
-    }
-
-    recordPushDelivery({
+    // Record channel classification BEFORE pruning stale tokens so pruned tokens
+    // are accurately attributed to Android vs Web instead of becoming "unknown".
+    await recordPushDelivery({
         type,
         title,
         message,
@@ -712,9 +820,14 @@ async function sendBatchPushNotification({
         isHeadsUp,
         deliveredTokens,
         failedTokens,
+        failedDetails,
         staleCount: staleTokens.length,
         errorSummary: firstError,
     });
+
+    if (staleTokens.length) {
+        await pruneStaleTokens(staleTokens);
+    }
 
     return {
         sentCount,

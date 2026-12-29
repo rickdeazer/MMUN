@@ -76,6 +76,37 @@
       .cp-status-text { margin: 0; font-size: 1.15rem; line-height: 1.5; text-align: center; word-break: break-word; z-index: 1; }
       .cp-status-foot { padding: 10px 16px; background: rgba(0,0,0,0.36); display: flex; justify-content: flex-end; z-index: 3; }
       .cp-status-profile-btn { border: 1px solid rgba(12,198,222,0.5); background: rgba(12,198,222,0.16); color: #fff; border-radius: 999px; padding: 7px 14px; font-size: 0.8rem; cursor: pointer; }
+      .dm-unlock-receipt {
+        margin: 8px auto 4px;
+        width: fit-content;
+        max-width: min(92%, 440px);
+        padding: 8px 14px;
+        border-radius: 999px;
+        border: 1px solid rgba(16, 185, 129, 0.35);
+        background: rgba(13, 31, 28, 0.94);
+        color: #d1fae5;
+        font-family: system-ui, -apple-system, sans-serif;
+        font-size: 0.8rem;
+        font-weight: 600;
+        line-height: 1.3;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        box-shadow: 0 8px 22px rgba(0, 0, 0, 0.35);
+        transition: opacity 0.25s ease, transform 0.25s ease;
+        z-index: 20;
+      }
+      .dm-unlock-receipt[hidden] { display: none !important; }
+      .dm-unlock-receipt.is-hiding { opacity: 0; transform: translateY(-4px); }
+      .dm-unlock-receipt-close {
+        border: none;
+        background: transparent;
+        color: #a7f3d0;
+        font-size: 16px;
+        line-height: 1;
+        padding: 0 2px;
+        cursor: pointer;
+      }
     </style>
     <link rel="stylesheet" href="/navbuttonIcons.css?v=20261220h" />
   <script src="/navbuttonIcons.js?v=20261220h" defer></script>
@@ -148,6 +179,7 @@
       </div>
       <!--Main section Begins Here-->
       <section id="mainSection">
+        <div id="dmUnlockReceipt" class="dm-unlock-receipt" role="status" aria-live="polite" hidden></div>
         <div class="CHAT-BODY" id="chatBody"></div>
       </section>
       <section id="BOTTOMBAR">
@@ -202,5 +234,5 @@
   </body>
   <script src="/socket.io/socket.io.js"></script>
   <script src="/dist/mmunChatCache.js?v=20261220b"></script>
-  <script src="/dist/chatspage.js?v=20261220b"></script>
+  <script src="/dist/chatspage.js?v=20261229a"></script>
 </html>

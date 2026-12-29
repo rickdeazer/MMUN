@@ -4,12 +4,13 @@
   if (!shell) return;
 
   const balanceEl = document.getElementById("coinsBalanceCount");
-  const welcomeEl = document.getElementById("coinsWelcomeInterests");
-  const dailyEl = document.getElementById("coinsDailyInterest");
-  const freeContactsEl = document.getElementById("coinsFreeContacts");
-  const packButtons = Array.from(document.querySelectorAll(".coins-pack[data-package-id]"));
-  const payBtn = document.getElementById("coinsCheckoutBtn");
-  const payLabel = document.getElementById("coinsCheckoutLabel");
+  const interestCostEl = document.getElementById("coinsInterestCost");
+  const dmCostEl = document.getElementById("coinsDmCost");
+  const dailyPerkEl = document.getElementById("coinsDailyPerkText");
+  const welcomePerkEl = document.getElementById("coinsWelcomePerkText");
+  const dmPerkEl = document.getElementById("coinsDmPerkText");
+  const pausedNoticeEl = document.getElementById("coinsPausedNotice");
+  const buyTriggers = Array.from(document.querySelectorAll(".coins-buy-trigger[data-package-id]"));
   const refreshBtn = document.getElementById("coinsRefreshBtn");
   const verifyLink = document.getElementById("coinsVerifyLink");
   const banner = document.getElementById("coinsBanner");
@@ -19,15 +20,11 @@
   let currency = initData.wallet?.currency || "KES";
   let checkoutEnabled = Boolean(initData.checkoutEnabled);
   let dailyLimit = Number(initData.wallet?.dailyFreeInterests ?? 1);
-  let selectedPackId =
-    document.querySelector(".coins-pack.is-selected")?.dataset.packageId ||
-    packButtons[1]?.dataset.packageId ||
-    packButtons[0]?.dataset.packageId ||
-    "";
+  let isProcessing = false;
 
   function showBanner(message, tone = "ok") {
     if (!banner) return;
-    banner.className = `coins-banner coins-banner--${tone === "ok" ? "ok" : "warn"}`;
+    banner.className = `banner banner--${tone === "ok" ? "ok" : "warn"}`;
     const span = banner.querySelector("span") || document.createElement("span");
     span.textContent = String(message || "");
     if (!span.parentNode) banner.prepend(span);
@@ -37,16 +34,73 @@
     if (banner) banner.classList.add("hidden");
   }
 
-  banner?.querySelector(".coins-banner-close")?.addEventListener("click", hideBanner);
+  banner?.querySelector(".banner-close")?.addEventListener("click", hideBanner);
+
+  function setTriggerState(disabled) {
+    buyTriggers.forEach((btn) => {
+      btn.disabled = disabled || !checkoutEnabled;
+    });
+  }
+
+  function restoreTriggerLabel(btn, prevText) {
+    const label = btn?.querySelector("[data-price-label]");
+    if (label && prevText) label.textContent = prevText;
+  }
+
+  function setPerkText(el, boldText, suffixText, metaText) {
+    if (!el) return;
+    el.textContent = "";
+    const strong = document.createElement("strong");
+    strong.textContent = boldText;
+    el.appendChild(strong);
+    if (suffixText) {
+      el.appendChild(document.createTextNode(` ${suffixText}`));
+    }
+    if (metaText) {
+      el.appendChild(document.createTextNode(" "));
+      const em = document.createElement("em");
+      em.className = "perk-meta";
+      em.textContent = metaText;
+      el.appendChild(em);
+    }
+  }
 
   function renderWallet(wallet) {
     if (!wallet) return;
     currency = wallet.currency || currency;
-    if (wallet.dailyFreeInterests != null) dailyLimit = Number(wallet.dailyFreeInterests);
+    if (wallet.dailyFreeInterests != null) dailyLimit = Math.max(0, Number(wallet.dailyFreeInterests));
+    const dailyLeft = Math.max(0, Number(wallet.dailyFreeInterestRemaining ?? 0));
+    const welcomeLeft = Math.max(0, Number(wallet.freeInterestCredits ?? 0));
+    const dmFreeLeft = Math.max(0, Number(wallet.freeNewContactCredits ?? 0));
+    const interestCost = Math.max(1, Number(wallet.interestCostCoins || 1));
+    const dmCost = Math.max(1, Number(wallet.dmUnlockCostCoins || 3));
+
     if (balanceEl) balanceEl.textContent = String(wallet.coins ?? 0);
-    if (welcomeEl) welcomeEl.textContent = String(wallet.freeInterestCredits ?? 0);
-    if (dailyEl) dailyEl.textContent = `${wallet.dailyFreeInterestRemaining ?? 0}/${dailyLimit}`;
-    if (freeContactsEl) freeContactsEl.textContent = String(wallet.freeNewContactCredits ?? 0);
+    if (interestCostEl) {
+      interestCostEl.textContent = `${interestCost} ${interestCost === 1 ? "coin" : "coins"}`;
+    }
+    if (dmCostEl) {
+      dmCostEl.textContent = `${dmCost} ${dmCost === 1 ? "coin" : "coins"}`;
+    }
+
+    setPerkText(
+      dailyPerkEl,
+      `${dailyLimit} ${dailyLimit === 1 ? "interest" : "interests"} per day`,
+      "",
+      dailyLeft < dailyLimit ? `(${dailyLeft} left today)` : "",
+    );
+    setPerkText(
+      welcomePerkEl,
+      `${welcomeLeft} welcome ${welcomeLeft === 1 ? "interest" : "interests"}`,
+      "on signup",
+      "",
+    );
+    setPerkText(
+      dmPerkEl,
+      `${dmFreeLeft} free direct ${dmFreeLeft === 1 ? "message" : "messages"}`,
+      "",
+      "",
+    );
   }
 
   function renderTransactions(rows) {
@@ -54,14 +108,18 @@
     const hasPending = Array.isArray(rows) && rows.some((t) => t.status === "pending");
     if (verifyLink) verifyLink.classList.toggle("hidden", !hasPending);
 
+    txListEl.textContent = "";
     if (!Array.isArray(rows) || rows.length === 0) {
-      txListEl.innerHTML = `<div class="coins-empty">Nothing here yet — your free perks are ready to use.</div>`;
+      const empty = document.createElement("div");
+      empty.className = "empty-state";
+      empty.textContent = "No purchases yet — your free perks are ready to use.";
+      txListEl.appendChild(empty);
       return;
     }
-    txListEl.innerHTML = "";
+
     rows.forEach((tx) => {
       const row = document.createElement("div");
-      row.className = "coins-tx-row";
+      row.className = "tx-row";
       const isCredit = Number(tx.coinsDelta || 0) > 0;
       const title =
         tx.kind === "purchase"
@@ -88,14 +146,14 @@
         : "";
 
       const meta = document.createElement("div");
-      meta.className = "coins-tx-meta";
+      meta.className = "tx-meta";
       const titleEl = document.createElement("span");
-      titleEl.className = "coins-tx-title";
+      titleEl.className = "tx-title";
       titleEl.textContent = title;
       const subEl = document.createElement("span");
-      subEl.className = "coins-tx-sub";
+      subEl.className = "tx-sub";
       const badge = document.createElement("span");
-      badge.className = `coins-status coins-status--${statusClass}`;
+      badge.className = `tx-status tx-status--${statusClass}`;
       badge.textContent = statusLabel;
       subEl.appendChild(badge);
       if (dateStr) {
@@ -113,7 +171,7 @@
             : isCredit
               ? "is-credit"
               : "is-debit";
-      delta.className = `coins-tx-delta ${deltaCls}`;
+      delta.className = `tx-delta ${deltaCls}`;
       delta.textContent = `${isCredit ? "+" : ""}${tx.coinsDelta}`;
 
       row.appendChild(meta);
@@ -121,26 +179,6 @@
       txListEl.appendChild(row);
     });
   }
-
-  function updateSelectedPackUI() {
-    let activeBtn = null;
-    packButtons.forEach((btn) => {
-      const isSelected = btn.dataset.packageId === selectedPackId;
-      btn.classList.toggle("is-selected", isSelected);
-      btn.setAttribute("aria-checked", String(isSelected));
-      if (isSelected) activeBtn = btn;
-    });
-    if (activeBtn && payLabel && checkoutEnabled) {
-      payLabel.textContent = `Get ${activeBtn.dataset.coins} coins · ${currency} ${activeBtn.dataset.amountMajor}`;
-    }
-  }
-
-  packButtons.forEach((btn) => {
-    btn.addEventListener("click", () => {
-      selectedPackId = btn.dataset.packageId || "";
-      updateSelectedPackUI();
-    });
-  });
 
   async function syncWallet({ notify = false, verifyRef = "" } = {}) {
     refreshBtn?.classList.add("is-spinning");
@@ -170,12 +208,11 @@
       const data = await resp.json();
       if (typeof data.checkoutEnabled === "boolean") {
         checkoutEnabled = data.checkoutEnabled;
-        if (payBtn) payBtn.disabled = !checkoutEnabled;
-        if (!checkoutEnabled && payLabel) payLabel.textContent = "Paused for now";
+        if (pausedNoticeEl) pausedNoticeEl.classList.toggle("hidden", checkoutEnabled);
+        setTriggerState(isProcessing);
       }
       if (data.wallet) renderWallet(data.wallet);
       if (Array.isArray(data.transactions)) renderTransactions(data.transactions);
-      updateSelectedPackUI();
 
       if (data.reconciled > 0) {
         showBanner(
@@ -246,31 +283,33 @@
     return popupSdkPromise;
   }
 
-  function restorePayButton(prevText) {
-    if (payBtn) payBtn.disabled = !checkoutEnabled;
-    if (payLabel && checkoutEnabled) {
-      if (prevText) payLabel.textContent = prevText;
-      updateSelectedPackUI();
-    }
-  }
+  async function startCheckout(btn) {
+    const packageId = btn?.dataset.packageId || "";
+    if (!packageId || !checkoutEnabled || isProcessing) return;
 
-  payBtn?.addEventListener("click", async () => {
-    if (!selectedPackId || !checkoutEnabled) return;
-    payBtn.disabled = true;
-    const prevText = payLabel?.textContent || "";
-    if (payLabel) payLabel.textContent = "Opening checkout…";
+    const labelEl = btn.querySelector("[data-price-label]");
+    const prevText = labelEl?.textContent || "";
+    isProcessing = true;
+    setTriggerState(true);
+    if (labelEl) labelEl.textContent = "Opening…";
+
+    const reset = () => {
+      isProcessing = false;
+      restoreTriggerLabel(btn, prevText);
+      setTriggerState(false);
+    };
 
     try {
       const resp = await fetch("/api/coins/checkout/start", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         credentials: "same-origin",
-        body: JSON.stringify({ packageId: selectedPackId }),
+        body: JSON.stringify({ packageId }),
       });
       const data = await resp.json().catch(() => ({}));
       if (!resp.ok || !data.ok || (!data.accessCode && !data.authorizationUrl)) {
         showBanner(data.message || "Couldn't open checkout right now. Try again soon.", "warn");
-        restorePayButton(prevText);
+        reset();
         return;
       }
 
@@ -284,36 +323,32 @@
         try {
           PaystackPop = await ensurePopupSdkLoaded();
         } catch {
-          // If an ad blocker or offline CDN blocks the popup script, fall back safely to redirect
           if (data.authorizationUrl && /^https:\/\//i.test(data.authorizationUrl)) {
             window.location.href = data.authorizationUrl;
             return;
           }
           showBanner("Couldn't open checkout right now. Disable blockers and try again.", "warn");
-          restorePayButton(prevText);
+          reset();
           return;
         }
 
         const popup = new PaystackPop();
         popup.resumeTransaction(data.accessCode, {
           onLoad: () => {
-            if (payLabel) payLabel.textContent = "Waiting for checkout…";
+            if (labelEl) labelEl.textContent = "Waiting…";
           },
           onSuccess: (transaction) => {
             const verifiedRef = String(transaction?.reference || txRef || "").trim();
-            if (payLabel) payLabel.textContent = "Adding coins…";
-            syncWallet({ notify: true, verifyRef: verifiedRef }).finally(() => {
-              restorePayButton(prevText);
-            });
+            if (labelEl) labelEl.textContent = "Adding…";
+            syncWallet({ notify: true, verifyRef: verifiedRef }).finally(reset);
           },
           onCancel: () => {
-            restorePayButton(prevText);
-            // Quiet check in case a mobile-money payment completed right as the popup closed
+            reset();
             if (txRef) syncWallet({ notify: false, verifyRef: txRef });
           },
           onError: () => {
             showBanner("Couldn't finish checkout. Please try again.", "warn");
-            restorePayButton(prevText);
+            reset();
             if (txRef) syncWallet({ notify: false, verifyRef: txRef });
           },
         });
@@ -325,11 +360,15 @@
         return;
       }
       showBanner("Couldn't open checkout right now. Try again soon.", "warn");
-      restorePayButton(prevText);
+      reset();
     } catch {
       showBanner("Check your connection and try again.", "warn");
-      restorePayButton(prevText);
+      reset();
     }
+  }
+
+  buyTriggers.forEach((btn) => {
+    btn.addEventListener("click", () => startCheckout(btn));
   });
 
   window.addEventListener("pageshow", (evt) => {
