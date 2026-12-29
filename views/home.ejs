@@ -9,7 +9,7 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="MMUN" />
     <title>MMUN</title>
-    <link rel="stylesheet" href="/homepage.css?v=20261227r9" />
+    <link rel="stylesheet" href="/homepage.css?v=20261229b" />
 <link rel="apple-touch-icon" sizes="180x180" href="/icons/mmun-180.png" />
     <link rel="icon" type="image/png" sizes="32x32" href="/icons/mmun-32.png" />
     <link rel="icon" type="image/png" sizes="16x16" href="/icons/mmun-16.png" />
@@ -505,23 +505,6 @@
               <div id="loader" class="loads">
                 <div class="loadB unload"></div>
               </div>
-              <div class="openComment" style="display: none">
-                <svg
-                  class="neon-arrow"
-                  width="28"
-                  height="28"
-                  viewBox="0 0 24 24"
-                  fill="#00ff99"
-                >
-                  <path
-                    d="M5 12L12 5L19 12"
-                    stroke="#00ff99"
-                    stroke-width="2"
-                    stroke-linecap="round"
-                  ></path>
-                </svg>
-                <span></span>
-              </div>
             </div>
             <div class="MAIN-USERS-USERNAME" style="display: none">
               <span class="Username"></span>
@@ -530,28 +513,6 @@
                   <span class="MAIN-USERS-COURSE"></span>
                   <span class="MAIN-USERS-YEAR"></span>
                 </div>
-              </div>
-            </div>
-
-            <!-- Comment Section Modal -->
-            <div id="COMMENT-MODAL" class="active">
-              <div id="COMMENT-HEADER">
-                <h3>Comment as <%= user.username %></h3>
-                <button id="CLOSE-COMMENTS"></button>
-              </div>
-              <div id="COMMENT-INPUT">
-                <div id="commentContextMenu" class="context-menu hidden">
-                  <button data-action="reply">💬 Reply</button>
-                  <button data-action="report">🚩 Report</button>
-                  <button data-action="delete" class="danger">🗑 Delete</button>
-                </div>
-                <div id="COMMENT-BODY"></div>
-                <input
-                  type="text"
-                  placeholder="Add a comment..."
-                  id="NEW-COMMENT"
-                />
-                <button id="ADD-COMMENT">Add</button>
               </div>
             </div>
           </div>
@@ -788,6 +749,6 @@
     </script>
     <script src="/vendor/hls.min.js"></script>
     <script src="/dist/weightedLike.js?v=20261227r5"></script>
-    <script src="/dist/homepage.js?v=20261227r11"></script>
+    <script src="/dist/homepage.js?v=20261229a"></script>
     <script src="/dist/updatesFacilitator.js"></script>
 </html>

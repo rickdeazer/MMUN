@@ -591,7 +591,7 @@ export async function initializePaystackPurchase(req, res) {
       });
     }
 
-    if (!initData?.authorization_url) {
+    if (!initData?.access_code && !initData?.authorization_url) {
       return res.status(502).json({
         ok: false,
         message: "Couldn't open checkout right now. Try again in a moment.",
@@ -601,7 +601,8 @@ export async function initializePaystackPurchase(req, res) {
     return res.status(201).json({
       ok: true,
       reference,
-      authorizationUrl: initData.authorization_url,
+      accessCode: String(initData.access_code || "").trim(),
+      authorizationUrl: String(initData.authorization_url || "").trim(),
       coins: pkg.coins,
       amountMajor: pkg.amountMajor,
       currency,

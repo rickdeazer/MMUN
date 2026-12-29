@@ -199,11 +199,67 @@
     syncWallet({ notify: true, verifyRef: savedRef });
   });
 
+  let popupSdkPromise = null;
+  function ensurePopupSdkLoaded() {
+    if (typeof window.PaystackPop === "function") return Promise.resolve(window.PaystackPop);
+    if (popupSdkPromise) return popupSdkPromise;
+
+    popupSdkPromise = new Promise((resolve, reject) => {
+      const existing = document.querySelector('script[data-mmun-checkout-sdk="1"]');
+      if (existing) {
+        existing.addEventListener("load", () => {
+          if (typeof window.PaystackPop === "function") resolve(window.PaystackPop);
+          else reject(new Error("Checkout script unavailable"));
+        }, { once: true });
+        existing.addEventListener("error", () => reject(new Error("Failed to load checkout script")), { once: true });
+        return;
+      }
+
+      const script = document.createElement("script");
+      script.src = "https://js.paystack.co/v2/inline.js";
+      script.async = true;
+      script.setAttribute("data-mmun-checkout-sdk", "1");
+
+      const timer = setTimeout(() => {
+        popupSdkPromise = null;
+        reject(new Error("Checkout script timed out"));
+      }, 10000);
+
+      script.addEventListener("load", () => {
+        clearTimeout(timer);
+        if (typeof window.PaystackPop === "function") resolve(window.PaystackPop);
+        else {
+          popupSdkPromise = null;
+          reject(new Error("Checkout script unavailable"));
+        }
+      }, { once: true });
+
+      script.addEventListener("error", () => {
+        clearTimeout(timer);
+        popupSdkPromise = null;
+        script.remove();
+        reject(new Error("Failed to load checkout script"));
+      }, { once: true });
+
+      document.head.appendChild(script);
+    });
+    return popupSdkPromise;
+  }
+
+  function restorePayButton(prevText) {
+    if (payBtn) payBtn.disabled = !checkoutEnabled;
+    if (payLabel && checkoutEnabled) {
+      if (prevText) payLabel.textContent = prevText;
+      updateSelectedPackUI();
+    }
+  }
+
   payBtn?.addEventListener("click", async () => {
     if (!selectedPackId || !checkoutEnabled) return;
     payBtn.disabled = true;
     const prevText = payLabel?.textContent || "";
     if (payLabel) payLabel.textContent = "Opening checkout…";
+
     try {
       const resp = await fetch("/api/coins/checkout/start", {
         method: "POST",
@@ -212,23 +268,67 @@
         body: JSON.stringify({ packageId: selectedPackId }),
       });
       const data = await resp.json().catch(() => ({}));
-      if (!resp.ok || !data.ok || !data.authorizationUrl) {
+      if (!resp.ok || !data.ok || (!data.accessCode && !data.authorizationUrl)) {
         showBanner(data.message || "Couldn't open checkout right now. Try again soon.", "warn");
+        restorePayButton(prevText);
         return;
       }
-      if (!/^https:\/\//i.test(data.authorizationUrl)) {
-        showBanner("Couldn't open checkout right now. Try again soon.", "warn");
-        return;
-      }
+
+      const txRef = String(data.reference || "").trim();
       try {
-        sessionStorage.setItem(PENDING_REF_KEY, data.reference);
+        if (txRef) sessionStorage.setItem(PENDING_REF_KEY, txRef);
       } catch {}
-      window.location.href = data.authorizationUrl;
+
+      if (data.accessCode) {
+        let PaystackPop;
+        try {
+          PaystackPop = await ensurePopupSdkLoaded();
+        } catch {
+          // If an ad blocker or offline CDN blocks the popup script, fall back safely to redirect
+          if (data.authorizationUrl && /^https:\/\//i.test(data.authorizationUrl)) {
+            window.location.href = data.authorizationUrl;
+            return;
+          }
+          showBanner("Couldn't open checkout right now. Disable blockers and try again.", "warn");
+          restorePayButton(prevText);
+          return;
+        }
+
+        const popup = new PaystackPop();
+        popup.resumeTransaction(data.accessCode, {
+          onLoad: () => {
+            if (payLabel) payLabel.textContent = "Waiting for checkout…";
+          },
+          onSuccess: (transaction) => {
+            const verifiedRef = String(transaction?.reference || txRef || "").trim();
+            if (payLabel) payLabel.textContent = "Adding coins…";
+            syncWallet({ notify: true, verifyRef: verifiedRef }).finally(() => {
+              restorePayButton(prevText);
+            });
+          },
+          onCancel: () => {
+            restorePayButton(prevText);
+            // Quiet check in case a mobile-money payment completed right as the popup closed
+            if (txRef) syncWallet({ notify: false, verifyRef: txRef });
+          },
+          onError: () => {
+            showBanner("Couldn't finish checkout. Please try again.", "warn");
+            restorePayButton(prevText);
+            if (txRef) syncWallet({ notify: false, verifyRef: txRef });
+          },
+        });
+        return;
+      }
+
+      if (data.authorizationUrl && /^https:\/\//i.test(data.authorizationUrl)) {
+        window.location.href = data.authorizationUrl;
+        return;
+      }
+      showBanner("Couldn't open checkout right now. Try again soon.", "warn");
+      restorePayButton(prevText);
     } catch {
       showBanner("Check your connection and try again.", "warn");
-    } finally {
-      payBtn.disabled = !checkoutEnabled;
-      if (payLabel && prevText && checkoutEnabled) payLabel.textContent = prevText;
+      restorePayButton(prevText);
     }
   });
 

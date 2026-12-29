@@ -362,7 +362,7 @@ const giveUserPage = async (req, res) => {
 
     res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate");
     res.setHeader("Pragma", "no-cache");
-    res.render("foreignUser", { user: userInfo, links });
+    res.render("foreignUser", { user: userInfo, links, viewer: req.user?.username || "" });
   } catch (error) {
     console.log(error);
     return { error };
@@ -435,7 +435,7 @@ const giveUserFromLink = async (req, res) => {
       : [];
     res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate");
     res.setHeader("Pragma", "no-cache");
-    res.render("foreignUser", { user: userInfo, links });
+    res.render("foreignUser", { user: userInfo, links, viewer: req.user?.username || "" });
   } catch (err) {
     console.error("Error in giveUserFromLink:", err.message);
     res.status(500).send("Something went wrong on our side");

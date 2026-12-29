@@ -6,22 +6,14 @@ let searchInputBtn = document.getElementById("searchInputBtn");
 let postSwitchBtn = document.getElementById("CHATSH-BTN");
 let postSwitchText = document.getElementById("mat2");
 let headerAppname = document.getElementById("HEADER-APPNAME");
-let commentModal = document.getElementById("COMMENT-MODAL");
-let commentBody = document.getElementById("COMMENT-BODY");
-let commentInput = document.getElementById("NEW-COMMENT");
-let sendComment = document.getElementById("ADD-COMMENT");
-let closeComments = document.getElementById("CLOSE-COMMENTS");
 let header = document.getElementById("HEADER");
 let homeSearch = document.getElementById("HOME-SEARCH");
-let commentHeader = document.getElementById("COMMENT-HEADER");
 let mainU = document.getElementById('username');
 let mainUser = mainU.innerText;
 let logo = document.getElementById("HEADER-LOGO");
-let currentCommentUser = 'null';
 let alertDiv = document.getElementById("alertDiv");
 let profilePic = document.getElementById("HEADER-PROFILEPIC")
 let rotation = 0;
-let comments = [];
 let filters = document.querySelector("#filters");
 let institutionSelect = document.querySelector("#institutionSelect");
 let courseSelect = document.querySelector("#courseSelect");
@@ -406,7 +398,6 @@ function attachMainUserPhoto(userDiv, imgDiv, profileImg, username, cardIndex, f
   imgDiv.classList.toggle("bg-local", backStyle != 0);
 }
 
-commentInput.hidden = true;
 function renderHomepage(arr) {
   if (Array.isArray(arr) && arr.length) {
     const cache = window._mmunHomeUserCache instanceof Map ? window._mmunHomeUserCache : new Map();
@@ -432,7 +423,6 @@ function renderHomepage(arr) {
   }
 
   mainSection.innerHTML = ``;
-  mainSection.appendChild(commentModal);
   let isArray = arr?.[0]? true : false;
   if(isArray){
     arr.forEach((u) => {
@@ -496,16 +486,6 @@ function renderHomepage(arr) {
     imgDiv.appendChild(blogTitle)
     };
 
-
-
-    let commentBtn = document.createElement("div");
-    commentBtn.classList.add("openComment");
-    commentBtn.innerHTML = `
-    <svg class="neon-arrow" width="28" height="28" viewBox="0 0 24 24" fill="#04ffb8">
-      <path d="M5 12L12 5L19 12" stroke="#00ff99" stroke-width="2" stroke-linecap="round"/>
-    </svg><span>${u.comments || ""}</span>
-    `;
-    
     let usernameDiv = document.createElement("div");
     usernameDiv.className = "MAIN-USERS-USERNAME";
     let userLikeHeartBox = createUserLikeHeartBox(u);
@@ -533,43 +513,10 @@ function renderHomepage(arr) {
       userOpener(u.username);
     });
 
-    imgDiv.appendChild(commentBtn);
     userDiv.appendChild(imgDiv);
     imgDiv.appendChild(userLikeHeartBox);
     userDiv.appendChild(usernameDiv);
     mainSection.appendChild(userDiv);
-    let heart = document.querySelector(`.Jumper-${u.username}`);
-    let displayComments = () => {
-      usernameDiv.style.opacity = "0";
-      exit.hidden = true;
-      commentBtn.style.opacity = "0";
-      currentCommentUser = u.username;
-      commentModal.style.bottom = "0px";
-      fetch("/obtainComments", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          currentCommentUser: currentCommentUser,
-        }),
-      })
-        .then((res) => res.json())
-        .then((data) => {
-          comments = data.comments || [];
-          renderCommentsContacts(currentCommentUser, u.comments);
-        })
-        .catch((err) => console.error(err));
-      closeComments.addEventListener("click", () => {
-        closeCommentsClick(usernameDiv);
-      });
-      commentHeader.addEventListener("click", () => {
-        commentHeaderClick(usernameDiv, commentBtn);
-      });
-    };
-    commentBtn.addEventListener("click", (e) => {
-      e.stopPropagation();
-      commentModal.style.bottom = "0px"; 
-      displayComments();
-    });
   });
   } else {
     const noUsersDiv = document.createElement("div");
@@ -642,14 +589,6 @@ function addHomepage(arr) {
     const cardIdx = mainUsersCardCounter++;
     attachMainUserPhoto(userDiv, imgDiv, profileImg, u.username, cardIdx, "/Assets/media/defaultProfile2.png");
 
-    let commentBtn = document.createElement("div");
-    commentBtn.classList.add("openComment");
-    commentBtn.innerHTML = `
-<svg class="neon-arrow" width="28" height="28" viewBox="0 0 24 24" fill="#04ffb8">
-  <path d="M5 12L12 5L19 12" stroke="#00ff99" stroke-width="2" stroke-linecap="round"/>
-</svg><span>${u.comments || ""}</span>
-`;
-
     let usernameDiv = document.createElement("div");
     usernameDiv.className = "MAIN-USERS-USERNAME";
     let userLikeHeartBox = createUserLikeHeartBox(u);
@@ -675,42 +614,10 @@ function addHomepage(arr) {
       userOpener(u.username);
     });
 
-    imgDiv.appendChild(commentBtn);
     userDiv.appendChild(imgDiv);
     imgDiv.appendChild(userLikeHeartBox);
     userDiv.appendChild(usernameDiv);
     mainSection.appendChild(userDiv);
-    let displayComments = () => {
-      usernameDiv.style.opacity = "0";
-      exit.hidden = true;
-      commentBtn.style.opacity = "0";
-      currentCommentUser = u.username;
-      commentModal.style.bottom = "0px";
-      fetch("/obtainComments", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          currentCommentUser: currentCommentUser,
-        }),
-      })
-        .then((res) => res.json())
-        .then((data) => {
-          comments = data.comments || [];
-          renderCommentsContacts(currentCommentUser, u.comments);
-        })
-        .catch((err) => console.error(err));
-      closeComments.addEventListener("click", () => {
-        closeCommentsClick();
-      });
-      commentHeader.addEventListener("click", () => {
-        commentHeaderClick(usernameDiv, commentBtn);
-      });
-    };
-    commentBtn.addEventListener("click", (e) => {
-      e.stopPropagation();
-      commentModal.style.bottom = "0px";
-      displayComments();
-    });
   });
 }
 
@@ -902,161 +809,6 @@ if (window.MMUNSearchSuggest && searchInput) {
   });
 }
 
-function renderCommentsContacts(user, NOC) {
-  if (NOC) {
-  } else {
-    NOC = "";
-  }
-  let Iname = "Insight";
-  if (NOC == 1) {
-    Iname = "Insight";
-  } else {
-    Iname = "Insights";
-  }
-  commentBody.innerHTML = "";
-  commentHeader.innerHTML = ` <h3>${NOC} ${Iname} on ${user}</h3>
-        <button id="CLOSE-COMMENTS"></button>`;
-  comments
-    .filter((c) => c.to === user)
-    .forEach((c) => {
-      let liked = c.likedBy?.includes(mainUser);
-      let commentItem = document.createElement("div");
-      commentItem.className = "COMMENT-ITEM";
-      commentItem.innerHTML = `
-        <div class="COMMENT-HEADER">
-          <span class="COMMENT-USER" onclick="userOpener('${c.from}')">${
-        c.from
-      }</span>
-          <div class="COMMENT-ACTIONS">
-            <span class="COMMENT-TIME">${c.time}</span>
-            <div class="COMMENT-LIKE" 
-                 data-id="${c._id}" 
-                 style="cursor:pointer; color:${liked ? "red" : "blue"}">
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="${
-                liked ? "red" : "blue"
-              }">
-                <path d="M12 21.35l-1.45-1.32C5 15 2 12 2 8.5 2 6 4 4 6.5 4c1.54 0 3.04.99 3.57 2.36h1.87C14.46 4.99 15.96 4 17.5 4 20 4 22 6 22 8.5c0 3.5-3 6.5-8.55 11.54L12 21.35z"/>
-              </svg>
-              <span class="LIKE-COUNT">${c.likes || 0}</span>
-            </div>
-          </div>
-        </div>
-        <div class="COMMENT-TEXT">${c.comment}</div>
-      `;
-
-      commentItem.addEventListener("contextmenu", (e) => {
-        e.preventDefault();
-
-        let menu = document.getElementById("commentContextMenu");
-        let isOwner = c.from === mainUser;
-
-        menu.style.top = `${e.clientY + 2}px`;
-        menu.style.left = `${e.clientX}px`;
-        menu.classList.remove("hidden");
-
-        menu.dataset.commentId = c._id;
-        menu.dataset.from = c.from;
-
-        menu.querySelector('[data-action="delete"]').style.display = isOwner
-          ? "block"
-          : "none";
-
-        document.addEventListener("click", () => {
-          menu.classList.add("hidden");
-        });
-      });
-      commentBody.appendChild(commentItem);
-    });
-  commentModal.appendChild(commentBody);
-  mainSection.appendChild(commentModal);
-  likeComment();
-};
-
-
-document
-  .querySelector('#commentContextMenu [data-action="delete"]')
-  .addEventListener("click", async () => {
-    const menu = document.getElementById("commentContextMenu");
-    const commentId = menu.dataset.commentId;
-
-    if (!commentId) return;
-
-    const res = await fetch("/deleteComment", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ commentId }),
-    });
-
-    const data = await res.json();
-
-    if (data.success) {
-      comments = comments.filter((c) => c._id !== commentId);
-
-      renderCommentsContacts(currentCommentUser);
-
-      menu.classList.add("hidden");
-    }
-  });
-function likeComment() {
-  document.querySelectorAll(".COMMENT-LIKE").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      let commentId = btn.dataset.id;
-      fetch("/toggleLike", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          commentId: commentId,
-          username: mainUser,
-        }),
-      })
-        .then((res) => res.json())
-        .then((data) => {
-          btn.style.color = data.liked ? "red" : "blue";
-
-          btn
-            .querySelector("svg")
-            .setAttribute("fill", data.liked ? "red" : "blue");
-
-          btn.querySelector(".LIKE-COUNT").textContent = data.likes;
-
-          const index = comments.findIndex((c) => c._id == commentId);
-          if (index !== -1) {
-            comments[index].likes = data.likes;
-            if (data.liked) {
-              comments[index].likedBy.push(mainUser);
-            } else {
-              comments[index].likedBy = comments[index].likedBy.filter(
-                (u) => u !== mainUser
-              );
-            }
-          }
-        });
-    });
-  });
-}
-sendComment.addEventListener("click", (e) => {
-  e.preventDefault();
-  commentBody.scrollTo(0, commentBody.scrollHeight);
-  commentInput.hidden = false;
-  let newComment = commentInput.value.trim();
-  if (!newComment || !currentCommentUser) return;
-  fetch("/post/comments", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      to: currentCommentUser,
-      comment: newComment,
-    }),
-  })
-    .then((res) => res.json())
-    .then((data) => {
-      comments.push(data.comment);
-
-      commentInput.value = "";
-      renderCommentsContacts(currentCommentUser);
-      commentBody.scrollTop = commentBody.scrollHeight;
-    });
-});
 fetchHomepage('parent');
 const userOpener = (user) => { //also equals visitUser
   openForeignUserOverlay(user);
@@ -1187,21 +939,6 @@ function atTopsets (){
     }
 }
 
-function commentHeaderClick(usernameDiv, commentBtn){
-        currentCommentUser = null;
-        commentModal.style.bottom = "-500px";
-        usernameDiv.style.opacity = "1";
-        commentBtn.style.opacity = "1";
-        commentInput.hidden = true;
-        exit.hidden = false;
-};
-function closeCommentsClick(usernameDiv, commentBtn){
-        currentCommentUser = null;
-        usernameDiv.style.opacity = "1";
-        commentModal.style.bottom = "-500px";
-        commentBtn.hidden = false;
-        exit.hidden = false;
-};
 
 const postsSection = document.getElementById("postsSection");
 

@@ -11,6 +11,7 @@
     <link rel="stylesheet" href="/profileBlog.css?v=20261227r4" />
     <link rel="stylesheet" href="/topicReader.css?v=20261220h" />
     <link rel="stylesheet" href="/navbuttonIcons.css?v=20261224a" />
+    <link rel="stylesheet" href="/profileComments.css?v=20261229b" />
     <script src="/navbuttonIcons.js?v=20261224a" defer></script>
   </head>
 
@@ -59,6 +60,13 @@
                   <div id="endItems">
                     <div id="viewers">
                       <span id="followers">Disciples <span id="followersCount"><br>0</span></span>
+                      <button type="button" id="profileCommentsBtn" class="pc-trigger" aria-label="Comments (0)">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                          <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
+                        </svg>
+                        <span>Comments</span>
+                        <span id="profileCommentsCount" class="pc-trigger-count">0</span>
+                      </button>
                     </div>
 
                     <div id="actionBtns">
@@ -192,6 +200,26 @@
         </div>
       </div>
 
+      <!-- Profile Comments Drawer -->
+      <div id="profileCommentsBackdrop" class="pc-backdrop" aria-hidden="true">
+        <div id="profileCommentsSheet" class="pc-sheet" role="dialog" aria-modal="true" aria-labelledby="profileCommentsTitle">
+          <div class="pc-handle" aria-hidden="true"></div>
+          <div class="pc-header">
+            <div class="pc-title-wrap">
+              <h2 id="profileCommentsTitle" class="pc-title">Comments</h2>
+              <span id="profileCommentsSubtitle" class="pc-subtitle">on <%= user.username %></span>
+            </div>
+            <button type="button" id="profileCommentsClose" class="pc-close" aria-label="Close comments">×</button>
+          </div>
+          <div id="profileCommentsNotice" class="pc-notice" role="status" aria-live="polite"></div>
+          <div id="profileCommentsList" class="pc-list"></div>
+          <div class="pc-composer">
+            <input type="text" id="profileCommentsInput" class="pc-input" placeholder="Leave a comment..." maxlength="600" autocomplete="off" />
+            <button type="button" id="profileCommentsSend" class="pc-send" disabled>Send</button>
+          </div>
+        </div>
+      </div>
+
       <div id="overlay"></div>
       <div id="showTonner">
         <h3>Private <span id="Handle"></span></h3>
@@ -202,6 +230,7 @@
       window.MMUN_PROFILE_CONFIG = {
         mode: "foreign",
         username: <%- JSON.stringify(user.username || "") %>,
+        viewer: <%- JSON.stringify(typeof viewer !== "undefined" ? viewer : "") %>,
       };
 
       (function () {
@@ -627,5 +656,6 @@
     <script src="/dist/userProfile.js?v=20261227r5"></script>
     <script src="/dist/uploadWithProgress.js"></script>
     <script src="/dist/profileBlog.js?v=20261227r4"></script>
+    <script src="/dist/profileComments.js?v=20261229b" defer></script>
   </body>
 </html>
