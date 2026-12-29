@@ -112,22 +112,23 @@ function serializeTopicCard(doc, liveAvatar = DEFAULT_AVATAR) {
   };
 }
 
-// Fast indexed exact match first; tight case-insensitive fallback only if exact yields 0 rows
+// Fast indexed exact match; optional case-insensitive fallback only when explicitly requested
 async function findFastByField(Model, field, exactValue, options = {}) {
   const {
     extraFilter = {},
     select = "",
     sort = null,
     limit = 60,
-    maxTimeMs = 3500,
+    maxTimeMs = 3000,
     fallbackMaxTimeMs = 1500,
+    allowCaseFallback = false,
   } = options;
   let q = Model.find({ [field]: exactValue, ...extraFilter });
   if (select) q = q.select(select);
   if (sort) q = q.sort(sort);
   if (limit) q = q.limit(limit);
   let docs = await q.maxTimeMS(maxTimeMs).lean();
-  if (!docs.length && exactValue) {
+  if (!docs.length && exactValue && allowCaseFallback) {
     const rx = new RegExp(`^${escapeRegex(exactValue)}$`, "i");
     let fq = Model.find({ [field]: rx, ...extraFilter });
     if (select) fq = fq.select(select);
@@ -145,21 +146,21 @@ function settledVal(res, fallback) {
 async function computeProfileCounts(targetUser, uname, isOwner) {
   const topicFilter = isOwner ? { authorUsername: uname } : { authorUsername: uname, status: "published" };
   const results = await Promise.allSettled([
-    Topic.countDocuments(topicFilter).maxTimeMS(3500),
-    TopicAddition.countDocuments({ authorUsername: uname }).maxTimeMS(3500),
+    Topic.countDocuments(topicFilter).maxTimeMS(2500),
+    TopicAddition.countDocuments({ authorUsername: uname }).maxTimeMS(2500),
     Posts.find({ fromName: uname })
       .select("mediaLinks mediaTypes")
       .sort({ date: -1, _id: -1 })
       .limit(120)
-      .maxTimeMS(3500)
+      .maxTimeMS(2500)
       .lean(),
-    JobListing.countDocuments({ owner: uname }).maxTimeMS(3500),
-    TmtPost.countDocuments({ owner: uname }).maxTimeMS(3500),
-    StudyFile.countDocuments({ owner: uname }).maxTimeMS(3500),
+    JobListing.countDocuments({ owner: uname }).maxTimeMS(2500),
+    TmtPost.countDocuments({ owner: uname }).maxTimeMS(2500),
+    StudyFile.countDocuments({ owner: uname }).maxTimeMS(2500),
     isOwner
-      ? notics.countDocuments({ recipientUsername: uname }).maxTimeMS(3500)
+      ? notics.countDocuments({ recipientUsername: uname }).maxTimeMS(2500)
       : Promise.resolve(0),
-    Announcement.countDocuments({ authorUsername: uname }).maxTimeMS(3500),
+    Announcement.countDocuments({ authorUsername: uname }).maxTimeMS(2500),
   ]);
 
   const topicsCount = settledVal(results[0], 0);
@@ -212,13 +213,13 @@ export async function getProfileSectionsData(req, res) {
     let targetUser = await userModel
       .findOne({ username: rawUsername })
       .select("_id username profileLink gallaryLinks course year Institution blogTitle")
-      .maxTimeMS(3000)
+      .maxTimeMS(2500)
       .lean();
     if (!targetUser) {
       targetUser = await userModel
         .findOne({ username: new RegExp(`^${escapeRegex(rawUsername)}$`, "i") })
         .select("_id username profileLink gallaryLinks course year Institution blogTitle")
-        .maxTimeMS(2000)
+        .maxTimeMS(1500)
         .lean();
     }
     if (!targetUser) {
@@ -231,8 +232,8 @@ export async function getProfileSectionsData(req, res) {
     const isOwner = Boolean(viewerName) && viewerName === uname.toLowerCase();
 
     if (tab === "counts") {
-      const counts = await computeProfileCounts(targetUser, uname, isOwner);
-      return res.json({ success: true, isOwner, counts });
+      const counts = await computeProfileCounts(targetUser, uname, isOwner).catch(() => null);
+      return res.json({ success: true, isOwner, counts: counts || {} });
     }
 
     if (tab === "topics") {
@@ -241,11 +242,20 @@ export async function getProfileSectionsData(req, res) {
         findFastByField(Topic, "authorUsername", uname, {
           extraFilter,
           select: "-contributions -likedBy -sectionLikes",
-          sort: { publishedAt: -1, updatedAt: -1 },
+          // Matches topic_author_status_updated index { authorUsername: 1, status: 1, updatedAt: -1 }
+          sort: { updatedAt: -1, _id: -1 },
           limit: 60,
+          maxTimeMs: 3000,
         }),
-        includeCounts ? computeProfileCounts(targetUser, uname, isOwner) : Promise.resolve(null),
+        includeCounts
+          ? computeProfileCounts(targetUser, uname, isOwner).catch(() => null)
+          : Promise.resolve(null),
       ]);
+      docs.sort((a, b) => {
+        const ta = new Date(a.publishedAt || a.updatedAt || a.createdAt || 0).getTime();
+        const tb = new Date(b.publishedAt || b.updatedAt || b.createdAt || 0).getTime();
+        return tb - ta;
+      });
       const payload = {
         success: true,
         tab: "topics",

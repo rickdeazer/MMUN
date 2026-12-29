@@ -2469,8 +2469,6 @@ function setAndroidHeaderColor(hexColor, timing = 800) {
             Boolean(window.__mmunCallsHandledByPage) ||
             p === "/chats" ||
             p.startsWith("/chats/") ||
-            p === "/chatspage" ||
-            p.startsWith("/chatspage/") ||
             p === "/groupchats" ||
             p.startsWith("/groupchats/")
         );
@@ -2981,7 +2979,7 @@ function setAndroidHeaderColor(hexColor, timing = 800) {
             attachToSocket(window.__mmunSharedSocket);
             return;
         }
-        // Small defer so page-level scripts (chats.js, chatspage.js, notics.js) register their shared socket first
+        // Small defer so page-level scripts (chats.js, notics.js) register their shared socket first
         setTimeout(connectOwnSocket, 600);
     }
 

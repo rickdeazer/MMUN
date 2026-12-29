@@ -582,6 +582,7 @@ const interestSchema = new mongoose.Schema(
   { timestamps: true },
 );
 interestSchema.index({ from: 1, createdAt: -1 }, { name: "interests_from_created_at" });
+interestSchema.index({ to: 1, status: 1 }, { name: "interests_to_status" });
 const interests = mongoose.model("Interests", interestSchema);
 
 const commentsLbl = new mongoose.Schema({
@@ -592,6 +593,7 @@ const commentsLbl = new mongoose.Schema({
   likedBy: { type: [String], default: [] },
   time: String,
 });
+commentsLbl.index({ to: 1, _id: 1 }, { name: "comments_to_id" });
 
 let comments = mongoose.model("Comments", commentsLbl);
 
@@ -600,6 +602,7 @@ const followersLbl = new mongoose.Schema({
   to: String,
 });
 followersLbl.index({ from: 1, to: 1 }, { name: "followers_from_to" });
+followersLbl.index({ to: 1 }, { name: "followers_to" });
 
 let followers = mongoose.model("Followers", followersLbl);
 

@@ -2093,15 +2093,23 @@ app.post("/post/comments", authenticate, async (req, res) => {
 });
 
 app.post("/obtainComments", async (req, res) => {
-  const { currentCommentUser } = req.body;
-  if (!currentCommentUser)
-    return res.status(400).json({ message: "User is required" });
+  try {
+    const currentCommentUser = String(req.body?.currentCommentUser || "").trim();
+    if (!currentCommentUser)
+      return res.status(400).json({ message: "User is required" });
 
-  const userComments = await comments
-    .find({ to: currentCommentUser })
-    .sort({ _id: 1 });
+    const userComments = await comments
+      .find({ to: currentCommentUser })
+      .sort({ _id: 1 })
+      .limit(200)
+      .maxTimeMS(3500)
+      .lean();
 
-  res.json({ success: true, comments: userComments });
+    return res.json({ success: true, comments: userComments });
+  } catch (err) {
+    console.error("[obtainComments] error:", err?.message || err);
+    return res.status(500).json({ success: false, comments: [], error: "Could not load comments." });
+  }
 });
 
 app.post("/toggleLike", authenticate, async (req, res) => {
@@ -2451,7 +2459,8 @@ app.post("/posts", upload.array("media[]"), authenticate, async (req, res) => {
 const renderPosts = async (username, res, viewerUsername = "") => {
   try {
     const allPosts = await Posts.find({ fromName: username }).sort({
-      createdAt: -1,
+      date: -1,
+      _id: -1,
     });
 
     const normalizedPosts = allPosts.map((post) => {

@@ -272,10 +272,6 @@ export function renderChatsPage(req, res) {
   return res.render("chats", { user: req.user });
 }
 
-export function renderChatspage(req, res) {
-  return res.render("chatspage", { user: req.user });
-}
-
 async function attachActiveStatusInfoToContacts(contacts, viewerUsername) {
   if (!Array.isArray(contacts) || contacts.length === 0) return contacts;
   if (mongoose.connection.readyState !== 1) return contacts;

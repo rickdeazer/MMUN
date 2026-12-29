@@ -129,7 +129,7 @@
         if (remoteStream) remoteStream.getTracks().forEach((t) => t.stop());
         statusEl.textContent = "Call ended ❌";
         socket.emit("user-left", { room });
-        window.location.href = "/chatspage";
+        window.location.href = targetUser ? `/chats?user=${encodeURIComponent(targetUser)}` : "/chats";
       };
       callBtn.onclick = startCall;
 

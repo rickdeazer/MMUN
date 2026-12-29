@@ -3,7 +3,10 @@
   if (!hub) return;
 
   const profileUsername = String(
-    hub.dataset.profileUsername || document.getElementById("profName")?.textContent || "",
+    hub.dataset.profileUsername ||
+      window.MMUN_PROFILE_CONFIG?.username ||
+      document.getElementById("profName")?.textContent ||
+      "",
   ).trim();
   const isOwnerFlag = hub.dataset.isOwner === "true";
   const TABS = [
@@ -165,7 +168,7 @@
 
   async function fetchProfileTabJson(
     tabKey,
-    { timeoutMs = 8000, retries = 1, includeCounts = false } = {},
+    { timeoutMs = 15000, retries = 1, includeCounts = false } = {},
   ) {
     if (!profileUsername) {
       throw new Error("Profile username is missing.");
@@ -249,12 +252,15 @@
     throw lastErr || new Error("Failed to load section.");
   }
 
+  let countsLoaded = false;
+
   async function loadCounts() {
     try {
-      const data = await fetchProfileTabJson("counts", { timeoutMs: 8000, retries: 1 });
+      const data = await fetchProfileTabJson("counts", { timeoutMs: 15000, retries: 1 });
       if (data.success && data.counts) {
         if (typeof data.isOwner === "boolean") isOwner = data.isOwner;
         applyCounts(data.counts);
+        countsLoaded = true;
       }
     } catch (err) {
       console.warn("[profileSections] counts error:", err?.message || err);
@@ -284,12 +290,15 @@
     bodyEl.innerHTML = renderLoadingState(tabKey);
     try {
       const data = await fetchProfileTabJson(tabKey, {
-        timeoutMs: 8000,
+        timeoutMs: 15000,
         retries: 1,
         includeCounts,
       });
       if (typeof data.isOwner === "boolean") isOwner = data.isOwner;
-      if (data.counts) applyCounts(data.counts);
+      if (data.counts) {
+        applyCounts(data.counts);
+        countsLoaded = true;
+      }
       const items = Array.isArray(data.items) ? data.items : [];
       cache.set(tabKey, items);
       const countEl = (tabsWrapEl || hub).querySelector(`[data-pb-count="${tabKey}"]`);
@@ -310,7 +319,8 @@
         </div>
       `;
       bodyEl.querySelector("[data-pb-retry]")?.addEventListener("click", () => {
-        selectTab(tabKey, true, { includeCounts });
+        selectTab(tabKey, true, { includeCounts: false });
+        if (!countsLoaded) loadCounts();
       });
     }
   }
@@ -1863,9 +1873,11 @@
 
   initCssScrollRails();
 
-  // Boot: load Topics + all section counts in a single request
+  // Boot: load Topics immediately without blocking on counts, then fetch counts separately
   renderHubShell();
-  selectTab("topics", false, { includeCounts: true });
+  selectTab("topics", false, { includeCounts: false }).finally(() => {
+    if (!countsLoaded) loadCounts();
+  });
 
   // Support deep links from /topics or draft preview
   try {

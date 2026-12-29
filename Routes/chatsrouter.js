@@ -17,7 +17,6 @@ import {
   getMainChatUser,
   markMessagesAsRead,
   renderChatsPage,
-  renderChatspage,
   saveFormMessage,
   sendQuickReplyMessage,
   uploadChatImage,
@@ -59,7 +58,7 @@ chatsRouter.get(
   authenticate,
   renderChatsPage,
 );
-chatsRouter.get("/chatspage", authenticate, renderChatspage);
+chatsRouter.get("/chatspage", authenticate, (_req, res) => res.redirect(302, "/chats"));
 chatsRouter.get("/chats/contacts", authenticate, chatsPollLimiter, getChatContacts);
 chatsRouter.get("/chats/main", authenticate, getMainChatUser);
 chatsRouter.post("/markAsRead", writeLimiter, authenticate, markMessagesAsRead);

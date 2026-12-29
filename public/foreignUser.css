@@ -363,9 +363,9 @@ body.fu-page .fu-actions .interestFollow {
   margin: 0 !important;
   padding: 0 10px !important;
   border-radius: 10px !important;
-  border: 1px solid rgba(255, 255, 255, 0.14) !important;
-  background: rgba(255, 255, 255, 0.06) !important;
-  color: #f1f5f9 !important;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.06);
+  color: #f1f5f9;
   font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif !important;
   font-size: 0.78rem !important;
   font-weight: 600 !important;
@@ -387,15 +387,15 @@ body.fu-page .fu-actions .interestFollow:active {
 
 body.fu-page .fu-btn:hover,
 body.fu-page .fu-actions .interestFollow:hover {
-  background: rgba(255, 255, 255, 0.12) !important;
-  border-color: rgba(255, 255, 255, 0.24) !important;
+  background: rgba(255, 255, 255, 0.12);
+  border-color: rgba(255, 255, 255, 0.24);
 }
 
 body.fu-page #intestBtn.fu-btn-primary {
   background: #10b981;
   border-color: #10b981;
   color: #022c22;
-  font-weight: 700;
+  font-weight: 700 !important;
 }
 
 body.fu-page #intestBtn.fu-btn-primary:hover {

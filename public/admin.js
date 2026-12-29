@@ -1513,7 +1513,7 @@
           .join(""),
       );
 
-      const diagBanner = $("webPushDiagBanner");
+      const diagBanner = document.getElementById("webPushDiagBanner");
       if (diagBanner) {
         const ps = data.pushStatus || {};
         const warnings = Array.isArray(ps.webPushDiagnostics?.warnings)
