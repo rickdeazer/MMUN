@@ -476,10 +476,12 @@ function renderHomepage(arr) {
     };
     imgDiv.appendChild(majorDiv);
     const instName = String(u.Institution || "MOI UNIVERSITY").trim() || "MOI UNIVERSITY";
+    const instFirstName = instName.split(/\s+/)[0] || instName;
     let institution = document.createElement("button");
     institution.type = "button";
     institution.className = "institution";
     institution.innerText = instName;
+    institution.dataset.shortName = instFirstName;
     institution.title = `Explore ${instName} on MMUN`;
     institution.setAttribute("aria-label", `Open ${instName} page`);
     institution.addEventListener("click", (ev) => {
@@ -504,34 +506,25 @@ function renderHomepage(arr) {
     </svg><span>${u.comments || ""}</span>
     `;
     
-    let vlabel = "";
     let usernameDiv = document.createElement("div");
     usernameDiv.className = "MAIN-USERS-USERNAME";
     let userLikeHeartBox = createUserLikeHeartBox(u);
-    if(u.viewsCount && typeof(u.viewsCount)=="number"){
-    if (u.viewsCount < 2) {
-      vlabel = "Vit";
-    } else {
-      vlabel = "Vits";
-    }
-    if (fetched.includes(u.username)) {
-    } else {
+    if (!fetched.includes(u.username)) {
       fetched.push(u.username);
     }
-    }else{
-      vlabel = ""
-    }
+    const safeCourse = escapePostHtml(u.course || "Computer Science");
+    const safeYear = escapePostHtml(u.year || "First year");
+    const safeUser = escapePostHtml(u.username || "");
+    const safeInstShort = escapePostHtml(instFirstName);
     usernameDiv.innerHTML = `
-      <span class="Username">${u.username}</span><div class="mainSet">
-      <div class="setOne"><span class="MAIN-USERS-COURSE">${
-        u.course || "Computer Science"
-      }</span>
-      <span class="MAIN-USERS-YEAR">${
-        u.year || "First year"
-      }</span></div> ${u.viewsCount? `<span class="MAIN-USERS-VIEWS">${
-      u.viewsCount ? u.viewsCount + " " + vlabel : ""
-    } </span>`: ""}
-    
+      <span class="Username">${safeUser}</span>
+      <span class="MAIN-USERS-INST-SHORT">${safeInstShort}</span>
+      <div class="mainSet">
+        <div class="setOne">
+          <span class="MAIN-USERS-COURSE">${safeCourse}</span>
+          <span class="MAIN-USERS-YEAR">${safeYear}</span>
+        </div>
+      </div>
     `;
     userDiv.addEventListener("click", (e) => {
       e.stopPropagation();
@@ -626,10 +619,12 @@ function addHomepage(arr) {
     };;
     imgDiv.appendChild(majorDiv);
     const instName = String(u.Institution || "MOI UNIVERSITY").trim() || "MOI UNIVERSITY";
+    const instFirstName = instName.split(/\s+/)[0] || instName;
     let institution = document.createElement("button");
     institution.type = "button";
     institution.className = "institution";
     institution.innerText = instName;
+    institution.dataset.shortName = instFirstName;
     institution.title = `Explore ${instName} on MMUN`;
     institution.setAttribute("aria-label", `Open ${instName} page`);
     institution.addEventListener("click", (ev) => {
@@ -658,24 +653,20 @@ function addHomepage(arr) {
     let usernameDiv = document.createElement("div");
     usernameDiv.className = "MAIN-USERS-USERNAME";
     let userLikeHeartBox = createUserLikeHeartBox(u);
-    let vlabel = "";
-    if (u.viewsCount < 2) {
-      vlabel = "Vit";
-    } else {
-      vlabel = "Vits";
-    }
+    const safeCourse = escapePostHtml(u.course || "COM");
+    const safeYear = escapePostHtml(u.year || "1");
+    const safeUser = escapePostHtml(u.username || "");
+    const safeInstShort = escapePostHtml(instFirstName);
 
     usernameDiv.innerHTML = `
-      <span class="Username">${u.username}</span><div class="mainSet">
-      <div class="setOne"><span class="MAIN-USERS-COURSE">${
-        u.course || "COM"
-      }</span> 
-      <span class="MAIN-USERS-YEAR">${
-        u.year || "1"
-      }</span></div>${u.viewsCount? `<span class="MAIN-USERS-VIEWS">${
-      u.viewsCount ? u.viewsCount + " " + vlabel : ""
-    } </span>`: ""}
-    </div>
+      <span class="Username">${safeUser}</span>
+      <span class="MAIN-USERS-INST-SHORT">${safeInstShort}</span>
+      <div class="mainSet">
+        <div class="setOne">
+          <span class="MAIN-USERS-COURSE">${safeCourse}</span>
+          <span class="MAIN-USERS-YEAR">${safeYear}</span>
+        </div>
+      </div>
     `;
 
     userDiv.addEventListener("click", (e) => {
@@ -1076,23 +1067,33 @@ let changeDisplay = (value, style) => {
   backStyle = value;
 
   const useFixed = value === 0;
+  if (mainSection) {
+    mainSection.classList.toggle("is-grid-two-col", !useFixed);
+  }
   document.querySelectorAll(".MAIN-USERS-IMG").forEach((el) => {
     el.classList.toggle("bg-fixed", useFixed);
     el.classList.toggle("bg-local", !useFixed);
   });
 
+  if (typeof syncVisibleMainUserPhotos === "function") {
+    requestAnimationFrame(syncVisibleMainUserPhotos);
+  }
+
   alertDiv.style.display = "flex";
-  alertDiv.innerHTML = `<span>Scroll Behaviour: ${style}</span>Your Scroll Behaviour is now set to ${style}. Click on the logo again to toggle.`;
+  alertDiv.innerHTML = `<span>Layout: ${useFixed ? "Classic" : "2-Column Grid"}</span>${useFixed ? "Switched back to full-width cards." : "Showing two users per row."} Click the logo again to toggle.`;
   if (alertHideTimeout) clearTimeout(alertHideTimeout);
   alertHideTimeout = setTimeout(() => {
     alertDiv.style.display = "none";
   }, 2500);
 };
+if (mainSection) {
+  mainSection.classList.toggle("is-grid-two-col", backStyle !== 0);
+}
 logo.addEventListener("click", () => {
   if (backStyle) {
     changeDisplay(0, "Classic");
   } else {
-    changeDisplay(1, "Normal");
+    changeDisplay(1, "Grid");
   }
 });
 let storedValue = [];
@@ -4491,7 +4492,9 @@ if (!window.__mmunFcmRequested && window.AndroidInterface && typeof window.Andro
       pausedForPreloadCap: false,
       eosReached: false,
       failed: false,
+      failedInPreload: false,
       lastErrorHttpCode: 0,
+      lastErrorType: "",
       playToken: 0,
     };
 
@@ -4580,7 +4583,7 @@ if (!window.__mmunFcmRequested && window.AndroidInterface && typeof window.Andro
         if (!curSrc && slot.streamUrl) return;
         const nextFallback = getNextReelFallback(slot);
         if (nextFallback) {
-          slot.triedUrls.add(nextFallback.url);
+          slot.triedUrls.add(nextFallback.key || nextFallback.url);
           slot.streamUrl = nextFallback.url;
           slot.isHls = nextFallback.isHls;
           video.src = nextFallback.url;
@@ -4589,6 +4592,16 @@ if (!window.__mmunFcmRequested && window.AndroidInterface && typeof window.Andro
           return;
         }
         slot.failed = true;
+        slot.failedInPreload = isReelPreloadMode(slot.mode);
+        const mediaErrCode = Number(video.error?.code || 0);
+        const host = classifyReelHost(curSrc || slot.streamUrl);
+        console.warn("[MMUN Reel Debug]", {
+          postId: slot.slideRef?.dataset?.postId || "",
+          host,
+          mediaErrorCode: mediaErrCode,
+          url: curSrc || slot.streamUrl || "(empty)",
+          diagnosis: explainReelFailure(curSrc || slot.streamUrl, slot.lastErrorHttpCode, `VIDEO_ERROR_${mediaErrCode}`),
+        });
       }
     });
     video.addEventListener("pause", () => {
@@ -4724,7 +4737,9 @@ if (!window.__mmunFcmRequested && window.AndroidInterface && typeof window.Andro
     slot.pausedForPreloadCap = false;
     slot.eosReached = false;
     slot.failed = false;
+    slot.failedInPreload = false;
     slot.lastErrorHttpCode = 0;
+    slot.lastErrorType = "";
     slot.triedUrls = new Set();
     slot.activatedAtMs = 0;
     slot.lastObservedTime = 0;
@@ -5091,30 +5106,126 @@ if (!window.__mmunFcmRequested && window.AndroidInterface && typeof window.Andro
     setTimeout(() => burst.remove(), 750);
   }
 
-  function getNextReelFallback(slot) {
+  function getNextReelFallback(slot, options = {}) {
     const item = slot?.slideRef?._reelItem;
     if (!item) return null;
     const tried = slot.triedUrls instanceof Set ? slot.triedUrls : (slot.triedUrls = new Set());
+    const allowNativeSameHls = Boolean(options.allowNativeSameHls);
     const candidates = [];
-    if (item.av1Url && supportsAv1) candidates.push({ url: String(item.av1Url).trim(), isHls: false });
-    if (item.vp9Url && supportsVp9) candidates.push({ url: String(item.vp9Url).trim(), isHls: false });
+    if (item.av1Url && supportsAv1) {
+      candidates.push({ url: String(item.av1Url).trim(), isHls: false, key: String(item.av1Url).trim() });
+    }
+    if (item.vp9Url && supportsVp9) {
+      candidates.push({ url: String(item.vp9Url).trim(), isHls: false, key: String(item.vp9Url).trim() });
+    }
     const rawSrc = String(item.src || "").trim();
     if (rawSrc && !/\.m3u8(\?.*)?$/i.test(rawSrc)) {
-      candidates.push({ url: rawSrc, isHls: false });
+      candidates.push({ url: rawSrc, isHls: false, key: rawSrc });
     }
     const hlsCandidate = String(item.hlsUrl || (/\.m3u8(\?.*)?$/i.test(rawSrc) ? rawSrc : "")).trim();
     if (hlsCandidate && supportsNativeHls) {
-      candidates.push({ url: hlsCandidate, isHls: true });
+      candidates.push({
+        url: hlsCandidate,
+        isHls: true,
+        key: allowNativeSameHls ? `native:${hlsCandidate}` : hlsCandidate,
+      });
     }
     for (const c of candidates) {
-      if (c.url && !tried.has(c.url)) return c;
+      if (c.url && !tried.has(c.key) && (!allowNativeSameHls ? !tried.has(c.url) : true)) {
+        return c;
+      }
     }
     return null;
+  }
+
+  function classifyReelHost(url) {
+    const raw = String(url || "").trim();
+    if (!raw) return "missing";
+    if (raw.startsWith("blob:")) return "hls-mse-blob";
+    try {
+      const host = new URL(raw, window.location.origin).hostname.toLowerCase();
+      if (host.includes("imagekit.io")) return "ImageKit";
+      if (host.includes("r2.dev") || host.includes("r2.cloudflarestorage.com")) return "Cloudflare R2";
+      if (host.includes("rickdeazer.com")) return "Cloudflare/CustomDomain";
+      return host;
+    } catch {
+      return "invalid-url";
+    }
+  }
+
+  function explainReelFailure(url, httpCode, errType) {
+    const host = classifyReelHost(url);
+    const code = Number(httpCode || 0);
+    if (!String(url || "").trim()) {
+      return "Missing media URL in post data (mediaLinks/mediaHlsLinks empty).";
+    }
+    if (code === 429 && host === "ImageKit") {
+      return "ImageKit HTTP 429 (Bandwidth Limit Exceeded). Migrate this post's video/HLS/poster to Cloudflare R2.";
+    }
+    if (code === 429) {
+      return `HTTP 429 rate limit on ${host}.`;
+    }
+    if (code === 403) {
+      return `HTTP 403 forbidden on ${host}. Check R2 public access, hotlink rules, or Cloudflare Bot Fight Mode.`;
+    }
+    if (code === 404) {
+      return `HTTP 404 missing file on ${host}. Verify the uploaded master.m3u8/video path.`;
+    }
+    if (code === 0 && String(errType || "").includes("NETWORK")) {
+      return `Network/CORS failure (status 0) on ${host}. Check R2 CORS (Allow Origin + GET/HEAD + Range) or Cloudflare challenge.`;
+    }
+    if (String(errType || "").includes("MEDIA_ERROR")) {
+      return `HLS/MSE media decode error on ${host}. Check segment Content-Type (video/mp2t) or codec compatibility.`;
+    }
+    return `Playback error (${code || errType || "unknown"}) on ${host}.`;
   }
 
   function showReelErrorOverlay() {
     // Error overlays intentionally disabled on reels page
   }
+
+  window.MMUNReelDebug = function MMUNReelDebug() {
+    const slides = Array.from(reelsTrack.querySelectorAll(".reel-slide"));
+    const rows = slides.map((slide, idx) => {
+      const item = slide._reelItem || {};
+      const slot = getSlotForSlideIndex(idx);
+      const video = slide.querySelector("video.reel-video");
+      const url = item.hlsUrl || item.src || "";
+      const srcAttr = video ? video.getAttribute("src") : null;
+      const srcType = !srcAttr ? "none" : srcAttr.startsWith("blob:") ? "blob(hls)" : /\.m3u8/i.test(srcAttr) ? "m3u8" : "direct";
+      const code = Number(slot?.lastErrorHttpCode || 0);
+      const diagnosis = slot?.failed
+        ? explainReelFailure(url, code, slot.lastErrorType || "")
+        : video && video.readyState >= 2
+          ? "Ready / Playing"
+          : !url
+            ? "Missing URL in post"
+            : slot
+              ? `Attached (${slot.mode}, preload=${video?.preload || "?"})`
+              : "Outside 4-slot window (lazy)";
+      return {
+        idx,
+        active: slide.dataset.reelActive === "1",
+        postId: slide.dataset.postId || "",
+        host: classifyReelHost(url),
+        mode: slot?.mode || "unmounted",
+        preload: video?.preload || "-",
+        srcType,
+        readyState: video ? video.readyState : -1,
+        httpCode: code || "-",
+        failed: Boolean(slot?.failed),
+        diagnosis,
+        url,
+      };
+    });
+    console.info(
+      `[MMUN Reel Debug] ${rows.length} slide(s) | Hls.js=${typeof window.Hls === "function" && window.Hls.isSupported()} | nativeHls=${supportsNativeHls}`
+    );
+    if (typeof console.table === "function") {
+      console.table(rows.map(({ url, ...rest }) => rest));
+    }
+    return rows;
+  };
 
   function attachPooledVideoToSlide(slide, slideIdx, mode, initialSeekSeconds = null, forceReload = false) {
     if (!slide || slideIdx < 0) return null;
@@ -5131,13 +5242,16 @@ if (!window.__mmunFcmRequested && window.AndroidInterface && typeof window.Andro
     const posterUrl = String(item.poster || slide.dataset.poster || "").trim();
     const hasAttachedMedia = Boolean(slot.hls || video.getAttribute("src") || video.currentSrc);
 
+    const canRetryPreloadFailure =
+      mode === "current" && slot.failed && slot.failedInPreload && slot.lastErrorHttpCode !== 404 && slot.lastErrorHttpCode !== 403;
+
     const needsReload =
       forceReload ||
       slot.slideIndex !== slideIdx ||
       slot.sourceKey !== item.key ||
       slot.slideRef !== slide ||
       slot.streamUrl !== stream.url ||
-      (!hasAttachedMedia && !slot.failed);
+      (!hasAttachedMedia && (!slot.failed || canRetryPreloadFailure));
 
     if (needsReload) {
       abortAndClearSlot(slot);
@@ -5149,6 +5263,7 @@ if (!window.__mmunFcmRequested && window.AndroidInterface && typeof window.Andro
       slot.triedUrls = new Set(stream.url ? [stream.url] : []);
 
       if (posterUrl) video.setAttribute("poster", posterUrl);
+      video.preload = mode === "current" || isReelPreloadMode(mode) ? "auto" : "metadata";
       stage.classList.remove("is-video-ready");
       stage.querySelector(".reel-error-retry")?.remove();
       stage.insertBefore(video, stage.firstChild);
@@ -5160,13 +5275,14 @@ if (!window.__mmunFcmRequested && window.AndroidInterface && typeof window.Andro
       if (!stream.url) {
         const directFallback = getNextReelFallback(slot);
         if (directFallback) {
-          slot.triedUrls.add(directFallback.url);
+          slot.triedUrls.add(directFallback.key || directFallback.url);
           slot.streamUrl = directFallback.url;
           slot.isHls = directFallback.isHls;
           video.src = directFallback.url;
           video.preload = mode === "current" || isReelPreloadMode(mode) ? "auto" : "metadata";
         } else {
           slot.failed = true;
+          slot.failedInPreload = isReelPreloadMode(mode);
           slide.querySelector(".reel-loader")?.classList.add("hidden");
         }
       } else if (stream.isHls && typeof window.Hls === "function" && window.Hls.isSupported()) {
@@ -5222,7 +5338,11 @@ if (!window.__mmunFcmRequested && window.AndroidInterface && typeof window.Andro
           slot.lastErrorHttpCode = httpCode;
           const isTerminalNetwork =
             data.type === window.Hls.ErrorTypes.NETWORK_ERROR &&
-            (httpCode === 0 || httpCode === 403 || httpCode === 404 || httpCode === 429 || netErrorRetries >= 2);
+            (httpCode === 403 ||
+              httpCode === 404 ||
+              httpCode === 429 ||
+              (httpCode === 0 && netErrorRetries >= 1) ||
+              netErrorRetries >= 2);
 
           if (data.type === window.Hls.ErrorTypes.NETWORK_ERROR && !isTerminalNetwork) {
             netErrorRetries += 1;
@@ -5236,33 +5356,69 @@ if (!window.__mmunFcmRequested && window.AndroidInterface && typeof window.Andro
             } catch {}
           } else {
             // Stop retrying on CORS/4xx/429/terminal errors and fall back cleanly
-            console.warn(
-              `[Reels] Stream failed (${httpCode || data.type}) for ${item.postId}:`,
-              stream.url
-            );
+            slot.lastErrorType = String(data.type || "");
+            const isBlockedHttp = httpCode === 403 || httpCode === 404 || httpCode === 429;
+            console.warn("[MMUN Reel Debug]", {
+              postId: item.postId,
+              host: classifyReelHost(stream.url),
+              httpCode: httpCode || 0,
+              errorType: data.type,
+              errorDetails: data.details || "",
+              url: stream.url,
+              diagnosis: explainReelFailure(stream.url, httpCode, data.type),
+            });
             try {
               hls.destroy();
             } catch {}
             slot.hls = null;
             slot.isHls = false;
             slide.querySelector(".reel-loader")?.classList.add("hidden");
-            const fallback = getNextReelFallback(slot);
+            const fallback = getNextReelFallback(slot, { allowNativeSameHls: !isBlockedHttp });
             if (fallback) {
-              slot.triedUrls.add(fallback.url);
+              slot.triedUrls.add(fallback.key || fallback.url);
               slot.streamUrl = fallback.url;
               slot.isHls = fallback.isHls;
               video.src = fallback.url;
               video.preload = slot.mode === "current" || isReelPreloadMode(slot.mode) ? "auto" : "metadata";
+              try {
+                video.load();
+              } catch {}
               if (slot.mode === "current") video.play().catch(() => {});
             } else {
               slot.failed = true;
+              slot.failedInPreload = isReelPreloadMode(slot.mode);
             }
           }
         });
+        let hlsStarted = false;
         try {
           hls.loadSource(stream.url);
-        } catch {}
-        hls.attachMedia(video);
+          hls.attachMedia(video);
+          hlsStarted = true;
+        } catch (err) {
+          console.warn(`[Reels] HLS init failed for ${item.postId}:`, err);
+          try {
+            hls.destroy();
+          } catch {}
+          slot.hls = null;
+          slot.isHls = false;
+        }
+        if (!hlsStarted) {
+          const fallback = getNextReelFallback(slot, { allowNativeSameHls: true });
+          if (fallback) {
+            slot.triedUrls.add(fallback.key || fallback.url);
+            slot.streamUrl = fallback.url;
+            slot.isHls = fallback.isHls;
+            video.src = fallback.url;
+            video.preload = mode === "current" || isReelPreloadMode(mode) ? "auto" : "metadata";
+            try {
+              video.load();
+            } catch {}
+          } else {
+            slot.failed = true;
+            slot.failedInPreload = isReelPreloadMode(mode);
+          }
+        }
       } else {
         video.src = stream.url;
         video.preload = mode === "current" || isReelPreloadMode(mode) ? "auto" : "metadata";

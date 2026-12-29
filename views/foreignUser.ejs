@@ -58,13 +58,13 @@
 
                   <div id="endItems">
                     <div id="viewers">
-                      <span id="views">Visits<span id="viewersCount"><%= user.viewsCount || 0 %></span></span>
                       <span id="followers">Disciples <span id="followersCount"><br>0</span></span>
                     </div>
 
                     <div id="actionBtns">
                       <button type="button" class="interestFollow" id="intestBtn">Interest</button>
                       <button type="button" class="interestFollow" id="followBtn">Disciple</button>
+                      <button type="button" class="interestFollow" id="messageDmBtn" title="Direct message">Message</button>
                     </div>
                   </div>
                 </div>
@@ -430,12 +430,28 @@
               body: JSON.stringify({ mainUser, foreignUser: foreignUserClicked }),
             });
             const data = await res.json().catch(() => ({}));
+            if (res.status === 402 || data.code === "INSUFFICIENT_COINS" || data.status === "insufficient_coins") {
+              interestState = false;
+              interestValue = "";
+              updateInterest("Interest", "", "", false);
+              if (window.MMUNCoinsGate) {
+                window.MMUNCoinsGate.showInsufficientCoins({
+                  cost: data.cost || 1,
+                  action: "send_interest",
+                  wallet: data.wallet || null,
+                  message: data.message,
+                });
+              } else {
+                showInterestNotice(data.message || "Sending another interest costs 1 coin. Top up at /coins.", "error");
+              }
+              return;
+            }
             if (!res.ok || data.status === "daily_limit_reached" || data.status === "invalid" || data.status === "error") {
               interestState = false;
               interestValue = "";
-              updateInterest("Interest", "white", "red", false);
+              updateInterest("Interest", "", "", false);
               showInterestNotice(
-                data.message || "Daily limit of 5 interests reached — please try again tomorrow.",
+                data.message || "Could not send interest right now.",
                 "error",
               );
               return;
@@ -444,20 +460,82 @@
               showInterestNotice(data.message || "You have already sent an interest to this user.", "info");
               return;
             }
-            if (typeof data.remaining === "number") {
-              showInterestNotice(
-                data.remaining === 0
-                  ? "Interest sent! You've used all 5 interests for today."
-                  : `Interest sent! (${data.remaining} left for today)`,
-                "ok",
-              );
-            }
+            updateInterest("Pending", "white", "linear-gradient(60deg,red,darkBlue)", false);
+            showInterestNotice(
+              data.message || "Interest sent! Waiting for them to accept.",
+              "ok",
+            );
           } catch (err) {
             console.error("Failed to send interest:", err);
             interestState = false;
             interestValue = "";
-            updateInterest("Interest", "white", "red", false);
+            updateInterest("Interest", "", "", false);
             showInterestNotice("Could not send interest right now. Please try again.", "error");
+          }
+        });
+
+        const messageDmBtn = document.getElementById("messageDmBtn");
+        messageDmBtn?.addEventListener("click", async () => {
+          if (!mainUser) {
+            showInterestNotice("Please log in to send direct messages.", "info");
+            return;
+          }
+          if (!foreignUserClicked) return;
+          if (interestValue === "interested") {
+            openChatWithUser();
+            return;
+          }
+          const prevLabel = messageDmBtn.textContent;
+          messageDmBtn.disabled = true;
+          messageDmBtn.textContent = "Checking...";
+          try {
+            const checkRes = await fetch(`/api/coins/dm-access?targetUser=${encodeURIComponent(foreignUserClicked)}`, {
+              credentials: "same-origin",
+              cache: "no-store",
+            });
+            const checkData = await checkRes.json().catch(() => ({}));
+            if (checkData.allowed) {
+              openChatWithUser();
+              return;
+            }
+            const confirmed = window.MMUNCoinsGate
+              ? await window.MMUNCoinsGate.confirmUnlockDm({
+                  targetUser: foreignUserClicked,
+                  cost: checkData.costCoins || 3,
+                  usesFreeCredit: Boolean(checkData.usesFreeCredit),
+                  wallet: checkData.wallet || null,
+                })
+              : false;
+            if (!confirmed) return;
+
+            messageDmBtn.textContent = "Unlocking...";
+            const unlockRes = await fetch("/api/coins/unlock-dm", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              credentials: "same-origin",
+              body: JSON.stringify({ targetUser: foreignUserClicked }),
+            });
+            const unlockData = await unlockRes.json().catch(() => ({}));
+            if (unlockRes.status === 402 || unlockData.code === "INSUFFICIENT_COINS") {
+              window.MMUNCoinsGate?.showInsufficientCoins({
+                cost: unlockData.cost || 3,
+                action: "dm_unlock",
+                wallet: unlockData.wallet || null,
+                message: unlockData.message,
+              });
+              return;
+            }
+            if (!unlockRes.ok || !unlockData.ok) {
+              showInterestNotice(unlockData.message || "Could not unlock chat right now.", "error");
+              return;
+            }
+            openChatWithUser();
+          } catch (err) {
+            console.error("DM unlock check failed:", err);
+            showInterestNotice("Could not check chat access right now.", "error");
+          } finally {
+            messageDmBtn.disabled = false;
+            messageDmBtn.textContent = prevLabel;
           }
         });
 
@@ -543,7 +621,8 @@
       })();
     </script>
     <script src="/vendor/hls.min.js"></script>
-    <script src="/dist/intersectionObserver.js?v=20261227r7"></script>
+    <script src="/dist/coinsGate.js?v=20261228c" defer></script>
+    <script src="/dist/intersectionObserver.js?v=20261227r8"></script>
     <script src="/dist/weightedLike.js?v=20261227r5"></script>
     <script src="/dist/userProfile.js?v=20261227r5"></script>
     <script src="/dist/uploadWithProgress.js"></script>

@@ -41,6 +41,11 @@ import { setSmartReminderIo } from "./Controllers/ai_notifications/smartReminder
 import { institutionRouter } from "./Routes/institution_routes.js";
 import { topicsRouter } from "./Routes/topics_routes.js";
 import { profileSectionsRouter } from "./Routes/profile_sections_routes.js";
+import { coinsRouter } from "./Routes/coins_routes.js";
+import {
+  checkOrChargeDmAccess,
+  refundDmUnlockCharge,
+} from "./Controllers/coinsController.js";
 import { authenticate } from "./middlewares/validations.js";
 import upload, { imagekit } from "./multer.js";
 import { Console } from "console";
@@ -53,6 +58,7 @@ import {
   notifyPostComment,
   notifyPostLike,
 } from "./Controllers/announcements/catchyNotifier.js";
+import { notifyProfileVisited } from "./Controllers/noticspagecontroller.js";
 import {
   applyWeightedLikeUpdate,
   serializeWeightedLikeState,
@@ -95,7 +101,16 @@ setSmartReminderIo(io);
 setNotifierIo(io);
 app.set("io", io);
 
-app.use(express.json({ limit: "10mb" }));
+app.use(
+  express.json({
+    limit: "10mb",
+    verify: (req, _res, buf) => {
+      if (String(req.originalUrl || "").startsWith("/api/coins/paystack/webhook")) {
+        req.rawBody = Buffer.from(buf);
+      }
+    },
+  }),
+);
 app.use(express.urlencoded({ limit: "10mb", extended: true }));
 app.use(cookieParser());
 const PORT = Number(process.env.PORT) || 3000;
@@ -115,6 +130,7 @@ app.use("/", filesRouter);
 app.use("/", institutionRouter);
 app.use("/", topicsRouter);
 app.use("/", profileSectionsRouter);
+app.use("/", coinsRouter);
 app.set("x-powered-by", false);
 app.set("env", process.env.NODE_ENV);
 app.get("/firebase-messaging-sw.js", (req, res) => {
@@ -513,11 +529,20 @@ io.on("connection", async (socket) => {
     const from = verifiedFrom;
     const to = normalizeUsername(data.to);
 
-    const allowed = await areUsersInterested(from, to);
-    if (!allowed) {
-      const denyMsg = "Messaging is only allowed when interest status is interested.";
-      socket.emit("error", { message: denyMsg });
-      if (typeof ack === "function") ack({ ok: false, error: denyMsg });
+    const access = await checkOrChargeDmAccess(from, to);
+    if (!access.allowed) {
+      const denyPayload = {
+        ok: false,
+        code: access.code || "INSUFFICIENT_COINS",
+        cost: access.cost || 3,
+        action: "dm_unlock",
+        wallet: access.wallet || null,
+        error: access.message || "Messaging a new non-contact costs 3 coins.",
+        message: access.message || "Messaging a new non-contact costs 3 coins.",
+      };
+      socket.emit("error", denyPayload);
+      socket.emit("coins:required", denyPayload);
+      if (typeof ack === "function") ack(denyPayload);
       return;
     }
 
@@ -553,7 +578,13 @@ io.on("connection", async (socket) => {
         .emit("serverReply", response);
 
       if (typeof ack === "function") {
-        ack({ ok: true, message: response });
+        ack({
+          ok: true,
+          message: response,
+          chargeType: access.chargeType || "existing_contact",
+          coinCost: access.coinCost || 0,
+          wallet: access.wallet || null,
+        });
       }
 
       // Send notification to receiver
@@ -578,6 +609,7 @@ io.on("connection", async (socket) => {
       }
 
     } catch (err) {
+      await refundDmUnlockCharge(from, to, access);
       console.error("Failed to save message:", err.message, err.stack);
       if (typeof ack === "function") {
         ack({ ok: false, error: err.message });
@@ -2209,32 +2241,47 @@ app.post("/toggleFollow", async (req, res) => {
 });
 
 app.post("/viewProfile", authenticate, async (req, res) => {
-  const mainUser = req.user.username;
-  const { viewedUser } = req.body;
+  try {
+    const mainUser = String(req.user?.username || "").trim();
+    const viewedUser = String(req.body?.viewedUser || "").trim();
+    if (!mainUser || !viewedUser) {
+      return res.status(400).json({ error: "Missing username" });
+    }
+    if (mainUser.toLowerCase() === viewedUser.toLowerCase()) {
+      return res.json({ viewsCount: null, hasViewed: true, self: true });
+    }
 
-  let viewed = await userModel.findOne({ username: viewedUser });
-  if (viewed.whoViewed.includes(mainUser)) {
-    return res.json({
-      viewsCount: viewed.viewsCount,
-      hasViewed: true,
-    });
-  } else {
-    try {
-      let record = await userModel.findOneAndUpdate(
-        { username: viewedUser },
-        {
-          $push: { whoViewed: mainUser },
-          $inc: { viewsCount: 1 },
-        },
-        { new: true },
-      );
-      res.json({
-        viewsCount: record.viewsCount,
+    const viewed = await userModel.findOne({ username: viewedUser });
+    if (!viewed) {
+      return res.status(404).json({ error: "User not found" });
+    }
+
+    // Always notify the profile owner (deduped once per visitor per day inside notifyProfileVisited)
+    notifyProfileVisited(mainUser, viewed.username, req.user?.profileLink || "").catch(() => {});
+
+    const whoList = Array.isArray(viewed.whoViewed) ? viewed.whoViewed : [];
+    if (whoList.includes(mainUser)) {
+      return res.json({
+        viewsCount: viewed.viewsCount || 0,
         hasViewed: true,
       });
-    } catch (error) {
-      console.log(error);
     }
+
+    const record = await userModel.findOneAndUpdate(
+      { username: viewed.username },
+      {
+        $addToSet: { whoViewed: mainUser },
+        $inc: { viewsCount: 1 },
+      },
+      { new: true },
+    );
+    return res.json({
+      viewsCount: record?.viewsCount || 0,
+      hasViewed: true,
+    });
+  } catch (error) {
+    console.error("[viewProfile] error:", error);
+    return res.status(500).json({ error: "Could not record profile view" });
   }
 });
 

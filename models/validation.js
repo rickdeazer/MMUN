@@ -14,6 +14,7 @@ import {
   isAllowedSignupRole,
   serializeRoleJsonSafe,
 } from "../Controllers/roles/rolePermissionsHelper.js";
+import { getEffectiveCoinConfig } from "../Controllers/coinsController.js";
 
 async function renderSignupWithErrors(res, errorList) {
   const signupRoles = await getSignupRoles().catch(() => []);
@@ -151,6 +152,7 @@ const validateUser = async (req, res) => {
         }
       }
     }
+    const coinCfg = await getEffectiveCoinConfig().catch(() => null);
     await userModel.create({
       username,
       password: hashedPassword,
@@ -167,6 +169,11 @@ const validateUser = async (req, res) => {
       Institution,
       Role: resolvedRoleName,
       gender,
+      coins: 0,
+      freeInterestCredits: Number(coinCfg?.initialFreeInterests ?? 5),
+      freeNewContactCredits: Number(coinCfg?.initialFreeNewContacts ?? 1),
+      lastDailyFreeInterestDate: "",
+      unlockedContacts: [],
     });
 
     res.render("login", { errors: ["Your Account has been created"] });

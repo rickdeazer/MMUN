@@ -27,6 +27,10 @@ import {
   markAsRead,
   obtainHistory,
 } from "../../middlewares/giver.js";
+import {
+  checkOrChargeDmAccess,
+  refundDmUnlockCharge,
+} from "../coinsController.js";
 
 export const activeCalls = new Map();
 export const CALL_SESSION_TTL_MS = 3 * 60 * 1000;
@@ -356,11 +360,15 @@ export async function sendQuickReplyMessage(req, res) {
       return res.status(400).json({ success: false, message: "Message cannot be empty." });
     }
 
-    const allowed = await areUsersInterested(from, to);
-    if (!allowed) {
-      return res.status(403).json({
+    const access = await checkOrChargeDmAccess(from, to);
+    if (!access.allowed) {
+      return res.status(access.code === "INSUFFICIENT_COINS" ? 402 : 403).json({
         success: false,
-        message: "Messaging is only allowed when interest status is interested.",
+        code: access.code || "INSUFFICIENT_COINS",
+        cost: access.cost || 3,
+        action: "dm_unlock",
+        wallet: access.wallet || null,
+        message: access.message || "Messaging a new non-contact costs 3 coins.",
       });
     }
 
@@ -368,14 +376,20 @@ export async function sendQuickReplyMessage(req, res) {
     const time = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
     const replyTo = sanitizeReplyTo(req.body?.replyTo);
 
-    const saved = await Messages.create({
-      from,
-      to,
-      text,
-      type: "text",
-      time,
-      ...(replyTo ? { replyTo } : {}),
-    });
+    let saved;
+    try {
+      saved = await Messages.create({
+        from,
+        to,
+        text,
+        type: "text",
+        time,
+        ...(replyTo ? { replyTo } : {}),
+      });
+    } catch (createErr) {
+      await refundDmUnlockCharge(from, to, access);
+      throw createErr;
+    }
 
     const response = {
       _id: saved._id.toString(),
@@ -489,19 +503,29 @@ export async function saveFormMessage(req, res) {
     if (!from || !to) {
       return res.status(400).json({ success: false, message: "Missing recipient" });
     }
-    const allowed = await areUsersInterested(from, to);
-    if (!allowed) {
-      return res.status(403).json({
+    const access = await checkOrChargeDmAccess(from, to);
+    if (!access.allowed) {
+      return res.status(access.code === "INSUFFICIENT_COINS" ? 402 : 403).json({
         success: false,
-        message: "Messaging is only allowed when interest status is interested.",
+        code: access.code || "INSUFFICIENT_COINS",
+        cost: access.cost || 3,
+        action: "dm_unlock",
+        wallet: access.wallet || null,
+        message: access.message || "Messaging a new non-contact costs 3 coins.",
       });
     }
-    const response = await saveAndNotifyFormMessage({
-      ...req.body,
-      from,
-      to,
-    });
-    return res.json({ success: true, message: response });
+    let response;
+    try {
+      response = await saveAndNotifyFormMessage({
+        ...req.body,
+        from,
+        to,
+      });
+    } catch (saveErr) {
+      await refundDmUnlockCharge(from, to, access);
+      throw saveErr;
+    }
+    return res.json({ success: true, message: response, wallet: access.wallet || null });
   } catch (err) {
     console.error("saveFormMessage error:", err);
     return res

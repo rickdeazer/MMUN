@@ -16,6 +16,10 @@ import {
   interestGiver,
   unreadFinder,
 } from "../middlewares/giver.js";
+import {
+  chargeInterestQuotaOrCoin,
+  refundInterestCharge,
+} from "../Controllers/coinsController.js";
 import {AuthWalk} from "../Controllers/AuthWalkThrough.js";
 import { getHomeFeed } from "../Controllers/feedController.js";
 import {
@@ -262,7 +266,6 @@ Router.post("/sendInterest", writeLimiter, authenticate, async (req, res) => {
   try {
     const fromUser = String(req.user?.username || "").trim();
     const toUser = String(req.body?.foreignUser || "").trim();
-    const DAILY_INTEREST_LIMIT = 5;
 
     if (!fromUser || !toUser) {
       return res.status(400).json({ ok: false, status: "invalid", message: "Missing recipient username." });
@@ -283,41 +286,43 @@ Router.post("/sendInterest", writeLimiter, authenticate, async (req, res) => {
       });
     }
 
-    const startOfDay = new Date();
-    startOfDay.setUTCHours(0, 0, 0, 0);
-
-    const sentToday = await interests.countDocuments({
-      from: fromUser,
-      createdAt: { $gte: startOfDay },
-    });
-
-    if (sentToday >= DAILY_INTEREST_LIMIT) {
-      return res.status(429).json({
+    const charge = await chargeInterestQuotaOrCoin(fromUser, toUser);
+    if (!charge.allowed) {
+      return res.status(charge.code === "INSUFFICIENT_COINS" ? 402 : 400).json({
         ok: false,
-        status: "daily_limit_reached",
-        limit: DAILY_INTEREST_LIMIT,
-        sentToday,
-        remaining: 0,
-        message: `You can't send bulk interests. Daily limit reached (${DAILY_INTEREST_LIMIT}/${DAILY_INTEREST_LIMIT} sent today). Please try again tomorrow.`,
+        status: charge.code === "INSUFFICIENT_COINS" ? "insufficient_coins" : "error",
+        code: charge.code || "INSUFFICIENT_COINS",
+        cost: charge.cost || 1,
+        action: "send_interest",
+        wallet: charge.wallet || null,
+        message: charge.message,
       });
     }
 
-    const savedInterest = await interests.create({
-      from: fromUser,
-      to: toUser,
-      status: "pending",
-    });
+    let savedInterest;
+    try {
+      savedInterest = await interests.create({
+        from: fromUser,
+        to: toUser,
+        status: "pending",
+      });
+    } catch (createErr) {
+      await refundInterestCharge(fromUser, charge);
+      throw createErr;
+    }
+
     if (savedInterest) {
       notifyInterestSent(fromUser, toUser, req.user.profileLink);
     }
-    const newSentCount = sentToday + 1;
+
     return res.status(201).json({
       ok: true,
       status: "sent",
-      limit: DAILY_INTEREST_LIMIT,
-      sentToday: newSentCount,
-      remaining: Math.max(0, DAILY_INTEREST_LIMIT - newSentCount),
-      message: "Interest sent!",
+      chargeType: charge.chargeType,
+      coinCost: charge.coinCost || 0,
+      wallet: charge.wallet || null,
+      remaining: charge.wallet?.totalFreeInterestsAvailable ?? 0,
+      message: charge.message || "Interest sent! Waiting for them to accept.",
     });
   } catch (err) {
     console.error("Error in /sendInterest:", err);

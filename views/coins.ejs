@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#0f172a" />
+    <title>Your Coins</title>
+    <link rel="stylesheet" href="/coins.css?v=20261228c" />
+    <link rel="stylesheet" href="/navbuttonIcons.css?v=20261224a" />
+    <script src="/navbuttonIcons.js?v=20261224a" defer></script>
+  </head>
+  <body class="mmun-coins-body">
+    <%
+      const defaultPack = packages[1] || packages[0] || { id: "", coins: 0, amountMajor: 0 };
+      const hasPending = (transactions || []).some(function(t) { return t.status === "pending"; });
+    %>
+    <div class="coins-shell" data-checkout-enabled="<%= checkoutEnabled ? '1' : '0' %>" data-return-ref="<%= returnReference || '' %>">
+      <header class="coins-topbar">
+        <a href="/home" class="coins-icon-btn" aria-label="Back">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M15 18l-6-6 6-6" />
+          </svg>
+        </a>
+        <div class="coins-topbar-title">
+          <h1>Your Coins</h1>
+          <span><%= user?.username || "" %></span>
+        </div>
+        <button type="button" id="coinsRefreshBtn" class="coins-icon-btn" aria-label="Refresh balance" title="Refresh">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 12a9 9 0 1 1-2.64-6.36" />
+            <path d="M21 3v6h-6" />
+          </svg>
+        </button>
+      </header>
+
+      <main class="coins-main">
+        <% if (returnBanner && returnBanner.message) { %>
+          <div id="coinsBanner" class="coins-banner coins-banner--<%= returnBanner.tone === 'ok' ? 'ok' : 'warn' %>" role="status">
+            <span><%= returnBanner.message %></span>
+            <button type="button" class="coins-banner-close" aria-label="Dismiss">&times;</button>
+          </div>
+        <% } else { %>
+          <div id="coinsBanner" class="coins-banner hidden" role="status">
+            <span id="coinsBannerText"></span>
+            <button type="button" class="coins-banner-close" aria-label="Dismiss">&times;</button>
+          </div>
+        <% } %>
+
+        <section class="coins-hero" aria-label="Your coin balance">
+          <div class="coins-hero-glow" aria-hidden="true"></div>
+          <div class="coins-hero-top">
+            <div class="coins-emblem" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none">
+                <circle cx="12" cy="12" r="10" fill="url(#mmunCoinGrad)" />
+                <circle cx="12" cy="12" r="7.2" stroke="rgba(255,255,255,0.6)" stroke-width="1.2" />
+                <path d="M12 7.2v9.6M9.4 9.5c0-1.1 1.16-1.8 2.6-1.8s2.6.65 2.6 1.7c0 2.3-5.2 1.3-5.2 3.8 0 1.1 1.16 1.85 2.6 1.85s2.6-.7 2.6-1.8" stroke="#451a03" stroke-width="1.7" stroke-linecap="round" />
+                <defs>
+                  <linearGradient id="mmunCoinGrad" x1="3" y1="3" x2="21" y2="21" gradientUnits="userSpaceOnUse">
+                    <stop stop-color="#fef08a" />
+                    <stop offset="0.5" stop-color="#f59e0b" />
+                    <stop offset="1" stop-color="#d97706" />
+                  </linearGradient>
+                </defs>
+              </svg>
+            </div>
+            <div class="coins-balance-wrap">
+              <span class="coins-balance-label">Ready to spend</span>
+              <div class="coins-balance-value">
+                <strong id="coinsBalanceCount"><%= wallet.coins %></strong>
+                <span>coins</span>
+              </div>
+              <p class="coins-hero-tagline">Skip the wait. Make the first move.</p>
+            </div>
+          </div>
+
+          <div class="coins-allowances">
+            <div class="coins-stat">
+              <span class="coins-stat-label">Welcome</span>
+              <strong id="coinsWelcomeInterests"><%= wallet.freeInterestCredits %></strong>
+              <span class="coins-stat-sub">free interests</span>
+            </div>
+            <div class="coins-stat">
+              <span class="coins-stat-label">Today</span>
+              <strong id="coinsDailyInterest"><%= wallet.dailyFreeInterestRemaining %>/<%= wallet.dailyFreeInterests ?? 1 %></strong>
+              <span class="coins-stat-sub">free interest</span>
+            </div>
+            <div class="coins-stat">
+              <span class="coins-stat-label">First Chat</span>
+              <strong id="coinsFreeContacts"><%= wallet.freeNewContactCredits %></strong>
+              <span class="coins-stat-sub">free unlock</span>
+            </div>
+          </div>
+
+          <div class="coins-rates">
+            <span><strong><%= wallet.interestCostCoins %> coin</strong> &middot; send interest</span>
+            <span class="coins-rates-dot" aria-hidden="true"></span>
+            <span><strong><%= wallet.dmUnlockCostCoins %> coins</strong> &middot; message first</span>
+          </div>
+        </section>
+
+        <section class="coins-packs-section" aria-labelledby="packsHeading">
+          <div class="coins-section-head">
+            <h2 id="packsHeading">Get more coins</h2>
+            <span class="coins-instant-tag">Instant</span>
+          </div>
+
+          <div class="coins-packs-grid" role="radiogroup" aria-label="Choose a coin pack">
+            <% (packages || []).forEach(function(pkg, i) { %>
+              <% const isDefault = pkg.id === defaultPack.id; %>
+              <button
+                type="button"
+                class="coins-pack <%= isDefault ? 'is-selected' : '' %>"
+                data-package-id="<%= pkg.id %>"
+                data-coins="<%= pkg.coins %>"
+                data-amount-major="<%= pkg.amountMajor %>"
+                role="radio"
+                aria-checked="<%= isDefault ? 'true' : 'false' %>"
+              >
+                <% if (pkg.badge) { %>
+                  <span class="coins-pack-badge"><%= pkg.badge %></span>
+                <% } %>
+                <div class="coins-pack-amount">
+                  <strong><%= pkg.coins %></strong>
+                  <span>coins</span>
+                </div>
+                <div class="coins-pack-name-row">
+                  <span class="coins-pack-name"><%= pkg.name %></span>
+                  <% if (pkg.savingsPct > 0) { %>
+                    <span class="coins-pack-save">Save <%= pkg.savingsPct %>%</span>
+                  <% } %>
+                </div>
+                <div class="coins-pack-tagline"><%= pkg.tagline %></div>
+                <div class="coins-pack-price"><%= wallet.currency %> <%= pkg.amountMajor %></div>
+              </button>
+            <% }); %>
+          </div>
+
+          <div class="coins-checkout-bar">
+            <button
+              type="button"
+              id="coinsCheckoutBtn"
+              class="coins-pay-btn"
+              <%= !checkoutEnabled ? 'disabled' : '' %>
+            >
+              <% if (checkoutEnabled) { %>
+                <span id="coinsCheckoutLabel">Get <%= defaultPack.coins %> coins &middot; <%= wallet.currency %> <%= defaultPack.amountMajor %></span>
+              <% } else { %>
+                <span id="coinsCheckoutLabel">Paused for now</span>
+              <% } %>
+            </button>
+            <% if (!checkoutEnabled) { %>
+              <p class="coins-quiet-note">Coin purchases are briefly paused. Try again soon.</p>
+            <% } else { %>
+              <p class="coins-quiet-note">Added automatically the moment you finish.</p>
+            <% } %>
+          </div>
+        </section>
+
+        <section class="coins-history-section" aria-labelledby="historyHeading">
+          <div class="coins-section-head">
+            <h2 id="historyHeading">History</h2>
+            <button type="button" id="coinsVerifyLink" class="coins-text-btn <%= hasPending ? '' : 'hidden' %>">Refresh status</button>
+          </div>
+
+          <div id="coinsTxList" class="coins-tx-list">
+            <% if (!transactions || transactions.length === 0) { %>
+              <div class="coins-empty">Nothing here yet &mdash; your free perks are ready to use.</div>
+            <% } else { %>
+              <% transactions.forEach(function(tx) { %>
+                <%
+                  const isCredit = Number(tx.coinsDelta || 0) > 0;
+                  const label = tx.kind === 'purchase'
+                    ? 'Coins added'
+                    : tx.kind === 'spend_interest'
+                      ? (tx.targetUser ? 'Interest · ' + tx.targetUser : 'Interest sent')
+                      : tx.kind === 'spend_dm_unlock'
+                        ? (tx.targetUser ? 'Chat unlock · ' + tx.targetUser : 'Chat unlocked')
+                        : 'Bonus coins';
+                  const st = tx.status === 'success' ? 'ok' : tx.status === 'pending' ? 'pending' : 'fail';
+                  const stText = tx.status === 'success' ? 'Done' : tx.status === 'pending' ? 'Confirming' : 'Not completed';
+                  const deltaCls = st === 'fail' ? 'is-muted' : st === 'pending' ? 'is-pending' : (isCredit ? 'is-credit' : 'is-debit');
+                %>
+                <div class="coins-tx-row">
+                  <div class="coins-tx-meta">
+                    <span class="coins-tx-title"><%= label %></span>
+                    <span class="coins-tx-sub">
+                      <span class="coins-status coins-status--<%= st %>"><%= stText %></span>
+                      &middot; <%= tx.createdAt ? new Date(tx.createdAt).toLocaleDateString('en-KE', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '' %>
+                    </span>
+                  </div>
+                  <strong class="coins-tx-delta <%= deltaCls %>">
+                    <%= isCredit ? '+' : '' %><%= tx.coinsDelta %>
+                  </strong>
+                </div>
+              <% }); %>
+            <% } %>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <script>
+      window.__MMUN_COINS_INIT = <%- JSON.stringify({
+        wallet,
+        packages,
+        checkoutEnabled: Boolean(checkoutEnabled),
+        returnReference: returnReference || "",
+      }).replace(/</g, "\\u003c") %>;
+    </script>
+    <script src="/dist/coins.js?v=20261228c" defer></script>
+  </body>
+</html>

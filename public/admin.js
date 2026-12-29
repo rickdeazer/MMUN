@@ -250,6 +250,7 @@
     roles: "Roles & Access",
     explorer: "Database Explorer",
     team: "Admin Team",
+    coins: "Coins & Pricing",
     system: "System & Security",
     "r2-migration": "Cloudflare R2 Migration",
   };
@@ -267,6 +268,7 @@
     roles: "roles_manage",
     explorer: "explorer_read",
     team: "manage_admins",
+    coins: "system_view",
     system: "system_view",
     "r2-migration": "system_view",
   };
@@ -3518,6 +3520,7 @@
     else if (activeSection === "roles") loadRolesSection();
     else if (activeSection === "explorer") loadExplorer(force ? 1 : explorerPage, force);
     else if (activeSection === "team") loadAdminTeam();
+    else if (activeSection === "coins") loadCoinsSection();
     else if (activeSection === "system") loadSystem();
     else if (activeSection === "r2-migration") loadR2MigrationStatus();
   }
@@ -6107,6 +6110,286 @@
       if (saveBtn) {
         saveBtn.disabled = false;
         saveBtn.textContent = "Save Test Account";
+      }
+    }
+  });
+
+  /* ---------- Coins, Free Credits & Payment Settings ---------- */
+  let coinPackRows = [];
+  let clearCoinSecretFlag = false;
+
+  function renderCoinPackRows() {
+    const tbody = document.getElementById("coinPacksEditorBody");
+    if (!tbody) return;
+    const currency = (document.getElementById("coinCfgCurrency")?.value || "KES").trim().toUpperCase() || "KES";
+    tbody.innerHTML = "";
+
+    coinPackRows.forEach((pack, idx) => {
+      const tr = document.createElement("tr");
+      const rate = pack.coins > 0 && pack.amountMajor > 0 ? (Number(pack.amountMajor) / Number(pack.coins)).toFixed(2) : "—";
+
+      const makeInput = (type, value, attrs = {}, onInput) => {
+        const inp = document.createElement("input");
+        inp.type = type;
+        if (type === "checkbox") inp.checked = Boolean(value);
+        else inp.value = value ?? "";
+        Object.entries(attrs).forEach(([k, v]) => inp.setAttribute(k, String(v)));
+        inp.addEventListener(type === "checkbox" ? "change" : "input", (e) => onInput(e.target));
+        return inp;
+      };
+
+      const tdName = document.createElement("td");
+      tdName.appendChild(makeInput("text", pack.name, { maxlength: 32, placeholder: "Pack name" }, (el) => {
+        coinPackRows[idx].name = el.value;
+      }));
+
+      const tdCoins = document.createElement("td");
+      const tdRate = document.createElement("td");
+      tdRate.className = "mono-meta";
+      tdRate.textContent = rate === "—" ? "—" : `${currency} ${rate}/c`;
+
+      tdCoins.appendChild(makeInput("number", pack.coins, { min: 1, max: 100000, step: 1 }, (el) => {
+        coinPackRows[idx].coins = Math.max(1, Math.floor(Number(el.value) || 0));
+        const r = coinPackRows[idx].coins > 0 && coinPackRows[idx].amountMajor > 0
+          ? (coinPackRows[idx].amountMajor / coinPackRows[idx].coins).toFixed(2)
+          : "—";
+        tdRate.textContent = r === "—" ? "—" : `${currency} ${r}/c`;
+      }));
+
+      const tdPrice = document.createElement("td");
+      tdPrice.appendChild(makeInput("number", pack.amountMajor, { min: 1, step: "0.01" }, (el) => {
+        coinPackRows[idx].amountMajor = Math.max(0, Number(el.value) || 0);
+        const r = coinPackRows[idx].coins > 0 && coinPackRows[idx].amountMajor > 0
+          ? (coinPackRows[idx].amountMajor / coinPackRows[idx].coins).toFixed(2)
+          : "—";
+        tdRate.textContent = r === "—" ? "—" : `${currency} ${r}/c`;
+      }));
+
+      const tdTag = document.createElement("td");
+      tdTag.appendChild(makeInput("text", pack.tagline, { maxlength: 48, placeholder: "e.g. 10 first chats" }, (el) => {
+        coinPackRows[idx].tagline = el.value;
+      }));
+
+      const tdBadge = document.createElement("td");
+      tdBadge.appendChild(makeInput("text", pack.badge, { maxlength: 20, placeholder: "Optional" }, (el) => {
+        coinPackRows[idx].badge = el.value;
+      }));
+
+      const tdLive = document.createElement("td");
+      tdLive.appendChild(makeInput("checkbox", pack.active !== false, { "aria-label": "Show pack in wallet" }, (el) => {
+        coinPackRows[idx].active = el.checked;
+      }));
+
+      const tdDel = document.createElement("td");
+      const delBtn = document.createElement("button");
+      delBtn.type = "button";
+      delBtn.className = "btn-ghost";
+      delBtn.textContent = "×";
+      delBtn.title = "Remove pack";
+      delBtn.addEventListener("click", () => {
+        if (coinPackRows.length <= 1) {
+          showToast("Keep at least one coin pack.", "err");
+          return;
+        }
+        coinPackRows.splice(idx, 1);
+        renderCoinPackRows();
+      });
+      tdDel.appendChild(delBtn);
+
+      tr.append(tdName, tdCoins, tdPrice, tdTag, tdBadge, tdRate, tdLive, tdDel);
+      tbody.appendChild(tr);
+    });
+  }
+
+  function applyCoinsConfigToUI(cfg, stats = null, recentTx = null) {
+    if (!cfg) return;
+    const setVal = (id, v) => {
+      const el = document.getElementById(id);
+      if (el) el.value = v ?? "";
+    };
+    setVal("coinCfgCurrency", cfg.currency || "KES");
+    setVal("coinCfgInterestCost", cfg.interestCostCoins ?? 1);
+    setVal("coinCfgDmCost", cfg.dmUnlockCostCoins ?? 3);
+    setVal("coinCfgInitInterests", cfg.initialFreeInterests ?? 5);
+    setVal("coinCfgDailyInterests", cfg.dailyFreeInterests ?? 1);
+    setVal("coinCfgInitContacts", cfg.initialFreeNewContacts ?? 1);
+    setVal("coinCfgDailyContacts", cfg.dailyFreeNewContacts ?? 0);
+    setVal("coinCfgPublicKey", cfg.publicKey || "");
+    setVal("coinCfgCallbackUrl", cfg.callbackUrl || "");
+    setVal("coinCfgWebhookUrl", cfg.webhookUrl || "");
+    setVal("coinCfgSecretKey", "");
+    clearCoinSecretFlag = false;
+
+    const badge = document.getElementById("coinsAdminConnBadge");
+    if (badge) {
+      badge.className = `coins-admin-pill ${cfg.checkoutEnabled ? "is-ok" : "is-warn"}`;
+      badge.textContent = cfg.checkoutEnabled ? "Checkout Live" : "Needs Secret Key";
+    }
+    const hint = document.getElementById("coinCfgSecretHint");
+    if (hint) {
+      hint.textContent = cfg.hasSecretKey ? `(saved: ${cfg.secretHint || "••••"})` : "(not set)";
+    }
+    const srcEl = document.getElementById("coinCfgSecretSource");
+    if (srcEl) {
+      srcEl.textContent =
+        cfg.secretSource === "admin"
+          ? "Saved in Admin (encrypted)"
+          : cfg.secretSource === "env"
+            ? "Loaded from server env"
+            : "Not configured yet";
+    }
+    const clearBtn = document.getElementById("coinCfgClearSecretBtn");
+    if (clearBtn) clearBtn.hidden = cfg.secretSource !== "admin";
+    const encWarn = document.getElementById("coinCfgEncryptWarn");
+    if (encWarn) encWarn.hidden = Boolean(cfg.canSaveSecrets);
+
+    const updatedEl = document.getElementById("coinCfgUpdatedMeta");
+    if (updatedEl) {
+      updatedEl.textContent = cfg.updatedAt
+        ? `Last saved ${new Date(cfg.updatedAt).toLocaleString()} by ${cfg.updatedBy || "admin"}`
+        : "Using defaults";
+    }
+
+    coinPackRows = Array.isArray(cfg.packages) ? cfg.packages.map((p) => ({ ...p })) : [];
+    renderCoinPackRows();
+
+    if (stats) {
+      const cur = cfg.currency || "KES";
+      const revEl = document.getElementById("coinsKpiRevenue");
+      if (revEl) revEl.textContent = `${cur} ${Number(stats.revenueMajor || 0).toLocaleString()}`;
+      const purchEl = document.getElementById("coinsKpiPurchases");
+      if (purchEl) purchEl.textContent = `${stats.successfulPurchases || 0} completed top-ups`;
+      const soldEl = document.getElementById("coinsKpiSold");
+      if (soldEl) soldEl.textContent = Number(stats.coinsSold || 0).toLocaleString();
+      const packsEl = document.getElementById("coinsKpiPacks");
+      if (packsEl) packsEl.textContent = String(stats.activePackages ?? coinPackRows.length);
+      const pendEl = document.getElementById("coinsKpiPending");
+      if (pendEl) pendEl.textContent = String(stats.pendingPurchases || 0);
+    }
+
+    if (Array.isArray(recentTx)) {
+      const body = document.getElementById("coinsAdminTxBody");
+      if (!body) return;
+      if (!recentTx.length) {
+        body.innerHTML = '<tr><td colspan="6" class="empty-cell">No coin activity yet.</td></tr>';
+        return;
+      }
+      body.innerHTML = "";
+      recentTx.forEach((tx) => {
+        const tr = document.createElement("tr");
+        const kindLabel =
+          tx.kind === "purchase"
+            ? "Top-Up"
+            : tx.kind === "spend_interest"
+              ? `Interest${tx.targetUser ? ` → ${tx.targetUser}` : ""}`
+              : tx.kind === "spend_dm_unlock"
+                ? `Chat Unlock${tx.targetUser ? ` → ${tx.targetUser}` : ""}`
+                : "Grant";
+        const amountText =
+          tx.kind === "purchase" && Number(tx.amountMinor) > 0
+            ? `${tx.currency || cfg.currency} ${(Number(tx.amountMinor) / 100).toLocaleString()}`
+            : "—";
+        const cells = [
+          tx.username || "—",
+          kindLabel,
+          tx.status || "—",
+          `${Number(tx.coinsDelta) > 0 ? "+" : ""}${tx.coinsDelta ?? 0}`,
+          amountText,
+          tx.createdAt ? new Date(tx.createdAt).toLocaleString() : "—",
+        ];
+        cells.forEach((val, idx) => {
+          const td = document.createElement("td");
+          if (idx === 3 || idx === 4) td.className = "num";
+          td.textContent = String(val);
+          tr.appendChild(td);
+        });
+        body.appendChild(tr);
+      });
+    }
+  }
+
+  async function loadCoinsSection() {
+    try {
+      const data = await apiRequest("/api/coins-config");
+      applyCoinsConfigToUI(data.config, data.stats, data.recentTransactions);
+      loadedSections.add("coins");
+    } catch (err) {
+      showToast(err?.message || "Could not load coin settings.", "err");
+    }
+  }
+
+  document.getElementById("addCoinPackBtn")?.addEventListener("click", () => {
+    coinPackRows.push({
+      id: `pack_${Date.now().toString(36)}`,
+      name: "New Pack",
+      coins: 50,
+      amountMajor: 200,
+      tagline: "",
+      badge: "",
+      active: true,
+      sortOrder: coinPackRows.length,
+    });
+    renderCoinPackRows();
+  });
+
+  document.getElementById("coinCfgCurrency")?.addEventListener("input", () => renderCoinPackRows());
+
+  document.getElementById("coinCfgClearSecretBtn")?.addEventListener("click", (e) => {
+    const btn = e.currentTarget;
+    if (!armInlineConfirm(btn, "Confirm clear?")) return;
+    clearCoinSecretFlag = true;
+    const hint = document.getElementById("coinCfgSecretHint");
+    if (hint) hint.textContent = "(will clear on save)";
+    showToast("Secret key marked to clear — click Save Changes.", "ok");
+  });
+
+  document.getElementById("coinCfgCopyWebhookBtn")?.addEventListener("click", async () => {
+    const input = document.getElementById("coinCfgWebhookUrl");
+    const val = input?.value || "";
+    if (!val) return;
+    try {
+      await navigator.clipboard.writeText(val);
+      showToast("Webhook URL copied.", "ok");
+    } catch {
+      input.select();
+      showToast("Select and copy the Webhook URL.", "ok");
+    }
+  });
+
+  document.getElementById("saveCoinsConfigBtn")?.addEventListener("click", async () => {
+    const btn = document.getElementById("saveCoinsConfigBtn");
+    const payload = {
+      currency: (document.getElementById("coinCfgCurrency")?.value || "KES").trim().toUpperCase(),
+      interestCostCoins: Number(document.getElementById("coinCfgInterestCost")?.value ?? 1),
+      dmUnlockCostCoins: Number(document.getElementById("coinCfgDmCost")?.value ?? 3),
+      initialFreeInterests: Number(document.getElementById("coinCfgInitInterests")?.value ?? 5),
+      dailyFreeInterests: Number(document.getElementById("coinCfgDailyInterests")?.value ?? 1),
+      initialFreeNewContacts: Number(document.getElementById("coinCfgInitContacts")?.value ?? 1),
+      dailyFreeNewContacts: Number(document.getElementById("coinCfgDailyContacts")?.value ?? 0),
+      paymentSecretKey: (document.getElementById("coinCfgSecretKey")?.value || "").trim(),
+      clearSecretKey: clearCoinSecretFlag,
+      paymentPublicKey: (document.getElementById("coinCfgPublicKey")?.value || "").trim(),
+      callbackUrl: (document.getElementById("coinCfgCallbackUrl")?.value || "").trim(),
+      packages: coinPackRows.map((p, i) => ({ ...p, sortOrder: i })),
+    };
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = "Saving…";
+    }
+    try {
+      const data = await apiRequest("/api/coins-config", {
+        method: "PUT",
+        body: JSON.stringify(payload),
+      });
+      applyCoinsConfigToUI(data.config);
+      showToast("Coins & pricing updated live.", "ok");
+      await loadCoinsSection();
+    } catch (err) {
+      showToast(err?.message || "Unlock Audit Mode to save changes.", "err");
+    } finally {
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = "Save Changes";
       }
     }
   });

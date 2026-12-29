@@ -1,6 +1,10 @@
 import mongoose from "mongoose";
 import { userModel, Messages, interests } from "../models/models.js";
-import jwt from "jsonwebtoken"; 
+import jwt from "jsonwebtoken";
+import {
+  getUnlockedContactsForUser,
+  hasDirectMessageAccess,
+} from "../Controllers/coinsController.js";
 
 const findContacts = async (req) => {
   try {
@@ -30,15 +34,24 @@ const issueData = async (req, res) => {
   try {
     const me = req.user.username;
 
-    // 1️⃣ Get all contacts from interests
-    const interestsList = await interests.find({
-      status: "interested",
-      $or: [{ from: me }, { to: me }]
-    });
+    // 1️⃣ Get all contacts from accepted interests + unlocked/prior DM threads
+    const [interestsList, unlockedNames] = await Promise.all([
+      interests.find({
+        status: "interested",
+        $or: [{ from: me }, { to: me }],
+      }),
+      getUnlockedContactsForUser(me).catch(() => []),
+    ]);
 
-    const contactNames = interestsList.map(item =>
-      item.from === me ? item.to : item.from
-    );
+    const contactNameSet = new Set();
+    interestsList.forEach((item) => {
+      const other = item.from === me ? item.to : item.from;
+      if (other && other !== me) contactNameSet.add(other);
+    });
+    unlockedNames.forEach((other) => {
+      if (other && other !== me) contactNameSet.add(other);
+    });
+    const contactNames = Array.from(contactNameSet);
 
     if (contactNames.length === 0) {
       return res.json({ status: "success", conversations: [] });
@@ -150,10 +163,11 @@ const obtainHistory = async (req, res) => {
     if (!me || !other) {
       return res.status(400).json({ error: "Missing chat participant", msgReceivedH: [], msgSentH: [], messages: [], hasMore: false, oldestId: "" });
     }
-    const allowed = await areUsersInterested(me, other);
+    const allowed = await hasDirectMessageAccess(me, other);
     if (!allowed) {
       return res.status(403).json({
-        error: "Messaging is only available when interest status is interested.",
+        error: "Unlock this chat with coins or wait for interest acceptance.",
+        code: "DM_LOCKED",
         msgReceivedH: [],
         msgSentH: [],
         messages: [],

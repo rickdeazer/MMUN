@@ -452,7 +452,11 @@ function ensureFeedVideoHls(video, explicitUrl = "") {
       const httpCode = Number(data?.response?.code || data?.networkDetails?.status || 0);
       const isTerminal =
         data.type === window.Hls.ErrorTypes.NETWORK_ERROR &&
-        (httpCode === 0 || httpCode === 403 || httpCode === 404 || httpCode === 429 || feedNetRetries >= 2);
+        (httpCode === 403 ||
+          httpCode === 404 ||
+          httpCode === 429 ||
+          (httpCode === 0 && feedNetRetries >= 1) ||
+          feedNetRetries >= 2);
       if (data.type === window.Hls.ErrorTypes.NETWORK_ERROR && !isTerminal) {
         feedNetRetries += 1;
         try {
@@ -470,15 +474,34 @@ function ensureFeedVideoHls(video, explicitUrl = "") {
       if (fallbackUrl && fallbackUrl !== targetUrl && !/\.m3u8(\?|$)/i.test(fallbackUrl)) {
         video.src = fallbackUrl;
         video.preload = "metadata";
+        try {
+          video.load();
+        } catch {}
       }
     });
+    if (video.preload === "none") {
+      video.preload = "metadata";
+    }
     try {
       hls.loadSource(targetUrl);
-    } catch {}
-    hls.attachMedia(video);
-    video._mmunFeedHls = hls;
-    video._mmunFeedHlsStopped = false;
-    video.dataset.mmunHlsAttached = targetUrl;
+      hls.attachMedia(video);
+      video._mmunFeedHls = hls;
+      video._mmunFeedHlsStopped = false;
+      video.dataset.mmunHlsAttached = targetUrl;
+    } catch {
+      try {
+        hls.destroy();
+      } catch {}
+      if (canPlayNative) {
+        video.src = targetUrl;
+        video.preload = "metadata";
+        video.dataset.mmunHlsAttached = targetUrl;
+      } else if (fallbackUrl) {
+        video.src = fallbackUrl;
+        video.preload = "metadata";
+        video.dataset.mmunHlsAttached = fallbackUrl;
+      }
+    }
   } else if (canPlayNative) {
     video.src = targetUrl;
     video.preload = "metadata";

@@ -2157,6 +2157,36 @@ export async function notifyProfileLiked(fromUsername, toUsername, fromAvatar = 
   }
 }
 
+export async function notifyProfileVisited(fromUsername, toUsername, fromAvatar = "") {
+  const actor = String(fromUsername || "").trim();
+  const target = String(toUsername || "").trim();
+  if (!actor || !target || actor.toLowerCase() === target.toLowerCase()) return;
+  try {
+    const dayKey = new Date().toISOString().slice(0, 10);
+    await createNoticAnnouncement({
+      recipients: [target],
+      group: "social",
+      channel: "notics",
+      catchyTag: "VISIT:",
+      kindLabel: "Profile Visit",
+      kindMod: "",
+      actor,
+      actorAvatar: fromAvatar || "/Assets/media/defaultProfile.png",
+      headline: "visited your profile",
+      body: `${actor} visited your profile.`,
+      targetType: "profile",
+      targetId: actor,
+      targetUrl: `/modern/${encodeURIComponent(actor)}`,
+      pushTitle: "Profile Visit",
+      pushBody: `${actor} visited your profile.`,
+      isHeadsUp: false,
+      dedupeKey: `profile-visit:${actor.toLowerCase()}:${target.toLowerCase()}:${dayKey}`,
+    });
+  } catch (err) {
+    console.warn("[noticspagecontroller] notifyProfileVisited warning:", err.message);
+  }
+}
+
 function buildStudyFileTargetUrl(fileDoc) {
   const id = String(fileDoc?._id || fileDoc?.id || "").trim();
   const slug = String(fileDoc?.slug || "").trim();

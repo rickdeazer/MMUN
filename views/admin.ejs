@@ -13,7 +13,7 @@
     href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
     rel="stylesheet"
   />
-  <link rel="stylesheet" href="/admin.css?v=20261221a" />
+  <link rel="stylesheet" href="/admin.css?v=20261228d" />
 </head>
 <body
   class="console-body"
@@ -47,6 +47,7 @@
       <button type="button" class="nav-item" data-section="tmt-travel" data-perm="tmt_manage">TMT &amp; Travel</button>
       <button type="button" class="nav-item" data-section="explorer" data-perm="explorer_read">Database Explorer</button>
       <button type="button" class="nav-item" data-section="team" data-perm="manage_admins">Admin Team</button>
+      <button type="button" class="nav-item" data-section="coins" data-perm="system_view">Coins &amp; Pricing</button>
       <button type="button" class="nav-item" data-section="system" data-perm="system_view">System &amp; Security</button>
       <button type="button" class="nav-item" data-section="r2-migration" data-perm="system_view">R2 Migration</button>
     </nav>
@@ -1772,6 +1773,160 @@
           </div>
         </div>
       </section>
+
+      <!-- COINS & PRICING -->
+      <section id="section-coins" class="console-section" hidden>
+        <div class="section-bar">
+          <div>
+            <h2 class="section-heading">Coins, Free Credits &amp; Payment Setup</h2>
+            <div class="cell-sub">Changes take effect live across the wallet, signup bonuses, and chat/interest unlocks. Unlock Audit Mode above to save edits.</div>
+          </div>
+          <div class="bar-controls wrap-controls">
+            <span id="coinsAdminConnBadge" class="coins-admin-pill is-warn">Checking…</span>
+            <button type="button" class="btn-primary" id="saveCoinsConfigBtn">Save Changes</button>
+          </div>
+        </div>
+
+        <div class="coins-admin-kpis">
+          <div class="coins-admin-kpi">
+            <span class="coins-admin-kpi-label">Revenue</span>
+            <strong id="coinsKpiRevenue" class="coins-admin-kpi-value">—</strong>
+            <span id="coinsKpiPurchases" class="cell-sub">Completed top-ups</span>
+          </div>
+          <div class="coins-admin-kpi">
+            <span class="coins-admin-kpi-label">Coins Sold</span>
+            <strong id="coinsKpiSold" class="coins-admin-kpi-value">—</strong>
+            <span class="cell-sub">Delivered to wallets</span>
+          </div>
+          <div class="coins-admin-kpi">
+            <span class="coins-admin-kpi-label">Active Packs</span>
+            <strong id="coinsKpiPacks" class="coins-admin-kpi-value">—</strong>
+            <span class="cell-sub">Shown in wallet</span>
+          </div>
+          <div class="coins-admin-kpi">
+            <span class="coins-admin-kpi-label">Pending</span>
+            <strong id="coinsKpiPending" class="coins-admin-kpi-value">—</strong>
+            <span class="cell-sub">Awaiting confirmation</span>
+          </div>
+        </div>
+
+        <form id="coinsConfigForm" class="coins-admin-grid" autocomplete="off">
+          <div class="table-frame coins-admin-card">
+            <div class="coins-admin-card-head">
+              <h3>Coin Rules &amp; Free Perks</h3>
+              <span class="cell-sub">No hardcoded limits</span>
+            </div>
+            <div class="coins-admin-fields">
+              <label class="tmt-admin-field">Currency (3-letter)
+                <input type="text" id="coinCfgCurrency" maxlength="3" placeholder="KES" style="text-transform:uppercase;" required />
+              </label>
+              <label class="tmt-admin-field">Interest Cost (coins)
+                <input type="number" id="coinCfgInterestCost" min="0" max="1000" step="1" required />
+              </label>
+              <label class="tmt-admin-field">New Chat Unlock (coins)
+                <input type="number" id="coinCfgDmCost" min="0" max="1000" step="1" required />
+              </label>
+              <label class="tmt-admin-field">Welcome Free Interests
+                <input type="number" id="coinCfgInitInterests" min="0" max="500" step="1" required />
+              </label>
+              <label class="tmt-admin-field">Daily Free Interests
+                <input type="number" id="coinCfgDailyInterests" min="0" max="100" step="1" required />
+              </label>
+              <label class="tmt-admin-field">Free New Chats (Signup)
+                <input type="number" id="coinCfgInitContacts" min="0" max="100" step="1" required />
+              </label>
+              <label class="tmt-admin-field">Daily Free New Chats
+                <input type="number" id="coinCfgDailyContacts" min="0" max="100" step="1" required />
+              </label>
+            </div>
+          </div>
+
+          <div class="table-frame coins-admin-card">
+            <div class="coins-admin-card-head">
+              <h3>Payment Gateway Keys</h3>
+              <span id="coinCfgSecretSource" class="cell-sub">Stored encrypted</span>
+            </div>
+            <div class="coins-admin-fields coins-admin-fields--stack">
+              <label class="tmt-admin-field">
+                <span>Secret Key <span id="coinCfgSecretHint" class="mono-meta"></span></span>
+                <div class="coins-admin-inline">
+                  <input type="password" id="coinCfgSecretKey" autocomplete="new-password" placeholder="Leave blank to keep saved key" />
+                  <button type="button" id="coinCfgClearSecretBtn" class="btn-ghost" hidden>Clear</button>
+                </div>
+              </label>
+              <label class="tmt-admin-field">
+                <span>Public Key <span class="cell-sub">(optional)</span></span>
+                <input type="text" id="coinCfgPublicKey" autocomplete="off" placeholder="pk_live_… or pk_test_…" />
+              </label>
+              <label class="tmt-admin-field">
+                <span>Return URL <span class="cell-sub">(optional — defaults to /coins)</span></span>
+                <input type="url" id="coinCfgCallbackUrl" placeholder="https://your-domain.com/coins" />
+              </label>
+              <label class="tmt-admin-field">
+                <span>Webhook URL <span class="cell-sub">(paste into your payment dashboard)</span></span>
+                <div class="coins-admin-inline">
+                  <input type="text" id="coinCfgWebhookUrl" class="mono-meta" readonly />
+                  <button type="button" id="coinCfgCopyWebhookBtn" class="btn-secondary">Copy</button>
+                </div>
+              </label>
+              <p id="coinCfgEncryptWarn" class="cell-sub tone-err" hidden>
+                Set JWT_SECRET or COIN_CONFIG_SECRET on the server before saving a secret key inside Admin.
+              </p>
+            </div>
+          </div>
+
+          <div class="table-frame coins-admin-card coins-admin-span2">
+            <div class="coins-admin-card-head">
+              <div>
+                <h3>Coin Packs &amp; Prices</h3>
+                <div class="cell-sub">Displayed directly on the user wallet. Savings badges calculate automatically.</div>
+              </div>
+              <button type="button" id="addCoinPackBtn" class="btn-secondary">+ Add Pack</button>
+            </div>
+            <div class="coins-admin-pack-wrap">
+              <table class="data-table coins-admin-pack-table" id="coinPacksEditorTable">
+                <thead>
+                  <tr>
+                    <th>Pack Name</th>
+                    <th style="width:92px;">Coins</th>
+                    <th style="width:116px;">Price</th>
+                    <th>Short Label</th>
+                    <th>Badge</th>
+                    <th style="width:88px;">Rate</th>
+                    <th style="width:68px;">Live</th>
+                    <th style="width:52px;"></th>
+                  </tr>
+                </thead>
+                <tbody id="coinPacksEditorBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </form>
+
+        <div class="table-frame coins-admin-card" style="margin-top:16px;">
+          <div class="coins-admin-card-head">
+            <h3>Recent Coin Activity</h3>
+            <span id="coinCfgUpdatedMeta" class="cell-sub"></span>
+          </div>
+          <div class="coins-admin-pack-wrap">
+            <table class="data-table" id="coinsAdminTxTable">
+              <thead>
+                <tr>
+                  <th>User</th>
+                  <th>Type</th>
+                  <th>Status</th>
+                  <th class="num">Coins</th>
+                  <th class="num">Amount</th>
+                  <th>Time</th>
+                </tr>
+              </thead>
+              <tbody id="coinsAdminTxBody">
+                <tr><td colspan="6" class="empty-cell">Loading coin activity…</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
     </main>
   </div>
 
@@ -1789,6 +1944,6 @@
   </aside>
 
   <script src="<%= basePath %>/vendor/chart.js" defer></script>
-  <script src="/dist/admin.js?v=20261221a" defer></script>
+  <script src="/dist/admin.js?v=20261228c" defer></script>
 </body>
 </html>

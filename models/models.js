@@ -142,6 +142,11 @@ const userSchema = new mongoose.Schema(
       updatedAt: { type: Date, default: null },
     },
     lastMarketingPushAt: { type: Date, default: null },
+    coins: { type: Number, default: 0, min: 0 },
+    freeInterestCredits: { type: Number, default: 5, min: 0 },
+    lastDailyFreeInterestDate: { type: String, default: "" },
+    freeNewContactCredits: { type: Number, default: 1, min: 0 },
+    unlockedContacts: { type: [String], default: [] },
   },
   { strict: true, strictQuery: true, timestamps: true },
 );
@@ -2156,6 +2161,97 @@ topicAdditionSchema.index(
 );
 const TopicAddition = mongoose.model("TopicAddition", topicAdditionSchema);
 
+const coinTransactionSchema = new mongoose.Schema(
+  {
+    reference: {
+      type: String,
+      required: true,
+      unique: true,
+      trim: true,
+      index: true,
+    },
+    username: {
+      type: String,
+      required: true,
+      trim: true,
+      index: true,
+    },
+    kind: {
+      type: String,
+      enum: ["purchase", "spend_interest", "spend_dm_unlock", "grant"],
+      required: true,
+      index: true,
+    },
+    status: {
+      type: String,
+      enum: ["pending", "success", "failed"],
+      default: "pending",
+      index: true,
+    },
+    provider: {
+      type: String,
+      enum: ["paystack", "internal"],
+      default: "internal",
+    },
+    packageId: { type: String, default: "", trim: true },
+    coinsDelta: { type: Number, required: true },
+    amountMinor: { type: Number, default: 0, min: 0 },
+    currency: { type: String, default: "KES", trim: true, uppercase: true },
+    targetUser: { type: String, default: "", trim: true },
+    meta: { type: mongoose.Schema.Types.Mixed, default: {} },
+    creditedAt: { type: Date, default: null },
+    lastVerifiedAt: { type: Date, default: null },
+  },
+  { timestamps: true, strict: true, strictQuery: true },
+);
+coinTransactionSchema.index({ username: 1, createdAt: -1 }, { name: "coin_tx_user_recent" });
+const CoinTransaction = mongoose.model("CoinTransaction", coinTransactionSchema);
+
+const coinConfigSchema = new mongoose.Schema(
+  {
+    key: {
+      type: String,
+      required: true,
+      unique: true,
+      default: "default",
+      trim: true,
+    },
+    currency: { type: String, default: "KES", trim: true, uppercase: true },
+    interestCostCoins: { type: Number, default: 1, min: 0, max: 1000 },
+    dmUnlockCostCoins: { type: Number, default: 3, min: 0, max: 1000 },
+    initialFreeInterests: { type: Number, default: 5, min: 0, max: 500 },
+    dailyFreeInterests: { type: Number, default: 1, min: 0, max: 100 },
+    initialFreeNewContacts: { type: Number, default: 1, min: 0, max: 100 },
+    dailyFreeNewContacts: { type: Number, default: 0, min: 0, max: 100 },
+    packages: {
+      type: [
+        new mongoose.Schema(
+          {
+            id: { type: String, required: true, trim: true },
+            name: { type: String, required: true, trim: true },
+            coins: { type: Number, required: true, min: 1 },
+            amountMajor: { type: Number, required: true, min: 1 },
+            amountMinor: { type: Number, required: true, min: 100 },
+            badge: { type: String, default: "", trim: true },
+            tagline: { type: String, default: "", trim: true },
+            active: { type: Boolean, default: true },
+            sortOrder: { type: Number, default: 0 },
+          },
+          { _id: false },
+        ),
+      ],
+      default: [],
+    },
+    paymentSecretKeyEnc: { type: String, default: "" },
+    paymentSecretKeyHint: { type: String, default: "" },
+    paymentPublicKey: { type: String, default: "", trim: true },
+    callbackUrl: { type: String, default: "", trim: true },
+    updatedBy: { type: String, default: "", trim: true },
+  },
+  { timestamps: true, strict: true, strictQuery: true },
+);
+const CoinConfig = mongoose.model("CoinConfig", coinConfigSchema);
+
 export {
   userModel,
   Messages,
@@ -2201,4 +2297,6 @@ export {
   Topic,
   TopicAddition,
   UserRoleConfig,
+  CoinTransaction,
+  CoinConfig,
 };

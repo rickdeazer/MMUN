@@ -91,6 +91,10 @@ import {
   updateAdminRole,
   upsertAdminTestAccount,
 } from "../Controllers/admin/adminRolesController.js";
+import {
+  getAdminCoinsConfig,
+  updateAdminCoinsConfig,
+} from "../Controllers/admin/adminCoinsController.js";
 
 export const adminRouter = express.Router();
 const CHART_JS_PATH = path.resolve(process.cwd(), "node_modules", "chart.js", "dist", "chart.umd.min.js");
@@ -689,4 +693,23 @@ adminRouter.post(
   requirePermission("roles_manage"),
   adminActionLimiter,
   upsertAdminTestAccount,
+);
+
+// Dynamic Coins Pricing, Free Credits & Payment Settings (writes require Audit Mode)
+adminRouter.get(
+  "/:gateToken/api/coins-config",
+  verifyAdminGate,
+  requireAdminSession,
+  requirePermission("system_view"),
+  getAdminCoinsConfig,
+);
+adminRouter.put(
+  "/:gateToken/api/coins-config",
+  verifyAdminGate,
+  verifySameOrigin,
+  requireAdminSession,
+  requirePermission("system_view"),
+  requireAuditMode,
+  adminActionLimiter,
+  updateAdminCoinsConfig,
 );

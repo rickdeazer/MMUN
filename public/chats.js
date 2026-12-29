@@ -1512,6 +1512,17 @@ function sendMessage() {
         if (window.MMUNChatCache && activeChat?.username) {
           window.MMUNChatCache.upsertMessage(currentUser, "dm", activeChat.username, res.message);
         }
+      } else if (res && res.ok === false) {
+        bubble.remove();
+        els.message.value = text;
+        if (res.code === "INSUFFICIENT_COINS" && window.MMUNCoinsGate) {
+          window.MMUNCoinsGate.showInsufficientCoins({
+            cost: res.cost || 3,
+            action: "dm_unlock",
+            wallet: res.wallet || null,
+            message: res.message || res.error,
+          });
+        }
       }
       loadContacts();
     },
@@ -1584,6 +1595,16 @@ async function uploadImage(file, replaceState = null) {
           replaceBubbleContent(targetBubble, ackRes.message, "sent");
           if (window.MMUNChatCache && activeChat?.username) {
             window.MMUNChatCache.upsertMessage(currentUser, "dm", activeChat.username, ackRes.message);
+          }
+        } else if (ackRes && ackRes.ok === false) {
+          targetBubble.remove();
+          if (ackRes.code === "INSUFFICIENT_COINS" && window.MMUNCoinsGate) {
+            window.MMUNCoinsGate.showInsufficientCoins({
+              cost: ackRes.cost || 3,
+              action: "dm_unlock",
+              wallet: ackRes.wallet || null,
+              message: ackRes.message || ackRes.error,
+            });
           }
         }
         loadContacts();

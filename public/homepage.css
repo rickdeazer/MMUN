@@ -3118,6 +3118,159 @@ body {
     height: 100%;
   }
 }
+
+/* ─── 2-COLUMN USER GRID MODE (Logo Toggle) ─────────────── */
+.MAIN-USERS-INST-SHORT {
+  display: none;
+}
+#mainSection.is-grid-two-col {
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  grid-auto-rows: minmax(255px, 34vh) !important;
+  gap: 8px;
+  padding: 8px 8px 96px;
+  box-sizing: border-box;
+  scroll-snap-type: none;
+  align-content: start;
+}
+#mainSection.is-grid-two-col #COMMENT-MODAL {
+  grid-column: 1 / -1;
+}
+#mainSection.is-grid-two-col .MAIN-USERS {
+  width: 100%;
+  max-width: none;
+  min-height: 0;
+  height: 100%;
+  border-radius: 16px;
+  border-bottom: none;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.34);
+  overflow: hidden;
+}
+#mainSection.is-grid-two-col .MAIN-USERS-IMG {
+  border-radius: 16px;
+  border: 1px solid rgba(171, 212, 255, 0.35);
+  animation: none;
+}
+#mainSection.is-grid-two-col .MAIN-USERS-IMG::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0 0;
+  height: 56%;
+  background: linear-gradient(180deg, rgba(2, 10, 22, 0) 0%, rgba(2, 10, 22, 0.88) 72%, rgba(2, 10, 22, 0.96) 100%);
+  pointer-events: none;
+  z-index: 0;
+}
+#mainSection.is-grid-two-col .MAIN-USERS-IMG .main-user-photo {
+  position: absolute !important;
+  inset: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  object-fit: cover;
+}
+#mainSection.is-grid-two-col .slogan_seen {
+  top: 6px;
+  left: 6px;
+  right: 6px;
+  max-width: calc(100% - 12px);
+  width: auto !important;
+  gap: 3px;
+}
+#mainSection.is-grid-two-col .slogan_seen .userSlogan,
+#mainSection.is-grid-two-col .slogan_seen .institution,
+#mainSection.is-grid-two-col .blogTitle {
+  display: none !important;
+}
+#mainSection.is-grid-two-col .slogan_seen .lastSeen {
+  font-size: 9px;
+  padding: 2px 6px !important;
+}
+#mainSection.is-grid-two-col .openComment {
+  transform: scale(0.76);
+  transform-origin: bottom right;
+  bottom: 8px;
+  right: 6px;
+}
+#mainSection.is-grid-two-col .MAIN-USERS-USERNAME {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  width: 100%;
+  height: auto;
+  box-sizing: border-box;
+  padding: 8px 34px 9px 9px;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  letter-spacing: 0.2px;
+  pointer-events: none;
+}
+#mainSection.is-grid-two-col .MAIN-USERS-USERNAME .Username {
+  display: block;
+  max-width: 100%;
+  font-size: 0.84rem;
+  line-height: 1.15;
+  font-weight: 800;
+  color: #ffffff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.8);
+}
+#mainSection.is-grid-two-col .MAIN-USERS-INST-SHORT {
+  display: inline-block;
+  max-width: 100%;
+  font-size: 0.64rem;
+  font-weight: 700;
+  letter-spacing: 0.35px;
+  text-transform: uppercase;
+  color: #fde68a;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#mainSection.is-grid-two-col .mainSet {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-start;
+  height: auto;
+  width: 100%;
+  gap: 4px;
+  padding: 0;
+}
+#mainSection.is-grid-two-col .setOne {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  max-width: 100%;
+  min-width: 0;
+}
+#mainSection.is-grid-two-col .MAIN-USERS-COURSE {
+  max-width: 100%;
+  min-width: 0;
+  height: auto;
+  padding: 0;
+  font-size: 0.67rem;
+  line-height: 1.15;
+  color: #67e8f9;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#mainSection.is-grid-two-col .MAIN-USERS-YEAR {
+  display: none;
+}
+#mainSection.is-grid-two-col .MAIN-USERS-VIEWS {
+  display: none !important;
+}
+#mainSection.is-grid-two-col > .MAIN-USERS .user-like-heart-box,
+#mainSection.is-grid-two-col > .MAIN-USERS [class*="heart-box"] {
+  transform: scale(0.8);
+  transform-origin: top right;
+}
 @media (min-width: 350px) {
   #HEADER-BTNS {
     margin-right: 4px;
