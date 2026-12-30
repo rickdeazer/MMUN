@@ -152,6 +152,7 @@ function buildNotificationDisplay(payload) {
     badge: "/icons/mmun-192.png",
     tag: isCall ? "mmun-call-alert" : `mmun-${data.type || "msg"}-${Date.now()}`,
     renotify: true,
+    silent: false,
     requireInteraction: isCall,
     data: {
       url: targetUrl,
@@ -167,6 +168,8 @@ function buildNotificationDisplay(payload) {
       { action: "accept", title: "Accept" },
       { action: "decline", title: "Decline" },
     ];
+  } else if (isHigh) {
+    options.vibrate = [200, 100, 200];
   }
 
   if (imageUrl && /^https?:\/\//i.test(imageUrl)) {

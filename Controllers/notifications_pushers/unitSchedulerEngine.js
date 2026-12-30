@@ -815,9 +815,8 @@ export async function dispatchNotificationUnit(
           year: u.year || fallbackVars.year,
           institution: u.Institution || fallbackVars.institution,
         };
-        const hidePreview = pref?.preview === false;
-        const uTitle = hidePreview ? "MMUN Alert" : renderTemplateText(variant.title, userVars);
-        const uBody = hidePreview ? "New notification" : renderTemplateText(variant.body, userVars);
+        const uTitle = renderTemplateText(variant.title, userVars);
+        const uBody = renderTemplateText(variant.body, userVars);
 
         const res = await sendBatchPushNotification({
           type: "msg",
@@ -826,7 +825,7 @@ export async function dispatchNotificationUnit(
           message: uBody,
           redirectUrl: absTargetUrl,
           isHeadsUp: Boolean(unit.isHeadsUp),
-          images: hidePreview ? [] : pushImages,
+          images: pushImages,
         });
         totalEligible += res.totalTokens;
         totalSent += res.sentCount;
@@ -852,7 +851,6 @@ export async function dispatchNotificationUnit(
     }
 
     const fullTokens = [];
-    const redactedTokens = [];
     for (const u of usersBatch) {
       const tokens = getUserPushTokens(u);
       if (!tokens.length) continue;
@@ -862,8 +860,7 @@ export async function dispatchNotificationUnit(
         if (pref[noticChannel] === false) continue;
         if (pref.quiet && quietNow && !unit.isHeadsUp) continue;
       }
-      if (pref?.preview === false) redactedTokens.push(...tokens);
-      else fullTokens.push(...tokens);
+      fullTokens.push(...tokens);
     }
 
     const deliveredTokens = [];
@@ -876,24 +873,6 @@ export async function dispatchNotificationUnit(
         redirectUrl: absTargetUrl,
         isHeadsUp: Boolean(unit.isHeadsUp),
         images: pushImages,
-      });
-      totalEligible += res.totalTokens;
-      totalSent += res.sentCount;
-      totalFailed += res.failureCount;
-      totalStale += res.staleCount;
-      if (!lastPushError && res.error) lastPushError = res.error;
-      if (res.deliveredTokens?.length) deliveredTokens.push(...res.deliveredTokens);
-    }
-
-    if (redactedTokens.length) {
-      const res = await sendBatchPushNotification({
-        type: "msg",
-        tokens: redactedTokens,
-        title: "MMUN Alert",
-        message: "New notification",
-        redirectUrl: absTargetUrl,
-        isHeadsUp: Boolean(unit.isHeadsUp),
-        images: [],
       });
       totalEligible += res.totalTokens;
       totalSent += res.sentCount;

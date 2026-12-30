@@ -612,8 +612,7 @@ export async function dispatchNotic({
   let pushSkippedReason = "";
   if (sendPush) {
     const quietNow = isInsideQuietHours();
-    const fullPreviewTokens = [];
-    const redactedTokens = [];
+    const eligibleTokens = [];
     let hasAnyUserTokens = false;
 
     for (const uname of finalRecipients) {
@@ -641,11 +640,7 @@ export async function dispatchNotic({
         }
       }
 
-      if (!bypassPreferences && pref.preview === false) {
-        redactedTokens.push(...userTokens);
-      } else {
-        fullPreviewTokens.push(...userTokens);
-      }
+      eligibleTokens.push(...userTokens);
     }
 
     const resolvedTitle = pushTitle || `${cleanActor} ${headline}`;
@@ -655,33 +650,15 @@ export async function dispatchNotic({
       (u) => typeof u === "string" && u.trim() && !u.startsWith("data:"),
     );
 
-    if (fullPreviewTokens.length) {
+    if (eligibleTokens.length) {
       const res = await sendBatchPushNotification({
         type: pushType,
-        tokens: fullPreviewTokens,
+        tokens: eligibleTokens,
         title: resolvedTitle,
         message: resolvedBody,
         redirectUrl: resolvedRedirect,
         isHeadsUp,
         images: pushImages,
-      });
-      pushed += res.sentCount;
-      totalTokens += Number(res.totalTokens || 0);
-      failureCount += Number(res.failureCount || 0);
-      staleCount += Number(res.staleCount || 0);
-      if (!pushError && res.error) pushError = res.error;
-    }
-
-    if (redactedTokens.length) {
-      const isDirectMsg = channel === "messages";
-      const res = await sendBatchPushNotification({
-        type: pushType,
-        tokens: redactedTokens,
-        title: isDirectMsg ? (resolvedTitle || "MMUN") : "MMUN Alert",
-        message: isDirectMsg ? "New message received" : "New notification",
-        redirectUrl: resolvedRedirect,
-        isHeadsUp,
-        images: [],
       });
       pushed += res.sentCount;
       totalTokens += Number(res.totalTokens || 0);
@@ -2659,7 +2636,7 @@ export async function sendPreferenceTestPush(username, requestedSample = null) {
 
   const chosen =
     requestedSample?.title ? requestedSample : samples[Math.floor(Math.random() * samples.length)];
-  const bodyOut = s.preview ? chosen.body : "New notification";
+  const bodyOut = chosen.body;
 
   let fcmDelivered = false;
   let sentCount = 0;
