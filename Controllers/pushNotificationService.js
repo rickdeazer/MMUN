@@ -131,6 +131,18 @@ const STALE_TOKEN_CODES = new Set([
     "messaging/mismatched-credential",
 ]);
 
+function isStaleTokenError(err) {
+    const code = String(err?.code || "").trim();
+    if (STALE_TOKEN_CODES.has(code)) return true;
+    if (code === "messaging/unknown-error") {
+        const msg = String(err?.message || "");
+        if (/permission denied by the third party webpush service|third_party_permission_denied/i.test(msg)) {
+            return true;
+        }
+    }
+    return false;
+}
+
 function isFirebasePushReady() {
     return ensureFirebaseReady();
 }
@@ -661,7 +673,7 @@ async function sendPushNotification(
         });
         return true;
     } catch (error) {
-        const isStale = STALE_TOKEN_CODES.has(error?.code);
+        const isStale = isStaleTokenError(error);
         await recordPushDelivery({
             type,
             title,
@@ -795,7 +807,7 @@ async function sendBatchPushNotification({
                             ? `${errCode}: ${errMsg}`
                             : (errCode || errMsg);
                     }
-                    if (STALE_TOKEN_CODES.has(errCode)) {
+                    if (isStaleTokenError(resp.error)) {
                         staleTokens.push(chunk[idx]);
                     }
                 }

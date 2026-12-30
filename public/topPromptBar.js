@@ -148,7 +148,7 @@
         return;
       }
       var script = document.createElement("script");
-      script.src = "/dist/webPushClient.js?v=20261229a";
+      script.src = "/dist/webPushClient.js?v=20261229b";
       script.async = true;
       script.onload = function () {
         resolve(window.MMUNWebPush || null);

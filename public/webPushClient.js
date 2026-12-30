@@ -5,6 +5,7 @@
 
   const FIREBASE_SDK_VERSION = "10.14.1";
   const TOKEN_STORAGE_KEY = "mmun_web_fcm_token";
+  const VAPID_STORAGE_KEY = "mmun_web_fcm_vapid_v1";
   const DISMISS_STORAGE_KEY = "mmun_webpush_banner_dismissed_at";
   const DISMISS_TTL_MS = 3 * 24 * 60 * 60 * 1000;
 
@@ -77,6 +78,26 @@
         localStorage.setItem(TOKEN_STORAGE_KEY, token);
       } else {
         localStorage.removeItem(TOKEN_STORAGE_KEY);
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }
+
+  function getSavedVapidKey() {
+    try {
+      return localStorage.getItem(VAPID_STORAGE_KEY) || "";
+    } catch {
+      return "";
+    }
+  }
+
+  function setSavedVapidKey(vapidKey) {
+    try {
+      if (vapidKey) {
+        localStorage.setItem(VAPID_STORAGE_KEY, vapidKey);
+      } else {
+        localStorage.removeItem(VAPID_STORAGE_KEY);
       }
     } catch {
       // ignore storage errors
@@ -268,6 +289,15 @@
       };
     }
 
+    const savedVapid = getSavedVapidKey();
+    if (savedVapid && ctx.vapidKey && savedVapid !== ctx.vapidKey) {
+      try {
+        await ctx.messaging.deleteToken();
+      } catch {
+        // ignore delete failure before re-subscribing with new key
+      }
+    }
+
     const token = await ctx.messaging.getToken({
       vapidKey: ctx.vapidKey,
       serviceWorkerRegistration: ctx.registration,
@@ -282,6 +312,7 @@
     }
 
     await registerTokenWithServer(token);
+    setSavedVapidKey(ctx.vapidKey);
     return { ok: true, token };
   }
 
@@ -354,6 +385,7 @@
     }
 
     setSavedToken("");
+    setSavedVapidKey("");
     return { ok: true };
   }
 
