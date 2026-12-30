@@ -53,8 +53,24 @@ const authenticate = (req, res, next) => {
   if (from){
     errorParameters = {body: body };
   }
+  const urlPath = String(req.originalUrl || req.path || "");
+  const expectsJson = Boolean(
+    req.xhr ||
+      String(req.headers.accept || "").includes("application/json") ||
+      String(req.headers["content-type"] || "").includes("application/json") ||
+      urlPath.startsWith("/api/") ||
+      urlPath.startsWith("/posts/data/"),
+  );
   if (!token) {
     res.setHeader("Cache-Control", "no-store");
+    if (expectsJson) {
+      return res.status(401).json({
+        success: false,
+        ok: false,
+        error: "Please log in first.",
+        message: "Please log in first.",
+      });
+    }
     return res.render(page, errorParameters || { errors: ["Expired login token"] });
   }
   try {
@@ -68,6 +84,14 @@ const authenticate = (req, res, next) => {
     next();
   } catch (error) {
     res.setHeader("Cache-Control", "no-store");
+    if (expectsJson) {
+      return res.status(401).json({
+        success: false,
+        ok: false,
+        error: "Expired login token",
+        message: "Your session expired. Please log in again.",
+      });
+    }
     res.render(page, errorParameters || { errors: ["Expired login token"] });
   }
 };

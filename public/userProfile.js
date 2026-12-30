@@ -464,8 +464,23 @@
       const res = await fetch(endpoint, {
         credentials: "same-origin",
         cache: "no-store",
+        headers: { Accept: "application/json" },
       });
+      if (res.status === 401) {
+        postsContainer.innerHTML = `<div class="pb-empty" style="margin:8px 0;">
+          <div>Please log in to view posts.</div>
+        </div>`;
+        return;
+      }
       if (!res.ok) throw new Error(`HTTP error! status: ${res.status}`);
+
+      const contentType = String(res.headers.get("content-type") || "").toLowerCase();
+      if (!contentType.includes("application/json")) {
+        postsContainer.innerHTML = `<div class="pb-empty" style="margin:8px 0;">
+          <div>Please log in to view posts.</div>
+        </div>`;
+        return;
+      }
 
       const rawPosts = await res.json();
       const posts = Array.isArray(rawPosts) ? rawPosts : [];

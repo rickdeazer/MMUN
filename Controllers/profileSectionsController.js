@@ -121,7 +121,7 @@ async function findFastByField(Model, field, exactValue, options = {}) {
     limit = 60,
     maxTimeMs = 3000,
     fallbackMaxTimeMs = 1500,
-    allowCaseFallback = false,
+    allowCaseFallback = true,
   } = options;
   let q = Model.find({ [field]: exactValue, ...extraFilter });
   if (select) q = q.select(select);
@@ -129,7 +129,7 @@ async function findFastByField(Model, field, exactValue, options = {}) {
   if (limit) q = q.limit(limit);
   let docs = await q.maxTimeMS(maxTimeMs).lean();
   if (!docs.length && exactValue && allowCaseFallback) {
-    const rx = new RegExp(`^${escapeRegex(exactValue)}$`, "i");
+    const rx = new RegExp(`^\\s*${escapeRegex(exactValue)}\\s*$`, "i");
     let fq = Model.find({ [field]: rx, ...extraFilter });
     if (select) fq = fq.select(select);
     if (sort) fq = fq.sort(sort);

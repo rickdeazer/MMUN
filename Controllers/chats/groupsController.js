@@ -1367,7 +1367,7 @@ export async function pinGroupMessage(req, res) {
             kindLabel: "Pinned Message",
             headline: `pinned a message in ${group.name}`,
             body: preview,
-            pushTitle: `📌 ${group.name}`,
+            pushTitle: group.name,
             pushBody: `@${actor.username} pinned: ${preview.slice(0, 110)}`,
             dedupeKey: `group-pin:${group._id}:${msg._id}`,
           });

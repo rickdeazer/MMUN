@@ -383,7 +383,7 @@ const Notics = (() => {
   function _showPopBanner(sample) {
     const s = state.settings;
     if (!s.master || s.style === "in-app-only") return;
-    const bodyText = s.preview ? sample.body : "New alert waiting inside MMUN Notics.";
+    const bodyText = s.preview ? (sample.body || "") : "New notification";
 
     if (typeof window.sendAndroidNotification === "function") {
       window.sendAndroidNotification(sample.title, bodyText);

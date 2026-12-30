@@ -815,11 +815,9 @@ export async function dispatchNotificationUnit(
           year: u.year || fallbackVars.year,
           institution: u.Institution || fallbackVars.institution,
         };
-        const uTitle = pref?.preview === false ? "MMUN Alert" : renderTemplateText(variant.title, userVars);
-        const uBody =
-          pref?.preview === false
-            ? "You have a new update waiting inside MMUN Notics."
-            : renderTemplateText(variant.body, userVars);
+        const hidePreview = pref?.preview === false;
+        const uTitle = hidePreview ? "MMUN Alert" : renderTemplateText(variant.title, userVars);
+        const uBody = hidePreview ? "New notification" : renderTemplateText(variant.body, userVars);
 
         const res = await sendBatchPushNotification({
           type: "msg",
@@ -828,7 +826,7 @@ export async function dispatchNotificationUnit(
           message: uBody,
           redirectUrl: absTargetUrl,
           isHeadsUp: Boolean(unit.isHeadsUp),
-          images: pref?.preview === false ? [] : pushImages,
+          images: hidePreview ? [] : pushImages,
         });
         totalEligible += res.totalTokens;
         totalSent += res.sentCount;
@@ -892,9 +890,9 @@ export async function dispatchNotificationUnit(
         type: "msg",
         tokens: redactedTokens,
         title: "MMUN Alert",
-        message: "You have a new update waiting inside MMUN Notics.",
+        message: "New notification",
         redirectUrl: absTargetUrl,
-        isHeadsUp: false,
+        isHeadsUp: Boolean(unit.isHeadsUp),
         images: [],
       });
       totalEligible += res.totalTokens;

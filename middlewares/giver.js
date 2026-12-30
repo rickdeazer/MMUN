@@ -380,7 +380,9 @@ const giveUserPage = async (req, res) => {
     });
   } catch (error) {
     console.log(error);
-    return { error };
+    if (!res.headersSent) {
+      return res.status(500).send("Something went wrong on our side");
+    }
   }
 };
 

@@ -24,6 +24,8 @@ const userSchema = new mongoose.Schema(
           token: { type: String, required: true },
           platform: { type: String, default: "web" },
           standalone: { type: Boolean, default: false },
+          projectId: { type: String, default: "" },
+          senderId: { type: String, default: "" },
           updatedAt: { type: Date, default: Date.now },
         },
       ],

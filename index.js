@@ -13,7 +13,7 @@ import mongoose from "mongoose";
 import path from "path";
 import crypto from "crypto";
 import jwt from "jsonwebtoken";
-import { sendPushNotification, getUserPushTokens, getFirebasePublicConfig } from "./Controllers/pushNotificationService.js";
+import { sendPushNotification, getUserPushTokens, getFirebasePublicConfig, getActivePushProjectMeta } from "./Controllers/pushNotificationService.js";
 import {
   interests,
   Messages,
@@ -2458,10 +2458,23 @@ app.post("/posts", upload.array("media[]"), authenticate, async (req, res) => {
 
 const renderPosts = async (username, res, viewerUsername = "") => {
   try {
-    const allPosts = await Posts.find({ fromName: username }).sort({
+    const cleanUsername = String(username || "").trim();
+    if (!cleanUsername) {
+      return res.json([]);
+    }
+    let allPosts = await Posts.find({ fromName: cleanUsername }).sort({
       date: -1,
       _id: -1,
     });
+    if (!allPosts.length) {
+      const escaped = cleanUsername.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      allPosts = await Posts.find({
+        fromName: new RegExp(`^\\s*${escaped}\\s*$`, "i"),
+      }).sort({
+        date: -1,
+        _id: -1,
+      });
+    }
 
     const normalizedPosts = allPosts.map((post) => {
       const obj = post.toObject();
@@ -2778,6 +2791,7 @@ app.get("/about", (req, res) => {
  
 app.post("/fcmTokenUpdater", authenticate, async (req, res) => {
   const rawToken = typeof req.body?.token === "string" ? req.body.token.trim() : "";
+  const previousToken = typeof req.body?.previousToken === "string" ? req.body.previousToken.trim() : "";
   const platform = typeof req.body?.platform === "string" ? req.body.platform.trim().slice(0, 32) : "android-app";
   const standalone = Boolean(req.body?.standalone);
   const username = req.user.username.trim();
@@ -2801,24 +2815,60 @@ app.post("/fcmTokenUpdater", authenticate, async (req, res) => {
     }
 
     const user = await userModel.findOne({ username }, { fcmToken: 1, webFcmTokens: 1, pushDevices: 1 }).lean();
-    const existingWeb = Array.isArray(user?.webFcmTokens) ? user.webFcmTokens.filter((t) => t && t !== rawToken) : [];
-    const nextWeb = [rawToken, ...existingWeb].slice(0, 6);
-
-    const existingDevices = Array.isArray(user?.pushDevices)
-      ? user.pushDevices.filter((d) => d && d.token && d.token !== rawToken && nextWeb.includes(d.token))
-      : [];
-    const nextDevices = [{ token: rawToken, platform, standalone, updatedAt: now }, ...existingDevices].slice(0, 6);
-
-    const updateSet = {
-      webFcmTokens: nextWeb,
-      pushDevices: nextDevices,
-      lastSeen: now,
+    const { projectId, senderId } = getActivePushProjectMeta();
+    const isSameWebPlatform = (p) => {
+      const clean = String(p || "web").trim();
+      return clean === "ios-pwa" || clean === "web" || clean.startsWith("web-");
     };
-    if (!user?.fcmToken) {
-      updateSet.fcmToken = rawToken;
+
+    const rawDevices = Array.isArray(user?.pushDevices) ? user.pushDevices : [];
+    const dropWebTokens = new Set([rawToken]);
+    if (previousToken && previousToken !== rawToken) {
+      const matchedPrevDevice = rawDevices.find((d) => d && d.token === previousToken);
+      if (!matchedPrevDevice || isSameWebPlatform(matchedPrevDevice.platform)) {
+        dropWebTokens.add(previousToken);
+      }
     }
 
-    await userModel.findOneAndUpdate({ username }, { $set: updateSet });
+    const existingDevices = rawDevices.filter((d) => {
+      if (!d || !d.token || dropWebTokens.has(d.token)) return false;
+      if (projectId && d.projectId && d.projectId !== projectId) return false;
+      return true;
+    });
+    const nextDevices = [
+      {
+        token: rawToken,
+        platform,
+        standalone,
+        projectId,
+        senderId,
+        updatedAt: now,
+      },
+      ...existingDevices,
+    ].slice(0, 6);
+
+    const droppedByProject = new Set(
+      rawDevices
+        .filter((d) => d && d.token && projectId && d.projectId && d.projectId !== projectId)
+        .map((d) => d.token)
+    );
+    const existingWeb = Array.isArray(user?.webFcmTokens)
+      ? user.webFcmTokens.filter((t) => t && !dropWebTokens.has(t) && !droppedByProject.has(t))
+      : [];
+    const nextWeb = [rawToken, ...existingWeb].slice(0, 6);
+    const nextWebSet = new Set(nextWeb);
+    const alignedDevices = nextDevices.filter((d) => d && nextWebSet.has(d.token));
+
+    await userModel.findOneAndUpdate(
+      { username },
+      {
+        $set: {
+          webFcmTokens: nextWeb,
+          pushDevices: alignedDevices,
+          lastSeen: now,
+        },
+      }
+    );
     return res.json({ success: true, platform, totalWebDevices: nextWeb.length });
   } catch (error) {
     console.error("FCM token update error:", error);

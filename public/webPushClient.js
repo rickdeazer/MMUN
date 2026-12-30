@@ -239,12 +239,14 @@
   async function registerTokenWithServer(token) {
     if (!token) return false;
     const env = getEnvironment();
+    const previousToken = getSavedToken();
     const res = await fetch("/fcmTokenUpdater", {
       method: "POST",
       credentials: "same-origin",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         token,
+        previousToken: previousToken && previousToken !== token ? previousToken : "",
         platform: env.isIOS ? "ios-pwa" : "web",
         standalone: env.isStandalone,
       }),
@@ -379,6 +381,7 @@
   }
 
   async function maybeShowOptInBanner() {
+    if (window.__mmunTopPromptBarActive || document.getElementById("mmunTopPromptBar")) return;
     const env = getEnvironment();
     if (env.isAndroidWebView || !env.supported) return;
     if (env.needsHomeScreenForIOS) return;

@@ -131,8 +131,8 @@ function buildNotificationDisplay(payload) {
       data.message ||
         data.body ||
         notif.body ||
-        "You have a new update waiting on MMUN."
-    ).trim() || "You have a new update waiting on MMUN.";
+        ""
+    ).trim();
 
   const targetUrl = resolveTargetUrl(
     data.targetUrl ||
@@ -152,7 +152,7 @@ function buildNotificationDisplay(payload) {
     badge: "/icons/mmun-192.png",
     tag: isCall ? "mmun-call-alert" : `mmun-${data.type || "msg"}-${Date.now()}`,
     renotify: true,
-    requireInteraction: isCall || isHigh,
+    requireInteraction: isCall,
     data: {
       url: targetUrl,
       declineUrl,

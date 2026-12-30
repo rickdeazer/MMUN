@@ -128,6 +128,7 @@ const FCM_MULTICAST_LIMIT = 500;
 const STALE_TOKEN_CODES = new Set([
     "messaging/registration-token-not-registered",
     "messaging/invalid-registration-token",
+    "messaging/mismatched-credential",
 ]);
 
 function isFirebasePushReady() {
@@ -406,6 +407,15 @@ function getFirebasePublicConfig() {
     };
 }
 
+function getActivePushProjectMeta() {
+    ensureFirebaseReady();
+    const webCfg = getFirebasePublicConfig();
+    return {
+        projectId: String(firebaseProjectId || webCfg.firebaseConfig.projectId || "").trim(),
+        senderId: String(webCfg.firebaseConfig.messagingSenderId || "").trim(),
+    };
+}
+
 function getUserPushTokens(userDoc) {
     if (!userDoc) return [];
     const raw = [];
@@ -541,7 +551,12 @@ async function pruneStaleTokens(staleTokens) {
                 { $set: { fcmToken: null } }
             ),
             userModel.updateMany(
-                { webFcmTokens: { $in: staleTokens } },
+                {
+                    $or: [
+                        { webFcmTokens: { $in: staleTokens } },
+                        { "pushDevices.token": { $in: staleTokens } },
+                    ],
+                },
                 {
                     $pull: {
                         webFcmTokens: { $in: staleTokens },
@@ -659,7 +674,7 @@ async function sendPushNotification(
             errorSummary: error?.code || error?.message || "send-failed",
         });
         if (isStale) {
-            pruneStaleTokens([token]);
+            await pruneStaleTokens([token]);
         }
         console.error(
             `[PUSH] Failed to send push notification (type=${basePayload.data.type}, code=${error?.code || "unknown"}, error=${error.message})`
@@ -846,6 +861,7 @@ export {
     normalizeImages,
     getUserPushTokens,
     getFirebasePublicConfig,
+    getActivePushProjectMeta,
     isFirebasePushReady,
     getFirebasePushStatus,
 };

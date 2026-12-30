@@ -649,7 +649,7 @@ export async function dispatchNotic({
     }
 
     const resolvedTitle = pushTitle || `${cleanActor} ${headline}`;
-    const resolvedBody = pushBody || body || "Open MMUN Notics to view.";
+    const resolvedBody = pushBody || body || "";
     const resolvedRedirect = buildTargetUrl(safeTargetUrl);
     const pushImages = [mediaImage, actorAvatar].filter(
       (u) => typeof u === "string" && u.trim() && !u.startsWith("data:"),
@@ -673,13 +673,14 @@ export async function dispatchNotic({
     }
 
     if (redactedTokens.length) {
+      const isDirectMsg = channel === "messages";
       const res = await sendBatchPushNotification({
         type: pushType,
         tokens: redactedTokens,
-        title: "MMUN Alert",
-        message: "You have a new update waiting inside MMUN Notics.",
+        title: isDirectMsg ? (resolvedTitle || "MMUN") : "MMUN Alert",
+        message: isDirectMsg ? "New message received" : "New notification",
         redirectUrl: resolvedRedirect,
-        isHeadsUp: false,
+        isHeadsUp,
         images: [],
       });
       pushed += res.sentCount;
@@ -2070,17 +2071,17 @@ export async function notifyDirectMessageNotic(
   if (!fromUsername || !toUsername || fromUsername === toUsername) return;
   try {
     const snippet =
-      msgType === "image" ? "📷 Sent you a photo" : `📩 "${truncateText(text, 95)}"`;
+      msgType === "image" ? "New Message: Sent you a photo" : `New Message: ${truncateText(text, 120)}`;
     await createNoticAnnouncement({
       recipients: [toUsername],
       group: "social",
       channel: "messages",
       catchyTag: "MESSAGE:",
-      kindLabel: "New Message 📩",
+      kindLabel: "New Message",
       kindMod: "",
       actor: fromUsername,
       actorAvatar: fromAvatar || "/Assets/media/defaultProfile.png",
-      headline: "slid into your messages",
+      headline: "sent you a message",
       body: snippet,
       mediaImage: msgType === "image" && text ? String(text).trim().replace(/^image-/, "") : "",
       targetType: "chat",
@@ -2090,7 +2091,7 @@ export async function notifyDirectMessageNotic(
         { action: "open-chat", label: "Open Chats", style: "is-primary" },
         { action: "mark-one-read", label: "Dismiss", style: "is-muted" },
       ],
-      pushTitle: `📩 @${fromUsername}`,
+      pushTitle: String(fromUsername).trim(),
       pushBody: snippet,
       isHeadsUp: true,
     });
@@ -2658,7 +2659,7 @@ export async function sendPreferenceTestPush(username, requestedSample = null) {
 
   const chosen =
     requestedSample?.title ? requestedSample : samples[Math.floor(Math.random() * samples.length)];
-  const bodyOut = s.preview ? chosen.body : "New alert waiting inside MMUN Notics.";
+  const bodyOut = s.preview ? chosen.body : "New notification";
 
   let fcmDelivered = false;
   let sentCount = 0;
