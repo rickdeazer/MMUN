@@ -98,7 +98,7 @@ function makeItem({
   }
   return {
     id: `${collection}:${docId}:${field}:${index === null ? "0" : index}`,
-    collection,
+    collectionName: collection,
     docId: String(docId),
     field,
     index,
@@ -987,6 +987,25 @@ function createEmptyJobState() {
   };
 }
 
+function getItemCollectionName(raw) {
+  return String(raw?.collectionName || raw?.collection || "").trim();
+}
+
+function normalizeLogSnapshot(raw) {
+  if (!raw || typeof raw !== "object") return raw;
+  const { collection: legacyCollection, ...rest } = raw;
+  return {
+    ...rest,
+    collectionName: String(raw.collectionName || legacyCollection || "").trim(),
+  };
+}
+
+function withClientCollectionFields(raw) {
+  if (!raw || typeof raw !== "object") return raw;
+  const name = getItemCollectionName(raw);
+  return { ...raw, collectionName: name, collection: name };
+}
+
 function sanitizeJobForClient(job) {
   const src = job || createEmptyJobState();
   return {
@@ -1004,7 +1023,7 @@ function sanitizeJobForClient(job) {
     skippedCount: Number(src.skippedCount || 0),
     cancelledCount: Number(src.cancelledCount || 0),
     currentIndex: Number(src.currentIndex || 0),
-    currentItem: src.currentItem || null,
+    currentItem: src.currentItem ? withClientCollectionFields(src.currentItem) : null,
     currentStage: src.currentStage || "idle",
     currentStageLabel: src.currentStageLabel || "Idle",
     currentPercent: Number(src.currentPercent || 0),
@@ -1015,8 +1034,12 @@ function sanitizeJobForClient(job) {
     cancelRequested: Boolean(src.cancelRequested),
     statusMessage: src.statusMessage || "",
     stageEvents: Array.isArray(src.stageEvents) ? src.stageEvents.slice(0, MAX_STAGE_EVENTS) : [],
-    failedItems: Array.isArray(src.failedItems) ? src.failedItems : [],
-    logs: Array.isArray(src.logs) ? src.logs.slice(0, MAX_PERSISTED_LOGS) : [],
+    failedItems: Array.isArray(src.failedItems)
+      ? src.failedItems.map(withClientCollectionFields)
+      : [],
+    logs: Array.isArray(src.logs)
+      ? src.logs.slice(0, MAX_PERSISTED_LOGS).map(withClientCollectionFields)
+      : [],
     queueRemaining: Array.isArray(src.queue)
       ? Math.max(0, src.queue.length - Number(src.completedCount || 0))
       : 0,
@@ -1025,9 +1048,10 @@ function sanitizeJobForClient(job) {
 }
 
 function normalizeItemSnapshot(raw, fallbackOverrides = {}) {
+  const collectionName = getItemCollectionName(raw);
   return {
-    id: String(raw.id || `${raw.collection}:${raw.docId}:${raw.field}:${raw.index ?? "0"}`),
-    collection: String(raw.collection || "").trim(),
+    id: String(raw.id || `${collectionName}:${raw.docId}:${raw.field}:${raw.index ?? "0"}`),
+    collectionName,
     docId: String(raw.docId || "").trim(),
     field: String(raw.field || "").trim(),
     index: raw.index === null || raw.index === undefined ? null : Number(raw.index),
@@ -1035,7 +1059,7 @@ function normalizeItemSnapshot(raw, fallbackOverrides = {}) {
     r2KeyPreview: String(raw.r2KeyPreview || "").trim(),
     priority: raw.priority === "video" ? "video" : "image",
     kind: ["reel_video", "image", "file"].includes(raw.kind) ? raw.kind : "image",
-    label: String(raw.label || `${raw.collection} ${raw.field}`).trim(),
+    label: String(raw.label || `${collectionName} ${raw.field}`).trim(),
     attempts: Number(raw.attempts || 0),
     failedStage: String(raw.failedStage || "").trim(),
     lastError: String(raw.lastError || "").trim(),
@@ -1108,7 +1132,14 @@ async function loadOrRecoverJob() {
     return activeJobMemory;
   }
 
-  const job = { ...createEmptyJobState(), ...doc };
+  const job = {
+    ...createEmptyJobState(),
+    ...doc,
+    queue: Array.isArray(doc.queue) ? doc.queue.map((it) => normalizeItemSnapshot(it)) : [],
+    failedItems: Array.isArray(doc.failedItems) ? doc.failedItems.map((it) => normalizeItemSnapshot(it)) : [],
+    logs: Array.isArray(doc.logs) ? doc.logs.map((entry) => normalizeLogSnapshot(entry)) : [],
+    currentItem: doc.currentItem ? normalizeItemSnapshot(doc.currentItem) : null,
+  };
 
   // Recover cleanly if server restarted mid-migration
   if (!activeJobRunning && (job.status === "running" || job.status === "cancelling")) {
@@ -1130,7 +1161,7 @@ async function loadOrRecoverJob() {
         timestamp: new Date(),
         priority: interruptedItem.priority,
         label: interruptedItem.label,
-        collection: interruptedItem.collection,
+        collectionName: interruptedItem.collectionName,
         docId: interruptedItem.docId,
         itemId: interruptedItem.id,
         r2Key: interruptedItem.r2KeyPreview || "",
@@ -1194,11 +1225,12 @@ async function rollbackUploadedR2Keys(keys, onProgress) {
 }
 
 async function readCurrentFieldValue(item) {
-  const Model = MODEL_REGISTRY.get(item.collection);
+  const collectionName = getItemCollectionName(item);
+  const Model = MODEL_REGISTRY.get(collectionName);
   if (!Model || !mongoose.isValidObjectId(item.docId)) return { exists: false, value: null };
 
   const projection = { [item.field]: 1 };
-  if (item.collection === "Users" && item.field === "gallaryLinks") {
+  if (collectionName === "Users" && item.field === "gallaryLinks") {
     const doc = await userModel.findById(item.docId, { gallaryLinks: 1 }).lean();
     if (!doc) return { exists: false, value: null };
     const parts = String(doc.gallaryLinks || "").split(",").map((s) => s.trim());
@@ -1206,13 +1238,13 @@ async function readCurrentFieldValue(item) {
     const val = idx >= 0 ? parts[idx] : parts.find((p) => p === item.sourceUrl) || "";
     return { exists: true, value: val || "" };
   }
-  if (item.collection === "InstitutionProfile" && item.field === "gallery.url") {
+  if (collectionName === "InstitutionProfile" && item.field === "gallery.url") {
     const doc = await InstitutionProfile.findById(item.docId, { gallery: 1 }).lean();
     if (!doc) return { exists: false, value: null };
     const val = Array.isArray(doc.gallery) && Number.isInteger(item.index) ? doc.gallery[item.index]?.url || "" : "";
     return { exists: true, value: val };
   }
-  if (item.collection === "NotificationUnit" && item.field === "variants.bannerImage") {
+  if (collectionName === "NotificationUnit" && item.field === "variants.bannerImage") {
     const doc = await NotificationUnit.findById(item.docId, { variants: 1 }).lean();
     if (!doc) return { exists: false, value: null };
     const val = Array.isArray(doc.variants) && Number.isInteger(item.index) ? doc.variants[item.index]?.bannerImage || "" : "";
@@ -1230,7 +1262,7 @@ async function readCurrentFieldValue(item) {
 }
 
 async function executeSingleItemMigration(item, { signal = null, onStage = null } = {}) {
-  const collection = String(item.collection || "").trim();
+  const collection = getItemCollectionName(item);
   const docId = String(item.docId || "").trim();
   const field = String(item.field || "").trim();
   const index = item.index === null || item.index === undefined ? null : Number(item.index);
@@ -1558,7 +1590,7 @@ async function runBackgroundMigrationJob(items, { mode = "batch", priority = "al
       job.currentPercent = 0;
       job.currentBytesDone = 0;
       job.currentBytesTotal = 0;
-      job.currentDetail = `${item.collection}.${item.field}`;
+      job.currentDetail = `${item.collectionName}.${item.field}`;
       job.stageEvents = [];
       job.statusMessage = `Item ${i + 1} / ${normalizedQueue.length}: ${item.label}`;
       pushStageEvent(job, "starting", `Started item ${i + 1}/${normalizedQueue.length}: ${item.label}`);
@@ -1592,7 +1624,7 @@ async function runBackgroundMigrationJob(items, { mode = "batch", priority = "al
             timestamp: new Date(),
             priority: item.priority,
             label: item.label,
-            collection: item.collection,
+            collectionName: item.collectionName,
             docId: item.docId,
             itemId: item.id,
             r2Key: item.r2KeyPreview || "",
@@ -1614,7 +1646,7 @@ async function runBackgroundMigrationJob(items, { mode = "batch", priority = "al
             timestamp: new Date(),
             priority: item.priority,
             label: item.label,
-            collection: item.collection,
+            collectionName: item.collectionName,
             docId: item.docId,
             itemId: item.id,
             r2Key: result.r2Key || item.r2KeyPreview || "",
@@ -1642,7 +1674,7 @@ async function runBackgroundMigrationJob(items, { mode = "batch", priority = "al
             timestamp: new Date(),
             priority: item.priority,
             label: item.label,
-            collection: item.collection,
+            collectionName: item.collectionName,
             docId: item.docId,
             itemId: item.id,
             r2Key: item.r2KeyPreview || "",
@@ -1670,7 +1702,7 @@ async function runBackgroundMigrationJob(items, { mode = "batch", priority = "al
           timestamp: new Date(),
           priority: item.priority,
           label: item.label,
-          collection: item.collection,
+          collectionName: item.collectionName,
           docId: item.docId,
           itemId: item.id,
           r2Key: item.r2KeyPreview || "",
@@ -2033,13 +2065,15 @@ export async function migrateSingleR2Item(req, res) {
     const result = await executeSingleItemMigration(item);
     return res.json({ ok: true, ...result });
   } catch (err) {
-    console.warn(`[r2Migration] Failed migrating ${item.collection}/${item.docId}:`, err.message);
+    const colName = getItemCollectionName(item);
+    console.warn(`[r2Migration] Failed migrating ${colName}/${item.docId}:`, err.message);
     return res.status(500).json({
       ok: false,
       error: err.message || "Failed migrating item to R2",
       stage: err.failedStage || "unknown",
       rolledBack: Boolean(err.rolledBack),
-      collection: item.collection,
+      collectionName: colName,
+      collection: colName,
       docId: item.docId,
       sourceUrl: item.sourceUrl,
     });
@@ -2293,7 +2327,7 @@ export async function bulkReplaceRemainingImageKitDomains(req, res) {
         timestamp: new Date(),
         priority: "image",
         label: "Bulk Domain Replace (Safety Sweep)",
-        collection: "All DB",
+        collectionName: "All DB",
         docId: `${updatedDocs} docs`,
         itemId: "",
         r2Key: getR2PublicBaseUrl(),

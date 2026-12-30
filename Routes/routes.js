@@ -621,7 +621,7 @@ Router.post("/feedback/page/vote", writeLimiter, authenticate, async (req, res) 
     if (!username || typeof page !== "string" || typeof vote !== "string") {
       return res.status(400).json({ response: "Invalid feedback payload" });
     }
-    const statusOfVote = await feedback.find({ username, page });
+    const statusOfVote = await feedback.find({ username, page }).limit(1).lean();
     if (!statusOfVote.length) {
       const created = await feedback.create({
         page,

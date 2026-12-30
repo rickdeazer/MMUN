@@ -1,5 +1,5 @@
 import mongoose from "mongoose";
-import { userModel, Messages, interests } from "../models/models.js";
+import { userModel, Messages, interests, followers, comments } from "../models/models.js";
 import jwt from "jsonwebtoken";
 import {
   getUnlockedContactsForUser,
@@ -11,19 +11,24 @@ const findContacts = async (req) => {
   try {
     const username = req.user.username;
 
-    const interestsList = await interests.find({
-      status: "interested",
-      $or: [{ from: username }, { to: username }],
-    });
+    const interestsList = await interests
+      .find({
+        status: "interested",
+        $or: [{ from: username }, { to: username }],
+      })
+      .limit(500)
+      .lean();
 
     const contactNames = interestsList.map((item) =>
       item.from === username ? item.to : item.from
     );
 
-    const contacts = await userModel.find(
-      { username: { $in: contactNames } },
-      { _id: 0, username: 1, profileLink: 1, slogan: 1 }
-    );
+    const contacts = await userModel
+      .find(
+        { username: { $in: contactNames } },
+        { _id: 0, username: 1, profileLink: 1, slogan: 1 }
+      )
+      .lean();
 
     return { contacts };
   } catch (error) {
@@ -37,10 +42,13 @@ const issueData = async (req, res) => {
 
     // 1️⃣ Get all contacts from accepted interests + unlocked/prior DM threads
     const [interestsList, unlockedNames] = await Promise.all([
-      interests.find({
-        status: "interested",
-        $or: [{ from: me }, { to: me }],
-      }),
+      interests
+        .find({
+          status: "interested",
+          $or: [{ from: me }, { to: me }],
+        })
+        .limit(500)
+        .lean(),
       getUnlockedContactsForUser(me).catch(() => []),
     ]);
 
@@ -295,14 +303,14 @@ const markAsRead = async (req, res) => {
 
 const unreadFinder = async (req, res) => {
   try {
-    let unread = await Messages.find({
+    let unread = await Messages.countDocuments({
       to: req.user.username,
       read: false,
-    }).countDocuments();
-    let newInterest = await interests.find({
+    }).maxTimeMS(2500);
+    let newInterest = await interests.countDocuments({
       to: req.user.username,
-      status: "pending"
-    }).countDocuments();
+      status: "pending",
+    }).maxTimeMS(2500);
     return res.render("home", { user: req.user, unread, newInterest });
   } catch (error) {
     return res.render("login", {
@@ -328,7 +336,7 @@ const giveUserPage = async (req, res) => {
         <div style="max-width:340px;background:#18181b;border:1px solid rgba(255,255,255,0.14);border-radius:16px;padding:24px;">
           <h3 style="margin:0 0 8px;">Profile unavailable</h3>
           <p style="margin:0 0 18px;color:#a1a1aa;font-size:14px;">@${username.replace(/[<>&"']/g, "")} has no active MMUN profile yet.</p>
-          <button onclick="if(window.parent&&window.parent!==window&&typeof window.parent.closeForeignUserOverlay==='function'){window.parent.closeForeignUserOverlay();}else{window.history.back();}" style="padding:10px 20px;border-radius:10px;border:none;background:#10b981;color:#fff;font-weight:700;cursor:pointer;">Back</button>
+          <button onclick="try{if(window.parent&&window.parent!==window&&typeof window.parent.closeForeignUserOverlay==='function'){window.parent.closeForeignUserOverlay();return;}}catch(e){}window.history.back();" style="padding:10px 20px;border-radius:10px;border:none;background:#10b981;color:#fff;font-weight:700;cursor:pointer;">Back</button>
         </div></body></html>`);
     }
     let links = [];
@@ -369,6 +377,10 @@ const giveUserPage = async (req, res) => {
       legacyCount: userInfo.likesCount,
       viewerUsername: viewerName,
     });
+    const [followersCount, commentsCount] = await Promise.all([
+      followers.countDocuments({ to: userInfo.username }).maxTimeMS(1500).catch(() => 0),
+      comments.countDocuments({ to: userInfo.username }).maxTimeMS(1500).catch(() => 0),
+    ]);
     res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate");
     res.setHeader("Pragma", "no-cache");
     res.render("foreignUser", {
@@ -377,6 +389,8 @@ const giveUserPage = async (req, res) => {
       viewer: viewerName,
       likesCount: likeState.likesCount,
       hasLiked: likeState.liked,
+      followersCount,
+      commentsCount,
     });
   } catch (error) {
     console.log(error);
@@ -425,9 +439,9 @@ const giveUserFromLink = async (req, res) => {
   console.log("Clean username processed:", JSON.stringify(username));
 
   try {
-    // Case-insensitive lookup (very useful in real world)
+    const escapedUsername = username.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     const userInfo = await userModel.findOne({
-      username: { $regex: new RegExp(`^${username}$`, "i") }
+      username: { $regex: new RegExp(`^${escapedUsername}$`, "i") }
     }).select(
       "username gallaryLinks profileLink aboutMe aboutYou course year slogan " +
   "blogTitle tribe relationship locality religion " +
@@ -458,6 +472,10 @@ const giveUserFromLink = async (req, res) => {
       legacyCount: userInfo.likesCount,
       viewerUsername: viewerName,
     });
+    const [followersCount, commentsCount] = await Promise.all([
+      followers.countDocuments({ to: userInfo.username }).maxTimeMS(1500).catch(() => 0),
+      comments.countDocuments({ to: userInfo.username }).maxTimeMS(1500).catch(() => 0),
+    ]);
     res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate");
     res.setHeader("Pragma", "no-cache");
     res.render("foreignUser", {
@@ -466,6 +484,8 @@ const giveUserFromLink = async (req, res) => {
       viewer: viewerName,
       likesCount: likeState.likesCount,
       hasLiked: likeState.liked,
+      followersCount,
+      commentsCount,
     });
   } catch (err) {
     console.error("Error in giveUserFromLink:", err.message);

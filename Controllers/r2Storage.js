@@ -428,10 +428,23 @@ export async function headR2Object(key) {
   }
 }
 
+const MAX_STREAM_BUFFER_BYTES = Number(process.env.R2_MAX_STREAM_BUFFER_BYTES || 25 * 1024 * 1024);
+
 async function streamToBuffer(readable) {
   const chunks = [];
+  let totalBytes = 0;
   for await (const chunk of readable) {
-    chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+    const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+    totalBytes += buf.length;
+    if (totalBytes > MAX_STREAM_BUFFER_BYTES) {
+      try {
+        readable.destroy?.();
+      } catch {}
+      throw new Error(
+        `Stream upload exceeded in-memory buffer limit (${MAX_STREAM_BUFFER_BYTES} bytes). Pass a file path or Buffer instead.`,
+      );
+    }
+    chunks.push(buf);
   }
   return Buffer.concat(chunks);
 }

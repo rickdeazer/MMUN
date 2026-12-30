@@ -121,7 +121,7 @@ async function findFastByField(Model, field, exactValue, options = {}) {
     limit = 60,
     maxTimeMs = 3000,
     fallbackMaxTimeMs = 1500,
-    allowCaseFallback = true,
+    allowCaseFallback = false,
   } = options;
   let q = Model.find({ [field]: exactValue, ...extraFilter });
   if (select) q = q.select(select);
@@ -144,37 +144,55 @@ function settledVal(res, fallback) {
 }
 
 async function computeProfileCounts(targetUser, uname, isOwner) {
+  const countsStartMs = Date.now();
   const topicFilter = isOwner ? { authorUsername: uname } : { authorUsername: uname, status: "published" };
-  const results = await Promise.allSettled([
-    Topic.countDocuments(topicFilter).maxTimeMS(2500),
-    TopicAddition.countDocuments({ authorUsername: uname }).maxTimeMS(2500),
-    Posts.find({ fromName: uname })
-      .select("mediaLinks mediaTypes")
-      .sort({ date: -1, _id: -1 })
-      .limit(120)
-      .maxTimeMS(2500)
-      .lean(),
-    JobListing.countDocuments({ owner: uname }).maxTimeMS(2500),
-    TmtPost.countDocuments({ owner: uname }).maxTimeMS(2500),
-    StudyFile.countDocuments({ owner: uname }).maxTimeMS(2500),
+  const timed = (label, promise) => {
+    const t0 = Date.now();
+    return promise.then(
+      (val) => {
+        const docCount = Array.isArray(val) ? val.length : Number(val ?? 0);
+        return { label, ok: true, ms: Date.now() - t0, docCount, val };
+      },
+      (err) => {
+        console.error("[PROFILE-DIAG][BE] count_err", { uname, label, ms: Date.now() - t0, err: err?.message || String(err) });
+        return { label, ok: false, ms: Date.now() - t0, docCount: 0, val: null, err: err?.message || String(err) };
+      },
+    );
+  };
+
+  const results = await Promise.all([
+    timed("topics", Topic.countDocuments(topicFilter).maxTimeMS(2500)),
+    timed("discussions", TopicAddition.countDocuments({ authorUsername: uname }).maxTimeMS(2500)),
+    timed(
+      "postsMedia",
+      Posts.find({ fromName: uname })
+        .select("mediaLinks mediaTypes")
+        .sort({ date: -1, _id: -1 })
+        .limit(120)
+        .maxTimeMS(2500)
+        .lean(),
+    ),
+    timed("jobs", JobListing.countDocuments({ owner: uname }).maxTimeMS(2500)),
+    timed("tmt", TmtPost.countDocuments({ owner: uname }).maxTimeMS(2500)),
+    timed("files", StudyFile.countDocuments({ owner: uname }).maxTimeMS(2500)),
     isOwner
-      ? notics.countDocuments({ recipientUsername: uname }).maxTimeMS(2500)
-      : Promise.resolve(0),
-    Announcement.countDocuments({ authorUsername: uname }).maxTimeMS(2500),
+      ? timed("myNotics", notics.countDocuments({ recipientUsername: uname }).maxTimeMS(2500))
+      : Promise.resolve({ label: "myNotics", ok: true, ms: 0, docCount: 0, val: 0 }),
+    timed("announcements", Announcement.countDocuments({ authorUsername: uname }).maxTimeMS(2500)),
   ]);
 
-  const topicsCount = settledVal(results[0], 0);
-  const discussionsCount = settledVal(results[1], 0);
-  const postsDocs = settledVal(results[2], []);
-  const jobsCount = settledVal(results[3], 0);
-  const tmtCount = settledVal(results[4], 0);
-  const filesCount = settledVal(results[5], 0);
-  const myNoticsCount = settledVal(results[6], 0);
-  const announcementsCount = settledVal(results[7], 0);
+  const topicsCount = results[0].ok ? results[0].val : 0;
+  const discussionsCount = results[1].ok ? results[1].val : 0;
+  const postsDocs = results[2].ok && Array.isArray(results[2].val) ? results[2].val : [];
+  const jobsCount = results[3].ok ? results[3].val : 0;
+  const tmtCount = results[4].ok ? results[4].val : 0;
+  const filesCount = results[5].ok ? results[5].val : 0;
+  const myNoticsCount = results[6].ok ? results[6].val : 0;
+  const announcementsCount = results[7].ok ? results[7].val : 0;
 
   const photoSet = new Set();
   let reelsCount = 0;
-  for (const p of Array.isArray(postsDocs) ? postsDocs : []) {
+  for (const p of postsDocs) {
     const { photos, reels } = classifyPostMedia(p);
     for (const ph of photos) photoSet.add(ph.src);
     reelsCount += reels.length;
@@ -182,6 +200,13 @@ async function computeProfileCounts(targetUser, uname, isOwner) {
   for (const gUrl of parseGalleryLinks(targetUser.gallaryLinks)) {
     photoSet.add(gUrl);
   }
+
+  console.log("[PROFILE-DIAG][BE] counts_done", {
+    uname,
+    isOwner,
+    totalMs: Date.now() - countsStartMs,
+    timingsMs: Object.fromEntries(results.map((r) => [r.label, `${r.ms}ms(${r.ok ? r.docCount : "ERR"})`])),
+  });
 
   return {
     topics: topicsCount,
@@ -198,46 +223,62 @@ async function computeProfileCounts(targetUser, uname, isOwner) {
 export async function getProfileSectionsData(req, res) {
   res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate");
   res.setHeader("Pragma", "no-cache");
+  const reqStartMs = Date.now();
+  const rawUsername = String(req.params.username || "").trim();
+  const tab = String(req.query.tab || "topics").trim().toLowerCase();
+  const includeCounts = String(req.query.includeCounts || "") === "1";
+  const viewerName = String(req.user?.username || "").trim();
+  console.log("[PROFILE-DIAG][BE] HIT sections", {
+    rawUsername,
+    tab,
+    includeCounts,
+    viewer: viewerName || "anon",
+    readyState: mongoose.connection.readyState,
+  });
   try {
     if (mongoose.connection.readyState !== 1) {
+      console.warn("[PROFILE-DIAG][BE] sections 503 db_not_ready", { rawUsername, tab, readyState: mongoose.connection.readyState });
       return res.status(503).json({ success: false, error: "Database is reconnecting. Please tap Retry." });
     }
-    const rawUsername = String(req.params.username || "").trim();
-    const tab = String(req.query.tab || "topics").trim().toLowerCase();
-    const includeCounts = String(req.query.includeCounts || "") === "1";
     if (!rawUsername) {
       return res.status(400).json({ success: false, error: "Username is required." });
     }
 
     // Exact indexed username lookup first, case-insensitive fallback if needed
+    const userLookupStart = Date.now();
+    let userFallbackUsed = false;
     let targetUser = await userModel
       .findOne({ username: rawUsername })
       .select("_id username profileLink gallaryLinks course year Institution blogTitle")
       .maxTimeMS(2500)
       .lean();
     if (!targetUser) {
+      userFallbackUsed = true;
       targetUser = await userModel
         .findOne({ username: new RegExp(`^${escapeRegex(rawUsername)}$`, "i") })
         .select("_id username profileLink gallaryLinks course year Institution blogTitle")
         .maxTimeMS(1500)
         .lean();
     }
+    const userLookupMs = Date.now() - userLookupStart;
     if (!targetUser) {
+      console.log("[PROFILE-DIAG][BE] sections 404 user_not_found", { rawUsername, tab, userLookupMs, userFallbackUsed });
       return res.status(404).json({ success: false, error: "User not found." });
     }
 
     const uname = String(targetUser.username || "").trim();
     const liveAvatar = normalizeAvatar(targetUser.profileLink);
-    const viewerName = String(req.user?.username || "").trim().toLowerCase();
-    const isOwner = Boolean(viewerName) && viewerName === uname.toLowerCase();
+    const isOwner = Boolean(viewerName) && viewerName.toLowerCase() === uname.toLowerCase();
 
     if (tab === "counts") {
       const counts = await computeProfileCounts(targetUser, uname, isOwner).catch(() => null);
+      console.log("[PROFILE-DIAG][BE] DONE sections", { uname, tab, userLookupMs, userFallbackUsed, totalMs: Date.now() - reqStartMs, counts });
       return res.json({ success: true, isOwner, counts: counts || {} });
     }
 
     if (tab === "topics") {
       const extraFilter = isOwner ? {} : { status: "published" };
+      const qStart = Date.now();
       const [docs, counts] = await Promise.all([
         findFastByField(Topic, "authorUsername", uname, {
           extraFilter,
@@ -251,6 +292,7 @@ export async function getProfileSectionsData(req, res) {
           ? computeProfileCounts(targetUser, uname, isOwner).catch(() => null)
           : Promise.resolve(null),
       ]);
+      const queryMs = Date.now() - qStart;
       docs.sort((a, b) => {
         const ta = new Date(a.publishedAt || a.updatedAt || a.createdAt || 0).getTime();
         const tb = new Date(b.publishedAt || b.updatedAt || b.createdAt || 0).getTime();
@@ -263,6 +305,15 @@ export async function getProfileSectionsData(req, res) {
         items: docs.map((d) => serializeTopicCard(d, liveAvatar)),
       };
       if (counts) payload.counts = counts;
+      console.log("[PROFILE-DIAG][BE] DONE sections", {
+        uname,
+        tab,
+        userLookupMs,
+        userFallbackUsed,
+        queryMs,
+        docCount: docs.length,
+        totalMs: Date.now() - reqStartMs,
+      });
       return res.json(payload);
     }
 
@@ -443,7 +494,13 @@ export async function getProfileSectionsData(req, res) {
 
     return res.status(400).json({ success: false, error: "Unknown profile tab." });
   } catch (err) {
-    console.error("[profileSectionsController] getProfileSectionsData error:", err);
+    console.error("[PROFILE-DIAG][BE] ERROR sections", {
+      rawUsername,
+      tab,
+      totalMs: Date.now() - reqStartMs,
+      errName: err?.name,
+      errMessage: err?.message || String(err),
+    });
     return res.status(500).json({ success: false, error: "Failed to load profile section." });
   }
 }

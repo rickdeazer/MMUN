@@ -168,7 +168,7 @@
 
   async function fetchProfileTabJson(
     tabKey,
-    { timeoutMs = 15000, retries = 1, includeCounts = false } = {},
+    { timeoutMs = 10000, retries = 1, includeCounts = false } = {},
   ) {
     if (!profileUsername) {
       throw new Error("Profile username is missing.");
@@ -181,20 +181,39 @@
     }
 
     const extraQuery = includeCounts ? "&includeCounts=1" : "";
+    const requestUrl = `/api/profile/${encodeURIComponent(profileUsername)}/sections?tab=${encodeURIComponent(tabKey)}${extraQuery}`;
     let lastErr = null;
     for (let attempt = 0; attempt <= retries; attempt += 1) {
       const controller = typeof AbortController === "function" ? new AbortController() : null;
       if (controller) sectionControllers.set(tabKey, controller);
+      const startedAtIso = new Date().toISOString();
+      const startedMs = typeof performance !== "undefined" && performance.now ? performance.now() : Date.now();
+      let abortReason = "";
+      let timedOut = false;
+      const elapsedNow = () =>
+        Math.round((typeof performance !== "undefined" && performance.now ? performance.now() : Date.now()) - startedMs);
+
+      console.log("[PROFILE-DIAG][FE] START", {
+        section: tabKey,
+        attempt: attempt + 1,
+        url: requestUrl,
+        startedAt: startedAtIso,
+        timeoutMs,
+      });
+
       let timeoutTimer = null;
       const timeoutPromise = new Promise((_, reject) => {
         timeoutTimer = setTimeout(() => {
+          timedOut = true;
+          abortReason = `client_timeout_${timeoutMs}ms`;
           if (controller) {
             try {
-              controller.abort();
+              controller.abort(abortReason);
             } catch {}
           }
           const abortErr = new Error("Loading took too long. Tap Retry to load again.");
           abortErr.name = "AbortError";
+          abortErr.abortReason = abortReason;
           reject(abortErr);
         }, timeoutMs);
       });
@@ -208,15 +227,22 @@
         if (controller) fetchOpts.signal = controller.signal;
 
         const workPromise = (async () => {
-          const res = await fetch(
-            `/api/profile/${encodeURIComponent(profileUsername)}/sections?tab=${encodeURIComponent(tabKey)}${extraQuery}`,
-            fetchOpts,
-          );
+          const res = await fetch(requestUrl, fetchOpts);
           const rawText = await res.text();
           let data = null;
           try {
             data = rawText ? JSON.parse(rawText) : null;
           } catch {
+            console.error("[PROFILE-DIAG][FE] BAD_JSON", {
+              section: tabKey,
+              url: requestUrl,
+              startedAt: startedAtIso,
+              elapsedMs: elapsedNow(),
+              status: res.status,
+              contentType: res.headers.get("content-type") || "",
+              bytes: rawText.length,
+              snippet: rawText.slice(0, 180),
+            });
             throw new Error(
               res.ok
                 ? "Server returned an unexpected response. Tap Retry."
@@ -224,16 +250,55 @@
             );
           }
           if (!res.ok || !data?.success) {
+            console.error("[PROFILE-DIAG][FE] HTTP_ERR", {
+              section: tabKey,
+              url: requestUrl,
+              startedAt: startedAtIso,
+              elapsedMs: elapsedNow(),
+              status: res.status,
+              serverError: data?.error || null,
+            });
             throw new Error(data?.error || `Failed to load section (HTTP ${res.status}).`);
           }
+          console.log("[PROFILE-DIAG][FE] OK", {
+            section: tabKey,
+            url: requestUrl,
+            startedAt: startedAtIso,
+            elapsedMs: elapsedNow(),
+            status: res.status,
+            bytes: rawText.length,
+            itemCount: Array.isArray(data.items) ? data.items.length : undefined,
+            counts: data.counts || undefined,
+          });
           return data;
         })();
 
         return await Promise.race([workPromise, timeoutPromise]);
       } catch (err) {
         lastErr = err;
+        const replaced = Boolean(controller && sectionControllers.get(tabKey) !== controller);
+        const reason =
+          err?.abortReason ||
+          (timedOut
+            ? `client_timeout_${timeoutMs}ms`
+            : replaced
+              ? "superseded_by_newer_request"
+              : controller?.signal?.aborted
+                ? String(controller.signal.reason || "signal_aborted")
+                : err?.name || "error");
+        console.error("[PROFILE-DIAG][FE] FAIL", {
+          section: tabKey,
+          attempt: attempt + 1,
+          url: requestUrl,
+          startedAt: startedAtIso,
+          elapsedMs: elapsedNow(),
+          status: null,
+          errName: err?.name || "Error",
+          errMessage: err?.message || String(err),
+          abortReason: reason,
+        });
         // Stop retrying if a newer call explicitly replaced this controller
-        if (controller && sectionControllers.get(tabKey) !== controller) {
+        if (replaced) {
           throw err;
         }
         // Only retry once on transient network blip (TypeError), never after waiting out a full timeout
@@ -256,14 +321,14 @@
 
   async function loadCounts() {
     try {
-      const data = await fetchProfileTabJson("counts", { timeoutMs: 15000, retries: 1 });
+      const data = await fetchProfileTabJson("counts", { timeoutMs: 10000, retries: 1 });
       if (data.success && data.counts) {
         if (typeof data.isOwner === "boolean") isOwner = data.isOwner;
         applyCounts(data.counts);
         countsLoaded = true;
       }
     } catch (err) {
-      console.warn("[profileSections] counts error:", err?.message || err);
+      console.warn("[PROFILE-DIAG][FE] counts error:", err?.name, err?.abortReason || "", err?.message || err);
     }
   }
 
@@ -290,7 +355,7 @@
     bodyEl.innerHTML = renderLoadingState(tabKey);
     try {
       const data = await fetchProfileTabJson(tabKey, {
-        timeoutMs: 15000,
+        timeoutMs: 10000,
         retries: 1,
         includeCounts,
       });

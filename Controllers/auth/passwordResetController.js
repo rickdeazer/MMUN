@@ -17,6 +17,7 @@ const resetAttempts = new Map();
 const RESET_WINDOW_MS = 15 * 60 * 1000;
 const RESET_MAX_ATTEMPTS = 15;
 const SUGGEST_MAX_ATTEMPTS = 40;
+const MAX_RESET_ATTEMPTS_KEYS = 5000;
 
 function checkResetRateLimit(key, maxAttempts = RESET_MAX_ATTEMPTS) {
   const now = Date.now();
@@ -27,6 +28,10 @@ function checkResetRateLimit(key, maxAttempts = RESET_MAX_ATTEMPTS) {
   }
   const entry = resetAttempts.get(key);
   if (!entry || now - entry.windowStart > RESET_WINDOW_MS) {
+    if (!resetAttempts.has(key) && resetAttempts.size >= MAX_RESET_ATTEMPTS_KEYS) {
+      const oldest = resetAttempts.keys().next().value;
+      if (oldest !== undefined) resetAttempts.delete(oldest);
+    }
     resetAttempts.set(key, { count: 1, windowStart: now });
     return true;
   }

@@ -1575,7 +1575,7 @@ const adminAuditLogSchema = new mongoose.Schema(
 const r2MigrationItemSchema = new mongoose.Schema(
   {
     id: { type: String, required: true, trim: true, maxlength: 256 },
-    collection: { type: String, required: true, trim: true, maxlength: 64 },
+    collectionName: { type: String, required: true, trim: true, maxlength: 64 },
     docId: { type: String, required: true, trim: true, maxlength: 64 },
     field: { type: String, required: true, trim: true, maxlength: 64 },
     index: { type: Number, default: null },
@@ -1599,7 +1599,7 @@ const r2MigrationLogSchema = new mongoose.Schema(
     timestamp: { type: Date, default: Date.now },
     priority: { type: String, enum: ["video", "image"], default: "image" },
     label: { type: String, default: "", trim: true, maxlength: 256 },
-    collection: { type: String, default: "", trim: true, maxlength: 64 },
+    collectionName: { type: String, default: "", trim: true, maxlength: 64 },
     docId: { type: String, default: "", trim: true, maxlength: 64 },
     itemId: { type: String, default: "", trim: true, maxlength: 256 },
     r2Key: { type: String, default: "", trim: true, maxlength: 1024 },

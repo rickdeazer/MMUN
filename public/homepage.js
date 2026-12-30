@@ -205,6 +205,7 @@ function hideForeignUserOverlay() {
       setAndroidHeaderColor("#276f35", 0);
     }
   }
+  warmNextMainUserPhotos();
 }
 
 window.closeForeignUserOverlay = function () {
@@ -282,10 +283,10 @@ function deactivateMainUserPhoto(cardEl) {
 
 function drainMainUserPhotoQueue() {
   mainUsersWarmTimer = null;
-  if (!mainSection) return;
+  if (!mainSection || foreignOverlayOpen) return;
   const pending = mainSection.querySelectorAll(".main-user-photo:not([src])");
   if (!pending.length) return;
-  const batchSize = 4;
+  const batchSize = 2;
   for (let i = 0; i < batchSize && i < pending.length; i += 1) {
     const img = pending[i];
     if (img.dataset.src) {
@@ -297,13 +298,13 @@ function drainMainUserPhotoQueue() {
     }
   }
   if (pending.length > batchSize) {
-    mainUsersWarmTimer = setTimeout(drainMainUserPhotoQueue, 70);
+    mainUsersWarmTimer = setTimeout(drainMainUserPhotoQueue, 180);
   }
 }
 
 function warmNextMainUserPhotos() {
-  if (mainUsersWarmTimer || !mainSection) return;
-  mainUsersWarmTimer = setTimeout(drainMainUserPhotoQueue, 40);
+  if (mainUsersWarmTimer || !mainSection || foreignOverlayOpen) return;
+  mainUsersWarmTimer = setTimeout(drainMainUserPhotoQueue, 60);
 }
 
 function syncVisibleMainUserPhotos() {

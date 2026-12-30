@@ -2,6 +2,7 @@ import crypto from "crypto";
 import { userModel } from "../../models/models.js";
 
 const PHONE_PROOF_TTL_MS = 10 * 60 * 1000; // 10 minutes
+const MAX_PHONE_PROOF_KEYS = 5000;
 const phoneProofStore = new Map();
 
 export function escapeRegex(value) {
@@ -36,6 +37,10 @@ function cleanupExpiredProofs() {
 export function createPhoneProofToken(username) {
   cleanupExpiredProofs();
   const cleanKey = String(username || "").trim().toLowerCase();
+  if (!phoneProofStore.has(cleanKey) && phoneProofStore.size >= MAX_PHONE_PROOF_KEYS) {
+    const oldest = phoneProofStore.keys().next().value;
+    if (oldest !== undefined) phoneProofStore.delete(oldest);
+  }
   const token = crypto.randomBytes(32).toString("hex");
   phoneProofStore.set(cleanKey, {
     tokenHash: hashToken(token),

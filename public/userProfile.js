@@ -455,18 +455,63 @@
       </div>
     `;
 
+    let postsFetchTimer = null;
+    const endpoint = isOwnerMode
+      ? "/posts/data/vidualPosts"
+      : profileUsername
+        ? `/posts/data/${encodeURIComponent(profileUsername)}`
+        : "/posts/data/vidualPosts";
+    const startedAtIso = new Date().toISOString();
+    const startedMs = typeof performance !== "undefined" && performance.now ? performance.now() : Date.now();
+    const elapsedNow = () =>
+      Math.round((typeof performance !== "undefined" && performance.now ? performance.now() : Date.now()) - startedMs);
+    let timedOut = false;
+    let lastStatus = null;
+    let controller = null;
     try {
-      const endpoint = isOwnerMode
-        ? "/posts/data/vidualPosts"
-        : profileUsername
-          ? `/posts/data/${encodeURIComponent(profileUsername)}`
-          : "/posts/data/vidualPosts";
-      const res = await fetch(endpoint, {
+      console.log("[PROFILE-DIAG][FE] START", {
+        section: "posts",
+        url: endpoint,
+        isOwnerMode,
+        profileUsername,
+        startedAt: startedAtIso,
+        timeoutMs: 12000,
+      });
+      controller = typeof AbortController === "function" ? new AbortController() : null;
+      const timeoutPromise = new Promise((_, reject) => {
+        postsFetchTimer = setTimeout(() => {
+          timedOut = true;
+          if (controller) {
+            try {
+              controller.abort("client_timeout_12000ms");
+            } catch {}
+          }
+          const abortErr = new Error("Loading posts took too long. Tap Retry.");
+          abortErr.name = "AbortError";
+          abortErr.abortReason = "client_timeout_12000ms";
+          reject(abortErr);
+        }, 12000);
+      });
+      const fetchOpts = {
         credentials: "same-origin",
         cache: "no-store",
         headers: { Accept: "application/json" },
-      });
+      };
+      if (controller) fetchOpts.signal = controller.signal;
+      const res = await Promise.race([fetch(endpoint, fetchOpts), timeoutPromise]);
+      clearTimeout(postsFetchTimer);
+      postsFetchTimer = null;
+      lastStatus = res.status;
+      const contentType = String(res.headers.get("content-type") || "").toLowerCase();
       if (res.status === 401) {
+        console.warn("[PROFILE-DIAG][FE] HTTP_401", {
+          section: "posts",
+          url: endpoint,
+          startedAt: startedAtIso,
+          elapsedMs: elapsedNow(),
+          status: res.status,
+          contentType,
+        });
         postsContainer.innerHTML = `<div class="pb-empty" style="margin:8px 0;">
           <div>Please log in to view posts.</div>
         </div>`;
@@ -474,8 +519,15 @@
       }
       if (!res.ok) throw new Error(`HTTP error! status: ${res.status}`);
 
-      const contentType = String(res.headers.get("content-type") || "").toLowerCase();
       if (!contentType.includes("application/json")) {
+        console.warn("[PROFILE-DIAG][FE] BAD_CONTENT_TYPE", {
+          section: "posts",
+          url: endpoint,
+          startedAt: startedAtIso,
+          elapsedMs: elapsedNow(),
+          status: res.status,
+          contentType,
+        });
         postsContainer.innerHTML = `<div class="pb-empty" style="margin:8px 0;">
           <div>Please log in to view posts.</div>
         </div>`;
@@ -484,6 +536,15 @@
 
       const rawPosts = await res.json();
       const posts = Array.isArray(rawPosts) ? rawPosts : [];
+      console.log("[PROFILE-DIAG][FE] OK", {
+        section: "posts",
+        url: endpoint,
+        startedAt: startedAtIso,
+        elapsedMs: elapsedNow(),
+        status: res.status,
+        contentType,
+        postCount: posts.length,
+      });
       posts.sort((a, b) => {
         const dateA = new Date(a.date || a.createdAt || 0);
         const dateB = new Date(b.date || b.createdAt || 0);
@@ -758,10 +819,36 @@
         );
       }
     } catch (err) {
-      console.error("Failed to load posts:", err);
-      postsContainer.innerHTML = `<div style="color:#ff6b6b;padding:20px;text-align:center;">
-        Failed to load posts. Please try again later.
-      </div>`;
+      if (postsFetchTimer) clearTimeout(postsFetchTimer);
+      console.error("[PROFILE-DIAG][FE] FAIL", {
+        section: "posts",
+        url: endpoint,
+        startedAt: startedAtIso,
+        elapsedMs: elapsedNow(),
+        status: lastStatus,
+        errName: err?.name || "Error",
+        errMessage: err?.message || String(err),
+        abortReason:
+          err?.abortReason ||
+          (timedOut
+            ? "client_timeout_12000ms"
+            : controller?.signal?.aborted
+              ? String(controller.signal.reason || "signal_aborted")
+              : err?.name || "error"),
+      });
+      const errMsg =
+        err?.name === "AbortError"
+          ? "Loading posts took too long. Tap Retry."
+          : "Failed to load posts. Tap Retry.";
+      postsContainer.innerHTML = `
+        <div class="pb-empty" style="margin:8px 0;">
+          <div>${escapePostHtml(errMsg)}</div>
+          <button type="button" class="pb-ghost-btn" data-posts-retry="1">Retry</button>
+        </div>
+      `;
+      postsContainer.querySelector("[data-posts-retry]")?.addEventListener("click", () => {
+        renderPosts();
+      });
     }
   }
 
@@ -899,27 +986,32 @@
     }
   });
 
-  window.exit = function exit() {
-    const editBeacon = localStorage.getItem("editAuthBeacon") || null;
-    if (editBeacon) {
-      localStorage.removeItem("editAuthBeacon");
+  function tryCloseForeignOverlay() {
+    try {
       if (
         window.parent &&
         window.parent !== window &&
         typeof window.parent.closeForeignUserOverlay === "function"
       ) {
         window.parent.closeForeignUserOverlay();
-      } else {
+        return true;
+      }
+    } catch {
+      // Cross-origin parent frame (e.g. embedded preview) — fall through to normal navigation
+    }
+    return false;
+  }
+
+  window.exit = function exit() {
+    const editBeacon = localStorage.getItem("editAuthBeacon") || null;
+    if (editBeacon) {
+      localStorage.removeItem("editAuthBeacon");
+      if (!tryCloseForeignOverlay()) {
         window.location.href = "/home";
       }
       return;
     }
-    if (
-      window.parent &&
-      window.parent !== window &&
-      typeof window.parent.closeForeignUserOverlay === "function"
-    ) {
-      window.parent.closeForeignUserOverlay();
+    if (tryCloseForeignOverlay()) {
       return;
     }
     let sameOriginRef = false;

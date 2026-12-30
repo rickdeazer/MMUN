@@ -19,8 +19,19 @@ const RATE_WINDOW_MS = 15 * 60 * 1000;
 const MAX_IP_SENDS = 10;
 const MAX_EMAIL_SENDS = 5;
 
+const MAX_VERIFICATION_KEYS = 5000;
+const MAX_SEND_RATE_KEYS = 5000;
+
 const verificationStore = new Map();
 const sendRateStore = new Map();
+
+function enforceMapCap(map, maxKeys) {
+  while (map.size >= maxKeys) {
+    const oldest = map.keys().next().value;
+    if (oldest === undefined) break;
+    map.delete(oldest);
+  }
+}
 
 function hashValue(value) {
   return crypto.createHash("sha256").update(String(value)).digest("hex");
@@ -41,6 +52,9 @@ function cleanupExpiredEntries() {
       verificationStore.delete(key);
     }
   }
+  if (verificationStore.size >= MAX_VERIFICATION_KEYS) {
+    enforceMapCap(verificationStore, MAX_VERIFICATION_KEYS);
+  }
   if (sendRateStore.size > 1000) {
     for (const [key, entry] of sendRateStore.entries()) {
       if (now - entry.windowStart > RATE_WINDOW_MS) {
@@ -48,12 +62,18 @@ function cleanupExpiredEntries() {
       }
     }
   }
+  if (sendRateStore.size >= MAX_SEND_RATE_KEYS) {
+    enforceMapCap(sendRateStore, MAX_SEND_RATE_KEYS);
+  }
 }
 
 function checkRateLimit(key, maxLimit) {
   const now = Date.now();
   const entry = sendRateStore.get(key);
   if (!entry || now - entry.windowStart > RATE_WINDOW_MS) {
+    if (!sendRateStore.has(key) && sendRateStore.size >= MAX_SEND_RATE_KEYS) {
+      enforceMapCap(sendRateStore, MAX_SEND_RATE_KEYS);
+    }
     sendRateStore.set(key, { count: 1, windowStart: now });
     return true;
   }

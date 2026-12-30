@@ -21,6 +21,8 @@
         <div class="pb-sidebar-col">
           <main class="content">
             <% const initialLikesCount = typeof likesCount === "number" ? likesCount : Number(user.likesCount || 0); %>
+            <% const initialFollowersCount = typeof followersCount === "number" ? followersCount : 0; %>
+            <% const initialCommentsCount = typeof commentsCount === "number" ? commentsCount : 0; %>
             <% const viewerHasLiked = Boolean(typeof hasLiked !== "undefined" ? hasLiked : false); %>
             <section class="profile-card fu-hero-card">
               <div id="cardContainer" class="fu-hero">
@@ -55,7 +57,7 @@
                 <div id="viewers" class="fu-proof-strip" aria-label="Profile stats">
                   <span id="followers" class="fu-stat">
                     <span class="fu-stat-label">Disciples</span>
-                    <strong id="followersCount" class="fu-stat-num">0</strong>
+                    <strong id="followersCount" class="fu-stat-num"><%= initialFollowersCount.toLocaleString() %></strong>
                   </span>
                   <span class="fu-proof-dot" aria-hidden="true">·</span>
                   <span id="profileLikesStat" class="fu-stat">
@@ -63,9 +65,9 @@
                     <strong id="likesCount" class="fu-stat-num"><%= initialLikesCount.toLocaleString() %></strong>
                   </span>
                   <span class="fu-proof-dot" aria-hidden="true">·</span>
-                  <button type="button" id="profileCommentsBtn" class="fu-proof-btn" aria-label="Comments (0)">
+                  <button type="button" id="profileCommentsBtn" class="fu-proof-btn" aria-label="Comments (<%= initialCommentsCount %>)">
                     <span class="fu-stat-label">Comments</span>
-                    <strong id="profileCommentsCount" class="pc-trigger-count fu-stat-num">0</strong>
+                    <strong id="profileCommentsCount" class="pc-trigger-count fu-stat-num"><%= initialCommentsCount.toLocaleString() %></strong>
                   </button>
                 </div>
 
@@ -736,9 +738,9 @@
     <script src="/dist/coinsGate.js?v=20261228c" defer></script>
     <script src="/dist/intersectionObserver.js?v=20261227r8"></script>
     <script src="/dist/weightedLike.js?v=20261227r5"></script>
-    <script src="/dist/userProfile.js?v=20261229d"></script>
+    <script src="/dist/userProfile.js?v=20261230b"></script>
     <script src="/dist/uploadWithProgress.js"></script>
-    <script src="/dist/profileBlog.js?v=20261229c"></script>
+    <script src="/dist/profileBlog.js?v=20261230b"></script>
     <script src="/dist/profileComments.js?v=20261229b" defer></script>
   <script src="/dist/topPromptBar.js?v=20261229c" defer></script>
   </body>

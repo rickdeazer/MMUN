@@ -4539,7 +4539,7 @@
             <td><span class="r2-badge ${badgeClass}">${esc(typeLabel)}</span></td>
             <td class="cell-wrap">
               ${esc(item.label)}
-              <div class="cell-sub mono-cell">${esc(item.collection)}.${esc(item.field)} · ${esc(item.docId)}</div>
+              <div class="cell-sub mono-cell">${esc(item.collectionName || item.collection)}.${esc(item.field)} · ${esc(item.docId)}</div>
             </td>
             <td class="mono-cell">${esc(item.failedStage || "unknown")}</td>
             <td class="mono-cell">${esc(String(item.attempts || 1))}</td>
@@ -4589,7 +4589,7 @@
           <tr>
             <td class="mono-cell">${esc(entry.time || "—")}</td>
             <td><span class="r2-badge ${badgeClass}">${esc(typeLabel)}</span></td>
-            <td class="cell-wrap">${esc(entry.label)}<div class="cell-sub mono-cell">${esc(entry.collection)} · ${esc(entry.docId)}</div></td>
+            <td class="cell-wrap">${esc(entry.label)}<div class="cell-sub mono-cell">${esc(entry.collectionName || entry.collection)} · ${esc(entry.docId)}</div></td>
             <td class="mono-cell cell-wrap">${esc(entry.r2Key || "—")}</td>
             <td>${statusHtml}${stageSub}</td>
             <td class="cell-wrap ${st === "failed" ? "tone-err" : ""}">${esc(resultText)}</td>
@@ -4669,7 +4669,7 @@
         activeBadge.textContent = isVideo ? "VIDEO → HLS" : "IMAGE / FILE";
       }
       if (activeTitle) activeTitle.textContent = `[${job.currentIndex || 1}/${total}] ${item.label}`;
-      if (activeTarget) activeTarget.textContent = `${item.collection}.${item.field} → ${item.r2KeyPreview || "R2"}`;
+      if (activeTarget) activeTarget.textContent = `${item.collectionName || item.collection}.${item.field} → ${item.r2KeyPreview || "R2"}`;
 
       const curStage = String(job.currentStage || "checking");
       if (stagePill) stagePill.textContent = curStage.replace(/_/g, " ").toUpperCase();
@@ -4739,7 +4739,7 @@
               return `
                 <tr>
                   <td><span class="r2-badge ${badgeClass}">${esc(prioLabel)}</span></td>
-                  <td class="cell-wrap">${esc(item.label)}<div class="cell-sub mono-cell">${esc(item.collection)}.${esc(item.field)}</div></td>
+                  <td class="cell-wrap">${esc(item.label)}<div class="cell-sub mono-cell">${esc(item.collectionName || item.collection)}.${esc(item.field)}</div></td>
                   <td class="mono-cell cell-wrap">${esc(item.sourceUrl)}</td>
                   <td class="mono-cell cell-wrap">${esc(item.r2KeyPreview || "—")}</td>
                 </tr>

@@ -438,7 +438,7 @@ let settingsState = "";
 let settingsStateF = async () => {
   if (mongoose.connection.readyState !== 1) return;
   try {
-    let data = await settings.find();
+    let data = await settings.find().limit(1).lean();
     if (data.length > 0) {
       settingsState = true;
     } else {
@@ -2457,27 +2457,51 @@ app.post("/posts", upload.array("media[]"), authenticate, async (req, res) => {
 });
 
 const renderPosts = async (username, res, viewerUsername = "") => {
+  const reqStartMs = Date.now();
+  const cleanUsername = String(username || "").trim();
+  console.log("[PROFILE-DIAG][BE] HIT posts", {
+    cleanUsername,
+    viewer: viewerUsername || "anon",
+    readyState: mongoose.connection.readyState,
+  });
   try {
-    const cleanUsername = String(username || "").trim();
     if (!cleanUsername) {
       return res.json([]);
     }
-    let allPosts = await Posts.find({ fromName: cleanUsername }).sort({
-      date: -1,
-      _id: -1,
-    });
+    const primaryStart = Date.now();
+    let allPosts = await Posts.find({ fromName: cleanUsername })
+      .sort({
+        date: -1,
+        _id: -1,
+      })
+      .limit(120)
+      .maxTimeMS(4000)
+      .lean();
+    const primaryMs = Date.now() - primaryStart;
+    let fallbackMs = 0;
+    let fallbackUsed = false;
     if (!allPosts.length) {
+      fallbackUsed = true;
+      const fallbackStart = Date.now();
       const escaped = cleanUsername.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
       allPosts = await Posts.find({
         fromName: new RegExp(`^\\s*${escaped}\\s*$`, "i"),
-      }).sort({
-        date: -1,
-        _id: -1,
-      });
+      })
+        .sort({
+          date: -1,
+          _id: -1,
+        })
+        .limit(120)
+        .maxTimeMS(2000)
+        .lean()
+        .catch((err) => {
+          console.error("[PROFILE-DIAG][BE] posts_fallback_err", { cleanUsername, err: err?.message || String(err) });
+          return [];
+        });
+      fallbackMs = Date.now() - fallbackStart;
     }
 
-    const normalizedPosts = allPosts.map((post) => {
-      const obj = post.toObject();
+    const normalizedPosts = allPosts.map((obj) => {
       const { likeVotes, ...cleanObj } = obj;
       const likeState = serializeWeightedLikeState({
         likeScores: obj.likeScores,
@@ -2502,9 +2526,22 @@ const renderPosts = async (username, res, viewerUsername = "") => {
       };
     });
 
+    console.log("[PROFILE-DIAG][BE] DONE posts", {
+      cleanUsername,
+      primaryMs,
+      fallbackUsed,
+      fallbackMs,
+      docCount: normalizedPosts.length,
+      totalMs: Date.now() - reqStartMs,
+    });
     res.json(normalizedPosts);
   } catch (err) {
-    console.error(err);
+    console.error("[PROFILE-DIAG][BE] ERROR posts", {
+      cleanUsername,
+      totalMs: Date.now() - reqStartMs,
+      errName: err?.name,
+      errMessage: err?.message || String(err),
+    });
     res.status(500).json({ message: "Failed to fetch posts" });
   }
 };
@@ -2514,10 +2551,13 @@ app.get("/posts/data/:username", authenticate, async (req, res) => {
   const viewerUsername = req.user?.username?.trim() || "";
   if (username === "false") {
     try {
-      const allPosts = await Posts.find({}).sort({ createdAt: -1 });
+      const allPosts = await Posts.find({})
+        .sort({ createdAt: -1 })
+        .limit(200)
+        .maxTimeMS(4000)
+        .lean();
 
-      const normalizedPosts = allPosts.map((post) => {
-        const obj = post.toObject();
+      const normalizedPosts = allPosts.map((obj) => {
         const { likeVotes, ...cleanObj } = obj;
         const likeState = serializeWeightedLikeState({
           likeScores: obj.likeScores,
@@ -2595,6 +2635,8 @@ app.post("/obtain/commentsP", async (req, res) => {
     const comments = await postComments
       .find({ postId })
       .sort({ time: 1 })
+      .limit(200)
+      .maxTimeMS(3500)
       .lean();
 
     const enriched = comments.map((c) => ({
@@ -2614,7 +2656,10 @@ app.get("/champions/data", async (req, res) => {
     const champions = await userModel
       .find({})
       .sort({ viewsCount: -1 })
-      .select("username comments viewsCount");
+      .limit(100)
+      .select("username comments viewsCount")
+      .maxTimeMS(3500)
+      .lean();
 
     res.json({ champions });
   } catch (err) {
