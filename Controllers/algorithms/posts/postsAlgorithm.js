@@ -8,8 +8,10 @@ import {
 } from "../../../models/models.js";
 import {
   applyVideoCdnUrl,
+  canBackfillRemoteVideo,
   enqueuePostVideoTranscode,
 } from "../../videoStreamingController.js";
+import { isR2Configured } from "../../r2Storage.js";
 import { serializeWeightedLikeState } from "../../../utils/weightedLikeHelper.js";
 
 const DEFAULT_POST_LIMIT = 8;
@@ -1114,7 +1116,13 @@ export async function fetchRankedReelsFeed({
       if (explicitHls) return applyVideoCdnUrl(explicitHls);
       if (/\.m3u8(\?.*)?$/i.test(String(src || ""))) return src;
       const isVid = rawTypes[idx] === "video" || VIDEO_FILE_REGEX.test(String(src || ""));
-      if (isVid && backfillDispatched < 1 && rawMediaLinks[idx] && /^https?:\/\//i.test(rawMediaLinks[idx])) {
+      if (
+        isVid &&
+        isR2Configured() &&
+        backfillDispatched < 1 &&
+        rawMediaLinks[idx] &&
+        canBackfillRemoteVideo(rawMediaLinks[idx], idStr, idx)
+      ) {
         backfillDispatched += 1;
         enqueuePostVideoTranscode({
           postId: idStr,

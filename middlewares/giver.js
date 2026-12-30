@@ -6,6 +6,11 @@ import {
   hasDirectMessageAccess,
 } from "../Controllers/coinsController.js";
 import { serializeWeightedLikeState } from "../utils/weightedLikeHelper.js";
+import {
+  isConversationRowOwnedByUser,
+  maskConversationLastMessage,
+  serializeMessageForParticipant,
+} from "../Controllers/chats/chatMediaUtils.js";
 
 const findContacts = async (req) => {
   try {
@@ -63,20 +68,18 @@ const issueData = async (req, res) => {
     const contactNames = Array.from(contactNameSet);
 
     if (contactNames.length === 0) {
-      return res.json({ status: "success", conversations: [] });
+      return res.json([]);
     }
 
-    // 2️⃣ Aggregate messages only between me and contacts
+    // 2️⃣ Aggregate messages strictly involving `me` (never between two other contacts)
     const conversations = await Messages.aggregate([
       {
         $match: {
-          $expr: {
-            $and: [
-              { $in: ["$from", [me, ...contactNames]] },
-              { $in: ["$to", [me, ...contactNames]] }
-            ]
-          }
-        }
+          $or: [
+            { from: me, to: { $in: contactNames } },
+            { from: { $in: contactNames }, to: me },
+          ],
+        },
       },
       {
         $addFields: {
@@ -91,8 +94,10 @@ const issueData = async (req, res) => {
           lastMessage: { $first: "$text" },
           lastMessageId: { $first: "$_id" },
           lastMessageType: { $first: "$type" },
-          read: {$first: "$read"},
-          from: {$first: "$from"},
+          lastMessageViewOnce: { $first: "$viewOnce" },
+          lastMessageViewOnceOpened: { $first: "$viewOnceOpened" },
+          read: { $first: "$read" },
+          from: { $first: "$from" },
           lastMessageFrom: { $first: "$from" },
           lastMessageAt: { $first: "$createdAt" },
           unreadCount: {
@@ -124,6 +129,8 @@ const issueData = async (req, res) => {
           lastMessage: 1,
           lastMessageId: { $toString: "$lastMessageId" },
           lastMessageType: 1,
+          lastMessageViewOnce: 1,
+          lastMessageViewOnceOpened: 1,
           lastMessageFrom: 1,
           lastMessageAt: 1,
           unreadCount: 1,
@@ -134,7 +141,11 @@ const issueData = async (req, res) => {
       { $sort: { lastMessageAt: -1 } }
     ]);
 
-    res.json(conversations); // ✅ corrected here
+    const safeConversations = conversations
+      .filter((row) => isConversationRowOwnedByUser(row, me))
+      .map((row) => maskConversationLastMessage(row));
+
+    res.json(safeConversations);
   } catch (err) {
     console.error(err);
     res.status(500).json({ status: "failed", error: "Something went wrong" });
@@ -252,14 +263,16 @@ const obtainHistory = async (req, res) => {
     const hasMore = isDeltaAfter ? false : docs.length > limit;
     const pageDocs = isDeltaAfter ? docs : (hasMore ? docs.slice(0, limit) : docs).reverse();
 
+    const serializedDocs = pageDocs.map((msg) => serializeMessageForParticipant(msg));
+
     const arr1 = [];
     const arr2 = [];
-    for (const msg of pageDocs) {
+    for (const msg of serializedDocs) {
       if (String(msg.from || "").trim() === me) arr2.push(msg);
       else arr1.push(msg);
     }
 
-    const oldest = pageDocs[0] || null;
+    const oldest = serializedDocs[0] || null;
     const oldestId = oldest?._id ? String(oldest._id) : "";
     const oldestCursor = oldest?.createdAt
       ? new Date(oldest.createdAt).toISOString()
@@ -268,7 +281,7 @@ const obtainHistory = async (req, res) => {
     return res.json({
       msgReceivedH: arr1,
       msgSentH: arr2,
-      messages: pageDocs,
+      messages: serializedDocs,
       hasMore,
       oldestId,
       oldestCursor,

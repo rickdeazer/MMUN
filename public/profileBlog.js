@@ -18,6 +18,7 @@
     { key: "tmt", label: "TMT", icon: "directions_walk" },
     { key: "files", label: "Files", icon: "folder_open" },
     { key: "notics", label: "Notics", icon: "notifications" },
+    ...(isOwnerFlag ? [{ key: "saved", label: "Saved", icon: "bookmark" }] : []),
   ];
 
   const cache = new Map();
@@ -354,11 +355,24 @@
 
     bodyEl.innerHTML = renderLoadingState(tabKey);
     try {
-      const data = await fetchProfileTabJson(tabKey, {
-        timeoutMs: 10000,
-        retries: 1,
-        includeCounts,
-      });
+      let data;
+      if (tabKey === "saved") {
+        const res = await fetch("/api/profile/saved-media", {
+          credentials: "same-origin",
+          cache: "no-store",
+        });
+        const json = await res.json().catch(() => ({}));
+        if (!res.ok || !json.ok) {
+          throw new Error(json.message || "Could not load saved items.");
+        }
+        data = { success: true, items: Array.isArray(json.items) ? json.items : [] };
+      } else {
+        data = await fetchProfileTabJson(tabKey, {
+          timeoutMs: 10000,
+          retries: 1,
+          includeCounts,
+        });
+      }
       if (typeof data.isOwner === "boolean") isOwner = data.isOwner;
       if (data.counts) {
         applyCounts(data.counts);
@@ -425,6 +439,7 @@
       tmt: ["TMT", "Take Me To & campus meetup requests"],
       files: ["Files", "Shared notes, slides & past papers"],
       notics: ["Notics", isOwner ? "Your updates & announcements" : "Public announcements"],
+      saved: ["Saved Items", "Photos & GIFs you saved from chats (private to you)"],
     };
     const [t, sub] = titles[tabKey] || ["Section", ""];
     barEl.innerHTML = `
@@ -500,6 +515,7 @@
         tmt: "No TMT meetups posted yet.",
         files: "No study files uploaded yet.",
         notics: isOwner ? "No notics yet." : "No public announcements yet.",
+        saved: "No saved chat photos yet. Open any photo's ••• menu → More → Save.",
       };
       const activeTabIcon = TABS.find((t) => t.key === tabKey)?.icon || "folder_open";
       const isOwnerTopicsEmpty = tabKey === "topics" && isOwner;
@@ -657,6 +673,64 @@
       bodyEl.querySelectorAll("[data-photo-idx]").forEach((btn) => {
         btn.addEventListener("click", () => {
           openMediaViewer("photo", items, Number(btn.dataset.photoIdx || 0));
+        });
+      });
+      return;
+    }
+
+    if (tabKey === "saved") {
+      const viewerItems = items.map((s) => ({
+        src: s.url,
+        description: s.fromUser ? `Saved from @${s.fromUser}` : "Saved item",
+      }));
+      bodyEl.innerHTML = `
+        <div class="pb-photos-grid pb-saved-grid">
+          ${items
+            .map(
+              (s, idx) => `
+            <div class="pb-saved-card" data-saved-id="${escapeHtml(s._id)}">
+              <button type="button" class="pb-photo-tile" data-saved-idx="${idx}" aria-label="View saved media ${idx + 1}">
+                <img src="${escapeHtml(s.url)}" alt="${escapeHtml(s.fromUser ? `From @${s.fromUser}` : "Saved photo")}" loading="lazy" referrerpolicy="no-referrer" onerror="this.onerror=null;this.src='/Assets/media/chalk-4829602_1280.jpg';" />
+                ${s.mediaType === "gif" ? `<span class="pb-saved-gif-badge">GIF</span>` : ""}
+              </button>
+              <div class="pb-saved-actions">
+                <a class="pb-saved-act-btn" href="${escapeHtml(s.url)}" download rel="noopener noreferrer" title="Download">Download</a>
+                <button type="button" class="pb-saved-act-btn is-danger" data-saved-remove="${escapeHtml(s._id)}" title="Remove">Remove</button>
+              </div>
+            </div>`,
+            )
+            .join("")}
+        </div>
+      `;
+      bodyEl.querySelectorAll("[data-saved-idx]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          openMediaViewer("photo", viewerItems, Number(btn.dataset.savedIdx || 0));
+        });
+      });
+      bodyEl.querySelectorAll("[data-saved-remove]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const itemId = btn.dataset.savedRemove;
+          if (!itemId) return;
+          btn.disabled = true;
+          try {
+            const res = await fetch(`/api/profile/saved-media/${encodeURIComponent(itemId)}`, {
+              method: "DELETE",
+              credentials: "same-origin",
+            });
+            const json = await res.json().catch(() => ({}));
+            if (!res.ok || !json.ok) {
+              throw new Error(json.message || "Could not remove saved item");
+            }
+            const next = (cache.get("saved") || []).filter((x) => String(x._id) !== String(itemId));
+            cache.set("saved", next);
+            const countEl = (tabsWrapEl || hub).querySelector('[data-pb-count="saved"]');
+            if (countEl) countEl.textContent = String(next.length);
+            renderTabItems("saved", next);
+            showToast("Removed from Saved");
+          } catch (err) {
+            btn.disabled = false;
+            showToast(err.message || "Failed to remove item", true);
+          }
         });
       });
       return;

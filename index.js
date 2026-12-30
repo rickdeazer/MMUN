@@ -58,6 +58,15 @@ import {
   notifyPostComment,
   notifyPostLike,
 } from "./Controllers/announcements/catchyNotifier.js";
+import {
+  MAX_GALLERY_IMAGES,
+  extractRawMediaUrl,
+  isSafeMediaUrl,
+  mergeGalleryWithCap,
+  normalizeMessageType,
+  parseGalleryLinks,
+  serializeMessageForParticipant,
+} from "./Controllers/chats/chatMediaUtils.js";
 import { notifyProfileVisited } from "./Controllers/noticspagecontroller.js";
 import {
   applyWeightedLikeUpdate,
@@ -87,10 +96,12 @@ import {
   serveReelWebpPoster,
 } from "./Controllers/videoStreamingController.js";
 import {
+  diagnoseR2Config,
   getR2PublicBaseUrl,
   isR2Configured,
   uploadToR2,
 } from "./Controllers/r2Storage.js";
+import { recordDiagnosticLog } from "./Controllers/admin/systemDiagnosticsLogger.js";
 
 dotenv.config();
 const app = express();
@@ -550,28 +561,52 @@ io.on("connection", async (socket) => {
     const time =
       data.time ||
       `${newDate.getHours().toString().padStart(2, "0")}:${newDate.getMinutes().toString().padStart(2, "0")}`;
-    const msgType = data.msgType || "text";
-    const text = data.text || "";
+    const msgType = normalizeMessageType(data.msgType || data.type || "text");
+    const viewOnce = msgType === "image" && Boolean(data.viewOnce);
+    const rawText = String(data.text || "").trim();
     const replyTo = sanitizeReplyTo(data.replyTo);
+
+    if (msgType === "image" || msgType === "gif") {
+      const candidateUrl = extractRawMediaUrl({ type: msgType, text: rawText });
+      if (!isSafeMediaUrl(candidateUrl)) {
+        const errPayload = { ok: false, error: "Invalid media URL" };
+        socket.emit("error", { message: errPayload.error });
+        if (typeof ack === "function") ack(errPayload);
+        return;
+      }
+    }
+
+    const storedText =
+      msgType === "image"
+        ? rawText.startsWith("image-")
+          ? rawText
+          : `image-${rawText}`
+        : msgType === "gif"
+          ? extractRawMediaUrl({ type: "gif", text: rawText })
+          : rawText;
 
     const messageData = {
       from,
       to,
-      text,
+      text: storedText,
       type: msgType,
       time,
+      viewOnce,
+      viewOnceOpened: false,
+      viewOnceOpenedAt: null,
+      viewOnceOpenedBy: "",
       ...(replyTo ? { replyTo } : {}),
     };
 
     try {
       const savedMessage = await Messages.create(messageData);
 
-      const response = {
+      const response = serializeMessageForParticipant({
         ...messageData,
         _id: savedMessage._id.toString(),
         userid: savedMessage._id.toString(),
         createdAt: savedMessage.createdAt,
-      };
+      });
 
       io.to(getUserRoom(from))
         .to(getUserRoom(to))
@@ -597,13 +632,17 @@ io.on("connection", async (socket) => {
             { username: 1, fcmToken: 1, webFcmTokens: 1, profileLink: 1 },
           )
           .lean();
-        const receiver = participants.find((u) => u.username === cleanTo);
         const sender = participants.find((u) => u.username === cleanFrom);
         io.to(getUserRoom(cleanTo)).emit("message-alert", {
           ...response,
           senderAvatar: sender?.profileLink || "",
         });
-        notifyDirectMessageNotic(cleanFrom, cleanTo, msgType, text, sender?.profileLink);
+        const notifText = viewOnce
+          ? "View once photo"
+          : msgType === "gif"
+            ? "Sent a GIF"
+            : storedText;
+        notifyDirectMessageNotic(cleanFrom, cleanTo, msgType, notifText, sender?.profileLink);
       } catch (notifErr) {
         console.warn("Failed to send message notification:", notifErr.message);
       }
@@ -1732,19 +1771,42 @@ app.post(
         return res.status(404).json({ message: "User not found" });
       }
 
-      let gallery = user.gallaryLinks
-        ? Array.isArray(user.gallaryLinks)
-          ? [...user.gallaryLinks]
-          : user.gallaryLinks.split(",").filter(Boolean)
-        : [];
+      const existingGallery = parseGalleryLinks(user.gallaryLinks);
+      const hasKeepGalleryPayload = typeof req.body?.keepGalleryUrls === "string";
+      let keptGallery = existingGallery;
+
+      if (hasKeepGalleryPayload) {
+        try {
+          const parsedKeep = JSON.parse(req.body.keepGalleryUrls);
+          if (Array.isArray(parsedKeep)) {
+            const existingSet = new Set(existingGallery);
+            keptGallery = parseGalleryLinks(parsedKeep).filter((u) => existingSet.has(u));
+          }
+        } catch {
+          return res.status(400).json({ message: "Invalid gallery selection payload" });
+        }
+      }
+
+      const incomingFiles = Array.isArray(req.files) ? req.files : [];
+      const incomingGalleryFiles = incomingFiles.filter(
+        (f) => f.fieldname && !f.fieldname.startsWith("prof"),
+      );
+
+      if (keptGallery.length + incomingGalleryFiles.length > MAX_GALLERY_IMAGES) {
+        for (const f of incomingFiles) {
+          if (f?.path) await fs.promises.unlink(f.path).catch(() => {});
+        }
+        return res.status(400).json({
+          message: `You can have at most ${MAX_GALLERY_IMAGES} gallery photos. You selected ${keptGallery.length + incomingGalleryFiles.length}.`,
+        });
+      }
 
       const updates = {};
+      const uploadedGalleryUrls = [];
 
-      for (const file of req.files || []) {
-        let folder = "/profile";
-        if (file.fieldname.startsWith("gallery")) {
-          folder = "/gallery";
-        }
+      for (const file of incomingFiles) {
+        const isProfilePic = String(file.fieldname || "").startsWith("prof");
+        const folder = isProfilePic ? "/profile" : "/gallery";
 
         let url;
         let fileStream = null;
@@ -1774,27 +1836,23 @@ app.post(
           }
         }
 
-        if (file.fieldname.startsWith("prof")) {
+        if (isProfilePic) {
           updates.profileLink = url;
-        } else if (file.fieldname.startsWith("gallery_")) {
-          const idx = parseInt(file.fieldname.split("_")[1], 10);
-          if (!isNaN(idx)) {
-            while (gallery.length <= idx) gallery.push("");
-            gallery[idx] = url;
-          } else {
-            gallery.push(url);
-          }
-        } else {
-          gallery.push(url);
+        } else if (url) {
+          uploadedGalleryUrls.push(url);
         }
       }
 
-      if (gallery.length > 0) {
-        updates.gallaryLinks = gallery.join(",");
+      if (hasKeepGalleryPayload || uploadedGalleryUrls.length > 0) {
+        const merged = mergeGalleryWithCap(keptGallery, uploadedGalleryUrls, MAX_GALLERY_IMAGES);
+        if (!merged.ok) {
+          return res.status(400).json({ message: merged.error });
+        }
+        updates.gallaryLinks = merged.urls.join(",");
       }
 
       if (Object.keys(updates).length === 0) {
-        return res.json({ message: "No files were uploaded" });
+        return res.json({ message: "No changes were made" });
       }
 
       const updatedUser = await userModel.findOneAndUpdate(
@@ -1806,7 +1864,9 @@ app.post(
       res.json({
         message: "Profile pictures updated successfully",
         profileLink: updatedUser.profileLink,
-        gallaryLinks: updatedUser.gallaryLinks,
+        gallaryLinks: updatedUser.gallaryLinks || "",
+        galleryCount: parseGalleryLinks(updatedUser.gallaryLinks).length,
+        galleryMax: MAX_GALLERY_IMAGES,
       });
     } catch (err) {
       console.error("Profile pics upload error:", err);
@@ -2377,6 +2437,14 @@ app.post("/posts", upload.array("media[]"), authenticate, async (req, res) => {
             tempRawR2Key = response.key || response.fileId || "";
           }
         } else if (isImageKitConfigured()) {
+          recordDiagnosticLog({
+            level: "warn",
+            category: "fallback",
+            event: "r2_fallback_imagekit_post",
+            message: `Post upload fell back to ImageKit because R2 is not ready. ${diagnoseR2Config().summary}`,
+            details: { ...diagnoseR2Config(), fallbackTarget: "imagekit", route: "POST /posts" },
+            dedupeKey: "r2_fallback_imagekit_post",
+          });
           fileStream = fs.createReadStream(file.path);
           const response = await imagekit.upload({
             file: fileStream,
@@ -2387,6 +2455,14 @@ app.post("/posts", upload.array("media[]"), authenticate, async (req, res) => {
           });
           mediaLinks.push(response.url);
         } else {
+          recordDiagnosticLog({
+            level: "warn",
+            category: "fallback",
+            event: "r2_fallback_local_post",
+            message: `Post upload fell back to local disk (R2 & ImageKit unavailable). ${diagnoseR2Config().summary}`,
+            details: { ...diagnoseR2Config(), fallbackTarget: "local_disk", route: "POST /posts" },
+            dedupeKey: "r2_fallback_local_post",
+          });
           const savedLocal = await saveLocalVideoFallback(file.path, file.filename || `post-${Date.now()}`);
           mediaLinks.push(savedLocal.url);
         }
@@ -2452,6 +2528,13 @@ app.post("/posts", upload.array("media[]"), authenticate, async (req, res) => {
       ),
     ]);
     console.error("ImageKit upload error:", err);
+    recordDiagnosticLog({
+      level: "error",
+      category: "upload",
+      event: "post_upload_error",
+      message: err?.message || "Failed to create post",
+      details: { errorName: err?.name || "Error", route: "POST /posts" },
+    });
     res.status(500).json({ error: "Failed to create post" });
   }
 });
@@ -2977,6 +3060,14 @@ app.use((err, req, res, next) => {
     (err.message && err.message.includes("buffering timed out"))
   ) {
     console.warn("[AI Studio] Database offline — returning mock empty response");
+    recordDiagnosticLog({
+      level: "error",
+      category: "system",
+      event: "db_offline_error",
+      message: err?.message || "Database unavailable",
+      details: { method: req.method, path: req.path, errorName: err?.name || "MongooseError" },
+      dedupeKey: `db_offline:${req.path}`,
+    });
     if (req.method === "GET") {
       return res.json(req.path.endsWith("s") || req.path.endsWith("s/") ? [] : {});
     }
@@ -2984,9 +3075,50 @@ app.use((err, req, res, next) => {
       .status(500)
       .json({ error: "Service temporarily unavailable (database offline)" });
   }
+  recordDiagnosticLog({
+    level: "error",
+    category: "system",
+    event: "express_unhandled_error",
+    message: err?.message || "Unhandled Express route error",
+    details: { method: req.method, path: req.path, errorName: err?.name || "Error" },
+    dedupeKey: `express_err:${req.method}:${req.path}:${err?.name || "Error"}`,
+  });
   next(err);
 });
 
+if (!process.__mmunDiagListenersBound) {
+  process.__mmunDiagListenersBound = true;
+  process.on("unhandledRejection", (reason) => {
+    const msg = reason instanceof Error ? reason.message : String(reason || "Unknown rejection");
+    const errName = reason instanceof Error ? reason.name : "UnhandledRejection";
+    recordDiagnosticLog({
+      level: "fatal",
+      category: "fatal",
+      event: "unhandled_rejection",
+      message: msg,
+      details: { errorName: errName, source: "process" },
+      dedupeKey: `unhandled_rejection:${errName}:${msg.slice(0, 80)}`,
+    });
+  });
+  process.on("uncaughtExceptionMonitor", (err) => {
+    recordDiagnosticLog({
+      level: "fatal",
+      category: "fatal",
+      event: "uncaught_exception",
+      message: err?.message || "Uncaught exception",
+      details: { errorName: err?.name || "Error", source: "process" },
+    });
+  });
+}
+
 server.listen(PORT,"0.0.0.0", () => {
   console.log(`Server Started on http://localhost:${PORT}`);
+  const r2Diag = diagnoseR2Config();
+  recordDiagnosticLog({
+    level: r2Diag.configured ? "info" : "warn",
+    category: "r2",
+    event: "r2_readiness_startup",
+    message: r2Diag.summary,
+    details: r2Diag,
+  });
 });

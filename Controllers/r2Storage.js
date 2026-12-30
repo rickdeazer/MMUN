@@ -79,6 +79,84 @@ export function isR2Configured() {
   );
 }
 
+/**
+ * Returns non-secret diagnostic status explaining exactly why R2 is ready or disabled.
+ * Never returns credential/secret values — only variable names, booleans, and validation reasons.
+ */
+export function diagnoseR2Config() {
+  const rawAccountId = String(process.env.R2_ACCOUNT_ID || "").trim();
+  const rawAccessKeyId = String(process.env.R2_ACCESS_KEY_ID || "").trim();
+  const rawSecretKey = String(process.env.R2_SECRET_ACCESS_KEY || "").trim();
+  const rawBucket = String(process.env.R2_BUCKET_NAME || "").trim();
+  const rawPublicUrl = String(process.env.R2_PUBLIC_URL || "").trim();
+  const rawEndpoint = String(process.env.R2_ENDPOINT || "").trim();
+
+  const missingKeys = [];
+  const malformedKeys = [];
+  const detectedAliases = [];
+  const presentKeys = [];
+
+  const checkPresence = (name, val) => {
+    if (val) presentKeys.push(name);
+    else missingKeys.push(name);
+  };
+
+  checkPresence("R2_ACCOUNT_ID", rawAccountId);
+  checkPresence("R2_ACCESS_KEY_ID", rawAccessKeyId);
+  checkPresence("R2_SECRET_ACCESS_KEY", rawSecretKey);
+  checkPresence("R2_BUCKET_NAME", rawBucket);
+  checkPresence("R2_PUBLIC_URL", rawPublicUrl);
+
+  if (rawPublicUrl) {
+    try {
+      const parsed = new URL(rawPublicUrl);
+      if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+        malformedKeys.push({ key: "R2_PUBLIC_URL", reason: "must start with https:// or http://" });
+      }
+    } catch {
+      malformedKeys.push({ key: "R2_PUBLIC_URL", reason: "invalid URL (missing https:// prefix?)" });
+    }
+  }
+
+  if (rawAccountId && /^https?:\/\//i.test(rawAccountId)) {
+    malformedKeys.push({
+      key: "R2_ACCOUNT_ID",
+      reason: "should be the account ID string only, not a full URL",
+    });
+  }
+
+  if (!rawAccountId && rawEndpoint) {
+    detectedAliases.push(
+      "R2_ENDPOINT is set, but this app checks R2_ACCOUNT_ID to build the S3 endpoint.",
+    );
+  }
+
+  const configured = missingKeys.length === 0 && malformedKeys.length === 0;
+  let summary = "R2 active (all 5 required R2_* variables present and valid).";
+  if (!configured) {
+    const parts = [];
+    if (missingKeys.length) parts.push(`Missing: ${missingKeys.join(", ")}`);
+    if (malformedKeys.length) {
+      parts.push(`Malformed: ${malformedKeys.map((m) => `${m.key} (${m.reason})`).join(", ")}`);
+    }
+    if (detectedAliases.length) parts.push(detectedAliases.join(" "));
+    summary = parts.join(" · ");
+  }
+
+  return {
+    configured,
+    missingKeys,
+    malformedKeys,
+    detectedAliases,
+    presentKeys,
+    bucketSet: Boolean(rawBucket),
+    publicUrlValid: Boolean(rawPublicUrl && !malformedKeys.some((m) => m.key === "R2_PUBLIC_URL")),
+    accountIdSet: Boolean(rawAccountId),
+    endpointSet: Boolean(rawEndpoint),
+    summary,
+  };
+}
+
 export function isImageKitEnvConfigured() {
   return Boolean(
     String(process.env.publicKey || "").trim() &&

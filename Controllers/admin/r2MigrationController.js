@@ -26,6 +26,7 @@ import {
 import { createRateLimiter, getClientIp } from "../../middlewares/rateLimiter.js";
 import {
   deleteFromR2,
+  diagnoseR2Config,
   downloadImageKitMediaToFile,
   extractImageKitPathInfo,
   getR2KeyUrl,
@@ -1763,6 +1764,7 @@ export async function getR2MigrationStatus(req, res) {
     const payload = {
       ok: true,
       r2Configured: isR2Configured(),
+      r2Diagnosis: diagnoseR2Config(),
       r2PublicUrl: getR2PublicBaseUrl(),
       bucketName: String(process.env.R2_BUCKET_NAME || "").trim(),
       job: sanitizeJobForClient(job),

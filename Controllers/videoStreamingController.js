@@ -5,6 +5,7 @@ import mongoose from "mongoose";
 import { Posts } from "../models/models.js";
 import { imagekit } from "../multer.js";
 import {
+  diagnoseR2Config,
   isR2Configured,
   isImageKitEnvConfigured,
   uploadBufferToR2,
@@ -12,6 +13,7 @@ import {
   deleteFromR2,
   normalizeR2Key,
 } from "./r2Storage.js";
+import { recordDiagnosticLog } from "./admin/systemDiagnosticsLogger.js";
 
 const POSTER_CACHE_DIR = path.resolve(process.cwd(), "mediafiles", "reels", "posters");
 const HLS_OUTPUT_DIR = path.resolve(process.cwd(), "mediafiles", "hls");
@@ -28,14 +30,122 @@ const FALLBACK_POSTER_PATH = path.resolve(
 );
 
 const MAX_TRANSCODE_QUEUE = 20;
+const IMAGEKIT_HOST_REGEX = /imagekit\.io/i;
+const IMAGEKIT_429_COOLDOWN_MS = 10 * 60 * 1000;
+const JOB_BACKOFF_429_MS = 15 * 60 * 1000;
+const JOB_BACKOFF_4XX_MS = 6 * 60 * 60 * 1000;
+const JOB_BACKOFF_ERROR_MS = 10 * 60 * 1000;
+const MAX_BACKOFF_KEYS = 200;
 const FFMPEG_BIN = process.env.FFMPEG_PATH || "ffmpeg";
 const FFPROBE_BIN = process.env.FFPROBE_PATH || "ffprobe";
 const FFMPEG_THREADS = String(process.env.FFMPEG_THREADS || "1").trim() || "1";
 
 const transcodeQueue = [];
 const activeOrQueuedKeys = new Set();
+const failedJobBackoffMap = new Map();
 const posterInFlight = new Map();
+let remoteImageKitCooldownUntil = 0;
 let isWorkerRunning = false;
+
+function isImageKitUrl(rawUrl) {
+  return IMAGEKIT_HOST_REGEX.test(String(rawUrl || ""));
+}
+
+function isImageKitCooldownActive() {
+  return Date.now() < remoteImageKitCooldownUntil;
+}
+
+function markImageKitRateLimited(reason = "HTTP 429 Too Many Requests") {
+  const wasCooling = isImageKitCooldownActive();
+  remoteImageKitCooldownUntil = Math.max(
+    remoteImageKitCooldownUntil,
+    Date.now() + IMAGEKIT_429_COOLDOWN_MS,
+  );
+  if (!wasCooling) {
+    recordDiagnosticLog({
+      level: "warn",
+      category: "transcode",
+      event: "imagekit_rate_limit_cooldown",
+      message: `ImageKit rate limit detected (${reason}). Pausing background remote fetches for 10 min.`,
+      details: { stage: "cooldown", reason: String(reason).slice(0, 120) },
+      dedupeKey: "imagekit_rate_limit_cooldown",
+    });
+  }
+}
+
+function setJobBackoff(jobKey, ttlMs) {
+  if (!jobKey) return;
+  const now = Date.now();
+  if (failedJobBackoffMap.size >= MAX_BACKOFF_KEYS) {
+    for (const [k, exp] of failedJobBackoffMap) {
+      if (exp <= now) failedJobBackoffMap.delete(k);
+    }
+    if (failedJobBackoffMap.size >= MAX_BACKOFF_KEYS) {
+      const oldest = failedJobBackoffMap.keys().next().value;
+      if (oldest !== undefined) failedJobBackoffMap.delete(oldest);
+    }
+  }
+  failedJobBackoffMap.set(jobKey, now + ttlMs);
+}
+
+function isJobBackedOff(jobKey) {
+  const retryAt = failedJobBackoffMap.get(jobKey);
+  if (!retryAt) return false;
+  if (Date.now() >= retryAt) {
+    failedJobBackoffMap.delete(jobKey);
+    return false;
+  }
+  return true;
+}
+
+export function canBackfillRemoteVideo(rawUrl, postId = "", mediaIndex = 0) {
+  const url = String(rawUrl || "").trim();
+  if (!url || !/^https?:\/\//i.test(url)) return false;
+  if (isImageKitUrl(url) && isImageKitCooldownActive()) return false;
+  if (postId) {
+    const jobKey = `${String(postId)}_${Number(mediaIndex) || 0}`;
+    if (activeOrQueuedKeys.has(jobKey) || isJobBackedOff(jobKey)) return false;
+  }
+  return true;
+}
+
+function extractFfmpegErrorSummary(stderrText) {
+  const text = String(stderrText || "");
+  const httpMatch = text.match(/HTTP error (\d{3})\s*([^\r\n]*)/i);
+  const httpStatus = httpMatch ? Number(httpMatch[1]) : 0;
+  const isRateLimited =
+    httpStatus === 429 ||
+    /\b429\b.*too many requests/i.test(text) ||
+    /too many requests/i.test(text);
+  const isRemoteNotFound = httpStatus === 404 || httpStatus === 410;
+  const isClientError =
+    (httpStatus >= 400 && httpStatus < 500) ||
+    /Server returned 4XX Client Error/i.test(text);
+
+  const lines = text
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter((l) => l && !/^(configuration:|libav|built with |ffmpeg version )/i.test(l));
+
+  const priorityLine =
+    lines.find((l) => /HTTP error \d{3}/i.test(l)) ||
+    lines.find((l) => /Server returned \d|Error opening input|Invalid data|No such file|Connection timed out|Permission denied|Conversion failed|Error while/i.test(l)) ||
+    lines.slice(-1)[0] ||
+    "Unknown ffmpeg error";
+
+  let summary = priorityLine.slice(0, 260);
+  if (isRateLimited && !/429|too many requests/i.test(summary)) {
+    summary = `HTTP 429 Too Many Requests (${summary})`;
+  }
+
+  return {
+    summary,
+    httpStatus: isRateLimited ? 429 : httpStatus,
+    isRateLimited,
+    isRemoteNotFound,
+    isClientError,
+  };
+}
 
 function ensureVideoDirs() {
   for (const dir of [POSTER_CACHE_DIR, HLS_OUTPUT_DIR, RAW_VIDEO_DIR, TRANSCODE_QUEUE_DIR]) {
@@ -170,7 +280,13 @@ function runCommand(bin, args, timeoutMs = 180000, options = {}) {
       if (code === 0) {
         resolve({ stdout, stderr });
       } else {
-        reject(new Error(`${bin} exited with code ${code}: ${stderr.slice(-400)}`));
+        const parsed = extractFfmpegErrorSummary(stderr);
+        const err = new Error(`${bin} exited with code ${code}: ${parsed.summary}`);
+        if (parsed.httpStatus) err.httpStatus = parsed.httpStatus;
+        if (parsed.isRateLimited) err.isRateLimited = true;
+        if (parsed.isRemoteNotFound) err.isRemoteNotFound = true;
+        if (parsed.isClientError) err.isClientError = true;
+        reject(err);
       }
     });
   });
@@ -182,7 +298,7 @@ export async function probeVideoStream(inputSource, options = {}) {
       FFPROBE_BIN,
       [
         "-v",
-        "quiet",
+        "warning",
         "-print_format",
         "json",
         "-show_streams",
@@ -207,7 +323,18 @@ export async function probeVideoStream(inputSource, options = {}) {
       hasAudio: Boolean(audioStream),
       videoCodec: String(videoStream?.codec_name || ""),
     };
-  } catch {
+  } catch (err) {
+    if (err?.isRateLimited || err?.isRemoteNotFound || err?.isClientError) {
+      return {
+        width: 0,
+        height: 0,
+        duration: 0,
+        hasVideo: false,
+        hasAudio: false,
+        videoCodec: "",
+        probeError: err,
+      };
+    }
     return {
       width: 0,
       height: 0,
@@ -294,9 +421,24 @@ export async function persistPosterAsset(localPosterPath, keyName, options = {})
       }
     } catch (err) {
       console.warn("[videoStreaming] R2 poster upload error:", err.message);
+      recordDiagnosticLog({
+        level: "error",
+        category: "r2",
+        event: "r2_poster_upload_error",
+        message: err?.message || "R2 poster upload failed",
+        details: { stage: "poster_upload", errorName: err?.name || "Error" },
+      });
       if (options.throwOnError) throw err;
     }
   } else if (isImageKitEnvConfigured()) {
+    recordDiagnosticLog({
+      level: "warn",
+      category: "fallback",
+      event: "r2_fallback_imagekit_poster",
+      message: `Poster upload fell back to ImageKit because R2 is not ready. ${diagnoseR2Config().summary}`,
+      details: { ...diagnoseR2Config(), fallbackTarget: "imagekit", stage: "poster_upload" },
+      dedupeKey: "r2_fallback_imagekit_poster",
+    });
     let stream = null;
     try {
       stream = fs.createReadStream(localPosterPath);
@@ -311,6 +453,13 @@ export async function persistPosterAsset(localPosterPath, keyName, options = {})
       }
     } catch (err) {
       console.warn("[videoStreaming] ImageKit poster upload fallback to local cache:", err.message);
+      recordDiagnosticLog({
+        level: "warn",
+        category: "upload",
+        event: "imagekit_poster_upload_error",
+        message: err?.message || "ImageKit poster upload failed",
+        details: { stage: "poster_upload", fallbackTarget: "local_cache", errorName: err?.name || "Error" },
+      });
     } finally {
       stream?.destroy();
     }
@@ -563,6 +712,9 @@ export async function transcodeInputToAdaptiveHls(inputSource, jobKey, options =
     throwIfAborted(signal);
     emitStage("probing", "Probing video stream", 5, "Inspecting resolution, duration, and audio track…");
     const info = await probeVideoStream(inputSource, { signal });
+    if (info.probeError) {
+      throw info.probeError;
+    }
     if (!info.hasVideo) {
       throw new Error("Source has no video stream");
     }
@@ -703,6 +855,19 @@ export async function transcodeInputToAdaptiveHls(inputSource, jobKey, options =
       });
       await fs.promises.rm(outDir, { recursive: true, force: true }).catch(() => {});
     } else {
+      const r2Diag = diagnoseR2Config();
+      recordDiagnosticLog({
+        level: "warn",
+        category: "fallback",
+        event: "r2_fallback_imagekit_hls",
+        message: `HLS upload bypassed R2 (${isImageKitEnvConfigured() ? "using ImageKit" : "keeping local HLS"}). ${r2Diag.summary}`,
+        details: {
+          ...r2Diag,
+          stage: "hls_upload",
+          fallbackTarget: isImageKitEnvConfigured() ? "imagekit" : "local_hls",
+        },
+        dedupeKey: `r2_fallback_hls:${safeKey}`,
+      });
       try {
         const cdnMasterUrl = await tryUploadHlsDirectoryToImageKit(outDir, safeKey);
         if (cdnMasterUrl) {
@@ -710,7 +875,19 @@ export async function transcodeInputToAdaptiveHls(inputSource, jobKey, options =
           await fs.promises.rm(outDir, { recursive: true, force: true }).catch(() => {});
         }
       } catch (ikErr) {
+        const is429 =
+          ikErr?.httpStatus === 429 ||
+          ikErr?.$response?.statusCode === 429 ||
+          /429|too many requests/i.test(String(ikErr?.message || ""));
+        if (is429) markImageKitRateLimited("ImageKit HLS upload 429");
         console.warn("[videoStreaming] ImageKit HLS upload skipped, keeping local HLS:", ikErr.message);
+        recordDiagnosticLog({
+          level: "warn",
+          category: "transcode",
+          event: "imagekit_hls_upload_skipped",
+          message: ikErr?.message || "ImageKit HLS upload skipped",
+          details: { stage: "hls_upload", fallbackTarget: "local_hls", errorName: ikErr?.name || "Error", status: is429 ? 429 : undefined },
+        });
       }
     }
 
@@ -828,10 +1005,15 @@ async function processNextTranscodeJob() {
     replaceMediaLinkOnSuccess = true,
   } = job;
   try {
+    if (isImageKitUrl(inputSource) && isImageKitCooldownActive()) {
+      setJobBackoff(jobKey, JOB_BACKOFF_429_MS);
+      return;
+    }
     const result = await transcodeInputToAdaptiveHls(inputSource, jobKey, {
       r2KeyPrefix,
       posterR2Key,
     });
+    failedJobBackoffMap.delete(jobKey);
     const updateSet = {
       [`mediaHlsLinks.${mediaIndex}`]: result.hlsUrl,
       [`mediaVariantStreams.${mediaIndex}`]: {
@@ -850,13 +1032,55 @@ async function processNextTranscodeJob() {
     }
     await Posts.updateOne({ _id: postId }, { $set: updateSet }).catch((dbErr) => {
       console.warn("[videoStreaming] Failed saving HLS URL to post:", dbErr.message);
+      recordDiagnosticLog({
+        level: "error",
+        category: "transcode",
+        event: "transcode_db_update_failed",
+        message: dbErr?.message || "Failed saving HLS URL to post",
+        details: { jobKey, stage: "save_hls_url", errorName: dbErr?.name || "Error" },
+      });
     });
 
     if (tempRawR2Key && result.hlsUrl && result.hlsUrl.includes(".m3u8")) {
       await deleteFromR2(tempRawR2Key).catch(() => {});
     }
   } catch (err) {
-    console.warn(`[videoStreaming] HLS transcode skipped for ${jobKey}:`, err.message);
+    const isRateLimited =
+      Boolean(err?.isRateLimited) ||
+      err?.httpStatus === 429 ||
+      /429|too many requests/i.test(String(err?.message || ""));
+    const isClientErr = Boolean(err?.isRemoteNotFound || err?.isClientError);
+    if (isRateLimited) {
+      if (isImageKitUrl(inputSource)) {
+        markImageKitRateLimited(err?.message || "HTTP 429");
+      }
+      setJobBackoff(jobKey, JOB_BACKOFF_429_MS);
+      console.warn(`[videoStreaming] HLS transcode paused (429 rate limit) for ${jobKey}:`, err.message);
+      recordDiagnosticLog({
+        level: "warn",
+        category: "transcode",
+        event: "transcode_rate_limited",
+        message: `HLS transcode paused for ${jobKey} due to HTTP 429 rate limit. Cooling down before retrying.`,
+        details: { jobKey, stage: "transcode_worker", status: 429, errorName: err?.name || "Error" },
+        dedupeKey: `transcode_429:${isImageKitUrl(inputSource) ? "imagekit" : jobKey}`,
+      });
+    } else {
+      setJobBackoff(jobKey, isClientErr ? JOB_BACKOFF_4XX_MS : JOB_BACKOFF_ERROR_MS);
+      console.warn(`[videoStreaming] HLS transcode skipped for ${jobKey}:`, err.message);
+      recordDiagnosticLog({
+        level: "error",
+        category: "transcode",
+        event: "transcode_skipped",
+        message: `HLS transcode skipped for ${jobKey}: ${err?.message || "Unknown error"}`,
+        details: {
+          jobKey,
+          stage: "transcode_worker",
+          status: err?.httpStatus || undefined,
+          errorName: err?.name || "Error",
+        },
+        dedupeKey: `transcode_skipped:${jobKey}`,
+      });
+    }
   } finally {
     for (const p of cleanupPaths) {
       if (p) {
@@ -891,7 +1115,23 @@ export function enqueuePostVideoTranscode({
 }) {
   if (!postId || !inputSource) return false;
   const jobKey = `${String(postId)}_${Number(mediaIndex) || 0}`;
-  if (activeOrQueuedKeys.has(jobKey) || transcodeQueue.length >= MAX_TRANSCODE_QUEUE) {
+  const isRemoteInput = /^https?:\/\//i.test(String(inputSource));
+  if (
+    activeOrQueuedKeys.has(jobKey) ||
+    (isRemoteInput && isJobBackedOff(jobKey)) ||
+    (isRemoteInput && isImageKitUrl(inputSource) && isImageKitCooldownActive()) ||
+    transcodeQueue.length >= MAX_TRANSCODE_QUEUE
+  ) {
+    if (transcodeQueue.length >= MAX_TRANSCODE_QUEUE) {
+      recordDiagnosticLog({
+        level: "warn",
+        category: "transcode",
+        event: "transcode_queue_full",
+        message: `Transcode queue full (${transcodeQueue.length}/${MAX_TRANSCODE_QUEUE}); dropped ${jobKey}.`,
+        details: { jobKey, queueLength: transcodeQueue.length, maxQueue: MAX_TRANSCODE_QUEUE },
+        dedupeKey: "transcode_queue_full",
+      });
+    }
     for (const p of cleanupPaths) {
       if (p) fs.promises.unlink(p).catch(() => {});
     }
@@ -984,6 +1224,16 @@ export async function serveReelWebpPoster(req, res) {
       ? path.resolve(process.cwd(), rawMediaUrl.replace(/^\/+/, ""))
       : rawMediaUrl;
 
+    if (isImageKitUrl(localInput) && isImageKitCooldownActive()) {
+      const fb = await getOrCreateFallbackPosterFile().catch(() => null);
+      if (fb) {
+        res.setHeader("Cache-Control", "public, max-age=300");
+        res.setHeader("Content-Type", "image/webp");
+        return res.sendFile(fb);
+      }
+      return res.status(204).end();
+    }
+
     let workPromise = posterInFlight.get(cacheKey);
     if (!workPromise) {
       workPromise = (async () => {
@@ -995,6 +1245,11 @@ export async function serveReelWebpPoster(req, res) {
           }).catch(() => `/mediafiles/reels/posters/${cacheKey}.webp`);
           await Posts.updateOne({ _id: postId }, { $set: { [`mediaPosters.${index}`]: storedUrl } }).catch(() => {});
           return { filePath: fs.existsSync(cachedFile) ? cachedFile : "", storedUrl };
+        } catch (err) {
+          if (err?.isRateLimited && isImageKitUrl(localInput)) {
+            markImageKitRateLimited(err?.message || "Poster HTTP 429");
+          }
+          throw err;
         } finally {
           posterInFlight.delete(cacheKey);
         }

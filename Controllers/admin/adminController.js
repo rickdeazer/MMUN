@@ -57,7 +57,8 @@ import {
 } from "../notifications_pushers/unitSchedulerEngine.js";
 import { DEFAULT_BANNER_PRESETS } from "../notifications_pushers/unitCampaignDefaults.js";
 import { escapeRegex, isImageKitConfigured } from "../files/fileHelpers.js";
-import { getR2PublicBaseUrl, isR2Configured } from "../r2Storage.js";
+import { diagnoseR2Config, getR2PublicBaseUrl, isR2Configured } from "../r2Storage.js";
+import { queryDiagnosticLogs } from "./systemDiagnosticsLogger.js";
 import { createRateLimiter, getClientIp } from "../../middlewares/rateLimiter.js";
 import {
   getRoleNamesForAdmin,
@@ -2454,7 +2455,7 @@ export async function getAdminSystem(req, res) {
           value: isR2Configured() ? "Configured (Active)" : "Not configured",
           detail: isR2Configured()
             ? `Public CDN: ${getR2PublicBaseUrl()} · Bucket: ${process.env.R2_BUCKET_NAME}`
-            : "Set R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_BUCKET_NAME, R2_PUBLIC_URL",
+            : diagnoseR2Config().summary,
         },
         {
           metric: "Legacy Media Fallback",
@@ -2538,6 +2539,26 @@ export async function getAdminSystem(req, res) {
   } catch (err) {
     console.error("Admin system error:", err.message);
     return res.status(500).json({ ok: false, error: "Failed to load system diagnostics." });
+  }
+}
+
+export async function getAdminDiagnosticLogs(req, res) {
+  try {
+    const result = await queryDiagnosticLogs({
+      page: req.query?.page,
+      limit: req.query?.limit,
+      category: req.query?.category,
+      level: req.query?.level,
+      search: req.query?.q,
+    });
+    return res.json({
+      ok: true,
+      r2Status: diagnoseR2Config(),
+      ...result,
+    });
+  } catch (err) {
+    console.error("Admin diagnostic logs error:", err.message);
+    return res.status(500).json({ ok: false, error: "Failed to load diagnostic logs." });
   }
 }
 

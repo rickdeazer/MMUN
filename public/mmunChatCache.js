@@ -155,16 +155,26 @@
   function extractImageUrlsFromMessage(msg) {
     const urls = [];
     if (!msg || typeof msg !== "object") return urls;
+    // Never cache view-once photos locally in IndexedDB
+    if (msg.viewOnce) return urls;
+    const rawText = typeof msg.text === "string" ? msg.text.trim() : "";
+    const textMediaUrl = rawText.startsWith("image-")
+      ? rawText.slice(6).trim()
+      : msg.type === "image" || msg.type === "gif"
+        ? rawText
+        : null;
     const candidates = [
       msg.imageUrl,
       msg.mediaUrl,
       msg.fileUrl,
+      msg.image,
+      textMediaUrl,
       msg.avatar,
       msg.profilePic,
       msg.senderAvatar,
       msg.fromProfilePic,
-      msg.content && typeof msg.content === "string" && msg.type === "image" ? msg.content : null,
-      msg.message && typeof msg.message === "string" && msg.type === "image" ? msg.message : null,
+      msg.content && typeof msg.content === "string" && (msg.type === "image" || msg.type === "gif") ? msg.content : null,
+      msg.message && typeof msg.message === "string" && (msg.type === "image" || msg.type === "gif") ? msg.message : null,
     ];
     for (const c of candidates) {
       if (isCacheableImageUrl(c)) urls.push(normalizeImageKey(c));
@@ -573,6 +583,32 @@
     }
   }
 
+  function seedImageBlob(rawUrl, blob) {
+    if (!isCacheableImageUrl(rawUrl) || !blob || blob.size === 0 || blob.size > MAX_IMAGE_BYTES) {
+      return "";
+    }
+    const key = normalizeImageKey(rawUrl);
+    if (!objectUrlByUrl.has(key)) {
+      if (objectUrlByUrl.size >= 160) {
+        const oldestKey = objectUrlByUrl.keys().next().value;
+        if (oldestKey !== undefined) {
+          const oldObj = objectUrlByUrl.get(oldestKey);
+          objectUrlByUrl.delete(oldestKey);
+          try { if (oldObj) URL.revokeObjectURL(oldObj); } catch (_) {}
+        }
+      }
+      objectUrlByUrl.set(key, URL.createObjectURL(blob));
+    }
+    idbPut(STORE_IMAGES, {
+      url: key,
+      blob,
+      mimeType: blob.type || "image/jpeg",
+      size: blob.size,
+      savedAt: Date.now(),
+    }).catch(() => {});
+    return objectUrlByUrl.get(key) || "";
+  }
+
   function hydrateImageEl(imgEl, rawUrl, fallbackUrl) {
     if (!imgEl) return;
     const url = String(rawUrl || "").trim();
@@ -581,7 +617,7 @@
       return;
     }
     if (!isCacheableImageUrl(url)) {
-      imgEl.src = url;
+      if (imgEl.getAttribute("src") !== url) imgEl.src = url;
       return;
     }
 
@@ -590,21 +626,22 @@
 
     const cached = objectUrlByUrl.get(key);
     if (cached) {
-      imgEl.src = cached;
+      if (imgEl.getAttribute("src") !== cached) imgEl.src = cached;
       return;
     }
 
     loadBlobUrlFromIdb(key).then((blobUrl) => {
       if (imgEl.dataset.mmunImgKey !== key) return;
       if (blobUrl) {
-        imgEl.src = blobUrl;
+        if (imgEl.getAttribute("src") !== blobUrl) imgEl.src = blobUrl;
       } else {
-        imgEl.src = url;
-        fetchAndStoreImage(key).then((ok) => {
-          if (ok && imgEl.dataset.mmunImgKey === key && objectUrlByUrl.has(key)) {
-            // Keep existing loaded image smooth; blob is now warm for next open
-          }
-        });
+        const currentAttr = imgEl.getAttribute("src") || "";
+        const alreadyShowingSame = currentAttr === url || imgEl.src === url;
+        if (!alreadyShowingSame) imgEl.src = url;
+        // Skip duplicate CORS fetch if the browser already loaded this image
+        if (!(alreadyShowingSame && imgEl.complete && imgEl.naturalWidth > 0)) {
+          fetchAndStoreImage(key);
+        }
       }
     });
   }
@@ -655,6 +692,7 @@
     saveMeta,
     getMeta,
     getImageSrc,
+    seedImageBlob,
     cacheImages,
     hydrateImageEl,
     hydrateBgEl,

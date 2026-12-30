@@ -29,6 +29,7 @@ import {
   getAdminFeedback,
   replyToFeedback,
   getAdminSystem,
+  getAdminDiagnosticLogs,
   getAdminSystemEnvVars,
   getAdminTeamUsers,
   createAdminTeamUser,
@@ -379,6 +380,14 @@ adminRouter.get(
   requireAdminSession,
   requirePermission("system_view"),
   getAdminSystem,
+);
+
+adminRouter.get(
+  "/:gateToken/api/system/diagnostic-logs",
+  verifyAdminGate,
+  requireAdminSession,
+  requirePermission("system_view"),
+  getAdminDiagnosticLogs,
 );
 
 adminRouter.get(

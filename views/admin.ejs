@@ -1292,6 +1292,66 @@
         </div>
 
         <div class="section-bar">
+          <h2 class="section-heading">Critical Logs &amp; R2 Diagnostics</h2>
+          <div class="bar-controls wrap-controls">
+            <input
+              id="diagSearchInput"
+              type="search"
+              class="control-input"
+              placeholder="Search event or message…"
+              maxlength="80"
+              aria-label="Search diagnostic logs"
+            />
+            <select id="diagCategorySelect" class="control-select" aria-label="Filter by category">
+              <option value="">All categories</option>
+              <option value="r2">R2 Readiness</option>
+              <option value="fallback">Fallbacks</option>
+              <option value="transcode">Transcode / FFmpeg</option>
+              <option value="upload">Uploads</option>
+              <option value="fatal">Fatal Errors</option>
+              <option value="system">System</option>
+            </select>
+            <select id="diagLevelSelect" class="control-select" aria-label="Filter by severity">
+              <option value="">All levels</option>
+              <option value="fatal">Fatal</option>
+              <option value="error">Error</option>
+              <option value="warn">Warn</option>
+              <option value="info">Info</option>
+            </select>
+            <select id="diagLimitSelect" class="control-select" aria-label="Logs per page">
+              <option value="25" selected>25 / page</option>
+              <option value="50">50 / page</option>
+              <option value="100">100 / page</option>
+            </select>
+            <button id="diagRefreshBtn" type="button" class="btn-secondary">Refresh</button>
+          </div>
+        </div>
+        <div id="diagR2Banner" class="inline-notice" hidden></div>
+        <div class="table-frame">
+          <table id="diagLogsTable" class="data-table">
+            <thead>
+              <tr>
+                <th>Time</th>
+                <th>Level</th>
+                <th>Category</th>
+                <th>Event</th>
+                <th>Message &amp; Redacted Details</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><td colspan="5" class="empty-cell">Loading diagnostic logs…</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="table-pager">
+          <span id="diagPagerLabel" class="mono-meta">Page 1</span>
+          <div class="bar-controls">
+            <button id="diagPrevBtn" type="button" class="btn-ghost" disabled>Previous</button>
+            <button id="diagNextBtn" type="button" class="btn-ghost" disabled>Next</button>
+          </div>
+        </div>
+
+        <div class="section-bar">
           <h2 class="section-heading">AI Model Prompt Tester</h2>
           <span id="aiTesterStatusMeta" class="mono-meta">Checking providers…</span>
         </div>
@@ -1946,6 +2006,6 @@
   </aside>
 
   <script src="<%= basePath %>/vendor/chart.js" defer></script>
-  <script src="/dist/admin.js?v=20261230a" defer></script>
+  <script src="/dist/admin.js?v=20261230b" defer></script>
 </body>
 </html>

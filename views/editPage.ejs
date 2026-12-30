@@ -274,41 +274,19 @@
 </div>
 
 <div class="MAINS" id="MAIN_images">
-   <!-- Gallery Photo 1 with Preview -->
-        <label>Gallery Photo 1</label>
-        <div class="file-upload-wrapper">
-          <input type="file" id="gallery0" accept="image/*">
-          <div class="file-upload-btn">
-            <svg viewBox="0 0 24 24"><path d="M14,2H6A2,2 0 0,0 4,4V20A2,2 0 0,0 6,22H18A2,2 0 0,0 20,20V8L14,2M18,20H6V4H13V9H18V20Z"/></svg>
-            <span>Choose Gallery Photo 1</span>
-          </div>
-          <div class="file-name" id="gal0Name">No file chosen</div>
-        </div>
-        <div class="image-preview" id="gal0Preview"></div>
-
-        <!-- Gallery Photo 2 -->
-        <label>Gallery Photo 2</label>
-        <div class="file-upload-wrapper">
-          <input type="file" id="gallery1" accept="image/*">
-          <div class="file-upload-btn">
-            <svg viewBox="0 0 24 24"><path d="M14,2H6A2,2 0 0,0 4,4V20A2,2 0 0,0 6,22H18A2,2 0 0,0 20,20V8L14,2M18,20H6V4H13V9H18V20Z"/></svg>
-            <span>Choose Gallery Photo 2</span>
-          </div>
-          <div class="file-name" id="gal1Name">No file chosen</div>
-        </div>
-        <div class="image-preview" id="gal1Preview"></div>
-
-        <!-- Gallery Photo 3 -->
-        <label>Gallery Photo 3</label>
-        <div class="file-upload-wrapper">
-          <input type="file" id="gallery2" accept="image/*">
-          <div class="file-upload-btn">
-            <svg viewBox="0 0 24 24"><path d="M14,2H6A2,2 0 0,0 4,4V20A2,2 0 0,0 6,22H18A2,2 0 0,0 20,20V8L14,2M18,20H6V4H13V9H18V20Z"/></svg>
-            <span>Choose Gallery Photo 3</span>
-          </div>
-          <div class="file-name" id="gal2Name">No file chosen</div>
-        </div>
-        <div class="image-preview" id="gal2Preview"></div>
+  <div class="unified-gallery-head">
+    <label for="galleryUnifiedInput">Gallery Photos</label>
+    <span id="galleryCountBadge" class="gallery-count-badge">0 / 12</span>
+  </div>
+  <div class="file-upload-wrapper">
+    <input type="file" id="galleryUnifiedInput" accept="image/*" multiple>
+    <div class="file-upload-btn" id="galleryUnifiedBtn">
+      <svg viewBox="0 0 24 24"><path d="M14,2H6A2,2 0 0,0 4,4V20A2,2 0 0,0 6,22H18A2,2 0 0,0 20,20V8L14,2M18,20H6V4H13V9H18V20Z"/></svg>
+      <span>Choose Gallery Photos (up to 12)</span>
+    </div>
+    <div class="file-name" id="galleryUnifiedName">Select one or more photos (max 12 total)</div>
+  </div>
+  <div id="galleryUnifiedGrid" class="unified-gallery-grid" aria-live="polite"></div>
 </div>
 
 <h3 class="MAINS_TITLES"> PERSONALITY </h3>
@@ -390,56 +368,117 @@
 
   const username = localStorage.getItem("mainUser") || "your_username_here";
 
+  const MAX_GALLERY_PHOTOS = 12;
   const changedImages = [];
+  let keptGalleryUrls = [];
+  let newGalleryFiles = [];
+  let galleryDirty = false;
 
-document.addEventListener('DOMContentLoaded', () => {
-  // Profile photo
-  const profileLink = '<%= user.profileLink %>';
-  function preloadImage(previewId, imgUrl) {
-    if (!imgUrl) return;
-    const preview = document.getElementById(previewId);
-    if (!preview) return;
-    const img = document.createElement('img');
-    img.src = imgUrl;  
-    preview.appendChild(img);
+  function updateGalleryCounter() {
+    const total = keptGalleryUrls.length + newGalleryFiles.length;
+    const badge = document.getElementById('galleryCountBadge');
+    const nameEl = document.getElementById('galleryUnifiedName');
+    const btn = document.getElementById('galleryUnifiedBtn');
+    if (badge) badge.textContent = `${total} / ${MAX_GALLERY_PHOTOS}`;
+    if (nameEl) {
+      if (total === 0) nameEl.textContent = 'No gallery photos selected (max 12)';
+      else if (newGalleryFiles.length > 0) nameEl.textContent = `${total} photo(s) total · ${newGalleryFiles.length} new ready to upload`;
+      else nameEl.textContent = `${total} photo(s) in your gallery`;
+    }
+    if (btn) btn.classList.toggle('edited', galleryDirty);
   }
 
-  // Preload profile image
-  preloadImage('profilePreview', profileLink);
+  function renderUnifiedGalleryGrid() {
+    const grid = document.getElementById('galleryUnifiedGrid');
+    if (!grid) return;
+    grid.innerHTML = '';
 
-  // Gallery images
-  const serverLinks = ('<%= links %>' || '').split(',');
-  preloadImage('gal0Preview', serverLinks[0]);
-  preloadImage('gal1Preview', serverLinks[1]);
-  preloadImage('gal2Preview', serverLinks[2]);
-});
+    keptGalleryUrls.forEach((url, idx) => {
+      const card = document.createElement('div');
+      card.className = 'unified-gallery-tile';
+      const img = document.createElement('img');
+      img.src = url;
+      img.alt = `Gallery photo ${idx + 1}`;
+      img.loading = 'lazy';
+      const rm = document.createElement('button');
+      rm.type = 'button';
+      rm.className = 'unified-gallery-remove';
+      rm.title = 'Remove photo';
+      rm.setAttribute('aria-label', 'Remove photo');
+      rm.textContent = '×';
+      rm.addEventListener('click', () => {
+        keptGalleryUrls.splice(idx, 1);
+        galleryDirty = true;
+        renderUnifiedGalleryGrid();
+      });
+      card.appendChild(img);
+      card.appendChild(rm);
+      grid.appendChild(card);
+    });
 
+    newGalleryFiles.forEach((item, idx) => {
+      const card = document.createElement('div');
+      card.className = 'unified-gallery-tile is-new';
+      const img = document.createElement('img');
+      img.src = item.previewUrl;
+      img.alt = item.file.name || 'New gallery photo';
+      const tag = document.createElement('span');
+      tag.className = 'unified-gallery-new-tag';
+      tag.textContent = 'NEW';
+      const rm = document.createElement('button');
+      rm.type = 'button';
+      rm.className = 'unified-gallery-remove';
+      rm.title = 'Remove photo';
+      rm.setAttribute('aria-label', 'Remove photo');
+      rm.textContent = '×';
+      rm.addEventListener('click', () => {
+        const removed = newGalleryFiles.splice(idx, 1)[0];
+        if (removed?.previewUrl) URL.revokeObjectURL(removed.previewUrl);
+        galleryDirty = true;
+        renderUnifiedGalleryGrid();
+      });
+      card.appendChild(img);
+      card.appendChild(tag);
+      card.appendChild(rm);
+      grid.appendChild(card);
+    });
 
+    updateGalleryCounter();
+  }
 
+  document.addEventListener('DOMContentLoaded', () => {
+    const profileLink = '<%= user.profileLink %>';
+    if (profileLink) {
+      const preview = document.getElementById('profilePreview');
+      if (preview) {
+        const img = document.createElement('img');
+        img.src = profileLink;
+        preview.appendChild(img);
+      }
+    }
 
+    const serverLinks = ('<%= links %>' || '')
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean)
+      .slice(0, MAX_GALLERY_PHOTOS);
+    keptGalleryUrls = [...serverLinks];
+    renderUnifiedGalleryGrid();
+  });
 
+  // === PROFILE PHOTO SETUP ===
+  function setupProfilePhotoUpload() {
+    const input = document.getElementById('profilePhoto');
+    const previewDiv = document.getElementById('profilePreview');
+    const btn = input?.closest('.file-upload-wrapper')?.querySelector('.file-upload-btn');
+    const fileNameEl = document.getElementById('profileName');
+    if (!input || !previewDiv) return;
 
-
-
-
-  
-
-  // === IMAGE SETUP (preview + tracking) ===
-  function setupImageUpload(inputId, backendField, index = null) {
-    const input = document.getElementById(inputId);
-    const previewDiv = document.getElementById(
-      inputId === 'profilePhoto' ? 'profilePreview' : inputId.replace('gallery', 'gal') + 'Preview'
-    );
-    const btn = input.closest('.file-upload-wrapper').querySelector('.file-upload-btn');
-    const fileNameEl = document.getElementById(
-      inputId === 'profilePhoto' ? 'profileName' : inputId.replace('gallery', 'gal') + 'Name'
-    );
-
-    input.addEventListener('change', function() {
+    input.addEventListener('change', function () {
       const file = this.files[0];
       if (file) {
         const reader = new FileReader();
-        reader.onload = e => {
+        reader.onload = (e) => {
           let img = previewDiv.querySelector('img');
           if (!img) {
             img = document.createElement('img');
@@ -449,28 +488,50 @@ document.addEventListener('DOMContentLoaded', () => {
           img.classList.add('edited');
         };
         reader.readAsDataURL(file);
-
-        fileNameEl.textContent = file.name;
-        btn.classList.add('edited');
-
-        const obj = { field: backendField === 'profile' ? 'prof' : 'gallery', index, file };
-        const existingIdx = changedImages.findIndex(ci => ci.field === obj.field && ci.index === obj.index);
-        if (existingIdx >= 0) changedImages[existingIdx] = obj;
-        else changedImages.push(obj);
+        if (fileNameEl) fileNameEl.textContent = file.name;
+        btn?.classList.add('edited');
+        const idx = changedImages.findIndex((ci) => ci.field === 'prof');
+        if (idx >= 0) changedImages[idx] = { field: 'prof', file };
+        else changedImages.push({ field: 'prof', file });
       } else {
         previewDiv.innerHTML = '';
-        fileNameEl.textContent = 'No file chosen';
-        btn.classList.remove('edited');
-        const idx = changedImages.findIndex(ci => ci.field === (backendField === 'profile' ? 'prof' : 'gallery') && ci.index === index);
+        if (fileNameEl) fileNameEl.textContent = 'No file chosen';
+        btn?.classList.remove('edited');
+        const idx = changedImages.findIndex((ci) => ci.field === 'prof');
         if (idx >= 0) changedImages.splice(idx, 1);
       }
     });
   }
+  setupProfilePhotoUpload();
 
-  setupImageUpload('profilePhoto', 'profile');
-  setupImageUpload('gallery0', 'gallery', 0);
-  setupImageUpload('gallery1', 'gallery', 1);
-  setupImageUpload('gallery2', 'gallery', 2);
+  // === UNIFIED MULTI-PHOTO GALLERY SELECTOR (MAX 12) ===
+  const galleryUnifiedInput = document.getElementById('galleryUnifiedInput');
+  galleryUnifiedInput?.addEventListener('change', function () {
+    const selected = Array.from(this.files || []).filter((f) => f && f.type.startsWith('image/'));
+    this.value = '';
+    if (!selected.length) return;
+
+    const currentTotal = keptGalleryUrls.length + newGalleryFiles.length;
+    const remaining = MAX_GALLERY_PHOTOS - currentTotal;
+    if (remaining <= 0) {
+      showToast(`Gallery limit reached (${MAX_GALLERY_PHOTOS} max). Remove a photo first.`, 'error');
+      return;
+    }
+
+    const toAdd = selected.slice(0, remaining);
+    toAdd.forEach((file) => {
+      newGalleryFiles.push({
+        file,
+        previewUrl: URL.createObjectURL(file),
+      });
+    });
+    galleryDirty = true;
+    renderUnifiedGalleryGrid();
+
+    if (selected.length > remaining) {
+      showToast(`Only added ${remaining} photo(s) — max ${MAX_GALLERY_PHOTOS} allowed.`, 'error');
+    }
+  });
 
   // === TEXT TRACKING ===
 const textFields = [
@@ -540,46 +601,55 @@ privacyFields.forEach((field)=>{
 })
 
   async function uploadChangedImages() {
-    if (changedImages.length === 0) return { ok: true, message: "no images changed" };
+    if (changedImages.length === 0 && !galleryDirty) {
+      return { ok: true, message: "no images changed" };
+    }
 
     const formData = new FormData();
     formData.append("username", username);
-    changedImages.forEach(ci => {
+    changedImages.forEach((ci) => {
       if (ci.field === "prof") formData.append("prof_main", ci.file);
-      else formData.append(`gallery_${ci.index}`, ci.file);
     });
+    if (galleryDirty) {
+      formData.append("keepGalleryUrls", JSON.stringify(keptGalleryUrls));
+      newGalleryFiles.forEach((item) => {
+        formData.append("gallery", item.file);
+      });
+    }
 
     document.getElementById('progressContainer').style.display = 'block';
-    let uploadText = document.getElementById('progressText')
+    let uploadText = document.getElementById('progressText');
     uploadText.textContent = 'Uploading images...';
 
     return new Promise((resolve, reject) => {
       const xhr = new XMLHttpRequest();
 
-xhr.upload.onprogress = (e) => {
-  if (e.lengthComputable) {
-    const percent = Math.round((e.loaded / e.total) * 100);
-    document.getElementById('progressFill').style.width = percent + '%';
-
-    // Update text dynamically at different milestones
-    if (percent < 30) uploadText.textContent = `Uploading... ${percent}%`;
-    else if (percent < 60) uploadText.textContent = `Halfway there... ${percent}%`;
-    else if (percent < 90) uploadText.textContent = `Almost done... ${percent}%`;
-    else if (percent < 100) uploadText.textContent = `Finishing up... ${percent}%`;
-    else uploadText.textContent = 'Processing...';
-  }
-};
-
+      xhr.upload.onprogress = (e) => {
+        if (e.lengthComputable) {
+          const percent = Math.round((e.loaded / e.total) * 100);
+          document.getElementById('progressFill').style.width = percent + '%';
+          if (percent < 30) uploadText.textContent = `Uploading... ${percent}%`;
+          else if (percent < 60) uploadText.textContent = `Halfway there... ${percent}%`;
+          else if (percent < 90) uploadText.textContent = `Almost done... ${percent}%`;
+          else if (percent < 100) uploadText.textContent = `Finishing up... ${percent}%`;
+          else uploadText.textContent = 'Processing...';
+        }
+      };
 
       xhr.onload = () => {
-        if (xhr.status === 200) {
+        if (xhr.status >= 200 && xhr.status < 300) {
           try {
             resolve(JSON.parse(xhr.responseText));
           } catch (err) {
             reject(err);
           }
         } else {
-          reject(new Error(`Upload failed: ${xhr.status}`));
+          let errMsg = `Upload failed: ${xhr.status}`;
+          try {
+            const parsed = JSON.parse(xhr.responseText);
+            if (parsed?.message) errMsg = parsed.message;
+          } catch {}
+          reject(new Error(errMsg));
         }
       };
 
@@ -693,7 +763,8 @@ const errors = [];
 
     const promises = [];
 
-    if (changedImages.length > 0) promises.push(uploadChangedImages());
+    const hasPicChanges = changedImages.length > 0 || galleryDirty;
+    if (hasPicChanges) promises.push(uploadChangedImages());
     const anyTextModified = (textFields.some(id => {
       const el = document.getElementById(id);
       return el && el.dataset.modified === "true"
@@ -715,9 +786,9 @@ setTimeout(() => {
   document.getElementById('progressContainer').style.display = 'none';
   
   let updateType = "";
-  if (changedImages.length > 0 && anyTextModified) {
+  if (hasPicChanges && anyTextModified) {
     updateType = "whole vibe & pics";
-  } else if (changedImages.length > 0) {
+  } else if (hasPicChanges) {
     updateType = "fire new pics";
   } else if (anyTextModified) {
     updateType = "whole vibe";
@@ -728,6 +799,11 @@ setTimeout(() => {
   showToast(`✨ Boom! Your ${updateType} just leveled up, "<%=user.username%>"! 🔥`,"green");
   
   changedImages.length = 0;
+  newGalleryFiles.forEach((item) => {
+    if (item?.previewUrl) URL.revokeObjectURL(item.previewUrl);
+  });
+  newGalleryFiles = [];
+  galleryDirty = false;
   textFields.forEach(id => {
     const el = document.getElementById(id);
     if (el) {

@@ -11,7 +11,7 @@
     <title><%= user.username%>'s Chats</title>
     <link rel="manifest" href="/manifest.json">
     <link rel="apple-touch-icon" sizes="180x180" href="/icons/mmun-180.png">
-    <link rel="stylesheet" href="/chats.css?v=20261229a">
+    <link rel="stylesheet" href="/chats.css?v=20261230c">
   <link rel="stylesheet" href="/navbuttonIcons.css?v=20261220h" />
   <script src="/navbuttonIcons.js?v=20261220h" defer></script>
 </head>
@@ -245,6 +245,18 @@
               </div>
             </div>
 
+            <div id="dmPinnedBar" class="dm-pinned-bar hidden" role="region" aria-label="Pinned message">
+              <button id="dmPinnedJumpBtn" type="button" class="dm-pinned-jump">
+                <span class="material-symbols-outlined mmun-svg-icon dm-pinned-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/push_pin.svg)" data-icon="push_pin" aria-hidden="true"></span>
+                <span class="dm-pinned-meta">
+                  <span class="dm-pinned-label">Pinned</span>
+                  <span id="dmPinnedSnippet" class="dm-pinned-snippet"></span>
+                </span>
+              </button>
+              <button id="dmPinnedUnpinBtn" type="button" class="dm-pinned-close" title="Unpin message" aria-label="Unpin message">
+                <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/close.svg)" data-icon="close" aria-hidden="true"></span>
+              </button>
+            </div>
             <div id="dmUnlockReceipt" class="dm-unlock-receipt" role="status" aria-live="polite" hidden></div>
             <div id="CHAT-SCROLL-REGION">
               <div id="chatBody" class="CHAT-BODY"></div>
@@ -270,6 +282,10 @@
                 <button class="media-btn" id="PIC-BTN" type="button">
                   <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/image.svg)" data-icon="image" aria-hidden="true"></span>
                   <span>Pic</span>
+                </button>
+                <button class="media-btn" id="GIF-BTN" type="button">
+                  <span class="gif-btn-badge" aria-hidden="true">GIF</span>
+                  <span>GIF</span>
                 </button>
                 <input type="file" id="imageInput" accept="image/*" hidden />
               </div>
@@ -373,10 +389,40 @@
 
           <div id="imagePreviewModal" class="chat-modal hidden" role="dialog" aria-modal="true" aria-label="Image preview">
             <div class="image-preview-shell">
-              <img id="previewModalImg" src="" alt="Preview" />
+              <img id="previewModalImg" src="" alt="Preview" draggable="false" />
+              <div id="previewViewOnceNote" class="preview-view-once-note hidden">
+                <span class="vo-badge-num">1</span>
+                <span>View once photo · closes after opening</span>
+              </div>
               <div class="image-preview-actions">
+                <button id="toggleViewOnceBtn" class="preview-vo-toggle hidden" type="button" aria-pressed="false" title="Send as view once">
+                  <span class="vo-badge-num">1</span>
+                  <span>View once</span>
+                </button>
                 <button id="sendImageConfirmBtn" class="preview-send-btn" type="button">Send Image</button>
+                <button id="downloadLightboxBtn" class="preview-download-btn hidden" type="button">Download</button>
                 <button id="cancelImagePreviewBtn" class="preview-cancel-btn" type="button">Cancel</button>
+              </div>
+            </div>
+          </div>
+
+          <div id="gifPickerModal" class="chat-modal hidden" role="dialog" aria-modal="true" aria-label="GIF picker">
+            <div class="gif-picker-shell">
+              <div class="gif-picker-header">
+                <h3>Send a GIF</h3>
+                <button id="closeGifPickerBtn" class="form-builder-close" type="button" aria-label="Close GIF picker">
+                  <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/close.svg)" data-icon="close" aria-hidden="true"></span>
+                </button>
+              </div>
+              <div class="gif-search-row">
+                <input id="gifSearchInput" type="search" maxlength="80" placeholder="Search GIFs..." autocomplete="off" />
+                <button id="gifSearchBtn" type="button" class="gif-search-submit">Search</button>
+              </div>
+              <div id="gifPickerStatus" class="gif-picker-status hidden"></div>
+              <div id="gifResultsGrid" class="gif-results-grid"></div>
+              <div class="gif-picker-footer">
+                <button id="gifUploadLocalBtn" type="button" class="gif-local-btn">Upload .gif from device</button>
+                <button id="gifLoadMoreBtn" type="button" class="gif-more-btn hidden">Load more</button>
               </div>
             </div>
           </div>
@@ -424,6 +470,10 @@
                   <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/content_copy.svg)" data-icon="content_copy" aria-hidden="true"></span>
                   <span>Copy text</span>
                 </button>
+                <button id="msgOptDownloadBtn" type="button" class="msg-opt-btn hidden">
+                  <svg class="msg-opt-inline-svg" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                  <span>Download</span>
+                </button>
                 <button id="msgOptEditBtn" type="button" class="msg-opt-btn">
                   <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/edit.svg)" data-icon="edit" aria-hidden="true"></span>
                   <span>Edit</span>
@@ -432,6 +482,28 @@
                   <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/delete.svg)" data-icon="delete" aria-hidden="true"></span>
                   <span>Delete</span>
                 </button>
+                <button id="msgOptMoreToggleBtn" type="button" class="msg-opt-btn msg-opt-more-toggle" aria-expanded="false" aria-controls="msgOptMoreSubmenu">
+                  <span class="material-symbols-outlined mmun-svg-icon" id="msgOptMoreChevron" style="--mmun-icon:url(/Assets/navbutton-svgs/keyboard_arrow_down.svg)" data-icon="keyboard_arrow_down" aria-hidden="true"></span>
+                  <span>More</span>
+                </button>
+                <div id="msgOptMoreSubmenu" class="msg-opt-submenu hidden">
+                  <button id="msgOptSaveBtn" type="button" class="msg-opt-btn msg-opt-sub-btn hidden">
+                    <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/bookmark.svg)" data-icon="bookmark" aria-hidden="true"></span>
+                    <span>Save</span>
+                  </button>
+                  <button id="msgOptPinBtn" type="button" class="msg-opt-btn msg-opt-sub-btn">
+                    <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/push_pin.svg)" data-icon="push_pin" aria-hidden="true"></span>
+                    <span id="msgOptPinLabel">Pin</span>
+                  </button>
+                  <button id="msgOptCreateDropBtn" type="button" class="msg-opt-btn msg-opt-sub-btn hidden">
+                    <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/auto_awesome.svg)" data-icon="auto_awesome" aria-hidden="true"></span>
+                    <span>Create Drop</span>
+                  </button>
+                  <button id="msgOptAddGalleryBtn" type="button" class="msg-opt-btn msg-opt-sub-btn hidden">
+                    <span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/add_photo_alternate.svg)" data-icon="add_photo_alternate" aria-hidden="true"></span>
+                    <span>Add to Gallery</span>
+                  </button>
+                </div>
               </div>
               <div id="msgOptDeleteConfirm" class="msg-opt-confirm hidden">
                 <span>Delete this message for everyone?</span>
@@ -442,6 +514,7 @@
               </div>
             </div>
           </div>
+          <div id="chatToast" class="chat-toast hidden" role="status" aria-live="polite"></div>
 
           <div id="status-viewer-modal" class="status-viewer-modal hidden" role="dialog" aria-modal="true" aria-label="Status story viewer">
             <div class="status-viewer-card" id="status-viewer-stage">
@@ -488,9 +561,9 @@
     <script src="/socket.io/socket.io.js"></script>
     <script src="/dist/searchSuggestions.js"></script>
     <script src="/dist/shareHelper.js"></script>
-    <script src="/dist/mmunChatCache.js?v=20261220b"></script>
+    <script src="/dist/mmunChatCache.js?v=20261230c"></script>
     <script src="/dist/coinsGate.js?v=20261228c" defer></script>
-    <script src="/dist/chats.js?v=20261229a"></script>
+    <script src="/dist/chats.js?v=20261230c"></script>
     <script src="/dist/androidNotification.js"></script>
     <script src="/dist/androidHeader.js?v=20261227r5"></script>
     <script src="/dist/webPushClient.js?v=20261229b"></script>

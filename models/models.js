@@ -236,9 +236,16 @@ const messageL = new mongoose.Schema(
     },
     type: {
       type: String,
-      enum: ["text", "image", "form"],
+      enum: ["text", "image", "form", "gif"],
       default: "text"
     },
+    viewOnce: { type: Boolean, default: false },
+    viewOnceOpened: { type: Boolean, default: false },
+    viewOnceOpenedAt: { type: Date, default: null },
+    viewOnceOpenedBy: { type: String, default: "" },
+    pinned: { type: Boolean, default: false },
+    pinnedBy: { type: String, default: "" },
+    pinnedAt: { type: Date, default: null },
     formId: { type: String, default: null },
     formTitle: { type: String, default: "" },
     formStatus: { type: String, enum: ["questions", "answers", null], default: null },
@@ -270,6 +277,10 @@ const messageL = new mongoose.Schema(
   { timestamps: true },
 );
 messageL.index({ from: 1, to: 1, createdAt: -1, _id: -1 }, { name: "messages_pair_cursor" });
+messageL.index(
+  { from: 1, to: 1, pinnedAt: -1 },
+  { name: "messages_pair_pinned", partialFilterExpression: { pinned: true } },
+);
 
 const noticsSchema = new mongoose.Schema(
   {
@@ -570,7 +581,28 @@ const Notic = notics;
 const NoticPreference = mongoose.model("NoticPreference", noticPreferenceSchema);
 
 
+const savedChatMediaSchema = new mongoose.Schema(
+  {
+    username: { type: String, required: true, trim: true, index: true },
+    messageId: { type: String, default: "", trim: true },
+    url: { type: String, required: true, trim: true },
+    mediaType: { type: String, enum: ["image", "gif"], default: "image" },
+    fromUser: { type: String, default: "", trim: true },
+    caption: { type: String, default: "", trim: true, maxlength: 240 },
+  },
+  { timestamps: true, strict: true, strictQuery: true },
+);
+savedChatMediaSchema.index(
+  { username: 1, url: 1 },
+  { unique: true, name: "saved_chat_media_user_url" },
+);
+savedChatMediaSchema.index(
+  { username: 1, createdAt: -1 },
+  { name: "saved_chat_media_user_recent" },
+);
+
 const Messages = mongoose.model("Messages", messageL);
+const SavedChatMedia = mongoose.model("SavedChatMedia", savedChatMediaSchema);
 
 const userModel = mongoose.model("Users", userSchema);
 
@@ -1572,6 +1604,30 @@ const adminAuditLogSchema = new mongoose.Schema(
   { strict: true, strictQuery: true },
 );
 
+const systemDiagnosticLogSchema = new mongoose.Schema(
+  {
+    level: {
+      type: String,
+      enum: ["info", "warn", "error", "fatal"],
+      default: "warn",
+      index: true,
+    },
+    category: {
+      type: String,
+      enum: ["r2", "upload", "transcode", "fallback", "fatal", "system"],
+      default: "system",
+      index: true,
+    },
+    event: { type: String, required: true, trim: true, maxlength: 80, index: true },
+    message: { type: String, default: "", trim: true, maxlength: 650 },
+    details: { type: mongoose.Schema.Types.Mixed, default: {} },
+    createdAt: { type: Date, default: Date.now, expires: 14 * 24 * 60 * 60, index: true },
+  },
+  { strict: true, strictQuery: true },
+);
+systemDiagnosticLogSchema.index({ category: 1, level: 1, createdAt: -1 });
+const SystemDiagnosticLog = mongoose.model("SystemDiagnosticLog", systemDiagnosticLogSchema);
+
 const r2MigrationItemSchema = new mongoose.Schema(
   {
     id: { type: String, required: true, trim: true, maxlength: 256 },
@@ -2297,6 +2353,7 @@ export {
   AdminCredential,
   AdminUser,
   AdminAuditLog,
+  SystemDiagnosticLog,
   InstitutionProfile,
   NotificationUnit,
   R2MigrationJob,
@@ -2307,4 +2364,5 @@ export {
   UserRoleConfig,
   CoinTransaction,
   CoinConfig,
+  SavedChatMedia,
 };

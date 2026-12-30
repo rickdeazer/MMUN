@@ -1,8 +1,10 @@
 import fs from "fs";
 import mongoose from "mongoose";
-import { Group, UserStatus, followers, interests, userModel } from "../../models/models.js";
+import { Group, Messages, UserStatus, followers, interests, userModel } from "../../models/models.js";
 import { imagekit } from "../../multer.js";
+import { isR2Configured, uploadToR2 } from "../r2Storage.js";
 import { dispatchNotic } from "../noticspagecontroller.js";
+import { isMessageParticipant, isSafeMediaUrl } from "./chatMediaUtils.js";
 
 const VALID_THEMES = new Set([
   "midnight-cyan",
@@ -385,14 +387,42 @@ export async function createStatus(req, res) {
 
     let mediaUrl = "";
     if (req.file) {
-      fileStream = fs.createReadStream(req.file.path);
-      const uploaded = await imagekit.upload({
-        file: fileStream,
-        fileName: req.file.filename,
-        folder: targetGroup ? "/group-statuses" : "/chat-statuses",
-        useUniqueFileName: true,
-      });
-      mediaUrl = uploaded?.url || "";
+      const folder = targetGroup ? "/group-statuses" : "/chat-statuses";
+      if (isR2Configured()) {
+        const uploaded = await uploadToR2({
+          file: req.file.path,
+          fileName: req.file.filename,
+          folder,
+          useUniqueFileName: true,
+          contentType: req.file.mimetype || "",
+        });
+        mediaUrl = uploaded?.url || "";
+      } else {
+        fileStream = fs.createReadStream(req.file.path);
+        const uploaded = await imagekit.upload({
+          file: fileStream,
+          fileName: req.file.filename,
+          folder,
+          useUniqueFileName: true,
+        });
+        mediaUrl = uploaded?.url || "";
+      }
+    } else if (typeof req.body?.mediaUrl === "string" && req.body.mediaUrl.trim()) {
+      const sourceMessageId = String(req.body?.sourceMessageId || "").trim();
+      if (sourceMessageId && mongoose.isValidObjectId(sourceMessageId)) {
+        const srcMsg = await Messages.findById(sourceMessageId).lean();
+        if (!srcMsg || !isMessageParticipant(srcMsg, me)) {
+          return res.status(403).json({ success: false, message: "You do not have access to this image." });
+        }
+        if (srcMsg.viewOnce) {
+          return res.status(403).json({ success: false, message: "View-once photos cannot be shared to a drop." });
+        }
+      }
+      const candidate = req.body.mediaUrl.trim();
+      if (!isSafeMediaUrl(candidate)) {
+        return res.status(400).json({ success: false, message: "Invalid image URL for drop." });
+      }
+      mediaUrl = candidate;
     }
 
     if (!text && !mediaUrl) {

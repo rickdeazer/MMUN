@@ -3461,8 +3461,119 @@
     );
   });
 
+  const diagState = {
+    page: 1,
+    limit: 25,
+    category: "",
+    level: "",
+    q: "",
+    totalPages: 1,
+  };
+  let diagSearchTimer = null;
+
+  async function loadDiagnosticLogs(page = diagState.page) {
+    diagState.page = Math.max(1, Number(page) || 1);
+    const bannerEl = document.getElementById("diagR2Banner");
+    const pagerEl = document.getElementById("diagPagerLabel");
+    const prevBtn = document.getElementById("diagPrevBtn");
+    const nextBtn = document.getElementById("diagNextBtn");
+    const params = new URLSearchParams({
+      page: String(diagState.page),
+      limit: String(diagState.limit),
+    });
+    if (diagState.category) params.set("category", diagState.category);
+    if (diagState.level) params.set("level", diagState.level);
+    if (diagState.q) params.set("q", diagState.q);
+
+    try {
+      const data = await apiRequest(`/api/system/diagnostic-logs?${params.toString()}`);
+      if (bannerEl && data.r2Status) {
+        bannerEl.textContent = data.r2Status.configured
+          ? `R2 Active · ${data.r2Status.summary}`
+          : `R2 Disabled · ${data.r2Status.summary}`;
+        bannerEl.classList.toggle("is-warn", !data.r2Status.configured);
+        bannerEl.hidden = false;
+      }
+
+      const rows = Array.isArray(data.rows) ? data.rows : [];
+      setTableBody(
+        "diagLogsTable",
+        rows.length
+          ? rows
+              .map((entry) => {
+                const lvl = String(entry.level || "info").toLowerCase();
+                const tone =
+                  lvl === "fatal" || lvl === "error"
+                    ? "tone-err"
+                    : lvl === "warn"
+                      ? "tone-warn"
+                      : "tone-ok";
+                const detailsObj =
+                  entry.details && typeof entry.details === "object" ? entry.details : null;
+                const detailKeys = detailsObj ? Object.keys(detailsObj) : [];
+                const detailLine = detailKeys.length
+                  ? `<div class="mono-meta">${esc(JSON.stringify(detailsObj))}</div>`
+                  : "";
+                return `
+                  <tr>
+                    <td class="mono-cell">${esc(fmtTime(entry.createdAt))}</td>
+                    <td class="mono-cell ${tone}">${esc(lvl.toUpperCase())}</td>
+                    <td class="mono-cell tone-muted">${esc(entry.category || "system")}</td>
+                    <td class="mono-cell cell-primary">${esc(entry.event || "—")}</td>
+                    <td class="cell-wrap"><div>${esc(entry.message || "—")}</div>${detailLine}</td>
+                  </tr>`;
+              })
+              .join("")
+          : '<tr><td colspan="5" class="empty-cell">No diagnostic events match the current filters.</td></tr>',
+      );
+
+      diagState.page = Number(data.page) || 1;
+      diagState.totalPages = Math.max(1, Number(data.totalPages) || 1);
+      const totalCount = Number(data.total) || 0;
+      const srcLabel = data.source === "memory_buffer" ? "startup buffer" : "retained 14d · redacted";
+      if (pagerEl) {
+        pagerEl.textContent = `Page ${diagState.page} of ${diagState.totalPages} · ${totalCount.toLocaleString()} event${totalCount === 1 ? "" : "s"} (${srcLabel})`;
+      }
+      if (prevBtn) prevBtn.disabled = diagState.page <= 1;
+      if (nextBtn) nextBtn.disabled = diagState.page >= diagState.totalPages;
+    } catch (err) {
+      setTableBody(
+        "diagLogsTable",
+        `<tr><td colspan="5" class="empty-cell">${esc(err.message)}</td></tr>`,
+      );
+      if (prevBtn) prevBtn.disabled = true;
+      if (nextBtn) nextBtn.disabled = true;
+    }
+  }
+
+  document.getElementById("diagRefreshBtn")?.addEventListener("click", () => loadDiagnosticLogs(1));
+  document.getElementById("diagCategorySelect")?.addEventListener("change", (ev) => {
+    diagState.category = String(ev.target.value || "").trim();
+    loadDiagnosticLogs(1);
+  });
+  document.getElementById("diagLevelSelect")?.addEventListener("change", (ev) => {
+    diagState.level = String(ev.target.value || "").trim();
+    loadDiagnosticLogs(1);
+  });
+  document.getElementById("diagLimitSelect")?.addEventListener("change", (ev) => {
+    diagState.limit = Math.min(100, Math.max(10, Number(ev.target.value) || 25));
+    loadDiagnosticLogs(1);
+  });
+  document.getElementById("diagSearchInput")?.addEventListener("input", (ev) => {
+    diagState.q = String(ev.target.value || "").trim();
+    clearTimeout(diagSearchTimer);
+    diagSearchTimer = setTimeout(() => loadDiagnosticLogs(1), 220);
+  });
+  document.getElementById("diagPrevBtn")?.addEventListener("click", () => {
+    if (diagState.page > 1) loadDiagnosticLogs(diagState.page - 1);
+  });
+  document.getElementById("diagNextBtn")?.addEventListener("click", () => {
+    if (diagState.page < diagState.totalPages) loadDiagnosticLogs(diagState.page + 1);
+  });
+
   async function loadSystem() {
     loadAiTesterStatus();
+    loadDiagnosticLogs(1);
     try {
       const data = await apiRequest("/api/system");
       setTableBody(
@@ -4785,8 +4896,11 @@
 
       if (bannerEl) {
         if (!r2State.r2Configured) {
-          bannerEl.textContent =
-            "Cloudflare R2 env variables are not configured yet (R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_BUCKET_NAME, R2_PUBLIC_URL). Add them to your environment and restart before migrating.";
+          const reason =
+            data.r2Diagnosis && data.r2Diagnosis.summary
+              ? data.r2Diagnosis.summary
+              : "Missing required R2 env variables (R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_BUCKET_NAME, R2_PUBLIC_URL).";
+          bannerEl.textContent = `Cloudflare R2 is not configured: ${reason} Add/fix them on your host and restart before migrating.`;
           bannerEl.hidden = false;
         } else {
           bannerEl.textContent = `R2 Active · Bucket: ${data.bucketName || "configured"} · Public URL: ${r2State.r2PublicUrl}`;

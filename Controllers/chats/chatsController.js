@@ -549,6 +549,12 @@ export async function editMessage(req, res) {
         .json({ success: false, message: "You can only edit your own messages" });
     }
 
+    if (msg.viewOnce) {
+      return res
+        .status(403)
+        .json({ success: false, message: "View-once photos cannot be edited" });
+    }
+
     if (msg.type === "form") {
       const nextQuestions = sanitizeFormQuestions(req.body?.questions);
       if (!nextQuestions.length) {
@@ -564,14 +570,19 @@ export async function editMessage(req, res) {
       msg.formTitle = nextTitle;
       msg.questions = nextQuestions;
       msg.text = buildFormSummaryText(nextTitle, nextQuestions, msg.formStatus);
-    } else if (msg.type === "image") {
+    } else if (msg.type === "image" || msg.type === "gif") {
       const rawText = String(req.body?.text || req.body?.imageUrl || "").trim();
-      if (!rawText) {
+      const rawUrl = rawText.startsWith("image-")
+        ? rawText.slice(6).trim()
+        : rawText.startsWith("gif-")
+          ? rawText.slice(4).trim()
+          : rawText;
+      if (!rawUrl || (!rawUrl.startsWith("/") && !/^https?:\/\//i.test(rawUrl)) || rawUrl.startsWith("//")) {
         return res
           .status(400)
-          .json({ success: false, message: "Image URL is required" });
+          .json({ success: false, message: "Valid image URL is required" });
       }
-      msg.text = rawText.startsWith("image-") ? rawText : `image-${rawText}`;
+      msg.text = msg.type === "gif" ? rawUrl : `image-${rawUrl}`;
     } else {
       const nextText = String(req.body?.text || "").trim();
       if (!nextText) {

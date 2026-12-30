@@ -47,6 +47,16 @@ import {
   getStatuses,
   markStatusViewed,
 } from "../Controllers/chats/statusesController.js";
+import {
+  addMessageImageToGallery,
+  getMySavedMedia,
+  getPinnedMessages,
+  openViewOnceMessage,
+  removeSavedMedia,
+  saveMediaToAccount,
+  togglePinMessage,
+} from "../Controllers/chats/messageActionsController.js";
+import { searchGifs } from "../Controllers/chats/gifController.js";
 
 const chatsRouter = express.Router();
 
@@ -73,8 +83,20 @@ chatsRouter.post(
 );
 chatsRouter.post("/saveFormMessage", writeLimiter, authenticate, saveFormMessage);
 chatsRouter.post("/api/messages/quick-reply", writeLimiter, authenticate, sendQuickReplyMessage);
+chatsRouter.get("/api/messages/pinned", authenticate, getPinnedMessages);
+chatsRouter.post("/api/messages/save-media", writeLimiter, authenticate, saveMediaToAccount);
+chatsRouter.post("/api/messages/add-to-gallery", writeLimiter, authenticate, addMessageImageToGallery);
+chatsRouter.post("/api/messages/:id/view-once", writeLimiter, authenticate, openViewOnceMessage);
+chatsRouter.post("/api/messages/:id/pin", writeLimiter, authenticate, togglePinMessage);
 chatsRouter.patch("/api/messages/:id", writeLimiter, authenticate, editMessage);
 chatsRouter.delete("/api/messages/:id", writeLimiter, authenticate, deleteMessage);
+
+/* ── Saved Chat Media (Owner-only) ───────────────────────────── */
+chatsRouter.get("/api/profile/saved-media", authenticate, getMySavedMedia);
+chatsRouter.delete("/api/profile/saved-media/:itemId", writeLimiter, authenticate, removeSavedMedia);
+
+/* ── GIF Search Proxy (Server-side keys only) ─────────────────── */
+chatsRouter.get("/api/gifs", authenticate, searchGifs);
 
 /* ── Updates (User Statuses) ──────────────────────────────────── */
 chatsRouter.get("/api/statuses", authenticate, getStatuses);

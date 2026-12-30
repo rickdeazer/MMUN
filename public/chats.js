@@ -21,12 +21,28 @@ const els = {
   mediaPopup: document.getElementById("mediaPopup"),
   formBtn: document.getElementById("FORM-BTN"),
   picBtn: document.getElementById("PIC-BTN"),
+  gifBtn: document.getElementById("GIF-BTN"),
   imageInput: document.getElementById("imageInput"),
   sidebarToggle: document.getElementById("SIDEBAR-TOGGLE-BTN"),
+  dmPinnedBar: document.getElementById("dmPinnedBar"),
+  dmPinnedJumpBtn: document.getElementById("dmPinnedJumpBtn"),
+  dmPinnedSnippet: document.getElementById("dmPinnedSnippet"),
+  dmPinnedUnpinBtn: document.getElementById("dmPinnedUnpinBtn"),
   imagePreviewModal: document.getElementById("imagePreviewModal"),
   previewModalImg: document.getElementById("previewModalImg"),
+  previewViewOnceNote: document.getElementById("previewViewOnceNote"),
+  toggleViewOnceBtn: document.getElementById("toggleViewOnceBtn"),
   sendImageConfirmBtn: document.getElementById("sendImageConfirmBtn"),
+  downloadLightboxBtn: document.getElementById("downloadLightboxBtn"),
   cancelImagePreviewBtn: document.getElementById("cancelImagePreviewBtn"),
+  gifPickerModal: document.getElementById("gifPickerModal"),
+  closeGifPickerBtn: document.getElementById("closeGifPickerBtn"),
+  gifSearchInput: document.getElementById("gifSearchInput"),
+  gifSearchBtn: document.getElementById("gifSearchBtn"),
+  gifPickerStatus: document.getElementById("gifPickerStatus"),
+  gifResultsGrid: document.getElementById("gifResultsGrid"),
+  gifUploadLocalBtn: document.getElementById("gifUploadLocalBtn"),
+  gifLoadMoreBtn: document.getElementById("gifLoadMoreBtn"),
   formBuilderModal: document.getElementById("formBuilderModal"),
   formBuilderHeading: document.getElementById("formBuilderHeading"),
   formTitleInput: document.getElementById("formTitleInput"),
@@ -46,11 +62,21 @@ const els = {
   msgOptionsButtons: document.getElementById("msgOptionsButtons"),
   msgOptReplyBtn: document.getElementById("msgOptReplyBtn"),
   msgOptCopyBtn: document.getElementById("msgOptCopyBtn"),
+  msgOptDownloadBtn: document.getElementById("msgOptDownloadBtn"),
   msgOptEditBtn: document.getElementById("msgOptEditBtn"),
   msgOptDeleteBtn: document.getElementById("msgOptDeleteBtn"),
+  msgOptMoreToggleBtn: document.getElementById("msgOptMoreToggleBtn"),
+  msgOptMoreChevron: document.getElementById("msgOptMoreChevron"),
+  msgOptMoreSubmenu: document.getElementById("msgOptMoreSubmenu"),
+  msgOptSaveBtn: document.getElementById("msgOptSaveBtn"),
+  msgOptPinBtn: document.getElementById("msgOptPinBtn"),
+  msgOptPinLabel: document.getElementById("msgOptPinLabel"),
+  msgOptCreateDropBtn: document.getElementById("msgOptCreateDropBtn"),
+  msgOptAddGalleryBtn: document.getElementById("msgOptAddGalleryBtn"),
   msgOptDeleteConfirm: document.getElementById("msgOptDeleteConfirm"),
   msgOptConfirmYesBtn: document.getElementById("msgOptConfirmYesBtn"),
   msgOptConfirmNoBtn: document.getElementById("msgOptConfirmNoBtn"),
+  chatToast: document.getElementById("chatToast"),
   voiceCall: document.getElementById("VOICE-CALL"),
   videoCall: document.getElementById("VIDEO-CALL"),
   adminLock: document.querySelector(".admin-lock"),
@@ -292,9 +318,124 @@ function applySidebarCollapsed(collapsed) {
   }
 }
 
+let dmPinnedMessages = [];
+let activeLightboxUrl = "";
+let activeLightboxIsViewOnce = false;
+let pendingImageViewOnce = false;
+let pendingDropMediaUrl = "";
+let pendingDropSourceMsgId = "";
+let gifState = { query: "", nextPos: "", loading: false };
+let chatToastTimer = null;
+
+function showChatToast(message, isError = false) {
+  const el = els.chatToast;
+  if (!el) return;
+  el.textContent = String(message || "");
+  el.classList.toggle("is-error", Boolean(isError));
+  el.classList.remove("hidden");
+  clearTimeout(chatToastTimer);
+  chatToastTimer = setTimeout(() => el.classList.add("hidden"), 2900);
+}
+
+function extractClientMediaUrl(data) {
+  if (!data || data.viewOnce) return "";
+  if (data.image && typeof data.image === "string") return data.image.trim();
+  const rawText = String(data.text || "").trim();
+  if (rawText.startsWith("image-")) return rawText.slice(6).trim();
+  if (rawText.startsWith("gif-")) return rawText.slice(4).trim();
+  const type = String(data.msgType || data.type || "text").toLowerCase();
+  if (type === "image" || type === "gif") return rawText;
+  return "";
+}
+
+function isSafeClientUrl(url) {
+  const value = String(url || "").trim();
+  if (!value) return false;
+  if (value.startsWith("/")) return !value.startsWith("//");
+  try {
+    const parsed = new URL(value);
+    return parsed.protocol === "https:" || parsed.protocol === "http:";
+  } catch {
+    return false;
+  }
+}
+
+async function triggerMediaDownload(rawUrl, fallbackName = "mmun-photo") {
+  if (!isSafeClientUrl(rawUrl)) return;
+  try {
+    const resp = await fetch(rawUrl, { mode: "cors" });
+    if (!resp.ok) throw new Error("Download fetch failed");
+    const blob = await resp.blob();
+    const ext = (blob.type || "").includes("gif")
+      ? ".gif"
+      : (blob.type || "").includes("png")
+        ? ".png"
+        : (blob.type || "").includes("webp")
+          ? ".webp"
+          : ".jpg";
+    const objUrl = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = objUrl;
+    a.download = `${fallbackName}${ext}`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(objUrl), 2500);
+    showChatToast("Download started");
+  } catch {
+    const a = document.createElement("a");
+    a.href = rawUrl;
+    a.download = fallbackName;
+    a.rel = "noopener noreferrer";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    showChatToast("Opening image to save");
+  }
+}
+
+function renderPinnedBar() {
+  if (!els.dmPinnedBar || !els.dmPinnedSnippet) return;
+  const top = dmPinnedMessages[0];
+  if (!top || !activeChat?.username) {
+    els.dmPinnedBar.classList.add("hidden");
+    return;
+  }
+  const countPrefix = dmPinnedMessages.length > 1 ? `[${dmPinnedMessages.length}] ` : "";
+  els.dmPinnedSnippet.textContent = `${countPrefix}${getMessageSnippet(top) || "Message"}`;
+  els.dmPinnedBar.classList.remove("hidden");
+}
+
+async function loadPinnedMessages(peer) {
+  if (!peer) {
+    dmPinnedMessages = [];
+    renderPinnedBar();
+    return;
+  }
+  try {
+    const res = await fetch(`/api/messages/pinned?peer=${encodeURIComponent(peer)}`, {
+      credentials: "include",
+    });
+    if (!res.ok) {
+      dmPinnedMessages = [];
+      renderPinnedBar();
+      return;
+    }
+    const json = await res.json();
+    if (activeChat?.username !== peer) return;
+    dmPinnedMessages = Array.isArray(json?.pinned) ? json.pinned : [];
+    renderPinnedBar();
+  } catch {
+    dmPinnedMessages = [];
+    renderPinnedBar();
+  }
+}
+
 function getMessageSnippet(data) {
   const type = data?.msgType || data?.type || "text";
   const rawText = String(data?.text || "").trim();
+  if (data?.viewOnce) return data.viewOnceOpened ? "Opened view-once photo" : "View once photo";
+  if (type === "gif") return "GIF";
   if (type === "image" || rawText.startsWith("image-")) return "📷 Photo";
   if (type === "form") return data?.formTitle ? `📋 ${data.formTitle}` : (rawText || "📋 Question Form");
   return rawText;
@@ -344,16 +485,30 @@ function buildReplyQuoteHtml(data) {
 }
 
 function buildMetaRowHtml(data, _origin) {
+  const pinTag = data?.pinned
+    ? `<span class="material-symbols-outlined mmun-svg-icon msg-pin-tag" style="--mmun-icon:url(/Assets/navbutton-svgs/push_pin.svg)" data-icon="push_pin" title="Pinned" aria-label="Pinned"></span>`
+    : "";
   const editedTag = data?.edited ? `<span class="msg-edited-tag">edited</span>` : "";
   const timeHtml = `<span class="TIME">${esc(data?.time || clock())}</span>`;
   const dotBtn = `<button type="button" class="msg-menu-dot" title="Message options" aria-label="Message options"><span class="material-symbols-outlined mmun-svg-icon" style="--mmun-icon:url(/Assets/navbutton-svgs/more_horiz.svg)" data-icon="more_horiz" aria-hidden="true"></span></button>`;
-  return `<div class="msg-meta-row">${editedTag}${timeHtml}${dotBtn}</div>`;
+  return `<div class="msg-meta-row">${pinTag}${editedTag}${timeHtml}${dotBtn}</div>`;
+}
+
+function setMoreSubmenuExpanded(expanded) {
+  els.msgOptMoreSubmenu?.classList.toggle("hidden", !expanded);
+  els.msgOptMoreToggleBtn?.setAttribute("aria-expanded", expanded ? "true" : "false");
+  if (els.msgOptMoreChevron) {
+    const iconName = expanded ? "keyboard_arrow_up" : "keyboard_arrow_down";
+    els.msgOptMoreChevron.dataset.icon = iconName;
+    els.msgOptMoreChevron.style.setProperty("--mmun-icon", `url(/Assets/navbutton-svgs/${iconName}.svg)`);
+  }
 }
 
 function closeMessageOptionsMenu() {
   els.msgOptionsModal?.classList.add("hidden");
   els.msgOptDeleteConfirm?.classList.add("hidden");
   els.msgOptionsButtons?.classList.remove("hidden");
+  setMoreSubmenuExpanded(false);
   if (els.msgOptConfirmYesBtn) {
     els.msgOptConfirmYesBtn.disabled = false;
     els.msgOptConfirmYesBtn.textContent = "Delete";
@@ -364,17 +519,33 @@ function closeMessageOptionsMenu() {
 function openMessageOptionsMenu(box, data, origin) {
   if (!els.msgOptionsModal || !data) return;
   activeOptionsTarget = { box, data, origin };
-  const type = data.msgType || data.type || "text";
+  const type = String(data.msgType || data.type || "text").toLowerCase();
   const rawText = String(data.text || "").trim();
-  const canModify = origin === "sent" && Boolean(data._id || box.dataset?.msgId);
-  const canCopy = type === "text" && !rawText.startsWith("image-") && Boolean(rawText);
+  const isViewOnce = Boolean(data.viewOnce);
+  const mediaUrl = isViewOnce ? "" : extractClientMediaUrl(data);
+  const isSavableMedia = !isViewOnce && (type === "image" || type === "gif" || rawText.startsWith("image-")) && Boolean(mediaUrl);
+  const hasMsgId = Boolean(data._id || box.dataset?.msgId);
+  const canModify = origin === "sent" && hasMsgId;
+  const canEdit = canModify && !isViewOnce;
+  const canCopy = !isViewOnce && type === "text" && !rawText.startsWith("image-") && Boolean(rawText);
 
   if (els.msgOptionsPreview) {
     els.msgOptionsPreview.textContent = getMessageSnippet(data) || "Message";
   }
   els.msgOptCopyBtn?.classList.toggle("hidden", !canCopy);
-  els.msgOptEditBtn?.classList.toggle("hidden", !canModify);
+  els.msgOptDownloadBtn?.classList.toggle("hidden", !isSavableMedia);
+  els.msgOptEditBtn?.classList.toggle("hidden", !canEdit);
   els.msgOptDeleteBtn?.classList.toggle("hidden", !canModify);
+
+  // Inside "More" submenu (never expose Save/Add-to-Gallery/Create-Drop on view-once photos)
+  els.msgOptSaveBtn?.classList.toggle("hidden", !isSavableMedia || !hasMsgId);
+  els.msgOptPinBtn?.classList.toggle("hidden", !hasMsgId);
+  if (els.msgOptPinLabel) els.msgOptPinLabel.textContent = data.pinned ? "Unpin" : "Pin";
+  els.msgOptCreateDropBtn?.classList.toggle("hidden", !isSavableMedia);
+  els.msgOptAddGalleryBtn?.classList.toggle("hidden", !isSavableMedia || !hasMsgId);
+  els.msgOptMoreToggleBtn?.classList.toggle("hidden", !hasMsgId && !isSavableMedia);
+
+  setMoreSubmenuExpanded(false);
   els.msgOptDeleteConfirm?.classList.add("hidden");
   els.msgOptionsButtons?.classList.remove("hidden");
   els.msgOptionsModal.classList.remove("hidden");
@@ -647,13 +818,96 @@ function populateFormBubble(box, data, origin) {
   bindMessageInteractions(box, data, origin);
 }
 
+async function openViewOnceFromBubble(box, data) {
+  const msgId = String(data?._id || box?.dataset?.msgId || "").trim();
+  if (!msgId || data?.viewOnceOpened) return;
+  const btn = box.querySelector(".view-once-card");
+  if (btn) btn.disabled = true;
+  try {
+    const res = await fetch(`/api/messages/${encodeURIComponent(msgId)}/view-once`, {
+      method: "POST",
+      credentials: "include",
+    });
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok || !json.ok || !json.imageUrl) {
+      if (json.alreadyOpened) {
+        const nextData = { ...data, viewOnce: true, viewOnceOpened: true };
+        replaceBubbleContent(box, nextData, "received");
+        if (window.MMUNChatCache && currentUser && activeChat?.username) {
+          window.MMUNChatCache.upsertMessage(currentUser, "dm", activeChat.username, nextData);
+        }
+      }
+      showChatToast(json.message || "Could not open view-once photo", true);
+      if (btn && !json.alreadyOpened) btn.disabled = false;
+      return;
+    }
+
+    const updated = {
+      ...data,
+      text: "",
+      image: "",
+      viewOnce: true,
+      viewOnceOpened: true,
+      viewOnceOpenedAt: json.openedAt || new Date().toISOString(),
+    };
+    replaceBubbleContent(box, updated, "received");
+    if (window.MMUNChatCache && currentUser && activeChat?.username) {
+      window.MMUNChatCache.upsertMessage(currentUser, "dm", activeChat.username, updated);
+    }
+    openImageLightbox(json.imageUrl, { viewOnce: true });
+  } catch {
+    showChatToast("Network error opening photo", true);
+    if (btn) btn.disabled = false;
+  }
+}
+
+function attachChatImageFallback(imgEl, remoteUrl, wrapEl) {
+  if (!imgEl || !remoteUrl) return;
+  imgEl.addEventListener("error", () => {
+    if (imgEl.dataset.retriedOnce !== "1" && imgEl.src !== remoteUrl) {
+      imgEl.dataset.retriedOnce = "1";
+      imgEl.src = remoteUrl;
+      return;
+    }
+    if (!wrapEl || wrapEl.querySelector(".chat-img-fallback")) return;
+    imgEl.style.display = "none";
+    const fb = document.createElement("div");
+    fb.className = "chat-img-fallback";
+    fb.innerHTML = `<span>Image couldn't load</span><button type="button" class="chat-img-retry-btn">Retry</button>`;
+    fb.querySelector(".chat-img-retry-btn")?.addEventListener("click", (e) => {
+      e.stopPropagation();
+      fb.remove();
+      imgEl.style.display = "";
+      imgEl.dataset.retriedOnce = "1";
+      const sep = remoteUrl.includes("?") ? "&" : "?";
+      imgEl.src = `${remoteUrl}${sep}_r=${Date.now()}`;
+    });
+    imgEl.insertAdjacentElement("afterend", fb);
+  });
+}
+
+function updateBubbleMetaInPlace(box, data, origin) {
+  if (!box || !data) return;
+  box._msgData = data;
+  if (data._id) box.dataset.msgId = String(data._id);
+  const oldMeta = box.querySelector(".msg-meta-row");
+  if (oldMeta) {
+    oldMeta.outerHTML = buildMetaRowHtml(data, origin);
+    const dotBtn = box.querySelector(".msg-menu-dot");
+    dotBtn?.addEventListener("click", (e) => {
+      e.stopPropagation();
+      openMessageOptionsMenu(box, box._msgData || data, origin);
+    });
+  }
+}
+
 function replaceBubbleContent(box, data, origin) {
   box.className = bubbleClass(origin);
   box._msgData = data;
   if (data?._id) {
     box.dataset.msgId = String(data._id);
   }
-  const type = data?.msgType || data?.type || "text";
+  const type = String(data?.msgType || data?.type || "text").toLowerCase();
   const rawText = String(data?.text || "").trim();
 
   if (type === "form") {
@@ -663,16 +917,51 @@ function replaceBubbleContent(box, data, origin) {
 
   const quoteHtml = buildReplyQuoteHtml(data);
 
+  if (data?.viewOnce) {
+    const opened = Boolean(data.viewOnceOpened);
+    const isSender = origin === "sent";
+    const title = opened ? "Opened" : "Photo";
+    const sub = opened
+      ? "View-once photo"
+      : isSender
+        ? "View once · Sent"
+        : "Tap to view once";
+    const disabledAttr = opened || isSender ? "disabled" : "";
+    box.innerHTML = `${quoteHtml}<button type="button" class="view-once-card ${opened ? "is-opened" : ""}" ${disabledAttr}><span class="vo-badge-num">1</span><span class="view-once-text"><span class="view-once-title">${esc(title)}</span><span class="view-once-sub">${esc(sub)}</span></span></button>${buildMetaRowHtml(data, origin)}`;
+    if (!opened && !isSender) {
+      box.querySelector(".view-once-card")?.addEventListener("click", (e) => {
+        e.stopPropagation();
+        openViewOnceFromBubble(box, box._msgData || data);
+      });
+    }
+    bindMessageInteractions(box, data, origin);
+    return box;
+  }
+
+  if (type === "gif") {
+    const url = extractClientMediaUrl(data);
+    const initialSrc = isSafeClientUrl(url) ? url : "";
+    box.innerHTML = `${quoteHtml}<div class="chat-gif-wrap"><img src="${esc(initialSrc)}" class="chat-img chat-gif" alt="GIF" loading="lazy"><span class="chat-gif-badge">GIF</span></div>${buildMetaRowHtml(data, origin)}`;
+    const imgEl = box.querySelector(".chat-img");
+    attachChatImageFallback(imgEl, url, box);
+    imgEl?.addEventListener("click", () => {
+      if (isSafeClientUrl(url)) openImageLightbox(url, { viewOnce: false });
+    });
+    bindMessageInteractions(box, data, origin);
+    return box;
+  }
+
   if (type === "image" || rawText.startsWith("image-")) {
     const url = rawText.replace(/^image-/, "");
     const initialSrc = window.MMUNChatCache ? window.MMUNChatCache.getImageSrc(url) : url;
     box.innerHTML = `${quoteHtml}<img src="${esc(initialSrc)}" class="chat-img" alt="Shared image">${buildMetaRowHtml(data, origin)}`;
     const imgEl = box.querySelector(".chat-img");
-    if (imgEl && window.MMUNChatCache) {
+    attachChatImageFallback(imgEl, url, box);
+    if (imgEl && window.MMUNChatCache && initialSrc === url) {
       window.MMUNChatCache.hydrateImageEl(imgEl, url);
     }
     imgEl?.addEventListener("click", () => {
-      openImageLightbox(window.MMUNChatCache ? window.MMUNChatCache.getImageSrc(url) : url);
+      openImageLightbox(window.MMUNChatCache ? window.MMUNChatCache.getImageSrc(url) : url, { viewOnce: false });
     });
     bindMessageInteractions(box, data, origin);
     return box;
@@ -688,19 +977,41 @@ function renderBubble(data, origin) {
   return replaceBubbleContent(box, data, origin);
 }
 
-function openImageLightbox(url) {
+function syncViewOnceToggleUI() {
+  if (!els.toggleViewOnceBtn) return;
+  els.toggleViewOnceBtn.classList.toggle("is-active", pendingImageViewOnce);
+  els.toggleViewOnceBtn.setAttribute("aria-pressed", pendingImageViewOnce ? "true" : "false");
+  els.previewViewOnceNote?.classList.toggle("hidden", !pendingImageViewOnce);
+}
+
+function openImageLightbox(url, opts = {}) {
   if (!els.imagePreviewModal || !els.previewModalImg) return;
   pendingImageSelection = null;
-  els.previewModalImg.src = url;
+  activeLightboxUrl = String(url || "");
+  activeLightboxIsViewOnce = Boolean(opts.viewOnce);
+  els.previewModalImg.src = activeLightboxUrl;
+  els.previewModalImg.oncontextmenu = activeLightboxIsViewOnce ? (e) => e.preventDefault() : null;
   els.sendImageConfirmBtn?.classList.add("hidden");
+  els.toggleViewOnceBtn?.classList.add("hidden");
+  els.previewViewOnceNote?.classList.toggle("hidden", !activeLightboxIsViewOnce);
+  els.downloadLightboxBtn?.classList.toggle("hidden", activeLightboxIsViewOnce || !isSafeClientUrl(activeLightboxUrl));
   if (els.cancelImagePreviewBtn) els.cancelImagePreviewBtn.textContent = "Close";
   els.imagePreviewModal.classList.remove("hidden");
 }
 
 function closeImagePreviewModal() {
   els.imagePreviewModal?.classList.add("hidden");
-  if (els.previewModalImg) els.previewModalImg.src = "";
+  if (els.previewModalImg) {
+    els.previewModalImg.src = "";
+    els.previewModalImg.oncontextmenu = null;
+  }
   pendingImageSelection = null;
+  pendingImageViewOnce = false;
+  activeLightboxUrl = "";
+  activeLightboxIsViewOnce = false;
+  els.toggleViewOnceBtn?.classList.add("hidden");
+  els.previewViewOnceNote?.classList.add("hidden");
+  els.downloadLightboxBtn?.classList.add("hidden");
   if (els.sendImageConfirmBtn) {
     els.sendImageConfirmBtn.classList.remove("hidden");
     els.sendImageConfirmBtn.disabled = false;
@@ -711,20 +1022,25 @@ function closeImagePreviewModal() {
 
 function openImageSendPreview(file, replaceState = null) {
   if (!file || !els.imagePreviewModal || !els.previewModalImg) return;
+  const isReplace = Boolean(replaceState?.replaceMessageId);
   pendingImageSelection = {
     file,
     replaceMessageId: replaceState?.replaceMessageId || null,
     targetBubble: replaceState?.targetBubble || null,
   };
+  pendingImageViewOnce = false;
+  activeLightboxUrl = "";
+  activeLightboxIsViewOnce = false;
+  els.downloadLightboxBtn?.classList.add("hidden");
+  els.toggleViewOnceBtn?.classList.toggle("hidden", isReplace);
+  syncViewOnceToggleUI();
   const reader = new FileReader();
   reader.onload = (ev) => {
     els.previewModalImg.src = ev.target?.result || "";
     if (els.sendImageConfirmBtn) {
       els.sendImageConfirmBtn.classList.remove("hidden");
       els.sendImageConfirmBtn.disabled = false;
-      els.sendImageConfirmBtn.textContent = pendingImageSelection?.replaceMessageId
-        ? "Update Image"
-        : "Send Image";
+      els.sendImageConfirmBtn.textContent = isReplace ? "Update Image" : "Send Image";
     }
     if (els.cancelImagePreviewBtn) els.cancelImagePreviewBtn.textContent = "Cancel";
     els.imagePreviewModal.classList.remove("hidden");
@@ -1331,6 +1647,9 @@ async function openChat(contact) {
   chatHistoryState.oldestId = "";
   stopLocalTyping();
   els.body.innerHTML = "";
+  dmPinnedMessages = [];
+  renderPinnedBar();
+  loadPinnedMessages(chatUsername);
 
   // Check instant local MRU cache (max 3 DMs) before touching the network
   let cachedThread = null;
@@ -1529,6 +1848,8 @@ function closeChat() {
   els.chatView.classList.remove("active");
   document.body.classList.remove("chat-open");
   els.body.innerHTML = "";
+  dmPinnedMessages = [];
+  renderPinnedBar();
   paintContacts();
 }
 
@@ -1580,15 +1901,16 @@ function sendMessage() {
   );
 }
 
-async function uploadImage(file, replaceState = null) {
+async function uploadImage(file, replaceState = null, opts = {}) {
   if (!activeChat?.username || !file) return;
+  const isViewOnce = !replaceState?.replaceMessageId && Boolean(opts.viewOnce);
   const targetBubble = replaceState?.targetBubble || document.createElement("div");
   const activeReply = !replaceState?.replaceMessageId && replyingTo ? { ...replyingTo } : null;
   if (activeReply) clearReplyTarget();
 
   if (!replaceState?.targetBubble) {
     targetBubble.className = "SENDER-TEXT";
-    targetBubble.innerHTML = `<div class="uploading-chip">Uploading image...</div>`;
+    targetBubble.innerHTML = `<div class="uploading-chip">${isViewOnce ? "Sending view-once photo..." : "Uploading image..."}</div>`;
     els.body.appendChild(targetBubble);
     scrollBottom();
   }
@@ -1605,6 +1927,12 @@ async function uploadImage(file, replaceState = null) {
     });
     const data = await res.json();
     if (!data.success) throw new Error(data.message || "Upload failed");
+
+    // Seed sender's local blob under the remote URL so sender sees their own photo instantly
+    // without triggering duplicate/rate-limited CDN re-downloads. Never cache view-once photos!
+    if (!isViewOnce && window.MMUNChatCache?.seedImageBlob) {
+      window.MMUNChatCache.seedImageBlob(data.url, file);
+    }
 
     if (replaceState?.replaceMessageId) {
       const editRes = await fetch(`/api/messages/${encodeURIComponent(replaceState.replaceMessageId)}`, {
@@ -1626,11 +1954,11 @@ async function uploadImage(file, replaceState = null) {
     }
 
     const time = clock();
-    replaceBubbleContent(
-      targetBubble,
-      { text: `image-${data.url}`, time, msgType: "image", ...(activeReply ? { replyTo: activeReply } : {}) },
-      "sent",
-    );
+    const optimisticMsg = isViewOnce
+      ? { text: "", time, msgType: "image", type: "image", viewOnce: true, viewOnceOpened: false, ...(activeReply ? { replyTo: activeReply } : {}) }
+      : { text: `image-${data.url}`, time, msgType: "image", type: "image", viewOnce: false, ...(activeReply ? { replyTo: activeReply } : {}) };
+    replaceBubbleContent(targetBubble, optimisticMsg, "sent");
+
     socket.emit(
       "message",
       {
@@ -1639,11 +1967,17 @@ async function uploadImage(file, replaceState = null) {
         text: `image-${data.url}`,
         time,
         msgType: "image",
+        viewOnce: isViewOnce,
         ...(activeReply ? { replyTo: activeReply } : {}),
       },
       (ackRes) => {
         if (ackRes?.ok && ackRes.message?._id) {
-          replaceBubbleContent(targetBubble, ackRes.message, "sent");
+          // Update metadata/ID in place so the already-rendered <img> is never destroyed & refetched
+          if (isViewOnce) {
+            replaceBubbleContent(targetBubble, ackRes.message, "sent");
+          } else {
+            updateBubbleMetaInPlace(targetBubble, ackRes.message, "sent");
+          }
           if (window.MMUNChatCache && activeChat?.username) {
             window.MMUNChatCache.upsertMessage(currentUser, "dm", activeChat.username, ackRes.message);
           }
@@ -1656,6 +1990,8 @@ async function uploadImage(file, replaceState = null) {
               wallet: ackRes.wallet || null,
               message: ackRes.message || ackRes.error,
             });
+          } else {
+            showChatToast(ackRes.error || "Could not send photo", true);
           }
         }
         loadContacts();
@@ -1666,8 +2002,129 @@ async function uploadImage(file, replaceState = null) {
       targetBubble.innerHTML = `<div class="upload-error">${esc(err.message || "Upload failed")}</div>`;
     } else {
       console.error("Image replace error:", err);
+      showChatToast(err.message || "Failed to update image", true);
     }
   }
+}
+
+function sendGifMessage(gifUrl) {
+  if (!activeChat?.username || !isSafeClientUrl(gifUrl)) return;
+  stopLocalTyping();
+  const time = clock();
+  const activeReply = replyingTo ? { ...replyingTo } : null;
+  clearReplyTarget();
+  const optimistic = {
+    text: gifUrl,
+    time,
+    msgType: "gif",
+    type: "gif",
+    ...(activeReply ? { replyTo: activeReply } : {}),
+  };
+  const bubble = renderBubble(optimistic, "sent");
+  els.body.appendChild(bubble);
+  scrollBottom();
+
+  socket.emit(
+    "message",
+    {
+      from: currentUser,
+      to: activeChat.username,
+      text: gifUrl,
+      time,
+      msgType: "gif",
+      ...(activeReply ? { replyTo: activeReply } : {}),
+    },
+    (res) => {
+      if (res?.ok && res.message?._id) {
+        updateBubbleMetaInPlace(bubble, res.message, "sent");
+        if (window.MMUNChatCache && activeChat?.username) {
+          window.MMUNChatCache.upsertMessage(currentUser, "dm", activeChat.username, res.message);
+        }
+      } else if (res && res.ok === false) {
+        bubble.remove();
+        showChatToast(res.error || "Could not send GIF", true);
+      }
+      loadContacts();
+    },
+  );
+}
+
+async function fetchGifResults(reset = true) {
+  if (!els.gifResultsGrid || gifState.loading) return;
+  gifState.loading = true;
+  if (reset) {
+    gifState.nextPos = "";
+    els.gifResultsGrid.innerHTML = "";
+  }
+  if (els.gifPickerStatus) {
+    els.gifPickerStatus.textContent = "Loading GIFs...";
+    els.gifPickerStatus.classList.remove("hidden");
+  }
+  try {
+    const params = new URLSearchParams({ limit: "20" });
+    if (gifState.query) params.set("q", gifState.query);
+    if (!reset && gifState.nextPos) params.set("pos", gifState.nextPos);
+    const res = await fetch(`/api/gifs?${params.toString()}`, { credentials: "include" });
+    const json = await res.json().catch(() => ({}));
+    if (!json.configured) {
+      if (els.gifPickerStatus) {
+        els.gifPickerStatus.textContent = json.message || "GIF search isn't configured yet. You can still upload any .gif file from your device.";
+        els.gifPickerStatus.classList.remove("hidden");
+      }
+      els.gifLoadMoreBtn?.classList.add("hidden");
+      return;
+    }
+    const items = Array.isArray(json.items) ? json.items : [];
+    if (reset && items.length === 0) {
+      if (els.gifPickerStatus) {
+        els.gifPickerStatus.textContent = json.message || "No GIFs found. Try another search or upload a .gif file.";
+        els.gifPickerStatus.classList.remove("hidden");
+      }
+      els.gifLoadMoreBtn?.classList.add("hidden");
+      return;
+    }
+    els.gifPickerStatus?.classList.add("hidden");
+    const frag = document.createDocumentFragment();
+    items.forEach((item) => {
+      if (!isSafeClientUrl(item.url)) return;
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "gif-tile";
+      btn.title = item.title || "Send GIF";
+      btn.innerHTML = `<img src="${esc(item.previewUrl || item.url)}" alt="${esc(item.title || "GIF")}" loading="lazy">`;
+      btn.addEventListener("click", () => {
+        closeGifPicker();
+        sendGifMessage(item.url);
+      });
+      frag.appendChild(btn);
+    });
+    els.gifResultsGrid.appendChild(frag);
+    gifState.nextPos = String(json.nextPos || "");
+    els.gifLoadMoreBtn?.classList.toggle("hidden", !gifState.nextPos);
+  } catch {
+    if (els.gifPickerStatus) {
+      els.gifPickerStatus.textContent = "Couldn't load GIFs right now. Try again or upload a .gif file.";
+      els.gifPickerStatus.classList.remove("hidden");
+    }
+  } finally {
+    gifState.loading = false;
+  }
+}
+
+function openGifPicker() {
+  if (!els.gifPickerModal) return;
+  els.gifPickerModal.classList.remove("hidden");
+  if (els.gifSearchInput) {
+    els.gifSearchInput.value = gifState.query;
+    setTimeout(() => els.gifSearchInput?.focus(), 40);
+  }
+  if (!els.gifResultsGrid?.children.length) {
+    fetchGifResults(true);
+  }
+}
+
+function closeGifPicker() {
+  els.gifPickerModal?.classList.add("hidden");
 }
 
 function setAvatarBackground(el, url) {
@@ -2439,6 +2896,8 @@ function showStatusComposerError(message) {
 function resetStatusComposer(collapseDrawer = false) {
   if (els.statusTextInput) els.statusTextInput.value = "";
   statusesState.selectedFile = null;
+  pendingDropMediaUrl = "";
+  pendingDropSourceMsgId = "";
   if (els.statusMediaInput) els.statusMediaInput.value = "";
   if (els.statusMediaPreviewImg) els.statusMediaPreviewImg.src = "";
   els.statusMediaPreviewWrap?.classList.add("hidden");
@@ -2903,7 +3362,7 @@ async function submitNewStatus() {
   const text = String(els.statusTextInput?.value || "").trim();
   const file = statusesState.selectedFile;
 
-  if (!text && !file) {
+  if (!text && !file && !pendingDropMediaUrl) {
     showStatusComposerError("Write a status or attach a photo first.");
     return;
   }
@@ -2923,7 +3382,12 @@ async function submitNewStatus() {
     if (statusesState.postTargetGroupId) {
       formData.append("groupId", statusesState.postTargetGroupId);
     }
-    if (file) formData.append("media", file);
+    if (file) {
+      formData.append("media", file);
+    } else if (pendingDropMediaUrl) {
+      formData.append("mediaUrl", pendingDropMediaUrl);
+      if (pendingDropSourceMsgId) formData.append("sourceMessageId", pendingDropSourceMsgId);
+    }
 
     const res = await fetch("/api/statuses", {
       method: "POST",
@@ -3718,6 +4182,52 @@ socket.on("message-deleted", (payload) => {
   if (!payload?._id) return;
   const existing = findBubbleById(payload._id);
   if (existing) existing.remove();
+  dmPinnedMessages = dmPinnedMessages.filter((m) => String(m._id) !== String(payload._id));
+  renderPinnedBar();
+});
+
+socket.on("message-pinned", (payload) => {
+  if (!payload?._id) return;
+  const msg = payload.message || { _id: payload._id, pinned: payload.pinned, pinnedBy: payload.pinnedBy, pinnedAt: payload.pinnedAt };
+  const existing = findBubbleById(payload._id);
+  if (existing) {
+    const origin = String(existing._msgData?.from || payload.from || "").trim() === currentUser ? "sent" : "received";
+    const merged = { ...(existing._msgData || {}), pinned: Boolean(payload.pinned), pinnedBy: payload.pinnedBy || "", pinnedAt: payload.pinnedAt || null };
+    updateBubbleMetaInPlace(existing, merged, origin);
+  }
+  const activePeer = String(activeChat?.username || "").toLowerCase();
+  const fromLower = String(payload.from || "").toLowerCase();
+  const toLower = String(payload.to || "").toLowerCase();
+  if (activePeer && (activePeer === fromLower || activePeer === toLower)) {
+    if (payload.pinned) {
+      dmPinnedMessages = [msg, ...dmPinnedMessages.filter((m) => String(m._id) !== String(payload._id))];
+    } else {
+      dmPinnedMessages = dmPinnedMessages.filter((m) => String(m._id) !== String(payload._id));
+    }
+    renderPinnedBar();
+  }
+});
+
+socket.on("message-view-once-opened", (payload) => {
+  if (!payload?._id) return;
+  const peer = String(payload.from || "").trim() === currentUser ? payload.to : payload.from;
+  const existing = findBubbleById(payload._id);
+  if (existing) {
+    const origin = String(existing._msgData?.from || payload.from || "").trim() === currentUser ? "sent" : "received";
+    const merged = {
+      ...(existing._msgData || {}),
+      text: "",
+      image: "",
+      viewOnce: true,
+      viewOnceOpened: true,
+      viewOnceOpenedAt: payload.viewOnceOpenedAt || new Date().toISOString(),
+    };
+    replaceBubbleContent(existing, merged, origin);
+    if (window.MMUNChatCache && currentUser && peer) {
+      window.MMUNChatCache.upsertMessage(currentUser, "dm", peer, merged);
+    }
+  }
+  loadContacts();
 });
 
 socket.on("group:list-update", (payload) => {
@@ -4014,6 +4524,70 @@ els.picBtn?.addEventListener("click", () => {
   pendingImageSelection = null;
   els.imageInput?.click();
 });
+els.gifBtn?.addEventListener("click", () => {
+  els.mediaPopup?.classList.remove("active");
+  openGifPicker();
+});
+els.closeGifPickerBtn?.addEventListener("click", closeGifPicker);
+els.gifPickerModal?.addEventListener("click", (e) => {
+  if (e.target === els.gifPickerModal) closeGifPicker();
+});
+els.gifSearchBtn?.addEventListener("click", () => {
+  gifState.query = String(els.gifSearchInput?.value || "").trim();
+  fetchGifResults(true);
+});
+els.gifSearchInput?.addEventListener("keydown", (e) => {
+  if (e.key === "Enter") {
+    e.preventDefault();
+    gifState.query = String(els.gifSearchInput?.value || "").trim();
+    fetchGifResults(true);
+  }
+});
+els.gifLoadMoreBtn?.addEventListener("click", () => fetchGifResults(false));
+els.gifUploadLocalBtn?.addEventListener("click", () => {
+  closeGifPicker();
+  pendingImageSelection = null;
+  if (els.imageInput) {
+    els.imageInput.accept = "image/gif,image/*";
+    els.imageInput.click();
+    setTimeout(() => { if (els.imageInput) els.imageInput.accept = "image/*"; }, 400);
+  }
+});
+els.dmPinnedJumpBtn?.addEventListener("click", () => {
+  const top = dmPinnedMessages[0];
+  if (top?._id) scrollToMessageId(top._id);
+});
+els.dmPinnedUnpinBtn?.addEventListener("click", async () => {
+  const top = dmPinnedMessages[0];
+  if (!top?._id) return;
+  try {
+    const res = await fetch(`/api/messages/${encodeURIComponent(top._id)}/pin`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      credentials: "include",
+      body: JSON.stringify({ pinned: false }),
+    });
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok || !json.ok) {
+      showChatToast(json.message || "Could not unpin message", true);
+      return;
+    }
+    dmPinnedMessages = dmPinnedMessages.filter((m) => String(m._id) !== String(top._id));
+    renderPinnedBar();
+    showChatToast("Message unpinned");
+  } catch {
+    showChatToast("Failed to unpin message", true);
+  }
+});
+els.toggleViewOnceBtn?.addEventListener("click", () => {
+  pendingImageViewOnce = !pendingImageViewOnce;
+  syncViewOnceToggleUI();
+});
+els.downloadLightboxBtn?.addEventListener("click", () => {
+  if (!activeLightboxIsViewOnce && activeLightboxUrl) {
+    triggerMediaDownload(activeLightboxUrl);
+  }
+});
 els.imageInput?.addEventListener("change", (e) => {
   const file = e.target.files?.[0];
   e.target.value = "";
@@ -4028,10 +4602,12 @@ els.imageInput?.addEventListener("change", (e) => {
 els.sendImageConfirmBtn?.addEventListener("click", async () => {
   if (!pendingImageSelection?.file) return;
   const { file, replaceMessageId, targetBubble } = pendingImageSelection;
+  const sendAsViewOnce = !replaceMessageId && pendingImageViewOnce;
   closeImagePreviewModal();
   await uploadImage(
     file,
     replaceMessageId ? { replaceMessageId, targetBubble } : null,
+    { viewOnce: sendAsViewOnce },
   );
 });
 els.cancelImagePreviewBtn?.addEventListener("click", closeImagePreviewModal);
@@ -4087,9 +4663,103 @@ els.msgOptCopyBtn?.addEventListener("click", async () => {
   if (txt && navigator.clipboard?.writeText) {
     try {
       await navigator.clipboard.writeText(txt);
+      showChatToast("Copied to clipboard");
     } catch {
-      // ignore clipboard errors
+      showChatToast("Could not copy text", true);
     }
+  }
+});
+els.msgOptDownloadBtn?.addEventListener("click", () => {
+  const data = activeOptionsTarget?.data;
+  if (!data || data.viewOnce) return;
+  const url = extractClientMediaUrl(data);
+  closeMessageOptionsMenu();
+  if (url) triggerMediaDownload(url);
+});
+els.msgOptMoreToggleBtn?.addEventListener("click", () => {
+  const isExpanded = els.msgOptMoreToggleBtn.getAttribute("aria-expanded") === "true";
+  setMoreSubmenuExpanded(!isExpanded);
+});
+els.msgOptSaveBtn?.addEventListener("click", async () => {
+  const data = activeOptionsTarget?.data;
+  const msgId = String(data?._id || activeOptionsTarget?.box?.dataset?.msgId || "").trim();
+  closeMessageOptionsMenu();
+  if (!msgId || data?.viewOnce) return;
+  try {
+    const res = await fetch("/api/messages/save-media", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      credentials: "include",
+      body: JSON.stringify({ messageId: msgId }),
+    });
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok || !json.ok) {
+      showChatToast(json.message || "Could not save item", true);
+      return;
+    }
+    showChatToast(json.alreadySaved ? "Already in your Saved items" : "Saved to your profile");
+  } catch {
+    showChatToast("Failed to save item", true);
+  }
+});
+els.msgOptPinBtn?.addEventListener("click", async () => {
+  const target = activeOptionsTarget;
+  const msgId = String(target?.data?._id || target?.box?.dataset?.msgId || "").trim();
+  const nextPinned = !Boolean(target?.data?.pinned);
+  closeMessageOptionsMenu();
+  if (!msgId) return;
+  try {
+    const res = await fetch(`/api/messages/${encodeURIComponent(msgId)}/pin`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      credentials: "include",
+      body: JSON.stringify({ pinned: nextPinned }),
+    });
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok || !json.ok) {
+      showChatToast(json.message || "Could not update pin", true);
+      return;
+    }
+    showChatToast(nextPinned ? "Message pinned" : "Message unpinned");
+  } catch {
+    showChatToast("Failed to update pin", true);
+  }
+});
+els.msgOptCreateDropBtn?.addEventListener("click", () => {
+  const data = activeOptionsTarget?.data;
+  const msgId = String(data?._id || activeOptionsTarget?.box?.dataset?.msgId || "").trim();
+  if (!data || data.viewOnce) return;
+  const url = extractClientMediaUrl(data);
+  closeMessageOptionsMenu();
+  if (!isSafeClientUrl(url)) return;
+  const params = new URLSearchParams({ dropMedia: url });
+  if (msgId) params.set("srcMsg", msgId);
+  window.location.href = `/chats/updates?${params.toString()}`;
+});
+els.msgOptAddGalleryBtn?.addEventListener("click", async () => {
+  const data = activeOptionsTarget?.data;
+  const msgId = String(data?._id || activeOptionsTarget?.box?.dataset?.msgId || "").trim();
+  closeMessageOptionsMenu();
+  if (!msgId || data?.viewOnce) return;
+  try {
+    const res = await fetch("/api/messages/add-to-gallery", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      credentials: "include",
+      body: JSON.stringify({ messageId: msgId }),
+    });
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok || !json.ok) {
+      showChatToast(json.message || "Could not add to gallery", true);
+      return;
+    }
+    showChatToast(
+      json.alreadyInGallery
+        ? `Already in gallery (${json.count}/${json.max})`
+        : `Added to gallery (${json.count}/${json.max})`,
+    );
+  } catch {
+    showChatToast("Failed to add photo to gallery", true);
   }
 });
 els.msgOptEditBtn?.addEventListener("click", () => {
@@ -4160,6 +4830,9 @@ document.addEventListener("keydown", (e) => {
     }
     if (els.imagePreviewModal && !els.imagePreviewModal.classList.contains("hidden")) {
       closeImagePreviewModal();
+    }
+    if (els.gifPickerModal && !els.gifPickerModal.classList.contains("hidden")) {
+      closeGifPicker();
     }
     if (els.formBuilderModal && !els.formBuilderModal.classList.contains("hidden")) {
       closeFormBuilderModal();
@@ -4385,12 +5058,22 @@ document.addEventListener("DOMContentLoaded", () => {
       "/chats/calls": "calls",
     };
     const urlParams = new URLSearchParams(window.location.search);
+    const dropMediaParam = String(urlParams.get("dropMedia") || "").trim();
+    const dropSrcMsgParam = String(urlParams.get("srcMsg") || "").trim();
     const requestedTab = pathTabMap[cleanPath] || urlParams.get("tab");
     const hasCallIntent = urlParams.get("room") || urlParams.get("action") || urlParams.get("user") || urlParams.get("callStatus");
     if (!hasCallIntent && requestedTab && ["chats", "updates", "communities", "calls"].includes(requestedTab)) {
       const targetTabBtn = document.querySelector(`.nav-item[data-tab="${requestedTab}"]`);
       if (targetTabBtn) {
         targetTabBtn.click();
+      }
+      if (dropMediaParam && isSafeClientUrl(dropMediaParam)) {
+        pendingDropMediaUrl = dropMediaParam;
+        pendingDropSourceMsgId = dropSrcMsgParam;
+        statusesState.selectedFile = null;
+        if (els.statusMediaPreviewImg) els.statusMediaPreviewImg.src = dropMediaParam;
+        els.statusMediaPreviewWrap?.classList.remove("hidden");
+        setTimeout(() => openStatusComposer(""), 120);
       }
       if (window.location.search) {
         window.history.replaceState({}, "", cleanPath || "/chats");
