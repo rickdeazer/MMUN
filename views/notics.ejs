@@ -14,8 +14,8 @@
   <link rel="apple-touch-icon" sizes="180x180" href="/icons/mmun-180.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=JetBrains+Mono:wght@500;700&family=Lora:ital,wght@0,500..700;1,400&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">
-  <link rel="stylesheet" href="/notics.css?v=20261227r10">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Trade+Winds&display=swap">
+  <link rel="stylesheet" href="/notics.css?v=20261231p">
 <script src="https://cdn.tailwindcss.com"></script>
   <link rel="stylesheet" href="/navbuttonIcons.css?v=20261220h" />
   <script src="/navbuttonIcons.js?v=20261220h" defer></script>
@@ -175,7 +175,8 @@
         </div>
 
         <!-- Minimalistic Far-Right Hanging Dropdown Button -->
-        <button type="button" class="right-drop-btn" id="navDropBtn" aria-expanded="false" aria-controls="navSubDrawer" aria-label="Toggle options">
+        <button type="button" class="right-drop-btn" id="navDropBtn" aria-expanded="false" aria-controls="navSubDrawer" aria-label="Toggle options: Announcements">
+          <span id="navDropLabel" class="right-drop-label">Announcements</span>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
         </button>
       </div>
@@ -361,83 +362,108 @@
                 </div>
               </div>
 
-              <!-- VIEW 4: Minimal Quick Announce Composer -->
+              <!-- VIEW 4: Intentional Class Rep Composer -->
               <div id="nounceComposerView" class="nounce-view">
                 <div class="nounce-inline-topbar nounce-composer-topbar">
-                  <h3 class="nounce-inline-heading">Quick Announce</h3>
+                  <div class="nounce-composer-heading-wrap">
+                    <h3 class="nounce-inline-heading">Post Announcement</h3>
+                    <span class="nounce-composer-sub" id="composerPostingAs">Reaches your subscribers instantly</span>
+                  </div>
                   <div class="nounce-composer-top-actions">
-                    <button type="button" id="openSubDirectoryFromComposer" class="nounce-ghost-btn">Subscriptions</button>
-                    <button type="button" class="nounce-inline-close" data-close-nounce-mode aria-label="Close composer">✕</button>
+                    <button type="button" id="openSubDirectoryFromComposer" class="nounce-ghost-btn nounce-composer-top-btn">Subscribers</button>
+                    <button type="button" class="nounce-inline-close nounce-composer-close-btn" data-close-nounce-mode aria-label="Close composer">✕</button>
                   </div>
                 </div>
 
                 <form id="nounceComposerForm" class="nounce-composer-form" onsubmit="return false;">
-                  <!-- Compact Type + Priority Row -->
-                  <div class="nounce-type-priority-bar">
-                    <div class="nounce-field-group nounce-type-col">
-                      <label for="nounceTypeSelect" class="nounce-field-label">Type</label>
-                      <select id="nounceTypeSelect" class="nounce-select-input">
-                        <option value="class">Class</option>
-                        <option value="cat">CAT</option>
-                        <option value="exam">EXAM</option>
-                        <option value="assignment">Assignment</option>
-                        <option value="reminder">Reminder</option>
-                        <option value="timetable">Timetable</option>
-                      </select>
+                  <!-- Type Tabs (keeps hidden #nounceTypeSelect synced for compatibility) -->
+                  <div class="nounce-composer-block">
+                    <span class="nounce-field-label">What are you announcing?</span>
+                    <div id="nounceTypeTabs" class="nounce-type-tabs" role="tablist" aria-label="Announcement type">
+                      <button type="button" class="nounce-type-tab is-active" data-type-val="class" role="tab" aria-selected="true">Class</button>
+                      <button type="button" class="nounce-type-tab is-cat" data-type-val="cat" role="tab" aria-selected="false">CAT</button>
+                      <button type="button" class="nounce-type-tab is-cat" data-type-val="exam" role="tab" aria-selected="false">Exam</button>
+                      <button type="button" class="nounce-type-tab is-rem" data-type-val="assignment" role="tab" aria-selected="false">Assignment</button>
+                      <button type="button" class="nounce-type-tab is-rem" data-type-val="reminder" role="tab" aria-selected="false">Reminder</button>
+                      <button type="button" class="nounce-type-tab" data-type-val="timetable" role="tab" aria-selected="false">Timetable</button>
                     </div>
-
-                    <div class="nounce-field-group nounce-priority-col">
-                      <span class="nounce-field-label">Priority</span>
-                      <div id="nouncePriorityGroup" class="nounce-priority-group" role="group" aria-label="Announcement priority">
-                        <button type="button" class="nounce-priority-btn is-active" data-priority-val="Normal">Normal</button>
-                        <button type="button" class="nounce-priority-btn is-important" data-priority-val="Important">Important</button>
-                        <button type="button" class="nounce-priority-btn is-urgent" data-priority-val="Urgent">Urgent</button>
-                      </div>
-                      <input type="hidden" id="nouncePriorityInput" value="Normal">
-                    </div>
+                    <select id="nounceTypeSelect" class="nounce-select-input nounce-type-select-fallback" aria-label="Announcement type">
+                      <option value="class">Class</option>
+                      <option value="cat">CAT</option>
+                      <option value="exam">EXAM</option>
+                      <option value="assignment">Assignment</option>
+                      <option value="reminder">Reminder</option>
+                      <option value="timetable">Timetable</option>
+                    </select>
                   </div>
 
                   <!-- Adaptive Fields Area -->
                   <div id="nounceDynamicFields" class="nounce-dynamic-fields" data-post-type="class">
-                    <!-- Upfront Title (Optional) -->
-                    <div class="nounce-field-group nounce-field-full">
-                      <input
-                        type="text"
-                        id="nounceTitleInput"
-                        class="nounce-text-input"
-                        maxlength="120"
-                        placeholder="Title (optional)..."
-                        aria-label="Title (optional)"
-                      >
+                    <!-- Title + Priority -->
+                    <div class="nounce-composer-title-row">
+                      <div class="nounce-field-group nounce-field-title-grow">
+                        <div class="nounce-label-row">
+                          <label for="nounceTitleInput" class="nounce-field-label">Headline</label>
+                          <span id="nounceTitleCount" class="nounce-char-count">0/120</span>
+                        </div>
+                        <input
+                          type="text"
+                          id="nounceTitleInput"
+                          class="nounce-text-input"
+                          maxlength="120"
+                          placeholder="e.g. COM 312 moved to LH 4"
+                          aria-label="Announcement headline"
+                        >
+                      </div>
+
+                      <div class="nounce-field-group nounce-priority-col">
+                        <span class="nounce-field-label">Priority</span>
+                        <div id="nouncePriorityGroup" class="nounce-priority-group" role="group" aria-label="Announcement priority">
+                          <button type="button" class="nounce-priority-btn is-active" data-priority-val="Normal">Normal</button>
+                          <button type="button" class="nounce-priority-btn is-important" data-priority-val="Important">Important</button>
+                          <button type="button" class="nounce-priority-btn is-urgent" data-priority-val="Urgent">Urgent</button>
+                        </div>
+                        <input type="hidden" id="nouncePriorityInput" value="Normal">
+                      </div>
                     </div>
 
-                    <!-- Upfront Description (primary for announcements, hidden for Timetable) -->
+                    <!-- Description -->
                     <div class="nounce-type-section" data-for-types="class reminder cat exam assignment">
                       <div class="nounce-field-group nounce-field-full">
+                        <label for="nounceBodyInput" class="nounce-field-label">Details for students</label>
                         <textarea
                           id="nounceBodyInput"
                           class="nounce-textarea-input"
-                          rows="2"
-                          placeholder="Write your announcement..."
+                          rows="3"
+                          placeholder="Add instructions, what to bring, or links..."
                           aria-label="Announcement description"
                         ></textarea>
                       </div>
                     </div>
 
-                    <!-- Quick Toggles Bar (+ More details & Photo attach) -->
+                    <!-- Schedule & Tools Toggle Bar -->
                     <div class="nounce-composer-tools" data-for-types="class reminder cat exam assignment">
-                      <button type="button" id="nounceMoreDetailsBtn" class="nounce-ghost-btn nounce-details-toggle-btn" aria-expanded="false">
-                        <span id="nounceMoreDetailsLabel">+ More details</span>
+                      <button type="button" id="nounceMoreDetailsBtn" class="nounce-ghost-btn nounce-details-toggle-btn is-open" aria-expanded="true">
+                        <span id="nounceMoreDetailsLabel">Schedule &amp; venue</span>
                         <span class="nounce-expand-chevron" aria-hidden="true">▾</span>
                       </button>
                       <button type="button" id="nounceQuickImageBtn" class="nounce-ghost-btn nounce-img-toggle-btn" aria-expanded="false">
-                        <span class="material-symbols-outlined mmun-svg-icon" aria-hidden="true" style="font-size:16px;--mmun-icon:url(/Assets/navbutton-svgs/add_photo_alternate.svg)" data-icon="add_photo_alternate"></span>
-                        <span>Image</span>
+                        <span class="material-symbols-outlined mmun-svg-icon" aria-hidden="true" style="font-size:15px;--mmun-icon:url(/Assets/navbutton-svgs/add_photo_alternate.svg)" data-icon="add_photo_alternate"></span>
+                        <span>Attach image</span>
                       </button>
                     </div>
 
-                    <!-- Collapsible Optional Extra Details -->
-                    <div id="nounceMoreDetailsPanel" class="nounce-more-details hidden" data-for-types="class reminder cat exam assignment">
+                    <!-- Schedule & Venue Panel -->
+                    <div id="nounceMoreDetailsPanel" class="nounce-more-details" data-for-types="class reminder cat exam assignment">
+                      <!-- One-tap quick date chips -->
+                      <div class="nounce-quick-date-row">
+                        <span class="nounce-quick-date-label">Quick:</span>
+                        <button type="button" class="nounce-quick-date-chip" data-quick-date="0">Today</button>
+                        <button type="button" class="nounce-quick-date-chip" data-quick-date="1">Tomorrow</button>
+                        <button type="button" class="nounce-quick-date-chip" data-quick-date="2">In 2 days</button>
+                        <button type="button" class="nounce-quick-date-chip" data-quick-date="next-mon">Next Mon</button>
+                      </div>
+
                       <!-- Extra Fields for CLASS -->
                       <div class="nounce-type-section" data-for-types="class">
                         <div class="nounce-dt-row is-3col">
@@ -446,17 +472,17 @@
                             <input type="date" id="nounceClassDate" class="nounce-text-input">
                           </div>
                           <div class="nounce-field-group">
-                            <label for="nounceClassFrom" class="nounce-field-label">Start</label>
+                            <label for="nounceClassFrom" class="nounce-field-label">Start time</label>
                             <input type="time" id="nounceClassFrom" class="nounce-text-input">
                           </div>
                           <div class="nounce-field-group">
-                            <label for="nounceClassTo" class="nounce-field-label">End</label>
+                            <label for="nounceClassTo" class="nounce-field-label">End time</label>
                             <input type="time" id="nounceClassTo" class="nounce-text-input">
                           </div>
                         </div>
                         <div class="nounce-fields-row is-compact-3">
                           <div class="nounce-field-group">
-                            <label for="nounceClassVenue" class="nounce-field-label">Venue</label>
+                            <label for="nounceClassVenue" class="nounce-field-label">Venue / Room</label>
                             <input type="text" id="nounceClassVenue" class="nounce-text-input" placeholder="e.g. LH 3">
                           </div>
                           <div class="nounce-field-group">
@@ -464,7 +490,7 @@
                             <input type="text" id="nounceClassLecturer" class="nounce-text-input" placeholder="Optional">
                           </div>
                           <div class="nounce-field-group">
-                            <label for="nounceClassCohort" class="nounce-field-label">Group</label>
+                            <label for="nounceClassCohort" class="nounce-field-label">Class / Group</label>
                             <input type="text" id="nounceClassCohort" class="nounce-text-input" placeholder="e.g. CS Y3">
                           </div>
                         </div>
@@ -474,12 +500,12 @@
                       <div class="nounce-type-section hidden" data-for-types="reminder assignment">
                         <div class="nounce-dt-row is-rem">
                           <div class="nounce-field-group">
-                            <label for="nounceRemDeadline" class="nounce-field-label">Deadline</label>
+                            <label for="nounceRemDeadline" class="nounce-field-label">Due / Deadline</label>
                             <input type="datetime-local" id="nounceRemDeadline" class="nounce-text-input">
                           </div>
                           <div class="nounce-field-group">
-                            <label for="nounceRemTarget" class="nounce-field-label">For</label>
-                            <input type="text" id="nounceRemTarget" class="nounce-text-input" placeholder="e.g. All students">
+                            <label for="nounceRemTarget" class="nounce-field-label">For who</label>
+                            <input type="text" id="nounceRemTarget" class="nounce-text-input" placeholder="e.g. All Y3 students">
                           </div>
                         </div>
                       </div>
@@ -488,17 +514,17 @@
                       <div class="nounce-type-section hidden" data-for-types="cat exam">
                         <div class="nounce-dt-row is-2col">
                           <div class="nounce-field-group">
-                            <label for="nounceCatDate" class="nounce-field-label">Date</label>
+                            <label for="nounceCatDate" class="nounce-field-label">Exam date</label>
                             <input type="date" id="nounceCatDate" class="nounce-text-input">
                           </div>
                           <div class="nounce-field-group">
-                            <label for="nounceCatTime" class="nounce-field-label">Start</label>
+                            <label for="nounceCatTime" class="nounce-field-label">Start time</label>
                             <input type="time" id="nounceCatTime" class="nounce-text-input">
                           </div>
                         </div>
                         <div class="nounce-fields-row is-2col">
                           <div class="nounce-field-group">
-                            <label for="nounceCatVenue" class="nounce-field-label">Room</label>
+                            <label for="nounceCatVenue" class="nounce-field-label">Room / Hall</label>
                             <input type="text" id="nounceCatVenue" class="nounce-text-input" placeholder="e.g. Hall B">
                           </div>
                           <div class="nounce-field-group">
@@ -509,31 +535,54 @@
                       </div>
                     </div>
 
-                    <!-- Image Upload (collapsed unless clicked or Timetable selected) -->
+                    <!-- Image Upload -->
                     <div id="nounceUploadSection" class="nounce-field-group nounce-field-full hidden">
-                      <label for="nounceImageInput" id="nounceImageLabel" class="nounce-field-label">Image (optional)</label>
+                      <label for="nounceImageInput" id="nounceImageLabel" class="nounce-field-label">Image attachment</label>
                       <div id="nounceUploadZone" class="nounce-upload-zone">
                         <input type="file" id="nounceImageInput" accept="image/*" hidden>
                         <div id="nounceUploadEmpty" class="nounce-upload-empty">
                           <span class="material-symbols-outlined nounce-upload-icon mmun-svg-icon" aria-hidden="true" style="--mmun-icon:url(/Assets/navbutton-svgs/add_photo_alternate.svg)" data-icon="add_photo_alternate"></span>
                           <div class="nounce-upload-copy">
-                            <strong>Add image</strong>
-                            <span id="nounceUploadHint">Optional</span>
+                            <strong>Tap to upload photo or poster</strong>
+                            <span id="nounceUploadHint">PNG, JPG, or WEBP</span>
                           </div>
                         </div>
                         <div id="nounceUploadPreviewWrap" class="nounce-upload-preview hidden">
                           <img id="nounceUploadPreviewImg" alt="Selected upload preview">
-                          <button type="button" id="nounceRemoveImageBtn" class="nounce-remove-img-btn">Remove</button>
+                          <button type="button" id="nounceRemoveImageBtn" class="nounce-remove-img-btn">Remove image</button>
                         </div>
                       </div>
+                    </div>
+                  </div>
+
+                  <!-- Live Student Preview -->
+                  <div class="nounce-composer-preview-wrap" id="nounceComposerPreviewWrap" aria-live="polite">
+                    <span class="nounce-preview-caption">Student preview</span>
+                    <div class="nounce-live-preview" id="nounceLivePreview" data-type="class">
+                      <div class="nounce-card-head">
+                        <span class="nounce-preview-avatar" aria-hidden="true"><%= (user.username || 'U').slice(0, 1).toUpperCase() %></span>
+                        <div class="nounce-author-info">
+                          <span class="nounce-author-name"><span id="nouncePrevAuthor"><%= user.username %></span> <span class="nounce-verified" aria-hidden="true">✓</span></span>
+                          <span class="nounce-author-role" id="nouncePrevRole">Announcer</span>
+                        </div>
+                        <span id="nouncePrevType" class="nounce-category-tag is-event">Class</span>
+                        <span id="nouncePrevPrio" class="nounce-priority-chip hidden"></span>
+                        <time class="nounce-head-time">Just now</time>
+                      </div>
+                      <div class="nounce-post-schedule hidden" id="nouncePrevSched"></div>
+                      <div class="nounce-preview-title" id="nouncePrevTitle">Your headline will appear here</div>
+                      <div class="nounce-preview-body" id="nouncePrevBody">Start typing to see how students will read this notice.</div>
                     </div>
                   </div>
 
                   <div id="nounceComposerFeedback" class="nounce-form-feedback hidden" role="status"></div>
 
                   <div class="nounce-composer-footer">
-                    <button type="button" class="nounce-ghost-btn" data-close-nounce-mode>Cancel</button>
-                    <button type="button" id="nouncePublishBtn" class="nounce-primary-btn">Post</button>
+                    <span id="nounceComposerReadyHint" class="nounce-composer-ready-hint">Add a headline, message, or image</span>
+                    <div class="nounce-composer-footer-btns">
+                      <button type="button" class="nounce-ghost-btn nounce-composer-cancel-btn" data-close-nounce-mode>Cancel</button>
+                      <button type="button" id="nouncePublishBtn" class="nounce-primary-btn nounce-composer-submit-btn">Post Notice</button>
+                    </div>
                   </div>
                 </form>
               </div>
@@ -757,7 +806,7 @@
   <script src="/dist/androidHeader.js?v=20261227r5"></script>
   <script src="/dist/webPushClient.js?v=20261229b"></script>
   <script src="/dist/shareHelper.js"></script>
-  <script src="/dist/notics.js?v=20261229c"></script>
+  <script src="/dist/notics.js?v=20261231q"></script>
   <script>
     const THEME_MODES = ['simple-light', 'simple-dark', 'colorful-light', 'colorful-dark'];
     function setMMUNTheme(mode) {
@@ -849,7 +898,61 @@
           window.Notics.onTabActivated();
         }
       }
+      if (typeof window.syncNavDropLabel === 'function') {
+        window.syncNavDropLabel();
+      }
     }
+
+    function _cleanLabelText(el) {
+      if (!el) return '';
+      const clone = el.cloneNode(true);
+      clone.querySelectorAll('.nounce-cat-count, .notics-count-tag, .mmun-svg-icon').forEach(n => n.remove());
+      return String(clone.textContent || '').replace(/\s+/g, ' ').trim();
+    }
+
+    function _resolveActiveDropLabel() {
+      if (activeTopContainer === 'Announcements') {
+        const composerView = document.getElementById('nounceComposerView');
+        const onboardingView = document.getElementById('nounceOnboardingView');
+        const subscribeView = document.getElementById('nounceSubscribeView');
+        if (composerView && composerView.classList.contains('is-visible')) return 'Post Notice';
+        if (onboardingView && onboardingView.classList.contains('is-visible')) return 'Announcer';
+        if (subscribeView && subscribeView.classList.contains('is-visible')) return 'Subscribe';
+
+        const activeNav = document.querySelector('#nounceMajor1 .nounce-nav-btn.is-active');
+        const navSec = activeNav?.dataset?.nounceSection || 'announcements';
+        if (navSec === 'timetables') return 'Timetables';
+
+        const activeCat = document.querySelector('#nounceCategoryChips .nounce-cat-btn.is-active');
+        const catKey = activeCat?.dataset?.cat || 'all';
+        if (catKey && catKey !== 'all') {
+          const catLabel = _cleanLabelText(activeCat);
+          if (catLabel) return catLabel;
+        }
+        return _cleanLabelText(activeNav) || 'Announcements';
+      }
+
+      if (activeTopContainer === 'Notics-BODY') {
+        const activeNotic = document.querySelector('#noticsMajor1 .notics-nav-btn.is-active');
+        return _cleanLabelText(activeNotic) || 'Today';
+      }
+
+      if (activeTopContainer === 'Arenas-BODY') {
+        const activeArena = document.querySelector('#arenaMajor1 .major1btns.active');
+        if (activeArena) return _cleanLabelText(activeArena) || 'Arenas';
+        return 'All Arenas';
+      }
+
+      return 'Options';
+    }
+
+    window.syncNavDropLabel = function(explicitLabel) {
+      const labelEl = document.getElementById('navDropLabel');
+      const dropBtnEl = document.getElementById('navDropBtn');
+      const nextLabel = String(explicitLabel || '').trim() || _resolveActiveDropLabel();
+      if (labelEl) labelEl.textContent = nextLabel;
+      if (dropBtnEl) dropBtnEl.setAttribute('aria-label', 'Toggle options: ' + nextLabel);
+    };
 
     let initialTabId = 'Announcements';
     try {

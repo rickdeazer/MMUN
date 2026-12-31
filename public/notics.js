@@ -530,6 +530,7 @@ const Notics = (() => {
     } else {
       _renderFeed();
     }
+    if (typeof window.syncNavDropLabel === "function") window.syncNavDropLabel();
   }
 
   function _renderInlineDetail() {
@@ -715,13 +716,10 @@ const Notics = (() => {
               </span>
             </div>
             <div class="notic-meta-col">
-              <div class="notic-meta-topline">
-                <span class="notic-kind-label ${_esc(item.kindMod || "")}">${_esc(item.kindLabel)}</span>
-                <span class="notic-time-compact">· ${_esc(item.timeLabel)}</span>
-              </div>
               <div class="notic-title-line">
                 <strong class="${profileCls.trim()}"${profileAttr}>${_esc(item.actor)}</strong>
                 <span class="notic-action-text">${_esc(item.headline)}</span>
+                <span class="notic-time-compact">· ${_esc(item.timeLabel)}</span>
               </div>
               ${previewSnippet ? `<div class="notic-preview-snippet">${_esc(previewSnippet)}</div>` : ""}
             </div>
@@ -729,7 +727,16 @@ const Notics = (() => {
           <div class="notic-top-right">
             ${
               item.mediaImage
-                ? `<img class="notic-collapsed-thumb" src="${_esc(item.mediaImage)}" alt="" loading="lazy">`
+                ? `<span class="notic-thumb-hint" title="Tap to view image">
+                     <img class="notic-collapsed-thumb" src="${_esc(item.mediaImage)}" alt="" loading="lazy">
+                     <span class="notic-thumb-badge" aria-hidden="true">
+                       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                         <rect x="3" y="5" width="18" height="14" rx="2"></rect>
+                         <circle cx="8.5" cy="10" r="1.5"></circle>
+                         <polyline points="21 15 16 10 5 19"></polyline>
+                       </svg>
+                     </span>
+                   </span>`
                 : ""
             }
             <button
@@ -737,15 +744,12 @@ const Notics = (() => {
               class="notic-expand-btn"
               data-toggle-notic-expand="${_esc(item.id)}"
               aria-expanded="${isExpanded ? "true" : "false"}"
-              aria-label="${isExpanded ? "Collapse details" : "Expand details"}"
-              title="${isExpanded ? "Hide details" : "Show more"}"
+              aria-label="${isExpanded ? "Collapse details" : item.mediaImage ? "Expand details and photo" : "Expand details"}"
+              title="${isExpanded ? "Collapse" : "Expand"}"
             >
-              <span class="notic-expand-icon-ring" aria-hidden="true">
-                <svg class="notic-expand-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
-                  <polyline points="6 9 12 15 18 9"></polyline>
-                </svg>
-              </span>
-              <span class="notic-expand-label">${isExpanded ? "Less" : "More"}</span>
+              <svg class="notic-expand-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="6 9 12 15 18 9"></polyline>
+              </svg>
             </button>
           </div>
         </div>
@@ -1586,6 +1590,7 @@ const Arenas = (() => {
       btn.style.color = "";
       btn.style.borderColor = "";
     });
+    if (typeof window.syncNavDropLabel === "function") window.syncNavDropLabel();
   }
 
   function _formatOrganizerBadge(arena) {
@@ -3535,13 +3540,14 @@ const Nounces = (() => {
     savedIds: new Set(),
     keptIds: new Set(),
     expandedDetailIds: new Set(),
+    expandedBodyIds: new Set(),
     openCommentIds: new Set(),
     commentsById: {},
     pendingCommentDeleteId: null,
     draftImageDataUrl: "",
     selectedFile: null,
     composerPriority: "Normal",
-    moreDetailsOpen: false,
+    moreDetailsOpen: true,
     imagePanelOpen: false,
     zoomedTimetableId: null,
     isPublishing: false,
@@ -3591,11 +3597,34 @@ const Nounces = (() => {
     setTimeout(() => el.remove(), 2900);
   }
 
+  function _localDateISO(d) {
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, "0");
+    const day = String(d.getDate()).padStart(2, "0");
+    return `${y}-${m}-${day}`;
+  }
+
+  function _relativeDateLabel(d) {
+    if (!d || Number.isNaN(d.getTime())) return "";
+    const now = new Date();
+    const todayMid = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+    const targetMid = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+    const diffDays = Math.round((targetMid - todayMid) / 86400000);
+    if (diffDays === 0) return "Today";
+    if (diffDays === 1) return "Tomorrow";
+    if (diffDays === -1) return "Yesterday";
+    if (diffDays > 1 && diffDays <= 6) return `In ${diffDays} days`;
+    if (diffDays < -1 && diffDays >= -6) return `${Math.abs(diffDays)} days ago`;
+    const opts = { weekday: "short", month: "short", day: "numeric" };
+    if (d.getFullYear() !== now.getFullYear()) opts.year = "numeric";
+    return d.toLocaleDateString(undefined, opts);
+  }
+
   function _formatDateShort(dateStr) {
     if (!dateStr) return "TBD";
     const d = new Date(dateStr.includes("T") ? dateStr : `${dateStr}T00:00:00`);
     if (Number.isNaN(d.getTime())) return dateStr;
-    return d.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
+    return _relativeDateLabel(d);
   }
 
   function _formatTime12(timeStr) {
@@ -3614,12 +3643,9 @@ const Nounces = (() => {
     if (!dtStr) return "Open Notice";
     const d = new Date(dtStr);
     if (Number.isNaN(d.getTime())) return dtStr;
-    return d.toLocaleString(undefined, {
-      month: "short",
-      day: "numeric",
-      hour: "numeric",
-      minute: "2-digit",
-    });
+    const dayLabel = _relativeDateLabel(d);
+    const timeLabel = d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+    return `${dayLabel}, ${timeLabel}`;
   }
 
   /* ── Load & Save Persistence ── */
@@ -3769,19 +3795,23 @@ const Nounces = (() => {
     if (state.activeMode === "onboarding" && viewMap.onboarding) {
       viewMap.onboarding.classList.add("is-visible");
       _renderAnnouncerDirectory("announcerDirResults", document.getElementById("announcerDirSearchInput")?.value || "");
+      if (typeof window.syncNavDropLabel === "function") window.syncNavDropLabel("Announcer");
       return;
     }
 
     if (state.activeMode === "composer" && viewMap.composer) {
       _syncComposerHeader();
       _applyComposerType(document.getElementById("nounceTypeSelect")?.value || "class");
+      _updateComposerPreview();
       viewMap.composer.classList.add("is-visible");
+      if (typeof window.syncNavDropLabel === "function") window.syncNavDropLabel("Post Notice");
       return;
     }
 
     if (state.activeMode === "subscribe" && viewMap.subscribe) {
       viewMap.subscribe.classList.add("is-visible");
       _renderAnnouncerDirectory("announcerDirResults2", document.getElementById("announcerDirSearchInput2")?.value || "");
+      if (typeof window.syncNavDropLabel === "function") window.syncNavDropLabel("Subscribe");
       return;
     }
 
@@ -3792,6 +3822,7 @@ const Nounces = (() => {
       viewMap.feed.classList.add("is-visible");
       _renderFeed();
     }
+    if (typeof window.syncNavDropLabel === "function") window.syncNavDropLabel();
   }
 
   function switchSection(sectionName) {
@@ -3877,8 +3908,15 @@ const Nounces = (() => {
   function _syncComposerHeader() {
     const idEl = document.getElementById("composerAnnouncerId");
     const roleEl = document.getElementById("composerAnnouncerRole");
+    const postingAsEl = document.getElementById("composerPostingAs");
     if (idEl) idEl.textContent = state.announcerProfile?.announcerId || "ANN-0000";
     if (roleEl) roleEl.textContent = state.announcerProfile?.role || "MMUN Announcer";
+    if (postingAsEl) {
+      const role = String(state.announcerProfile?.role || "").trim();
+      postingAsEl.textContent = role
+        ? `Posting as ${role} · Alerts subscribers`
+        : "Reaches your subscribers instantly";
+    }
   }
 
   /* ── Announcer Directory & Subscriptions ── */
@@ -4004,39 +4042,39 @@ const Nounces = (() => {
   /* ── Dynamic Adaptive Composer ── */
   const TYPE_CONFIG = {
     class: {
-      titlePlaceholder: "Title (optional) — e.g. COM 312...",
-      imageLabel: "Image (optional)",
-      imageHint: "Optional attachment",
-      publishLabel: "Post",
+      titlePlaceholder: "e.g. COM 312 moved to LH 4",
+      imageLabel: "Image attachment (optional)",
+      imageHint: "PNG, JPG, or WEBP · slides or room notice",
+      publishLabel: "Post Class",
     },
     cat: {
-      titlePlaceholder: "Title (optional) — e.g. CAT II...",
-      imageLabel: "Image (optional)",
-      imageHint: "Optional attachment",
+      titlePlaceholder: "e.g. CAT II — Bring student ID",
+      imageLabel: "Image attachment (optional)",
+      imageHint: "PNG, JPG, or WEBP · seating chart or memo",
       publishLabel: "Post CAT",
     },
     exam: {
-      titlePlaceholder: "Title (optional) — e.g. Final Exam...",
-      imageLabel: "Image (optional)",
-      imageHint: "Optional attachment",
-      publishLabel: "Post EXAM",
+      titlePlaceholder: "e.g. Final Exam venue & instructions",
+      imageLabel: "Image attachment (optional)",
+      imageHint: "PNG, JPG, or WEBP · exam schedule or notice",
+      publishLabel: "Post Exam",
     },
     assignment: {
-      titlePlaceholder: "Title (optional) — e.g. Lab 4...",
-      imageLabel: "Image (optional)",
-      imageHint: "Optional attachment",
-      publishLabel: "Post",
+      titlePlaceholder: "e.g. Lab 4 submission extended",
+      imageLabel: "Image attachment (optional)",
+      imageHint: "PNG, JPG, or WEBP · brief or rubric photo",
+      publishLabel: "Post Assignment",
     },
     reminder: {
-      titlePlaceholder: "Title (optional)...",
-      imageLabel: "Image (optional)",
-      imageHint: "Optional attachment",
-      publishLabel: "Post",
+      titlePlaceholder: "e.g. Register for project groups",
+      imageLabel: "Image attachment (optional)",
+      imageHint: "PNG, JPG, or WEBP · optional flyer",
+      publishLabel: "Post Reminder",
     },
     timetable: {
-      titlePlaceholder: "Timetable title (optional)...",
-      imageLabel: "Timetable Image *",
-      imageHint: "Required image",
+      titlePlaceholder: "e.g. Week 8 Updated Timetable",
+      imageLabel: "Timetable image (required)",
+      imageHint: "PNG, JPG, or WEBP · clear readable photo",
       publishLabel: "Post Timetable",
     },
   };
@@ -4049,6 +4087,168 @@ const Nounces = (() => {
     document.querySelectorAll("#nouncePriorityGroup .nounce-priority-btn").forEach((btn) => {
       btn.classList.toggle("is-active", btn.dataset.priorityVal === clean);
     });
+    _updateComposerPreview();
+  }
+
+  function _syncQuickDateChips() {
+    const type = document.getElementById("nounceTypeSelect")?.value || "class";
+    let activeDate = "";
+    if (type === "class") activeDate = document.getElementById("nounceClassDate")?.value || "";
+    else if (type === "cat" || type === "exam") activeDate = document.getElementById("nounceCatDate")?.value || "";
+    else if (type === "assignment" || type === "reminder") {
+      const dl = document.getElementById("nounceRemDeadline")?.value || "";
+      activeDate = dl ? dl.split("T")[0] : "";
+    }
+    document.querySelectorAll(".nounce-quick-date-chip[data-quick-date]").forEach((chip) => {
+      const iso = _quickDateToISO(chip.dataset.quickDate);
+      chip.classList.toggle("is-active", Boolean(activeDate && iso === activeDate));
+    });
+  }
+
+  function _quickDateToISO(key) {
+    const now = new Date();
+    const d = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    if (key === "next-mon") {
+      const dow = d.getDay();
+      const add = dow === 0 ? 1 : 8 - dow;
+      d.setDate(d.getDate() + add);
+    } else {
+      d.setDate(d.getDate() + (Number(key) || 0));
+    }
+    return _localDateISO(d);
+  }
+
+  function _applyQuickDate(key) {
+    const iso = _quickDateToISO(key);
+    const type = document.getElementById("nounceTypeSelect")?.value || "class";
+    const panel = document.getElementById("nounceMoreDetailsPanel");
+    if (type === "class") {
+      const el = document.getElementById("nounceClassDate");
+      if (el) {
+        el.value = iso;
+        el.dispatchEvent(new Event("change", { bubbles: true }));
+      }
+    } else if (type === "cat" || type === "exam") {
+      const el = document.getElementById("nounceCatDate");
+      if (el) {
+        el.value = iso;
+        el.dispatchEvent(new Event("change", { bubbles: true }));
+      }
+    } else if (type === "assignment" || type === "reminder") {
+      const el = document.getElementById("nounceRemDeadline");
+      if (el) {
+        const timePart = el.value && el.value.includes("T") ? el.value.split("T")[1].slice(0, 5) : "23:59";
+        el.value = `${iso}T${timePart}`;
+        el.dispatchEvent(new Event("change", { bubbles: true }));
+      }
+    }
+    if (panel && window.SmartDateTime && typeof window.SmartDateTime.syncAll === "function") {
+      window.SmartDateTime.syncAll(panel);
+    }
+    _syncQuickDateChips();
+    _updateComposerPreview();
+  }
+
+  function _updateComposerPreview() {
+    const preview = document.getElementById("nounceLivePreview");
+    if (!preview) return;
+
+    const type = document.getElementById("nounceTypeSelect")?.value || "class";
+    const title = (document.getElementById("nounceTitleInput")?.value || "").trim();
+    const body = (document.getElementById("nounceBodyInput")?.value || "").trim();
+    const priority = state.composerPriority || "Normal";
+    const hasImage = Boolean(state.selectedFile || state.draftImageDataUrl);
+
+    preview.dataset.type = type;
+
+    const countEl = document.getElementById("nounceTitleCount");
+    if (countEl) {
+      const len = (document.getElementById("nounceTitleInput")?.value || "").length;
+      countEl.textContent = `${len}/120`;
+      countEl.classList.toggle("is-near-limit", len >= 100);
+    }
+
+    const typeEl = document.getElementById("nouncePrevType");
+    if (typeEl) {
+      const typeNames = { class: "Class", cat: "CAT Notice", exam: "Exam Notice", assignment: "Assignment", reminder: "Reminder", timetable: "Timetable" };
+      typeEl.textContent = typeNames[type] || "Notice";
+      typeEl.classList.toggle("is-cat", type === "cat" || type === "exam");
+      typeEl.classList.toggle("is-reminder", type === "assignment" || type === "reminder");
+      typeEl.classList.toggle("is-event", type === "class" || type === "timetable");
+    }
+
+    const prevRole = document.getElementById("nouncePrevRole");
+    if (prevRole) {
+      prevRole.textContent = String(state.announcerProfile?.role || "").trim() || "Announcer";
+    }
+
+    const prioEl = document.getElementById("nouncePrevPrio");
+    if (prioEl) {
+      const showPrio = priority === "Important" || priority === "Urgent";
+      prioEl.classList.toggle("hidden", !showPrio);
+      prioEl.classList.toggle("is-urgent", priority === "Urgent");
+      prioEl.classList.toggle("is-important", priority === "Important");
+      prioEl.textContent = showPrio ? priority : "";
+    }
+
+    const schedEl = document.getElementById("nouncePrevSched");
+    if (schedEl) {
+      let whenLine = "";
+      let whereLine = "";
+      if (type === "class") {
+        const d = document.getElementById("nounceClassDate")?.value || "";
+        const f = document.getElementById("nounceClassFrom")?.value || "";
+        const t = document.getElementById("nounceClassTo")?.value || "";
+        const span = [f ? _formatTime12(f) : "", t ? _formatTime12(t) : ""].filter(Boolean).join("–");
+        whenLine = [d ? _formatDateShort(d) : "", span].filter(Boolean).join(" · ");
+        whereLine = (document.getElementById("nounceClassVenue")?.value || "").trim();
+      } else if (type === "cat" || type === "exam") {
+        const d = document.getElementById("nounceCatDate")?.value || "";
+        const t = document.getElementById("nounceCatTime")?.value || "";
+        whenLine = [d ? _formatDateShort(d) : "", t ? _formatTime12(t) : ""].filter(Boolean).join(" · ");
+        whereLine = (document.getElementById("nounceCatVenue")?.value || "").trim();
+      } else if (type === "assignment" || type === "reminder") {
+        const dl = document.getElementById("nounceRemDeadline")?.value || "";
+        if (dl) whenLine = _formatDeadline(dl);
+        whereLine = (document.getElementById("nounceRemTarget")?.value || "").trim();
+      }
+      const parts = [whenLine, whereLine].filter(Boolean);
+      schedEl.classList.toggle("hidden", !parts.length);
+      schedEl.innerHTML = parts
+        .map((p, i) => `<span class="${i === 0 ? "nounce-sched-primary" : "nounce-sched-venue"}">${_esc(p)}</span>`)
+        .join(`<span class="nounce-sched-dot" aria-hidden="true">·</span>`);
+    }
+
+    const prevTitle = document.getElementById("nouncePrevTitle");
+    if (prevTitle) {
+      prevTitle.textContent = title || (type === "timetable" ? "Updated Timetable" : "Your headline will appear here");
+      prevTitle.classList.toggle("is-placeholder", !title);
+    }
+
+    const prevBody = document.getElementById("nouncePrevBody");
+    if (prevBody) {
+      if (type === "timetable") {
+        prevBody.textContent = hasImage ? "Timetable image attached and ready for students to zoom." : "Attach a clear photo of the timetable above.";
+        prevBody.classList.toggle("is-placeholder", !hasImage);
+      } else {
+        const fallback = hasImage ? "Image attached — tap to view in feed." : "Start typing to see how students will read this notice.";
+        prevBody.textContent = body || fallback;
+        prevBody.classList.toggle("is-placeholder", !body && !hasImage);
+      }
+    }
+
+    const readyHint = document.getElementById("nounceComposerReadyHint");
+    if (readyHint) {
+      const isReady = type === "timetable" ? hasImage : Boolean(title || body || hasImage);
+      readyHint.classList.toggle("is-ready", isReady);
+      readyHint.textContent = isReady
+        ? "Ready to post · Reaches subscribers"
+        : type === "timetable"
+          ? "Upload a timetable image"
+          : "Add a headline, message, or image";
+    }
+
+    _syncQuickDateChips();
   }
 
   function _syncComposerExtrasVisibility(type = document.getElementById("nounceTypeSelect")?.value || "class") {
@@ -4071,7 +4271,7 @@ const Nounces = (() => {
       moreBtn.setAttribute("aria-expanded", !isTimetable && state.moreDetailsOpen ? "true" : "false");
     }
     if (moreLabel) {
-      moreLabel.textContent = state.moreDetailsOpen ? "Hide details" : "+ More details";
+      moreLabel.textContent = state.moreDetailsOpen ? "Schedule & venue" : "Add schedule & venue";
     }
 
     const showUpload = isTimetable || state.imagePanelOpen || hasImage;
@@ -4092,7 +4292,9 @@ const Nounces = (() => {
   }
 
   function _applyComposerType(type) {
-    const cfg = TYPE_CONFIG[type] || TYPE_CONFIG.class;
+    const cleanType = TYPE_CONFIG[type] ? type : "class";
+    const cfg = TYPE_CONFIG[cleanType];
+    const typeSelectEl = document.getElementById("nounceTypeSelect");
     const dynamicWrap = document.getElementById("nounceDynamicFields");
     const titleInputEl = document.getElementById("nounceTitleInput");
     const imgLabelEl = document.getElementById("nounceImageLabel");
@@ -4100,7 +4302,14 @@ const Nounces = (() => {
     const publishBtn = document.getElementById("nouncePublishBtn");
     const feedbackEl = document.getElementById("nounceComposerFeedback");
 
-    if (dynamicWrap) dynamicWrap.dataset.postType = type;
+    if (typeSelectEl && typeSelectEl.value !== cleanType) typeSelectEl.value = cleanType;
+    document.querySelectorAll("#nounceTypeTabs .nounce-type-tab").forEach((tab) => {
+      const isActive = tab.dataset.typeVal === cleanType;
+      tab.classList.toggle("is-active", isActive);
+      tab.setAttribute("aria-selected", isActive ? "true" : "false");
+    });
+
+    if (dynamicWrap) dynamicWrap.dataset.postType = cleanType;
     if (titleInputEl) titleInputEl.placeholder = cfg.titlePlaceholder;
     if (imgLabelEl) imgLabelEl.textContent = cfg.imageLabel;
     if (uploadHintEl) uploadHintEl.textContent = cfg.imageHint;
@@ -4109,15 +4318,17 @@ const Nounces = (() => {
 
     document.querySelectorAll("#nounceDynamicFields .nounce-type-section").forEach((sec) => {
       const types = (sec.dataset.forTypes || "").split(/\s+/).filter(Boolean);
-      sec.classList.toggle("hidden", !types.includes(type));
+      sec.classList.toggle("hidden", !types.includes(cleanType));
     });
 
-    _syncPriorityButtons(state.composerPriority);
-    _syncComposerExtrasVisibility(type);
+    _syncComposerExtrasVisibility(cleanType);
 
     if (window.SmartDateTime && typeof window.SmartDateTime.applyDefaults === "function") {
       window.SmartDateTime.applyDefaults(document.getElementById("nounceDynamicFields"));
     }
+
+    _syncPriorityButtons(state.composerPriority);
+    _updateComposerPreview();
   }
 
   function _showComposerError(msg) {
@@ -4138,6 +4349,7 @@ const Nounces = (() => {
     if (previewImg) previewImg.src = "";
     if (previewWrap) previewWrap.classList.add("hidden");
     if (emptyEl) emptyEl.classList.remove("hidden");
+    _updateComposerPreview();
   }
 
   function _handleImageFile(file) {
@@ -4149,6 +4361,7 @@ const Nounces = (() => {
     state.selectedFile = file;
     state.imagePanelOpen = true;
     _syncComposerExtrasVisibility();
+    _updateComposerPreview();
 
     const reader = new FileReader();
     reader.onload = (ev) => {
@@ -4176,6 +4389,7 @@ const Nounces = (() => {
         if (previewImg) previewImg.src = compressed;
         if (emptyEl) emptyEl.classList.add("hidden");
         if (previewWrap) previewWrap.classList.remove("hidden");
+        _updateComposerPreview();
       };
       img.src = rawUrl;
     };
@@ -4186,7 +4400,7 @@ const Nounces = (() => {
     const form = document.getElementById("nounceComposerForm");
     if (form) form.reset();
     state.composerPriority = "Normal";
-    state.moreDetailsOpen = false;
+    state.moreDetailsOpen = true;
     state.imagePanelOpen = false;
     _clearComposerImage();
     const feedbackEl = document.getElementById("nounceComposerFeedback");
@@ -4195,6 +4409,7 @@ const Nounces = (() => {
     if (window.SmartDateTime && typeof window.SmartDateTime.applyDefaults === "function") {
       window.SmartDateTime.applyDefaults(document.getElementById("nounceDynamicFields"), true);
     }
+    _updateComposerPreview();
   }
 
   async function publishAnnouncement() {
@@ -4214,31 +4429,31 @@ const Nounces = (() => {
       }
     } else {
       if (!body && !title && !hasImage) {
-        _showComposerError("Please write a description or title to post.");
+        _showComposerError("Please add a headline, message, or image to post.");
         return;
       }
 
-      if (state.moreDetailsOpen) {
-        if (type === "class") {
-          const date = document.getElementById("nounceClassDate")?.value || "";
-          const venue = (document.getElementById("nounceClassVenue")?.value || "").trim();
-          const from = document.getElementById("nounceClassFrom")?.value || "";
-          const to = document.getElementById("nounceClassTo")?.value || "";
-          const lecturer = (document.getElementById("nounceClassLecturer")?.value || "").trim();
-          const cohort = (document.getElementById("nounceClassCohort")?.value || "").trim();
-          meta = { priority, date, venue, from, to, lecturer, cohort };
-        } else if (type === "cat" || type === "exam") {
-          const date = document.getElementById("nounceCatDate")?.value || "";
-          const time = document.getElementById("nounceCatTime")?.value || "";
-          const venue = (document.getElementById("nounceCatVenue")?.value || "").trim();
-          const duration = (document.getElementById("nounceCatDuration")?.value || "").trim();
-          meta = { priority, date, time, venue, duration };
-        } else if (type === "reminder" || type === "assignment") {
-          const deadline = document.getElementById("nounceRemDeadline")?.value || "";
-          const target = (document.getElementById("nounceRemTarget")?.value || "").trim();
-          meta = { priority, deadline, target };
-        }
+      const rawMeta = { priority };
+      if (type === "class") {
+        rawMeta.date = document.getElementById("nounceClassDate")?.value || "";
+        rawMeta.venue = (document.getElementById("nounceClassVenue")?.value || "").trim();
+        rawMeta.from = document.getElementById("nounceClassFrom")?.value || "";
+        rawMeta.to = document.getElementById("nounceClassTo")?.value || "";
+        rawMeta.lecturer = (document.getElementById("nounceClassLecturer")?.value || "").trim();
+        rawMeta.cohort = (document.getElementById("nounceClassCohort")?.value || "").trim();
+      } else if (type === "cat" || type === "exam") {
+        rawMeta.date = document.getElementById("nounceCatDate")?.value || "";
+        rawMeta.time = document.getElementById("nounceCatTime")?.value || "";
+        rawMeta.venue = (document.getElementById("nounceCatVenue")?.value || "").trim();
+        rawMeta.duration = (document.getElementById("nounceCatDuration")?.value || "").trim();
+      } else if (type === "reminder" || type === "assignment") {
+        rawMeta.deadline = document.getElementById("nounceRemDeadline")?.value || "";
+        rawMeta.target = (document.getElementById("nounceRemTarget")?.value || "").trim();
       }
+      meta = {};
+      Object.entries(rawMeta).forEach(([k, v]) => {
+        if (v) meta[k] = v;
+      });
     }
 
     const publishBtn = document.getElementById("nouncePublishBtn");
@@ -4312,54 +4527,87 @@ const Nounces = (() => {
     }
   }
 
+  function _nounceIcon(name, extraCls = "") {
+    const cls = extraCls ? `material-symbols-outlined nounce-btn-icon mmun-svg-icon ${extraCls}` : "material-symbols-outlined nounce-btn-icon mmun-svg-icon";
+    return `<span class="${cls}" aria-hidden="true" style="--mmun-icon:url(/Assets/navbutton-svgs/${name}.svg)" data-icon="${name}"></span>`;
+  }
+
+  function _svgCommentIcon() {
+    return `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5 9 9 0 0 1-4-.9L3 21l1.9-5.5a9 9 0 0 1-.9-4A8.5 8.5 0 0 1 12.5 3H13a8.5 8.5 0 0 1 8 8v.5Z"/></svg>`;
+  }
+
+  function _svgBookmarkIcon() {
+    return `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v17l-6-4-6 4V4Z"/></svg>`;
+  }
+
+  function _getAnnouncerRole(item) {
+    if (item?.authorRole) return String(item.authorRole).trim();
+    const list = _getAllAnnouncers();
+    const match = list.find(
+      (a) =>
+        (item?.announcerId && a.announcerId === item.announcerId) ||
+        (item?.authorUsername && a.username === item.authorUsername)
+    );
+    return String(match?.role || "").trim();
+  }
+
   /* ── Rendering Cards & Timetables ── */
-  function _buildFactRail(item) {
-    const facts = [];
-    const priority = String(item.meta?.priority || "").trim();
-    const hasHighPriority = priority === "Urgent" || priority === "Important";
+  function _buildHeaderSchedule(item) {
+    let dateTimeParts = [];
+    let venue = "";
+    const extra = [];
 
     if (item.type === "class") {
-      if (item.meta?.date) facts.push({ label: "DATE", val: _formatDateShort(item.meta.date) });
+      if (item.meta?.date) dateTimeParts.push(_formatDateShort(item.meta.date));
       const span = [
         item.meta?.from ? _formatTime12(item.meta.from) : "",
         item.meta?.to ? _formatTime12(item.meta.to) : "",
       ]
         .filter(Boolean)
-        .join(" – ");
-      if (span) facts.push({ label: "TIME", val: span });
-      if (item.meta?.venue) facts.push({ label: "VENUE", val: item.meta.venue });
-      if (item.meta?.lecturer) facts.push({ label: "BY", val: item.meta.lecturer });
-      if (item.meta?.cohort) facts.push({ label: "GROUP", val: item.meta.cohort });
+        .join("–");
+      if (span) dateTimeParts.push(span);
+      if (item.meta?.venue) venue = String(item.meta.venue).trim();
+      if (item.meta?.lecturer) extra.push({ label: "Lecturer", val: item.meta.lecturer });
+      if (item.meta?.cohort) extra.push({ label: "Group", val: item.meta.cohort });
     } else if (item.type === "cat" || item.type === "exam") {
-      if (item.meta?.date) facts.push({ label: "DATE", val: _formatDateShort(item.meta.date) });
-      if (item.meta?.time) facts.push({ label: "STARTS", val: _formatTime12(item.meta.time) });
-      if (item.meta?.venue) facts.push({ label: "ROOM", val: item.meta.venue });
-      if (item.meta?.duration) facts.push({ label: "DURATION", val: item.meta.duration });
+      if (item.meta?.date) dateTimeParts.push(_formatDateShort(item.meta.date));
+      if (item.meta?.time) dateTimeParts.push(_formatTime12(item.meta.time));
+      if (item.meta?.venue) venue = String(item.meta.venue).trim();
+      if (item.meta?.duration) extra.push({ label: "Duration", val: item.meta.duration });
     } else {
-      if (item.meta?.deadline) facts.push({ label: "DEADLINE", val: _formatDeadline(item.meta.deadline) });
-      if (item.meta?.target) facts.push({ label: "FOR", val: item.meta.target });
+      if (item.meta?.deadline) dateTimeParts.push(_formatDeadline(item.meta.deadline));
+      if (item.meta?.target) extra.push({ label: "For", val: item.meta.target });
     }
 
-    if (hasHighPriority && (facts.length > 0 || priority === "Urgent" || priority === "Important")) {
-      facts.unshift({ label: "PRIORITY", val: priority });
-    }
+    const line1 = dateTimeParts.filter(Boolean).join(" · ");
+    const parts = [line1, venue].filter(Boolean);
+    const html = parts.length
+      ? `<div class="nounce-post-schedule">
+           ${parts
+             .map((p, i) => `<span class="${i === 0 ? "nounce-sched-primary" : "nounce-sched-venue"}">${_esc(p)}</span>`)
+             .join(`<span class="nounce-sched-dot" aria-hidden="true">·</span>`)}
+         </div>`
+      : "";
 
-    if (!facts.length) return "";
+    return { html, extra };
+  }
 
-    return facts
+  function _renderMoreDetails(extraFacts) {
+    if (!extraFacts.length) return "";
+    return `<div class="nounce-more-details">${extraFacts
       .map(
         (f) => `
-        <div class="nounce-fact-item">
-          <span class="nounce-fact-label">${_esc(f.label)}</span>
-          <span class="nounce-fact-val">${_esc(f.val)}</span>
+        <div class="nounce-more-detail-row">
+          <span class="nounce-more-detail-label">${_esc(f.label)}</span>
+          <span class="nounce-more-detail-val">${_esc(f.val)}</span>
         </div>`
       )
-      .join("");
+      .join("")}</div>`;
   }
 
   function _typeLabel(type) {
     if (type === "cat") return "CAT Notice";
-    if (type === "exam") return "EXAM Notice";
+    if (type === "exam") return "Exam Notice";
     if (type === "assignment") return "Assignment";
     if (type === "reminder") return "Reminder";
     if (type === "timetable") return "Timetable";
@@ -4447,36 +4695,50 @@ const Nounces = (() => {
             ? "is-cat"
             : item.type === "reminder" || item.type === "assignment"
             ? "is-reminder"
-            : "";
+            : "is-event";
 
-        const factsHtml = _buildFactRail(item);
-        const hasFacts = Boolean(factsHtml);
-        const isDetailsOpen = hasFacts && state.expandedDetailIds.has(item.id);
+        const { html: headerScheduleHtml, extra: extraFacts } = _buildHeaderSchedule(item);
+        const moreDetailsHtml = _renderMoreDetails(extraFacts);
         const authorName = String(item.authorUsername || "").trim();
         const authorAttr = authorName ? ` data-profile-user="${_esc(authorName)}"` : "";
         const authorCls = authorName ? " mmun-profile-link" : "";
+        const authorRole = _getAnnouncerRole(item);
         const priority = String(item.meta?.priority || "").trim();
         const priorityTagHtml =
           priority === "Urgent"
-            ? `<span class="nounce-priority-tag is-urgent">Urgent</span>`
+            ? `<span class="nounce-priority-chip is-urgent">Urgent</span>`
             : priority === "Important"
-            ? `<span class="nounce-priority-tag is-important">Important</span>`
+            ? `<span class="nounce-priority-chip is-important">Important</span>`
             : "";
-
-        const detailsBtnHtml = hasFacts
-          ? `<button type="button" class="nounce-details-expand-btn" data-toggle-nounce-details="${_esc(item.id)}" aria-expanded="${isDetailsOpen ? "true" : "false"}">
-               <span>${isDetailsOpen ? "Hide" : "Details"}</span>
-               <span class="nounce-expand-chevron" aria-hidden="true">▾</span>
-             </button>`
-          : "";
 
         const subBtnHtml =
           !isSelf && !isSub
-            ? `<button type="button" class="nounce-sub-mini-btn" data-toggle-sub="${_esc(item.announcerId)}" data-sub-name="${_esc(item.authorUsername)}">Subscribe</button>`
+            ? `<button type="button" class="nounce-sub-inline-btn" data-toggle-sub="${_esc(item.announcerId)}" data-sub-name="${_esc(item.authorUsername)}">Subscribe</button>`
             : "";
+
+        const roleParts = [];
+        if (authorRole) roleParts.push(`<span>${_esc(authorRole)}</span>`);
+        if (subBtnHtml) roleParts.push(subBtnHtml);
+        const roleLineHtml = roleParts.length
+          ? `<span class="nounce-author-role">${roleParts.join(`<span class="nounce-role-sep" aria-hidden="true">·</span>`)}</span>`
+          : "";
 
         const titleText = String(item.title || "").trim();
         const bodyText = String(item.body || "").trim();
+        const isLongBody = bodyText.length > 210;
+        const isBodyExpanded = state.expandedBodyIds.has(item.id);
+        const displayBody =
+          isLongBody && !isBodyExpanded
+            ? `${bodyText.slice(0, 200).replace(/\s+\S*$/, "").trimEnd()}…`
+            : bodyText;
+        const bodyHtml = bodyText
+          ? `<p class="nounce-card-body">${_esc(displayBody)}${
+              isLongBody
+                ? ` <button type="button" class="nounce-read-more-btn" data-toggle-body-expand="${_esc(item.id)}">${isBodyExpanded ? "Show less" : "Read more"}</button>`
+                : ""
+            }</p>`
+          : "";
+
         const isCommentsOpen = state.openCommentIds.has(item.id);
         const commentCount = Number(
           state.commentsById[item.id]?.totalCount ?? item.commentsCount ?? 0
@@ -4489,60 +4751,64 @@ const Nounces = (() => {
             : "";
 
         return `
-          <article class="nounce-card ${cardTypeCls} ${isDetailsOpen ? "is-details-open" : ""}" data-nounce-id="${_esc(item.id)}">
+          <article class="nounce-card ${cardTypeCls}" data-nounce-id="${_esc(item.id)}">
             <header class="nounce-card-head">
-              <div class="nounce-author-wrap">
-                <img class="nounce-avatar${authorCls}"${authorAttr} src="${_esc(item.authorAvatar)}" alt="${_esc(item.authorUsername)}" onerror="this.onerror=null;this.src='/Assets/media/defaultProfile.png';">
-                <div class="nounce-author-info">
-                  <div class="nounce-author-line">
-                    <span class="nounce-author-name${authorCls}"${authorAttr}>${_esc(item.authorUsername)}</span>
-                    ${priorityTagHtml}
-                  </div>
-                  <div class="nounce-meta-line">
-                    <span class="nounce-type-text ${typeMod}">${_esc(_typeLabel(item.type))}</span>
-                    <span> · ${_esc(item.createdLabel || "Recently")}</span>
-                  </div>
-                </div>
+              <img class="nounce-avatar${authorCls}"${authorAttr} src="${_esc(item.authorAvatar)}" alt="${_esc(item.authorUsername)}" onerror="this.onerror=null;this.src='/Assets/media/defaultProfile.png';">
+              <div class="nounce-author-info">
+                <span class="nounce-author-name${authorCls}"${authorAttr}>${_esc(item.authorUsername)} <span class="nounce-verified" aria-label="Verified announcer">✓</span></span>
+                ${roleLineHtml}
               </div>
-              <div class="nounce-head-actions">
-                ${subBtnHtml}
-              </div>
+              <span class="nounce-category-tag ${typeMod}">${_esc(_typeLabel(item.type))}</span>
+              ${priorityTagHtml}
+              <time class="nounce-head-time">${_esc(item.createdLabel || "Recently")}</time>
             </header>
 
-            <div class="nounce-card-split">
-              ${hasFacts ? `<aside class="nounce-fact-rail">${factsHtml}</aside>` : ""}
-              <div class="nounce-card-main">
-                ${titleText ? `<h4 class="nounce-card-title">${_esc(titleText)}</h4>` : ""}
-                ${bodyText ? `<p class="nounce-card-body">${_esc(bodyText)}</p>` : ""}
-                ${
-                  item.image
-                    ? `<img class="nounce-card-poster" src="${_esc(item.image)}" alt="${_esc(titleText || "Announcement image")}" loading="lazy">`
-                    : ""
-                }
-              </div>
+            ${headerScheduleHtml}
+
+            <div class="nounce-card-main">
+              ${titleText ? `<h3 class="nounce-card-title">${_esc(titleText)}</h3>` : ""}
+              ${bodyHtml}
+              ${
+                item.image
+                  ? `<img class="nounce-card-poster" src="${_esc(item.image)}" alt="${_esc(titleText || "Announcement image")}" loading="lazy">`
+                  : ""
+              }
             </div>
 
             <footer class="nounce-card-footer">
               <div class="nounce-footer-left">
-                ${detailsBtnHtml}
                 ${
                   item.type === "timetable"
-                    ? `<button type="button" class="nounce-action-btn" data-open-saved-tt="${_esc(item.id)}">Open Timetable</button>`
-                    : `<button type="button" class="nounce-action-btn ${isCommentsOpen ? "is-comments-open" : ""}" data-toggle-nounce-comments="${_esc(item.id)}" aria-expanded="${isCommentsOpen ? "true" : "false"}">
-                         <span>Comments</span>
-                         <span class="nounce-comment-count">${commentCount}</span>
+                    ? `<button type="button" class="nounce-eng-btn" data-open-saved-tt="${_esc(item.id)}" aria-label="Open timetable" title="Open timetable">${_nounceIcon("schedule")}<span>Open timetable</span></button>`
+                    : `<button type="button" class="nounce-eng-btn ${isCommentsOpen ? "is-comments-open" : ""}" data-toggle-nounce-comments="${_esc(item.id)}" aria-expanded="${isCommentsOpen ? "true" : "false"}" aria-label="Comments (${commentCount})" title="Comments">
+                         ${_svgCommentIcon()}
+                         <span class="nounce-eng-count">${commentCount}</span>
+                       </button>
+                       <button type="button" class="nounce-eng-btn ${isSaved ? "is-saved" : ""}" data-toggle-save="${_esc(item.id)}" aria-pressed="${isSaved ? "true" : "false"}" aria-label="${isSaved ? "Saved" : "Save announcement"}" title="${isSaved ? "Saved" : "Save"}">
+                         ${_svgBookmarkIcon()}
                        </button>`
                 }
               </div>
               <div class="nounce-footer-actions">
-                <button type="button" class="nounce-action-btn ${isSaved ? "is-saved" : ""}" data-toggle-save="${_esc(item.id)}">
-                  ${isSaved ? "Saved ✓" : "Save"}
-                </button>
-                ${
-                  item.isMine && _isObjectId(item.id)
-                    ? `<button type="button" class="nounce-action-btn" data-delete-nounce="${_esc(item.id)}" title="Delete notice">Delete</button>`
-                    : ""
-                }
+                <div class="nounce-more-wrap">
+                  <button type="button" class="nounce-more-btn" data-toggle-nounce-more="${_esc(item.id)}" aria-expanded="false" aria-haspopup="menu" aria-label="More options" title="More options">···</button>
+                  <div class="nounce-more-menu hidden" role="menu" data-nounce-more-menu="${_esc(item.id)}">
+                    ${moreDetailsHtml}
+                    ${moreDetailsHtml ? `<div class="nounce-more-divider" aria-hidden="true"></div>` : ""}
+                    <button type="button" class="nounce-more-item ${isSaved ? "is-saved" : ""}" role="menuitem" data-toggle-save="${_esc(item.id)}" aria-pressed="${isSaved ? "true" : "false"}">
+                      ${_nounceIcon("bookmark")}
+                      <span>${isSaved ? "Saved" : "Save"}</span>
+                    </button>
+                    ${
+                      item.isMine && _isObjectId(item.id)
+                        ? `<button type="button" class="nounce-more-item nounce-more-delete" role="menuitem" data-delete-nounce="${_esc(item.id)}" aria-label="Delete notice">
+                             ${_nounceIcon("delete")}
+                             <span>Delete</span>
+                           </button>`
+                        : ""
+                    }
+                  </div>
+                </div>
               </div>
             </footer>
             <section class="nounce-comments-drawer ${isCommentsOpen ? "" : "hidden"}" data-comments-drawer="${_esc(item.id)}">
@@ -4574,15 +4840,16 @@ const Nounces = (() => {
           <div class="nounce-comment-text">${replyMention}${_esc(c.body)}</div>
           <div class="nounce-comment-actions">
             <button type="button" class="nounce-comment-mini-btn nounce-comment-like-btn ${c.hasLiked ? "is-liked" : ""}" data-like-comment="${_esc(c.id)}" data-nounce-ref="${_esc(announcementItem?.id || "")}">
-              <span>${c.hasLiked ? "♥" : "♡"}</span>
+              ${_nounceIcon("favorite", "nounce-comment-icon")}
               <span>${Number(c.likesCount || 0)}</span>
             </button>
             <button type="button" class="nounce-comment-mini-btn" data-reply-comment="${_esc(c.id)}" data-reply-user="${_esc(c.authorUsername)}" data-nounce-ref="${_esc(announcementItem?.id || "")}">
-              Reply
+              ${_nounceIcon("reply", "nounce-comment-icon")}
+              <span>Reply</span>
             </button>
             ${
               canDelete
-                ? `<button type="button" class="nounce-comment-mini-btn nounce-comment-del-btn" data-delete-comment="${_esc(c.id)}" data-nounce-ref="${_esc(announcementItem?.id || "")}">${isConfirmDel ? "Confirm?" : "Delete"}</button>`
+                ? `<button type="button" class="nounce-comment-mini-btn nounce-comment-del-btn" data-delete-comment="${_esc(c.id)}" data-nounce-ref="${_esc(announcementItem?.id || "")}">${_nounceIcon("delete", "nounce-comment-icon")}<span>${isConfirmDel ? "Confirm?" : "Delete"}</span></button>`
                 : ""
             }
           </div>
@@ -4843,8 +5110,9 @@ const Nounces = (() => {
             <div style="font-size:0.76rem;color:var(--n-muted);"><span class="${zCls.trim()}"${zAttr}>${_esc(zoomedItem.authorUsername)}</span> · ${_esc(zoomedItem.createdLabel)}</div>
           </div>
           <div class="nounce-tt-actions">
-            <button type="button" class="nounce-action-btn ${zSaved ? "is-saved" : ""}" data-toggle-save="${_esc(zoomedItem.id)}">
-              ${zSaved ? "Saved ✓" : "Save"}
+            <button type="button" class="nounce-action-btn ${zSaved ? "is-saved" : ""}" data-toggle-save="${_esc(zoomedItem.id)}" aria-pressed="${zSaved ? "true" : "false"}">
+              ${_nounceIcon("bookmark")}
+              <span>${zSaved ? "Saved" : "Save"}</span>
             </button>
             <button type="button" class="nounce-inline-close" data-close-tt-zoom aria-label="Close expanded timetable">✕</button>
           </div>
@@ -4896,11 +5164,13 @@ const Nounces = (() => {
               <div class="nounce-meta-line"><span class="${tCls.trim()}"${tAttr}>${_esc(t.authorUsername)}</span> · ${_esc(t.createdLabel)}</div>
             </div>
             <div class="nounce-tt-actions">
-              <button type="button" class="nounce-action-btn ${tSaved ? "is-saved" : ""}" data-toggle-save="${_esc(t.id)}">
-                ${tSaved ? "Saved ✓" : "Save"}
+              <button type="button" class="nounce-action-btn ${tSaved ? "is-saved" : ""}" data-toggle-save="${_esc(t.id)}" aria-pressed="${tSaved ? "true" : "false"}">
+                ${_nounceIcon("bookmark")}
+                <span>${tSaved ? "Saved" : "Save"}</span>
               </button>
               <button type="button" class="nounce-ghost-btn" data-zoom-tt="${_esc(t.id)}">
-                Expand
+                ${_nounceIcon("visibility")}
+                <span>Expand</span>
               </button>
             </div>
           </div>
@@ -5004,6 +5274,7 @@ const Nounces = (() => {
           b.classList.toggle("is-active", b === catBtn);
         });
         _renderFeed();
+        if (typeof window.syncNavDropLabel === "function") window.syncNavDropLabel();
         return;
       }
 
@@ -5082,6 +5353,18 @@ const Nounces = (() => {
         return;
       }
 
+      const typeTabBtn = e.target.closest("#nounceTypeTabs [data-type-val]");
+      if (typeTabBtn) {
+        _applyComposerType(typeTabBtn.dataset.typeVal);
+        return;
+      }
+
+      const quickDateChip = e.target.closest(".nounce-quick-date-chip[data-quick-date]");
+      if (quickDateChip) {
+        _applyQuickDate(quickDateChip.dataset.quickDate);
+        return;
+      }
+
       if (e.target.closest("#nounceMoreDetailsBtn")) {
         state.moreDetailsOpen = !state.moreDetailsOpen;
         _syncComposerExtrasVisibility();
@@ -5118,6 +5401,17 @@ const Nounces = (() => {
         return;
       }
 
+      const bodyExpandBtn = e.target.closest("[data-toggle-body-expand]");
+      if (bodyExpandBtn) {
+        const id = bodyExpandBtn.dataset.toggleBodyExpand;
+        if (id) {
+          if (state.expandedBodyIds.has(id)) state.expandedBodyIds.delete(id);
+          else state.expandedBodyIds.add(id);
+          _renderFeed();
+        }
+        return;
+      }
+
       if (e.target.closest("#nouncePublishBtn")) {
         publishAnnouncement();
         return;
@@ -5139,6 +5433,32 @@ const Nounces = (() => {
         return;
       }
 
+      const moreBtn = e.target.closest("[data-toggle-nounce-more]");
+      if (moreBtn) {
+        const id = moreBtn.dataset.toggleNounceMore;
+        const menu = moreBtn.closest(".nounce-more-wrap")?.querySelector(".nounce-more-menu");
+        const willOpen = menu ? menu.classList.contains("hidden") : false;
+        document.querySelectorAll(".nounce-more-menu:not(.hidden)").forEach((m) => m.classList.add("hidden"));
+        document.querySelectorAll("[data-toggle-nounce-more][aria-expanded='true']").forEach((b) => {
+          b.setAttribute("aria-expanded", "false");
+          b.classList.remove("is-open");
+        });
+        if (menu && willOpen) {
+          menu.classList.remove("hidden");
+          moreBtn.setAttribute("aria-expanded", "true");
+          moreBtn.classList.add("is-open");
+        }
+        return;
+      }
+
+      if (!e.target.closest(".nounce-more-wrap")) {
+        document.querySelectorAll(".nounce-more-menu:not(.hidden)").forEach((m) => m.classList.add("hidden"));
+        document.querySelectorAll("[data-toggle-nounce-more][aria-expanded='true']").forEach((b) => {
+          b.setAttribute("aria-expanded", "false");
+          b.classList.remove("is-open");
+        });
+      }
+
       const subBtn = e.target.closest("[data-toggle-sub]");
       if (subBtn) {
         toggleSubscription(subBtn.dataset.toggleSub, subBtn.dataset.subName);
@@ -5147,6 +5467,7 @@ const Nounces = (() => {
 
       const saveBtn = e.target.closest("[data-toggle-save]");
       if (saveBtn) {
+        document.querySelectorAll(".nounce-more-menu:not(.hidden)").forEach((m) => m.classList.add("hidden"));
         _toggleSaved(saveBtn.dataset.toggleSave);
         return;
       }
@@ -5159,6 +5480,7 @@ const Nounces = (() => {
 
       const delBtn = e.target.closest("[data-delete-nounce]");
       if (delBtn) {
+        document.querySelectorAll(".nounce-more-menu:not(.hidden)").forEach((m) => m.classList.add("hidden"));
         _deleteNounce(delBtn.dataset.deleteNounce);
         return;
       }
@@ -5360,6 +5682,12 @@ const Nounces = (() => {
       typeSelect.addEventListener("change", () => {
         _applyComposerType(typeSelect.value);
       });
+    }
+
+    const composerForm = document.getElementById("nounceComposerForm");
+    if (composerForm) {
+      composerForm.addEventListener("input", _updateComposerPreview);
+      composerForm.addEventListener("change", _updateComposerPreview);
     }
 
     const imageInput = document.getElementById("nounceImageInput");
